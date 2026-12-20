@@ -27,6 +27,12 @@ pub fn toutes(v: &mut Vec<Recipe>) {
     outils(v);
     postes(v);
     croisees(v);
+    meubles(v);
+    ville(v);
+    machines(v);
+    plats(v);
+    habits(v);
+    fetes(v);
     // Les villages (H2) : le lit a courtepointe, la cloche d'ecole.
     add(v, &["CCC", "PPP"], &[('C', COTON_FIL), ('P', ANY_PLANKS)], LIT as Id, 1);
     add(v, &["PPP", " C ", "CCC"], &[('P', ANY_PLANKS), ('C', COPPER_INGOT)], CLOCHE as Id, 1);
@@ -120,9 +126,130 @@ fn postes(v: &mut Vec<Recipe>) {
         (POSTE_INSTITUTRICE, BOOK, ishi::block(ARDOISE_BLEUE) as Id),
         (POSTE_TELEGRAPHISTE, COPPER_INGOT, VOLT_DUST),
         (POSTE_CUISINIER, IRON_INGOT, FURNACE as Id),
+        (CASIER_HOMARDS, STRING, STRING),
+        (PIANO, GOLD_INGOT, STRING),
+        (SIGNAL, IRON_INGOT, crate::dyes::dye(crate::dyes::RED)),
     ] {
         add(v, &["AB", "PP", "PP"], &[('A', a), ('B', b), ('P', ANY_PLANKS)], poste as Id, 1);
     }
+}
+
+/// La maison et la campagne (O3).
+fn meubles(v: &mut Vec<Recipe>) {
+    let hickory = logs_of(woods::HICKORY);
+    let rouge = crate::dyes::dye(crate::dyes::RED);
+    add(v, &["P P", "PPP", "S S"], &[('P', ANY_PLANKS), ('S', hickory)], FAUTEUIL_BASCULE as Id, 1);
+    add(v, &["W", "I", "I"], &[('W', crate::dyes::wool(crate::dyes::RED) as Id), ('I', IRON_INGOT)], TABOURET as Id, 2);
+    add(v, &["S  ", "PP ", "SS "], &[('P', ANY_PLANKS), ('S', STICK)], CHAISE as Id, 2);
+    add(v, &["PPP", "PPP", "I I"], &[('P', ANY_PLANKS), ('I', IRON_INGOT)], BANC as Id, 2);
+    add(v, &["PPP", "SSS", "S S"], &[('P', ANY_PLANKS), ('S', STICK)], TABLE_FERME as Id, 2);
+    add(v, &["BBB", "PPP"], &[('B', ishi::block(PLATRE) as Id), ('P', ANY_PLANKS)], PLAN_CUISINE as Id, 3);
+    add(v, &["PGP", "PRP", "PGP"], &[('P', ANY_PLANKS), ('G', GOLD_INGOT), ('R', items::WADOKEI)], HORLOGE_HAUTE as Id, 1);
+    add(v, &["P P", "PPP", "G G"], &[('P', ishi::block(PLATRE) as Id), ('G', GOLD_INGOT)], BAIGNOIRE as Id, 1);
+    add(v, &["G", "O", "C"], &[('G', GLASS as Id), ('O', PETROLE), ('C', COPPER_INGOT)], LAMPE_PETROLE as Id, 2);
+    add(v, &["III", "IRI", " S "], &[('I', IRON_NUGGET), ('R', rouge), ('S', STICK)], BOITE_LETTRES as Id, 1);
+    add(v, &[" I ", "INI", " N "], &[('I', IRON_INGOT), ('N', IRON_NUGGET)], GIROUETTE as Id, 1);
+    add(v, &["P P", "PPP"], &[('P', hickory)], ABREUVOIR as Id, 1);
+    add(v, &["II ", "IB ", "I  "], &[('I', IRON_INGOT), ('B', BUCKET)], POMPE as Id, 1);
+    add(v, &[" K ", "GCG", " S "], &[('K', KABOCHA as Id), ('G', GERBE_BLE), ('C', crate::dyes::wool(crate::dyes::RED) as Id), ('S', STICK)], EPOUVANTAIL as Id, 1);
+    add(v, &["SSS", "SIS", "SSS"], &[('S', STICK), ('I', IRON_INGOT)], ROUE_CHARIOT as Id, 1);
+    add(v, &["LSL", "LSL"], &[('L', hickory), ('S', STICK)], CLOTURE_RANCH as Id, 6);
+    add(v, &["NSN", "NSN"], &[('N', IRON_NUGGET), ('S', STRING)], BARBELE as Id, 8);
+}
+
+/// La ville (O4) : le beton, le chrome, la fonte, les vitraux et les enseignes.
+fn ville(v: &mut Vec<Recipe>) {
+    let b = |k: usize| ishi::block(k) as Id;
+    let pierre = |k: usize| ishi::block(k) as Id;
+    add_any(v, &[pierre(CALCAIRE), GRAVEL as Id, SAND as Id, NENDO as Id], b(BETON), 8);
+    add_any(v, &[b(BRIQUE_ROUGE), COAL], b(BRIQUE_BRUNE), 1);
+    add(v, &["GKG", "KGK", "GKG"], &[('G', pierre(GRANITE_GRIS)), ('K', COAL)], b(GRANITE_NOIR), 5);
+    add_any(v, &[b(PLATRE), GLASS as Id], b(CARREAUX_METRO), 2);
+    add(v, &["SSS", "SBS", "SSS"], &[('S', SUYAKI as Id), ('B', BORAX)], b(TERRE_CUITE), 8);
+    add_any(v, &[IRON_INGOT, IRON_INGOT, BORAX], CHROME as Id, 4);
+    add(v, &["INI", "N N", "INI"], &[('I', IRON_INGOT), ('N', COAL)], FONTE_OUVRAGEE as Id, 8);
+    add(v, &["OOO", "GGG"], &[('O', GOLD_NUGGET), ('G', b(GRANITE_NOIR))], FRISE_DECO as Id, 3);
+    add_any(v, &[PETROLE, GRAVEL as Id, SAND as Id], BITUME as Id, 8);
+    for (e, c) in [(ENSEIGNE_ROUGE, crate::dyes::RED), (ENSEIGNE_BLEUE, crate::dyes::BLUE), (ENSEIGNE_DOREE, crate::dyes::YELLOW)] {
+        add(v, &["GGG", "GDG", "VVV"], &[('G', GLASS as Id), ('D', crate::dyes::dye(c)), ('V', VOLT_DUST)], e as Id, 4);
+    }
+    add(v, &["NNN", "INI"], &[('N', IRON_NUGGET), ('I', IRON_INGOT)], GRILLE_FONTE as Id, 8);
+    for (e, c) in [(VITRAIL_ROSE, crate::dyes::PINK), (VITRAIL_BLEU, crate::dyes::BLUE), (VITRAIL_DORE, crate::dyes::YELLOW)] {
+        add(v, &["GNG", "NDN", "GNG"], &[('G', GLASS as Id), ('N', IRON_NUGGET), ('D', crate::dyes::dye(c))], e as Id, 8);
+    }
+    add(v, &["L", "F", "F"], &[('L', LAMPE_PETROLE as Id), ('F', FONTE_OUVRAGEE as Id)], REVERBERE as Id, 1);
+    add(v, &[" O ", "GVG"], &[('O', GOLD_INGOT), ('G', GLASS as Id), ('V', VOLT_DUST)], PLAFONNIER as Id, 2);
+    add(v, &[" N ", "IBI", " I "], &[('N', IRON_NUGGET), ('I', IRON_INGOT), ('B', WATER_BUCKET)], BOUCHE_INCENDIE as Id, 2);
+}
+
+fn machines(v: &mut Vec<Recipe>) {
+    let hickory = logs_of(woods::HICKORY);
+    let granit = ishi::block(GRANITE_GRIS) as Id;
+    add(v, &["HIH", "HBH", "HPH"], &[('H', hickory), ('I', IRON_INGOT), ('B', BUCKET), ('P', ANY_PLANKS)], PRESSE_POMMES as Id, 1);
+    add(v, &["III", "BBB", "BFB"], &[('I', IRON_INGOT), ('B', ishi::block(BRIQUE_ROUGE) as Id), ('F', FURNACE as Id)], EVAPORATEUR as Id, 1);
+    add(v, &["GIG", "G G", "HHH"], &[('G', granit), ('I', IRON_INGOT), ('H', hickory)], MOULIN_MAIS as Id, 1);
+    add(v, &["III", "IFI", "H H"], &[('I', IRON_INGOT), ('F', FURNACE as Id), ('H', hickory)], FUMOIR as Id, 1);
+    add(v, &["I I", "III", "GFG"], &[('I', IRON_INGOT), ('F', FURNACE as Id), ('G', granit)], FRITEUSE as Id, 1);
+    add(v, &["SSS", "FFF", "SSS"], &[('S', STICK), ('F', STRING)], SECHOIR as Id, 1);
+    add(v, &["II ", "IC ", "PPP"], &[('I', IRON_INGOT), ('C', COTON_FIL), ('P', ANY_PLANKS)], MACHINE_COUDRE as Id, 1);
+    add(v, &["HIH", "HIH", "HBH"], &[('H', hickory), ('I', IRON_INGOT), ('B', BUCKET)], DERRICK as Id, 1);
+}
+
+/// Les plats (O8) : fumes, frits ou seches par les machines, ou montes a l'etabli.
+fn plats(v: &mut Vec<Recipe>) {
+    add_any(v, &[PALOURDES, PALOURDES, PATATE_DOUCE, MILK_BUCKET, BOWL], CHAUDREE, 1);
+    add_any(v, &[HOMARD_CUIT, MILK_BUCKET, SEL], HOMARD_BEURRE, 1);
+    add(v, &["PPP", " S ", " F "], &[('P', APPLE), ('S', SIROP_ERABLE), ('F', FARINE)], TARTE_POMMES, 2);
+    add(v, &["CCC", " S ", " F "], &[('C', COURGE_ROTIE), ('S', SIROP_ERABLE), ('F', FARINE)], TARTE_COURGE, 2);
+    add_any(v, &[BAIES_CANNEBERGE, BAIES_CANNEBERGE, SIROP_ERABLE, BOWL], SAUCE_CANNEBERGES, 1);
+    add_any(v, &[FARINE, FARINE, SAUCISSE, MILK_BUCKET], BISCUITS, 3);
+    add_any(v, &[HARICOTS, HARICOTS, SAUCISSE, BOWL], YEUX_NOIRS, 1);
+    add_any(v, &[COOKED_RICE, SAUCISSE, CRABE_CUIT, TOMATE, PIMENT, BOWL], JAMBALAYA, 1);
+    add_any(v, &[BOEUF_GRILLE, HARICOTS, TOMATE, PIMENT, BOWL], CHILI, 1);
+    add_any(v, &[BISON_GRILLE, HARICOTS, TOMATE, PIMENT, BOWL], CHILI, 1);
+    add_any(v, &[HARICOTS, HARICOTS, BOEUF_SECHE, SIROP_ERABLE, BOWL], HARICOTS_COWBOY, 1);
+    add(v, &["SS"], &[('S', SEMOULE)], GALETTE, 2);
+    add_any(v, &[SEMOULE, SEMOULE, PORC_GRILLE, PIMENT], TAMALES, 2);
+    add_any(v, &[PIMENT, PIMENT, PORC_GRILLE, PATATE_DOUCE, BOWL], RAGOUT_PIMENT, 1);
+    add_any(v, &[MANOOMIN, MANOOMIN, MYRTILLES, BAIES_CANNEBERGE, BOWL], MANOOMIN_BAIES, 1);
+    add(v, &["S", "P"], &[('S', RAW_SAKE), ('P', woods::planks(woods::SEQUOIA) as Id)], SAUMON_PLANCHE, 1);
+    add(v, &[" F ", "TBT", " F "], &[('F', FARINE), ('T', TOMATE), ('B', BOEUF_GRILLE)], HAMBURGER, 2);
+    add(v, &["FSF"], &[('F', FARINE), ('S', SAUCISSE)], HOT_DOG, 1);
+    add(v, &[" F ", "F F", " F "], &[('F', FARINE)], BAGEL, 3);
+    add(v, &["MTM", "FFF"], &[('M', FROMAGE), ('T', TOMATE), ('F', FARINE)], PIZZA, 2);
+    add(v, &["FFF"], &[('F', FARINE)], LEVAIN, 2);
+    add_any(v, &[MIKAN, MIKAN, AVOCAT, BOWL], SALADE_AGRUMES, 1);
+    add_any(v, &[MILK_BUCKET, MYRTILLES, SIROP_ERABLE, TOKKURI], MILK_SHAKE, 1);
+    add_any(v, &[SIROP_ERABLE, WATER_BUCKET, TOKKURI, TOKKURI, TOKKURI], SODA, 3);
+    add(v, &["S", "A", "B"], &[('S', SIROP_ERABLE), ('A', APPLE), ('B', STICK)], POMME_AMOUR, 1);
+    add_any(v, &[SIROP_ERABLE, SIROP_ERABLE, BAIES_CANNEBERGE, MYRTILLES], BONBONS, 8);
+    // Le plat de fete, a partager : la dinde, la sauce, le pain, les tartes.
+    add(v, &["SDS", "PTP", "CCC"], &[('S', SAUCE_CANNEBERGES), ('D', DINDE_ROTIE), ('P', PATATE_DOUCE_ROTIE), ('T', TARTE_COURGE), ('C', PAIN_MAIS)], FESTIN as Id, 1);
+}
+
+/// Les vetements et les vehicules (O7).
+fn habits(v: &mut Vec<Recipe>) {
+    add(v, &[" L ", "LLL"], &[('L', LEATHER)], CHAPEAU, 1);
+    add(v, &["B B", "BBB", "BBB"], &[('B', CUIR_BISON)], MANTEAU_BISON, 1);
+    let bleu = crate::dyes::wool(crate::dyes::BLUE) as Id;
+    add(v, &["BBB", "BNB", "B B"], &[('B', bleu), ('N', COPPER_INGOT)], SALOPETTE, 1);
+    add(v, &["L L", "LNL"], &[('L', LEATHER), ('N', COPPER_INGOT)], SANTIAGS, 1);
+    add_any(v, &[crate::dyes::wool(crate::dyes::YELLOW) as Id, HUILE], TOILE_CIREE, 2);
+    add(v, &["T T", "TTT", "TTT"], &[('T', TOILE_CIREE)], IMPERMEABLE, 1);
+    add(v, &["E E", "EEE"], &[('E', ECORCE_BOULEAU)], CANOE_ECORCE, 1);
+    let blanc = crate::dyes::wool(crate::dyes::WHITE) as Id;
+    add(v, &["WWW", "PCP", "R R"], &[('W', blanc), ('P', ANY_PLANKS), ('C', CHEST as Id), ('R', ROUE_CHARIOT as Id)], CHARIOT_BACHE, 1);
+}
+
+/// Les jeux, les fetes et le carnet (H14 a H17).
+fn fetes(v: &mut Vec<Recipe>) {
+    add(v, &[" L ", "LSL", " L "], &[('L', LEATHER), ('S', STRING)], BALLE, 2);
+    add(v, &["P P", "PPP"], &[('P', crate::dyes::carpet(crate::dyes::WHITE) as Id)], BASE_BASEBALL as Id, 4);
+    add(v, &["  S", " F ", "L  "], &[('S', STICK), ('F', STRING), ('L', LEATHER)], BANJO, 1);
+    add(v, &["VGY"], &[('V', crate::dyes::dye(crate::dyes::PURPLE)), ('G', crate::dyes::dye(crate::dyes::GREEN)), ('Y', crate::dyes::dye(crate::dyes::YELLOW))], COLLIER_PERLES, 4);
+    add(v, &["I I", "I I", "NIN"], &[('I', IRON_INGOT), ('N', IRON_NUGGET)], FER_LANCER, 4);
+    add(v, &["G G", "GGG", " G "], &[('G', GOLD_INGOT)], COUPE as Id, 1);
+    add_any(v, &[BOOK, TURQUOISE], CARNET, 1);
 }
 
 fn croisees(v: &mut Vec<Recipe>) {
@@ -185,6 +312,20 @@ mod tests {
 
     /// Chaque objet neuf s'obtient : d'une recette, du four, d'une bete, d'un bloc, d'un marchand ; chaque famille de
     /// pierre et chaque poste a sa recette.
+    /// O8 : quarante plats au moins, et aucun n'est meilleur que tous les autres : le plus nourrissant ne rassasie pas
+    /// le plus longtemps, et le Japon garde les siens.
+    #[test]
+    fn aucun_plat_n_est_le_meilleur() {
+        let plats: Vec<(Id, (f64, f64))> = crate::apport::objets().filter_map(|id| Some((id, items::meal(id)?))).collect();
+        assert!(plats.len() >= 40, "{} plats", plats.len());
+        let japon = [items::NABE, items::COOKED_MEAT, items::GOLDEN_DAIKON].map(|id| (id, items::meal(id).unwrap()));
+        for (id, (faim, sat)) in &plats {
+            assert!(*faim <= 12.0 && *sat <= 14.4, "{} : {faim} et {sat}", items::name(*id));
+            assert!(plats.iter().chain(&japon).any(|(o, m)| o != id && (m.0 > *faim || m.1 > *sat)), "{} bat tout", items::name(*id));
+            assert!(japon.iter().any(|(_, m)| m.0 > *faim || m.1 > *sat), "{} efface les plats du Japon", items::name(*id));
+        }
+    }
+
     #[test]
     fn rien_n_est_introuvable() {
         let fait = |id: Id| recipes().iter().any(|r| r.out == id);
@@ -193,11 +334,15 @@ mod tests {
         // Ce que rendent les champs et les roches, et la monnaie des marchands.
         let sol = [TURQUOISE, BORAX, SEL, PETROLE, DOLLAR, GRAINS_MAIS, EPI_MAIS, HARICOTS, GRAINES_COURGE, COURGE_FRUIT, GRAINS_BLE, GERBE_BLE, GRAINES_COTON, COTON_FIL, GRAINES_TOURNESOL, TOPINAMBOUR_TUBERCULE, BAIES_CANNEBERGE];
         // Ce qu'on cueille, ce qu'on entaille, ce que donnent la chasse et la peche (lots V4 a V7, V10 a V12).
-        let cueilli = [FIGUE_BARBARIE, COEUR_AGAVE, NOIX_PECAN, AVOCAT, MYRTILLES, TOMATE, PIMENT, GOMBO, ARACHIDES, PATATE_DOUCE, MANOOMIN, SEAU_SEVE, MIKAN, GRAINES_KUZU];
+        let cueilli = [PALOURDES, ECORCE_BOULEAU, PLAN_TELEGRAPHE, BILLET, FIGUE_BARBARIE, COEUR_AGAVE, NOIX_PECAN, AVOCAT, MYRTILLES, TOMATE, PIMENT, GOMBO, ARACHIDES, PATATE_DOUCE, MANOOMIN, SEAU_SEVE, MIKAN, GRAINES_KUZU];
+        let machine: std::collections::HashSet<Id> = crate::usa::machines::RECETTES.iter().map(|r| r.sort).collect();
         for id in OBJETS..OBJETS_END {
-            assert!(fait(id) || four.contains(&id) || betes.contains(&id) || sol.contains(&id) || cueilli.contains(&id), "{} est introuvable", items::name(id));
+            assert!(machine.contains(&id) || fait(id) || four.contains(&id) || betes.contains(&id) || sol.contains(&id) || cueilli.contains(&id), "{} est introuvable", items::name(id));
         }
-        for k in GRANITE_GRIS_TAILLE..CLIN + 16 {
+        for b in FAUTEUIL_BASCULE..BLOCS_END {
+            assert!(fait(b as Id), "{}", items::name(b as Id));
+        }
+        for k in GRANITE_GRIS_TAILLE..=TERRE_CUITE {
             let b = ishi::block(k) as Id;
             let roche = ROCHES.contains(&k);
             assert!(fait(b) || four.contains(&b) || roche, "{}", items::name(b));

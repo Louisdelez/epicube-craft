@@ -16,7 +16,7 @@ impl Betes {
     /// Peint les modeles des creatures qu'on voit, au besoin.
     pub fn charger(&mut self, vues: impl Iterator<Item = u32>) {
         for e in vues {
-            if fiche(e).is_none() {
+            if fiche(e).is_none() && !shared::mobs::d_amerique(e) {
                 continue;
             }
             let Some(((page, x, y), neuve)) = crate::pages::modele(e) else { continue };
@@ -72,6 +72,7 @@ fn brut(e: Espece) -> Option<Vec<Raw>> {
         FEU_DES_MARAIS => feu(&mut v),
         MINEUR_FANTOME => mineur(&mut v),
         HABITANT => habitant(&mut v),
+        _ if shared::mobs::d_amerique(e) => return crate::vehicules_usa::brut(e),
         _ => return crate::betes_terre::brut(e, &mut v).then_some(v),
     }
     Some(v)
@@ -379,6 +380,19 @@ mod tests {
     use glam::Vec3;
 
     /// Chaque creature de pays a son modele, qui tient dans sa case et dans la hauteur de son corps.
+    /// Un modele trop grand pour sa case retombait sur un seul pixel noir : le bateau a aubes etait une ombre.
+    #[test]
+    fn chaque_vehicule_a_ses_couleurs() {
+        use shared::mobs::{CANOE, VOITURE};
+        for e in CANOE..=VOITURE {
+            let (m, px) = peint(e).expect("un modele");
+            let coins: std::collections::HashSet<[u32; 2]> = m.parts.iter().flat_map(|p| &p.uv).map(|u| [u[0].to_bits(), u[1].to_bits()]).collect();
+            assert!(coins.len() >= m.parts.len() * 5, "{e} : {} faces pour {} pieces", coins.len(), m.parts.len());
+            let teintes: std::collections::HashSet<&[u8]> = px.chunks(4).filter(|p| p[3] > 0).collect();
+            assert!(teintes.len() >= 8, "{e} : {} teintes", teintes.len());
+        }
+    }
+
     #[test]
     fn chaque_creature_de_pays_a_son_modele() {
         for e in toutes() {

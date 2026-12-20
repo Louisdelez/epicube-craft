@@ -252,10 +252,16 @@ impl Server {
     pub(crate) fn vehicle_use(&mut self, id: u32, v: u32) {
         let Some(c) = self.clients.get(&id) else { return };
         if c.riding == Some(v) {
-            return self.set_ride(id, None);
+            // La nuit, on s'etend sous la bache du chariot.
+            let dormir = self.sleep_time() && self.mobs.iter().any(|m| m.id == v && m.kind == mk::CHARIOT);
+            self.set_ride(id, None);
+            if dormir {
+                self.sous_la_bache(id);
+            }
+            return;
         }
         let Some(m) = self.mobs.iter().find(|m| m.id == v && m.hp > 0.0) else { return };
-        if c.dead || c.eye().distance(m.pos) > 6.0 {
+        if c.dead || c.eye().distance(m.pos) > mk::portee(m.kind) {
             return;
         }
         match m.kind {
@@ -272,7 +278,7 @@ impl Server {
                 }
             }
             // La fune a malle : on y prend place s'il en reste une, sans etre accroupi ; sinon on ouvre sa malle.
-            mk::CHEST_BOAT => {
+            mk::CHEST_BOAT | mk::CHARIOT | mk::VAPEUR => {
                 if c.sneaking || !crate::bateau::room(m) {
                     self.open_cargo(id, v);
                 } else {

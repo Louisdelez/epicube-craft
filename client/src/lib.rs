@@ -15,9 +15,11 @@ mod lumiere;
 mod atlas;
 mod betes_pays;
 mod betes_terre;
+mod vehicules_usa;
 mod pages;
 mod pixel_pays;
 mod pixel_usa;
+mod pixel_usa_gens;
 mod pixel_usa_terre;
 mod tempete;
 mod audio;
@@ -256,6 +258,12 @@ pub struct Input {
     /// Lettres que viennent de produire des touches : (touche, lettre). Sert a nommer les touches
     /// d'apres le clavier du joueur.
     pub typed: Vec<(KeyCode, String)>,
+}
+
+/// Une phrase du serveur, redite dans la langue du joueur quand les gens d'Amerique la disent (`usa::dits`).
+fn redire(texte: String) -> String {
+    let l = langue::get();
+    shared::usa::dits::traduire(&texte, l, &|m| namae::name(m, l)).unwrap_or(texte)
 }
 
 impl Input {
@@ -1198,6 +1206,21 @@ fn push_kazari_text(out: &mut Vec<Vtx>, back: &mut Vec<Vtx>, d: &shared::kazari:
 
 /// Comme `push_model`, pour une partie des pieces d'un modele.
 #[allow(clippy::too_many_arguments)]
+/// Un vehicule d'Amerique : ses roues tournent du chemin qu'il a fait (`walk`, trois fois la distance).
+fn push_vehicule(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
+    let basis = yaw_basis(yaw);
+    let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+    for p in parts {
+        let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
+        if let Some(r) = vehicules_usa::rayon(p.leg) {
+            q = Quat::from_rotation_x(walk / 3.0 / r) * q;
+        }
+        let center = p.pivot + q * (p.c - p.pivot);
+        let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
+        push_box(out, origin + world(center), axes, Vec3::ZERO, p.h, color, Tex::Faces(&p.uv), light);
+    }
+}
+
 fn push_parts(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
@@ -1210,6 +1233,35 @@ fn push_parts(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32
         let center = p.pivot + q * (p.c - p.pivot);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(center * k), axes, Vec3::ZERO, p.h * k, color, Tex::Faces(&p.uv), light);
+    }
+}
+
+/// Ce que fait un habitant d'Amerique, dans son etat : il salue de la main, il est assis.
+const SALUE: i16 = 1 << 11;
+const ASSIS: i16 = 1 << 12;
+
+/// Un habitant d'Amerique qui salue ou qui est assis.
+#[allow(clippy::too_many_arguments)]
+fn push_gens(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, k: f32, etat: i16, walk: f32, clock: f32, color: [u8; 4], light: [u8; 4]) {
+    let basis = yaw_basis(yaw);
+    let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+    for p in parts.iter().filter(|p| p.plain()) {
+        let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
+        let (bras, droite) = (p.c.y > 0.85, p.c.x < 0.0);
+        if p.leg != 0 {
+            let geste = if bras && droite && etat & SALUE != 0 {
+                // Le bras leve, la main qui va et vient.
+                Quat::from_rotation_z(-2.5 + (clock * 9.0).sin() * 0.28)
+            } else if etat & ASSIS != 0 {
+                // Les jambes devant soi, les mains sur les genoux.
+                Quat::from_rotation_x(if bras { -0.75 } else { -1.35 })
+            } else {
+                Quat::from_rotation_x(walk.sin() * 0.6 * p.leg as f32)
+            };
+            q = geste * q;
+        }
+        let center = p.pivot + q * (p.c - p.pivot);
+        push_box(out, origin + world(center * k), [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)], Vec3::ZERO, p.h * k, color, Tex::Faces(&p.uv), light);
     }
 }
 
@@ -1748,6 +1800,7 @@ fn gear_boxes_posed(walk: f32, pose: &dyn Fn(i8, f32) -> (Quat, f32), gear: [sha
         bx([0.0, 1.69, 0.292], [0.035, 0.02, 0.006], hole, 0);
         bx([0.0, 1.6, 0.292], [0.17, 0.02, 0.006], [106, 100, 96], 0);
     }
+    vetements(gear, &mut bx);
     if let Some([plate, lace, trim]) = look_at(0) {
         if items::armor(gear[0]).is_some_and(|a| a.1 == 0) {
             // Chapeau kasa : un large cone de paille.
@@ -1836,6 +1889,82 @@ fn gear_boxes_posed(walk: f32, pose: &dyn Fn(i8, f32) -> (Quat, f32), gear: [sha
         let col = if head == shared::dokuro::RYUJIN { [64, 176, 126] } else { [150, 92, 62] };
         for (hinge, rot, c, h) in head_parts(head, t) {
             emit(at + hinge * px + rot * (c * px), rot, h * px, col);
+        }
+    }
+}
+
+/// Les vetements d'Amerique (lot O4), portes : dans les memes couleurs que leurs dessins.
+fn vetements(gear: [shared::items::Id; 4], bx: &mut dyn FnMut([f32; 3], [f32; 3], [u8; 3], i8)) {
+    use shared::apport as ap;
+    let deux = [(1.0f32, 1i8), (-1.0, -1)];
+    if gear[0] == ap::CHAPEAU {
+        // Un large bord releve sur les cotes, la calotte pincee, un ruban sombre.
+        let (feutre, ombre, ruban) = ([158, 122, 82], [132, 100, 66], [72, 44, 30]);
+        bx([0.0, 1.95, 0.0], [0.36, 0.018, 0.44], feutre, 0);
+        for s in [-1.0, 1.0] {
+            bx([s * 0.4, 1.985, 0.0], [0.045, 0.035, 0.36], ombre, 0);
+            bx([s * 0.15, 2.23, 0.0], [0.09, 0.035, 0.22], feutre, 0);
+        }
+        bx([0.0, 2.08, 0.0], [0.265, 0.12, 0.265], feutre, 0);
+        bx([0.0, 1.995, 0.0], [0.272, 0.03, 0.272], ruban, 0);
+        bx([0.0, 1.995, 0.275], [0.04, 0.03, 0.006], [226, 182, 76], 0);
+    }
+    if gear[1] == ap::MANTEAU_BISON {
+        // Le poil brun, un col epais, ouvert sur la doublure claire.
+        let (poil, sombre, doux) = ([104, 70, 44], [72, 46, 30], [196, 160, 116]);
+        bx([0.0, 1.07, 0.0], [0.285, 0.43, 0.175], poil, 0);
+        bx([0.0, 1.06, 0.178], [0.05, 0.42, 0.006], doux, 0);
+        bx([0.0, 1.46, 0.0], [0.24, 0.06, 0.2], sombre, 0);
+        bx([0.0, 0.67, 0.0], [0.295, 0.04, 0.185], sombre, 0);
+        for s in [-1.0, 1.0] {
+            bx([s * 0.38, 1.36, 0.0], [0.14, 0.17, 0.14], poil, 0);
+            bx([s * 0.38, 1.18, 0.0], [0.145, 0.03, 0.145], sombre, 0);
+        }
+    }
+    if gear[1] == ap::IMPERMEABLE {
+        // Le cire jaune des marins : long, ses boutons, son capuchon dans le dos.
+        let (cire, pli, bouton) = ([238, 190, 52], [206, 154, 34], [84, 62, 36]);
+        bx([0.0, 1.05, 0.0], [0.28, 0.45, 0.17], cire, 0);
+        bx([0.0, 0.62, 0.0], [0.29, 0.03, 0.18], pli, 0);
+        bx([0.0, 1.05, 0.172], [0.03, 0.44, 0.006], pli, 0);
+        bx([0.0, 1.42, -0.2], [0.2, 0.1, 0.05], pli, 0);
+        for y in [0.85, 1.07, 1.29] {
+            bx([0.06, y, 0.176], [0.02, 0.02, 0.006], bouton, 0);
+        }
+        for s in [-1.0, 1.0] {
+            bx([s * 0.38, 1.36, 0.0], [0.135, 0.17, 0.135], cire, 0);
+            bx([s * 0.38, 1.18, 0.0], [0.14, 0.025, 0.14], pli, 0);
+        }
+    }
+    if gear[2] == ap::SALOPETTE {
+        // La toile bleue, la bavette et ses bretelles, les boutons de laiton, le bas roule.
+        let (jean, couture, laiton) = ([62, 88, 138], [44, 64, 104], [226, 182, 76]);
+        bx([0.0, 0.8, 0.0], [0.268, 0.07, 0.158], jean, 0);
+        if gear[1] == 0 {
+            bx([0.0, 1.06, 0.152], [0.17, 0.2, 0.012], jean, 0);
+            bx([0.0, 1.06, 0.166], [0.08, 0.07, 0.004], couture, 0);
+            for s in [-1.0, 1.0] {
+                bx([s * 0.14, 1.32, 0.153], [0.03, 0.16, 0.01], jean, 0);
+                bx([s * 0.14, 1.12, -0.153], [0.03, 0.36, 0.01], jean, 0);
+                bx([s * 0.14, 1.24, 0.168], [0.022, 0.022, 0.006], laiton, 0);
+            }
+        }
+        for (s, leg) in deux {
+            bx([s * 0.12, 0.55, 0.0], [0.126, 0.18, 0.136], jean, leg);
+            bx([s * 0.12, 0.25, 0.0], [0.126, 0.12, 0.136], jean, leg);
+            bx([s * 0.12, 0.15, 0.0], [0.131, 0.025, 0.141], [128, 156, 196], leg);
+        }
+    }
+    if gear[3] == ap::SANTIAGS {
+        // La tige haute et sa couture claire, le talon, le bout pointu.
+        let (cuir, couture, semelle) = ([128, 70, 38], [224, 180, 120], [66, 36, 22]);
+        for (s, leg) in deux {
+            bx([s * 0.12, 0.2, 0.0], [0.134, 0.15, 0.144], cuir, leg);
+            bx([s * 0.12, 0.24, 0.146], [0.05, 0.08, 0.004], couture, leg);
+            bx([s * 0.12, 0.06, 0.05], [0.12, 0.04, 0.2], cuir, leg);
+            bx([s * 0.12, 0.05, 0.27], [0.06, 0.03, 0.03], cuir, leg);
+            bx([s * 0.12, 0.015, 0.05], [0.125, 0.015, 0.2], semelle, leg);
+            bx([s * 0.12, 0.02, -0.12], [0.1, 0.03, 0.05], semelle, leg);
         }
     }
 }
@@ -2062,6 +2191,8 @@ pub struct App {
     pub recipes_known: HashSet<shared::items::Id>,
     /// G13 : les objets que l'on sait cuire, et tout ce qui se cuit (relu a l'ouverture d'un four).
     pub smelts_known: HashSet<shared::items::Id>,
+    /// Le four ou la machine ouverte.
+    pub oven: B,
     pub smelt_list: Vec<shared::items::Id>,
     pub book_tab: u8,
     pub book_craftable: bool,
@@ -2627,6 +2758,7 @@ impl App {
             palette_row: 0,
             recipes_known: HashSet::new(),
             smelts_known: HashSet::new(),
+            oven: shared::blocks::FURNACE,
             smelt_list: Vec::new(),
             book_tab: 0,
             book_craftable: false,
@@ -3327,6 +3459,14 @@ impl App {
                         self.chat.open = false;
                     }
                 }
+                // Le carnet de route (H17) : les lignes que le serveur y a vues, dans la langue du joueur.
+                ServerMsg::Carnet { lignes } => {
+                    if self.window == WindowKind::None && !self.dead() {
+                        self.book = Some(livre::BookScreen::open(livre::carnet(&lignes, langue::get()), true, None, 0));
+                        self.sign_edit = None;
+                        self.chat.open = false;
+                    }
+                }
                 ServerMsg::BookTitle { key, title, author } => {
                     self.book_titles.insert(key, (title, author));
                 }
@@ -3443,6 +3583,7 @@ impl App {
                     }
                 }
                 ServerMsg::Chat { text, kind } => {
+                    let text = redire(text);
                     // G111 : la ligne d'un autre joueur qui ne porte pas de signature n'est pas sure (la sienne l'est toujours).
                     let own = chatbox::sender(&text, kind).is_some_and(|n| shared::texte::strip(n) == self.my_name);
                     let tag = if kind == shared::proto::chat::SAY && !own { shared::shuin::NOT_SECURE } else { shared::shuin::SECURE };
@@ -3529,7 +3670,9 @@ impl App {
                     self.ghost = None;
                     self.book_row = 0;
                     if kind == WindowKind::Furnace {
-                        self.smelt_list = shared::recueil::smelt_inputs();
+                        // Le four, ou la machine qu'on vient d'ouvrir : son nom et ses recettes.
+                        self.oven = self.target.map(|(p, _)| self.world.block(p.x, p.y, p.z).0).filter(|b| shared::ro::is_oven(*b)).unwrap_or(shared::blocks::FURNACE);
+                        self.smelt_list = if shared::apport::machine_de(self.oven) { shared::usa::machines::entrees(self.oven) } else { shared::recueil::smelt_inputs() };
                         self.book_tab = self.book_tab.min(shared::recueil::OVEN_TABS.len() as u8 - 1);
                     }
                     self.loom_sel = None;
@@ -3668,6 +3811,7 @@ impl App {
                     }
                 }
                 ServerMsg::Info { text } => {
+                    let text = redire(text);
                     self.ext_event("info", vec![shared::script::Val::Str(text.clone())]);
                     self.info = Some((text, 4.0));
                 }
@@ -8190,6 +8334,21 @@ impl App {
             .filter(|(id, m)| m.kind == mk::FURNACE_CART && m.state > 0.0 && (hash(**id as i32, 0, 1, seed) & 0xFFFF) as f32 / 65535.0 < dt * 5.0)
             .map(|(id, m)| (*id, m.shown + Vec3::Y * 0.8))
             .collect();
+        // Les cheminees du train et du bateau a aubes.
+        let mut puffs = puffs;
+        for (id, m) in &self.mobs {
+            let Some(bouches): Option<&[Vec3]> = (match m.kind {
+                mk::LOCOMOTIVE => Some(&[Vec3::new(0.0, 2.95, 2.3)][..]),
+                mk::VAPEUR => Some(&[Vec3::new(1.15, 6.5, 3.05), Vec3::new(-1.15, 6.5, 3.05)][..]),
+                _ => None,
+            }) else { continue };
+            let basis = yaw_basis(m.yaw);
+            for (k, o) in bouches.iter().enumerate() {
+                if (hash(*id as i32, k as i32, 3, seed) & 0xFFFF) as f32 / 65535.0 < dt * 7.0 {
+                    puffs.push((id.wrapping_mul(7) + k as u32, m.shown + basis[0] * o.x + basis[1] * o.y + basis[2] * o.z));
+                }
+            }
+        }
         for (id, at) in puffs {
             let drift = |k: i32| ((hash(id as i32, k, 2, seed) & 0xFFFF) as f32 / 65535.0 - 0.5) * 0.4;
             self.particles.push(Particle { pos: at, vel: Vec3::new(drift(0), 0.8, drift(1)), life: 1.4, tile: t::BASALT, grav: -0.4, tint: None, var: 0, start: 0.0 });
@@ -9185,7 +9344,7 @@ impl App {
         let veiled = |m: &MobView| m.kind == mk::KITSUNE_TSUKI && m.state > 0.0 && (m.state as i16) & shared::kyojin::SHOWN_INVISIBLE != 0;
         let mut doubles: Vec<MobView> = Vec::new();
         // Les modeles des creatures de mods que l'on a autour de soi.
-        self.betes.charger(self.mobs.values().map(|m| m.skin).filter(|s| *s != 0));
+        self.betes.charger(self.mobs.values().map(|m| if mk::d_amerique(m.kind) { m.kind } else { m.skin }).filter(|s| *s != 0));
         if let Some(mods) = self.mods.as_mut() {
             mods.charger_modeles(self.mobs.values().map(|m| m.skin).filter(|s| *s != 0));
         }
@@ -9336,6 +9495,11 @@ impl App {
                     }
                 }
             }
+            // Le train de la pleine lune est pale et luit.
+            if matches!(m.kind, mk::LOCOMOTIVE | mk::VOITURE) && m.state > 0.0 {
+                l[1] = l[1].max(150);
+                col = [150, 190, 236, 255];
+            }
             // Une creature de mod peut avoir son propre modele ; sinon, celui de sa creature de base (les
             // chariots et les barques derives prennent celui du chariot ou de la barque).
             if betes_pays::fantome(m.skin) {
@@ -9347,7 +9511,7 @@ impl App {
                 let t = self.clock as f32 * 1.3 + m.phase;
                 l[1] = l[1].max((t.sin().max(0.0).powf(0.6) * 255.0) as u8);
             }
-            let own = self.betes.modele(m.skin).or_else(|| self.mods.as_ref().and_then(|mods| mods.modele(m.skin)));
+            let own = self.betes.modele(if mk::d_amerique(m.kind) { m.kind } else { m.skin }).or_else(|| self.mods.as_ref().and_then(|mods| mods.modele(m.skin)));
             // Un compagnon : sa robe teinte son pelage ; assis ou couche, il se tasse et ne marche plus ; l'okami en
             // colere s'assombrit.
             let pet = (mk::tamable(m.kind) && m.kind != mk::MEJIRO).then(|| m.state.max(0.0) as i16);
@@ -9432,12 +9596,17 @@ impl App {
             // Le villageois porte son metier : tablier, ruban, accessoire, insigne de son niveau (son etat).
             if m.kind == mk::VILLAGER && m.state > 0.0 && !m.baby {
                 let habitant = m.skin == shared::usa::betes::HABITANT;
+                // Assis sous son porche (son etat) : le buste descend a la hauteur du siege, les jambes devant.
+                if (m.state as i16) & ASSIS != 0 {
+                    origin -= Vec3::Y * 0.66;
+                    walk = 0.0;
+                }
                 let mut atours = betes_pays::atours(m.metier, ((m.state as i16) >> 4 & 7) as u8, !habitant);
                 if !habitant {
                     atours.extend(models::folk_boxes(m.state as i16));
                 }
                 for (c, h, col) in atours {
-                    push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
+                    push_box(&mut ents, origin, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
                 }
             }
             // Le Nio : ses fissures, le lycoris qu'il tend (son etat).
@@ -9493,6 +9662,10 @@ impl App {
                 }
             }
             // Le zabuton : l'etoffe a sa couleur (son etat).
+            // L'assise d'un fauteuil ne se voit pas : le fauteuil suffit.
+            if m.kind == mk::ZABUTON && m.state > 100.0 {
+                continue;
+            }
             if m.kind == mk::ZABUTON && own.is_none() {
                 let rgb = shared::dyes::RGB[(m.state.max(0.0) as usize).min(15)];
                 for (i, s) in [16, 8, 0].into_iter().enumerate() {
@@ -9629,6 +9802,10 @@ impl App {
                 push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = models.get(mk::YOROI_KAKE as usize).filter(|_| m.kind == mk::YOROI_KAKE && own.is_none()) {
                 push_yoroi(&mut ents, model, shapes, m, origin, k, col, l);
+            } else if let Some(model) = own.filter(|_| mk::d_amerique(m.kind)) {
+                push_vehicule(&mut ents, &model.parts, origin, m.yaw, walk, col, l);
+            } else if let Some(model) = own.filter(|_| m.skin == shared::usa::betes::HABITANT && m.state > 0.0 && (m.state as i16) & (ASSIS | SALUE) != 0) {
+                push_gens(&mut ents, &model.parts, origin, m.yaw, k, m.state as i16, walk, self.clock as f32, col, l);
             } else if let Some(model) = own.filter(|_| shared::usa::faune::propre(m.skin)) {
                 // Les betes sauvages d'Amerique : leurs ailes, leur queue, leurs postures.
                 let pose = betes_terre::Pose::de(m.skin, m.state.max(0.0) as i16, walk, self.clock as f32, m.phase);

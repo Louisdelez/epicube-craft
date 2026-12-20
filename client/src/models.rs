@@ -3874,7 +3874,7 @@ pub fn bake(img: &mut Img, index: usize, parts: &[Raw]) -> Model {
 /// La meme, dans la case qu'on lui donne (son coin, sa hauteur) ; `index` seme ses meches.
 pub fn bake_at(img: &mut Img, (ox, oy): (usize, usize), tall: usize, index: usize, parts: &[Raw]) -> Model {
     // Meme finesse que les blocs (32 pixels par bloc) si le modele tient dans sa case, sinon moins.
-    let rects = [32.0, 24.0, 16.0, 12.0, 8.0, 6.0, 4.0]
+    let rects = [32.0, 24.0, 16.0, 12.0, 8.0, 6.0, 4.0, 3.0, 2.0, 1.0]
         .into_iter()
         .find_map(|d| pack(parts, d, tall))
         .unwrap_or_else(|| vec![[[0, 0, 1, 1]; 6]; parts.len()]);

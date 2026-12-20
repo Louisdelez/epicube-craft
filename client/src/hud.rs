@@ -195,7 +195,7 @@ impl App {
         self.smelt_list
             .iter()
             .copied()
-            .filter(|i| self.smelts_known.contains(i))
+            .filter(|i| shared::apport::machine_de(self.oven) || self.smelts_known.contains(i))
             .filter(|i| self.book_tab == 0 || shared::recueil::oven_tab(*i) == self.book_tab)
             .filter(|i| !self.book_craftable || items::find_slot(&self.inv, *i).is_some())
             .collect()
@@ -839,9 +839,11 @@ impl App {
         ui.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.02, 0.55]);
         let [px, py, pw, ph] = l.panel;
         ui.bevel(px, py, pw, ph, s, PANEL, PANEL_LIGHT, PANEL_DARK);
+        let nom_machine = items::name(self.oven as items::Id);
         let title = match self.window {
             WindowKind::Inventory => "Inventaire",
             WindowKind::Table => "Établi",
+            WindowKind::Furnace if shared::apport::machine_de(self.oven) => nom_machine.as_str(),
             WindowKind::Furnace => "Four",
             WindowKind::Chest => "Coffre",
             WindowKind::BigChest => "Grand tansu",
@@ -1460,7 +1462,7 @@ impl App {
                     (false, false) => SLOT,
                 };
                 ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, bg, PANEL_DARK, PANEL_LIGHT);
-                let out = craft::smelt(*id).unwrap_or(*id);
+                let out = shared::ro::donne(self.oven, *id).map_or_else(|| craft::smelt(*id).unwrap_or(*id), |r| r.0);
                 let a = if ok { 1.0 } else { 0.4 };
                 ui.icon(x + s, y + s, cell - 2.0 * s, out, [a, a, a, 1.0]);
                 if hover {

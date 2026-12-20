@@ -5,7 +5,8 @@
 //! contrees il se fonde et ce qu'il batit ; en ajouter une, c'est ajouter une ligne a `SORTES` et ses maquettes. Chaque
 //! batiment est une maquette peinte une fois dans son propre repere (x le long de la rue, z en s'en eloignant), tournee
 //! et posee d'un bloc sur le sol, qui s'y adapte.
-use super::contrees::*;
+use super::contrees::{MANOOMIN, *};
+use super::{bourgs, cite, haltes, nations};
 use crate::apport::*;
 use crate::blocks::*;
 use crate::chunk::{idx, Chunk, H};
@@ -26,66 +27,166 @@ use std::rc::Rc;
 pub struct Sorte {
     pub nom: &'static str,
     pub contrees: &'static [Pays],
+    /// Sa part quand plusieurs sortes veulent la meme contree.
+    part: u32,
+    /// Le sol de ses rues (un bloc sur sept est le second), et ses lampes.
+    rue: [B; 2],
+    lampe: Lampe,
+    /// Le sol s'aplanit sous elle tout entiere : la grande ville (voir `cite`).
+    plat: bool,
+    /// Un village des nations : il ne se fonde que si `nations::OUVERTES` le veut.
+    nation: bool,
     batir: fn(&mut Chantier),
 }
 
-pub static SORTES: &[Sorte] = &[Sorte { nom: "ville de la prairie", contrees: &[HERBES_HAUTES, HERBES_COURTES, DUNES_HERBEUSES, TEXAS, SAVANE], batir: prairie }];
+impl Sorte {
+    pub fn nation(&self) -> bool {
+        self.nation
+    }
+
+    /// Son mot dans la commande /localiser : le nom, sans accents ni espaces.
+    pub fn mot(&self) -> String {
+        self.nom.to_lowercase().chars().map(|c| match c {
+            'é' | 'è' | 'ê' => 'e',
+            'â' | 'à' => 'a',
+            'ô' => 'o',
+            'ï' => 'i',
+            ' ' | '-' | '\'' => '_',
+            c => c,
+        }).collect()
+    }
+
+    pub fn plat(&self) -> bool {
+        self.plat
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Lampe {
+    /// Une lanterne sur un poteau.
+    Poteau,
+    /// Le reverbere de fonte.
+    Reverbere,
+    /// Une lanterne sous une potence rouge : les quartiers d'Asie.
+    Potence,
+    Aucune,
+}
+
+const TERRE: [B; 2] = [crate::tsuika::MICHI, GRAVEL];
+const PAVES: [B; 2] = [ishi::NEUVES + (ishi::GRANITE_GRIS_TAILLE - ishi::SEVENTH) as B * 4, ishi::NEUVES + (ishi::GRANITE_GRIS - ishi::SEVENTH) as B * 4];
+const HERBE: [B; 2] = [GRASS, crate::tsuika::MICHI];
+const ASPHALTE: [B; 2] = [BITUME, BITUME];
+
+const fn sorte(nom: &'static str, contrees: &'static [Pays], part: u32, rue: [B; 2], lampe: Lampe, batir: fn(&mut Chantier)) -> Sorte {
+    Sorte { nom, contrees, part, rue, lampe, plat: false, nation: false, batir }
+}
+
+/// La sorte d'un petit lieu isole (voir `haltes`).
+pub(super) const fn lieu(nom: &'static str, contrees: &'static [Pays]) -> Sorte {
+    sorte(nom, contrees, 1, TERRE, Lampe::Aucune, |_| {})
+}
+
+const fn nation(nom: &'static str, contrees: &'static [Pays], rue: [B; 2], batir: fn(&mut Chantier)) -> Sorte {
+    Sorte { nation: true, ..sorte(nom, contrees, 6, rue, Lampe::Aucune, batir) }
+}
+
+/// On en ajoute a la fin : le rang d'une sorte la designe (`SORTES[0]` est la prairie).
+pub static SORTES: &[Sorte] = &[
+    sorte("ville de la prairie", &[HERBES_HAUTES, HERBES_COURTES, DUNES_HERBEUSES, TEXAS, SAVANE], 10, TERRE, Lampe::Poteau, prairie),
+    // L'est (H6).
+    sorte("port baleinier", &[MAINE, CAP_DE_SABLE, MARAIS_SALES], 10, PAVES, Lampe::Reverbere, bourgs::port),
+    sorte("village de Nouvelle-Angleterre", &[NOUVELLE_ANGLETERRE, BLANCHES, BOIS_DU_NORD], 10, TERRE, Lampe::Reverbere, bourgs::nouvelle_angleterre),
+    sorte("hameau des Appalaches", &[FUMANTES, CORNOUILLERS, CHENES, PINEDE], 8, HERBE, Lampe::Poteau, bourgs::appalaches),
+    sorte("quartier créole", &[BAYOU, COTE_DU_GOLFE, EVERGLADES, MANGROVE], 10, PAVES, Lampe::Reverbere, bourgs::creole),
+    // L'ouest (H7).
+    sorte("ville du Far West", &[GRAND_BASSIN, PLATEAU_ROUGE, GRAND_CANYON, SONORA, GYPSE_BLANC, VALLEE_BRULANTE, DESERT_DE_SEL, BADLANDS, HERBES_COURTES], 8, TERRE, Lampe::Poteau, bourgs::far_west),
+    sorte("camp de mineurs", &[SAPINS_NOIRS, TREMBLES, PINS_TORDUS, ALPINE, SOMMETS, GRANITE, SEQUOIAS, CASCADES, GEYSERS, MESA], 8, TERRE, Lampe::Poteau, bourgs::mineurs),
+    sorte("rancho", &[CHAPARRAL, COLLINES_DOREES, TEXAS, SONORA], 7, TERRE, Lampe::Poteau, bourgs::rancho),
+    sorte("village de la vallée centrale", &[VALLEE_CENTRALE], 10, TERRE, Lampe::Poteau, bourgs::vallee),
+    sorte("quartier japonais", &[COLLINES_DOREES, COTE_DES_SEQUOIAS, FORET_PLUVIALE], 7, ASPHALTE, Lampe::Potence, bourgs::japantown),
+    sorte("quartier chinois", &[COLLINES_DOREES, COTE_DES_SEQUOIAS], 7, ASPHALTE, Lampe::Potence, bourgs::chinatown),
+    // La grande ville (H8).
+    Sorte { plat: true, ..sorte("ville art déco", &[CHENES, SAVANE, MANOOMIN, GRAND_LAC, NOUVELLE_ANGLETERRE, CORNOUILLERS, HERBES_HAUTES], 4, ASPHALTE, Lampe::Aucune, cite::batir) },
+    // Les nations (H3), fermees tant que leurs lecteurs n'ont pas relu (voir `nations`).
+    nation("village haudenosaunee", &[NOUVELLE_ANGLETERRE, MANOOMIN, GRAND_LAC], HERBE, nations::haudenosaunee),
+    nation("village wampanoag", &[CAP_DE_SABLE, MARAIS_SALES], HERBE, nations::wampanoag),
+    nation("village ojibwé", &[MANOOMIN, BOIS_DU_NORD, GRAND_LAC], HERBE, nations::ojibwe),
+    nation("ville cherokee", &[FUMANTES, CORNOUILLERS], HERBE, nations::cherokee),
+    nation("camp séminole", &[EVERGLADES, MANGROVE], HERBE, nations::seminole),
+    nation("campement lakota", &[HERBES_COURTES, BADLANDS, SAPINS_NOIRS], HERBE, nations::lakota),
+    nation("campement cheyenne", &[HERBES_COURTES, DUNES_HERBEUSES], HERBE, nations::cheyenne),
+    nation("village mandan et hidatsa", &[HERBES_HAUTES, DUNES_HERBEUSES], HERBE, nations::mandan),
+    nation("village pueblo", &[MESA, PLATEAU_ROUGE, GYPSE_BLANC], TERRE, nations::pueblo),
+    nation("foyers diné", &[PLATEAU_ROUGE, GRAND_CANYON, MESA], TERRE, nations::dine),
+    nation("village makah", &[FORET_PLUVIALE], HERBE, nations::makah),
+    nation("village chinook", &[FORET_PLUVIALE, CASCADES], HERBE, nations::chinook),
+];
 
 /// Les cases du placement : un essai par case de 34 chunks, comme au Japon.
 const CASES: Set = Set { name: "villages des USA", spacing: 34, separation: 8, salt: 0x0A5A_1870, spread: Spread::Linear, frequency: 1.0, exclusion: None };
 /// Jusqu'ou un village s'etend autour de sa place.
-const RAYON: i32 = 84;
+pub(super) const RAYON: i32 = 84;
 
 /// Le coffre d'une maison d'Amerique (voir `gen::chest_loot`).
 pub const COFFRE: u8 = 26;
+/// Ceux des petits lieux : la cale d'un baleinier, la cabane d'un trappeur, le coeur du labyrinthe.
+pub const COFFRE_BALEINIER: u8 = 28;
+pub const COFFRE_TRAPPEUR: u8 = 29;
+pub const COFFRE_LABYRINTHE: u8 = 30;
 
 // ---------------------------------------------------------------- les maquettes
 
-type Case = Option<(B, u8)>;
+pub(super) type Case = Option<(B, u8)>;
 
 /// Un batiment dans son repere : la facade est en z = 0 et regarde vers les z negatifs ; y = 0 remplace le dessus du sol.
 pub struct Maquette {
-    dim: [i32; 3],
-    cases: Vec<Case>,
+    pub dim: [i32; 3],
+    pub(super) cases: Vec<Case>,
     /// L'enseigne (la case du panneau, son texte).
-    textes: Vec<([i32; 3], &'static str)>,
-    betes: Vec<([i32; 3], Espece)>,
+    pub(super) textes: Vec<([i32; 3], &'static str)>,
+    pub(super) betes: Vec<([i32; 3], Espece)>,
     /// Le metier qu'on y exerce.
-    metier: Option<Metier>,
+    pub(super) metier: Option<Metier>,
+    /// La famille de son toit.
+    pub(super) toit: usize,
+    /// De combien de blocs il descend sous la rue (le metro).
+    pub(super) creux: i32,
+    /// Il n'a pas de fondations : un pont, une epave.
+    pub(super) leger: bool,
 }
 
-const X: u8 = 0;
-const MX: u8 = 1;
-const Z: u8 = 2;
-const MZ: u8 = 3;
+pub(super) const X: u8 = 0;
+pub(super) const MX: u8 = 1;
+pub(super) const Z: u8 = 2;
+pub(super) const MZ: u8 = 3;
 
-const CHENE: w::Essence = w::CHENE_BLANC;
+pub(super) const CHENE: w::Essence = w::CHENE_BLANC;
 
 impl Maquette {
-    fn new(l: i32, h: i32, p: i32) -> Maquette {
-        Maquette { dim: [l, h, p], cases: vec![None; (l * h * p) as usize], textes: vec![], betes: vec![], metier: None }
+    pub(super) fn new(l: i32, h: i32, p: i32) -> Maquette {
+        Maquette { dim: [l, h, p], cases: vec![None; (l * h * p) as usize], textes: vec![], betes: vec![], metier: None, toit: BARDEAUX, creux: 0, leger: false }
     }
 
-    fn rang(&self, p: [i32; 3]) -> Option<usize> {
+    pub(super) fn rang(&self, p: [i32; 3]) -> Option<usize> {
         (0..3).all(|k| (0..self.dim[k]).contains(&p[k])).then(|| ((p[1] * self.dim[2] + p[2]) * self.dim[0] + p[0]) as usize)
     }
 
-    fn case(&self, p: [i32; 3]) -> Case {
+    pub(super) fn case(&self, p: [i32; 3]) -> Case {
         self.rang(p).and_then(|k| self.cases[k])
     }
 
-    fn met(&mut self, x: i32, y: i32, z: i32, b: B, m: u8) {
+    pub(super) fn met(&mut self, x: i32, y: i32, z: i32, b: B, m: u8) {
         if let Some(k) = self.rang([x, y, z]) {
             self.cases[k] = Some((b, m));
         }
     }
 
-    fn mets(&mut self, x: i32, y: i32, z: i32, b: B) {
+    pub(super) fn mets(&mut self, x: i32, y: i32, z: i32, b: B) {
         self.met(x, y, z, b, 0);
     }
 
     /// Une boite pleine, bornes comprises.
-    fn plein(&mut self, a: [i32; 3], z: [i32; 3], b: B) {
+    pub(super) fn plein(&mut self, a: [i32; 3], z: [i32; 3], b: B) {
         for y in a[1]..=z[1] {
             for k in a[2]..=z[2] {
                 for x in a[0]..=z[0] {
@@ -96,24 +197,24 @@ impl Maquette {
     }
 
     /// Les quatre murs d'une piece.
-    fn murs(&mut self, a: [i32; 3], z: [i32; 3], b: B) {
+    pub(super) fn murs(&mut self, a: [i32; 3], z: [i32; 3], b: B) {
         self.plein(a, [z[0], z[1], a[2]], b);
         self.plein([a[0], a[1], z[2]], z, b);
         self.plein(a, [a[0], z[1], z[2]], b);
         self.plein([z[0], a[1], a[2]], z, b);
     }
 
-    fn porte(&mut self, x: i32, y: i32, z: i32, e: w::Essence, dir: u8) {
+    pub(super) fn porte(&mut self, x: i32, y: i32, z: i32, e: w::Essence, dir: u8) {
         self.met(x, y, z, w::door(e), dir << DOOR_FACING);
         self.met(x, y + 1, z, w::door(e), dir << DOOR_FACING | DOOR_UPPER);
     }
 
     /// Une lanterne pendue au plafond.
-    fn pend(&mut self, x: i32, y: i32, z: i32) {
+    pub(super) fn pend(&mut self, x: i32, y: i32, z: i32) {
         self.met(x, y, z, LANTERN, 1);
     }
 
-    fn lit(&mut self, x: i32, y: i32, z: i32, dir: u8) {
+    pub(super) fn lit(&mut self, x: i32, y: i32, z: i32, dir: u8) {
         let d = DIRS4[dir as usize];
         self.met(x, y, z, LIT, dir | BED_PAIR);
         self.met(x + d[0], y, z + d[2], LIT, dir | BED_PAIR | BED_HEAD);
@@ -121,16 +222,16 @@ impl Maquette {
 
     /// Un toit a deux pans, faitage le long de x, du bord avant `z0` au bord arriere `z1`, deborde d'un bloc de chaque
     /// cote s'il y a la place ; les pignons se ferment en `mur`.
-    fn toit_x(&mut self, x0: i32, x1: i32, z0: i32, z1: i32, y: i32, mur: B) {
+    pub(super) fn toit_x(&mut self, x0: i32, x1: i32, z0: i32, z1: i32, y: i32, mur: B) {
         let mut k = 0;
         while z0 + k <= z1 - k {
             let (a, b) = (z0 + k, z1 - k);
             for x in x0..=x1 {
                 if a == b {
-                    self.mets(x, y + k, a, forme(BARDEAUX, SLAB));
+                    self.mets(x, y + k, a, forme(self.toit, SLAB));
                 } else {
-                    self.met(x, y + k, a, forme(BARDEAUX, STAIRS), Z);
-                    self.met(x, y + k, b, forme(BARDEAUX, STAIRS), MZ);
+                    self.met(x, y + k, a, forme(self.toit, STAIRS), Z);
+                    self.met(x, y + k, b, forme(self.toit, STAIRS), MZ);
                 }
             }
             for z in a + 1..b {
@@ -146,16 +247,16 @@ impl Maquette {
     }
 
     /// De meme, faitage le long de z.
-    fn toit_z(&mut self, x0: i32, x1: i32, z0: i32, z1: i32, y: i32, mur: B) {
+    pub(super) fn toit_z(&mut self, x0: i32, x1: i32, z0: i32, z1: i32, y: i32, mur: B) {
         let mut k = 0;
         while x0 + k <= x1 - k {
             let (a, b) = (x0 + k, x1 - k);
             for z in z0..=z1 {
                 if a == b {
-                    self.mets(a, y + k, z, forme(BARDEAUX, SLAB));
+                    self.mets(a, y + k, z, forme(self.toit, SLAB));
                 } else {
-                    self.met(a, y + k, z, forme(BARDEAUX, STAIRS), X);
-                    self.met(b, y + k, z, forme(BARDEAUX, STAIRS), MX);
+                    self.met(a, y + k, z, forme(self.toit, STAIRS), X);
+                    self.met(b, y + k, z, forme(self.toit, STAIRS), MX);
                 }
             }
             for x in a + 1..b {
@@ -170,23 +271,23 @@ impl Maquette {
         }
     }
 
-    fn enseigne(&mut self, x: i32, y: i32, z: i32, texte: &'static str) {
+    pub(super) fn enseigne(&mut self, x: i32, y: i32, z: i32, texte: &'static str) {
         self.met(x, y, z, w::wall_sign(CHENE), MZ);
         self.textes.push(([x, y, z], texte));
     }
 }
 
 /// Une forme taillee d'une famille de pierre, ou de bardeaux.
-fn forme(famille: usize, f: u8) -> B {
+pub(super) fn forme(famille: usize, f: u8) -> B {
     ishi::id(famille, f).expect("cette famille a cette forme")
 }
 
-fn clin(c: u8) -> B {
+pub(super) fn clin(c: u8) -> B {
     ishi::block(CLIN + c as usize)
 }
 
 /// Ce que montre l'arriere-boutique d'un metier, et son enseigne.
-fn etalage(m: Metier) -> (&'static str, [B; 4]) {
+pub(super) fn etalage(m: Metier) -> (&'static str, [B; 4]) {
     let rang = (m - crate::registre::PAYS) as usize;
     match rang {
         1 => ("BLACKSMITH", [ANVIL, FURNACE, ishi::block(ishi::TOLE_ONDULEE), TARU]),
@@ -198,13 +299,17 @@ fn etalage(m: Metier) -> (&'static str, [B; 4]) {
         8 => ("ASSAY OFFICE", [GRAVIER_OR, TARU, BLOC_BORAX, BLOC_TURQUOISE]),
         9 => ("DOCTOR", [BOOKSHELF, TARU, BOOKSHELF, crate::dyes::wool(0)]),
         11 => ("TELEGRAPH", [BOOKSHELF, NOTE, TARU, BOOKSHELF]),
+        12 => ("SALOON", [TARU, TARU, TABLE_FERME, TARU]),
+        13 => ("FISH & LOBSTER", [TARU, CASIER_HOMARDS, TARU, CASIER_HOMARDS]),
+        14 => ("MUSIC", [NOTE, BOOKSHELF, TABOURET, NOTE]),
+        15 => ("RAILROAD", [IRON_BLOCK, TARU, w::log(CHENE), TARU]),
         _ => ("OPEN", [TARU; 4]),
     }
 }
 
 /// Une boutique de la grand-rue : un trottoir de bois sous un auvent, une fausse facade plus haute que le toit, le
 /// comptoir et le poste du metier, et derriere, la chambre de qui la tient.
-fn boutique(metier: Metier, couleur: u8, graine: u32) -> Maquette {
+pub(super) fn boutique(metier: Metier, couleur: u8, graine: u32) -> Maquette {
     let f = super::metiers::fiche(metier).expect("un metier des USA");
     let haut = 7 + (graine % 2) as i32;
     let mut q = Maquette::new(9, haut + 2, 12);
@@ -232,6 +337,11 @@ fn boutique(metier: Metier, couleur: u8, graine: u32) -> Maquette {
         q.plein([x, 2, 2], [x, 3, 2], GLASS);
     }
     q.enseigne(4, 3, 1, etalage(metier).0);
+    // Un banc sous l'auvent.
+    if graine & 4 == 0 {
+        q.met(1, 1, 1, crate::apport::BANC, MZ);
+        q.met(2, 1, 1, crate::apport::BANC, MZ);
+    }
     // Le comptoir : le poste au milieu, la lampe au bout.
     for x in 2..=5 {
         q.mets(x, 1, 6, w::planks(w::HICKORY));
@@ -258,7 +368,7 @@ fn boutique(metier: Metier, couleur: u8, graine: u32) -> Maquette {
 }
 
 /// Le saloon : deux niveaux, un balcon, le poele du cuisinier, des tables, un escalier et deux chambres.
-fn saloon(graine: u32) -> Maquette {
+pub(super) fn saloon(graine: u32) -> Maquette {
     let mut q = Maquette::new(13, 13, 14);
     let (bois, mur, cadre) = (w::planks(CHENE), clin([14, 1, 12][(graine % 3) as usize]), clin(0));
     q.plein([0, 0, 0], [12, 0, 13], bois);
@@ -341,7 +451,7 @@ fn saloon(graine: u32) -> Maquette {
 }
 
 /// Une maison de planches : un perron, deux lits a courtepointe, un fourneau et sa cheminee de brique.
-fn maison(couleur: u8, graine: u32) -> Maquette {
+pub(super) fn maison(couleur: u8, graine: u32) -> Maquette {
     let mut q = Maquette::new(11, 11, 11);
     let (bois, mur, coin) = (w::planks(CHENE), clin(couleur), clin(0));
     // La terre nue autour de la maison reste celle du terrain.
@@ -378,6 +488,10 @@ fn maison(couleur: u8, graine: u32) -> Maquette {
     q.pend(5, 3, 6);
     let brique = ishi::block(ishi::BRIQUE_ROUGE);
     q.plein([8, 2, 7], [8, 9, 7], brique);
+    // Sous le porche, de quoi passer la soiree.
+    let siege = if graine & 2 == 0 { crate::apport::FAUTEUIL_BASCULE } else { crate::apport::BANC };
+    q.met(7, 1, 1, siege, MZ);
+    q.met(8, 1, 1, siege, MZ);
     if graine & 1 == 1 {
         // Un jardinet sous la fenetre.
         q.mets(2, 1, 1, crate::flowers::START + (graine >> 3) % 5);
@@ -386,7 +500,7 @@ fn maison(couleur: u8, graine: u32) -> Maquette {
 }
 
 /// Une maison de terre : la prairie n'a pas d'arbres, on empile ses mottes de gazon ; de l'herbe pousse sur le toit.
-fn maison_de_terre() -> Maquette {
+pub(super) fn maison_de_terre() -> Maquette {
     let mut q = Maquette::new(9, 7, 9);
     q.plein([0, 0, 0], [8, 0, 8], crate::tsuika::MICHI);
     q.plein([0, 1, 0], [8, 6, 8], AIR);
@@ -422,7 +536,7 @@ fn maison_de_terre() -> Maquette {
 }
 
 /// L'ecole, blanche, a clocheton : le pupitre devant, des bancs, un poele, et la chambre de l'instituteur.
-fn ecole() -> Maquette {
+pub(super) fn ecole() -> Maquette {
     let mut q = Maquette::new(11, 17, 17);
     let (bois, mur) = (w::planks(CHENE), clin(0));
     q.plein([1, 0, 0], [9, 0, 15], bois);
@@ -476,7 +590,7 @@ fn ecole() -> Maquette {
 }
 
 /// La grange rouge : le foin, la barre d'attache, deux stalles, un lit dans la sellerie ; derriere, le corral.
-fn grange() -> Maquette {
+pub(super) fn grange() -> Maquette {
     use super::betes as bt;
     let mut q = Maquette::new(13, 13, 24);
     let (rouge, blanc, bois) = (clin(14), clin(0), w::planks(CHENE));
@@ -527,7 +641,7 @@ fn grange() -> Maquette {
 }
 
 /// La ferme : le bati du pressoir a graines, un poulailler, et le champ clos de mais, de haricots et de courges.
-fn ferme(graine: u32) -> Maquette {
+pub(super) fn ferme(graine: u32) -> Maquette {
     let mut q = Maquette::new(13, 6, 15);
     champ_dans(&mut q, [0, 4], [12, 14], &[[MAIS, HARICOT, COURGE], [BLE, BLE, BLE]][(graine % 2) as usize]);
     q.plein([0, 1, 0], [12, 5, 3], AIR);
@@ -555,7 +669,7 @@ fn ferme(graine: u32) -> Maquette {
 }
 
 /// Un champ clos, mur, avec sa rigole au milieu.
-fn champ_dans(q: &mut Maquette, a: [i32; 2], z: [i32; 2], semis: &[B; 3]) {
+pub(super) fn champ_dans(q: &mut Maquette, a: [i32; 2], z: [i32; 2], semis: &[B; 3]) {
     q.plein([a[0], 1, a[1]], [z[0], 3, z[1]], AIR);
     let milieu = (a[0] + z[0]) / 2;
     for k in a[1]..=z[1] {
@@ -578,7 +692,7 @@ fn champ_dans(q: &mut Maquette, a: [i32; 2], z: [i32; 2], semis: &[B; 3]) {
     q.met(milieu, 1, a[1], w::gate(CHENE), Z << DOOR_FACING);
 }
 
-fn champ(graine: u32) -> Maquette {
+pub(super) fn champ(graine: u32) -> Maquette {
     let mut q = Maquette::new(13, 4, 13);
     let semis = [[BLE, BLE, BLE], [MAIS, MAIS, MAIS], [MAIS, HARICOT, COURGE], [TOURNESOL, TOURNESOL, TOURNESOL], [COTON, COTON, COTON]][(graine % 5) as usize];
     champ_dans(&mut q, [0, 0], [12, 12], &semis);
@@ -586,7 +700,7 @@ fn champ(graine: u32) -> Maquette {
 }
 
 /// Le chateau d'eau : une cuve de bois cerclee, sur quatre pieds.
-fn chateau_d_eau() -> Maquette {
+pub(super) fn chateau_d_eau() -> Maquette {
     let mut q = Maquette::new(7, 15, 7);
     let bois = w::planks(CHENE);
     for (x, z) in [(1, 1), (5, 1), (1, 5), (5, 5)] {
@@ -619,7 +733,7 @@ fn chateau_d_eau() -> Maquette {
 }
 
 /// L'eolienne : un pylone de bois, sa roue de pales et sa queue, qui tire l'eau dans un abreuvoir.
-fn eolienne() -> Maquette {
+pub(super) fn eolienne() -> Maquette {
     let mut q = Maquette::new(7, 16, 7);
     let (pied, pale) = (w::fence(CHENE), w::planks(w::PONDEROSA));
     for y in 1..=10 {
@@ -658,7 +772,7 @@ fn eolienne() -> Maquette {
 }
 
 /// La place : la cloche sous son portique, le puits couvert, un chariot bache, la barre ou l'on attache les chevaux.
-fn place_centrale(graine: u32) -> Maquette {
+pub(super) fn place_centrale(graine: u32) -> Maquette {
     let mut q = Maquette::new(17, 8, 17);
     let sol = crate::tsuika::MICHI;
     for z in 0..17 {
@@ -735,7 +849,7 @@ fn place_centrale(graine: u32) -> Maquette {
 /// Un batiment pose.
 pub struct Bati {
     pub pose: Placed,
-    gabarit: Template,
+    pub(super) gabarit: Template,
     pub maquette: Rc<Maquette>,
 }
 
@@ -747,54 +861,55 @@ pub struct Village {
     /// Les rues : des rectangles (x0, z0, x1, z1) qui suivent le sol.
     pub rues: Vec<[i32; 4]>,
     /// Les reverberes, au bord des rues.
-    lampes: Vec<[i32; 2]>,
+    pub(super) lampes: Vec<[i32; 2]>,
 }
 
 /// Le chantier d'un village : son repere (u le long de la grand-rue, v en travers) et ce qui est deja bati.
-struct Chantier<'a> {
-    seed: Seed,
-    graine: u32,
-    rng: Rng,
-    site: [i32; 2],
-    axe: u8,
-    sol: &'a dyn Fn(i32, i32) -> i32,
-    v: Village,
+pub(super) struct Chantier<'a> {
+    pub(super) seed: Seed,
+    pub(super) graine: u32,
+    pub(super) rng: Rng,
+    pub(super) site: [i32; 2],
+    pub(super) axe: u8,
+    pub(super) sol: &'a dyn Fn(i32, i32) -> i32,
+    pub(super) v: Village,
 }
 
 impl Chantier<'_> {
     /// Du repere du village a celui du monde.
-    fn monde(&self, u: i32, v: i32) -> [i32; 2] {
+    pub(super) fn monde(&self, u: i32, v: i32) -> [i32; 2] {
         let t = transform([u, 0, v], 0, self.axe);
         [self.site[0] + t[0], self.site[1] + t[2]]
     }
 
     /// Le rectangle du monde entre deux coins du repere.
-    fn cadre(&self, a: [i32; 2], b: [i32; 2]) -> [i32; 4] {
+    pub(super) fn cadre(&self, a: [i32; 2], b: [i32; 2]) -> [i32; 4] {
         let (p, q) = (self.monde(a[0], a[1]), self.monde(b[0], b[1]));
         [p[0].min(q[0]), p[1].min(q[1]), p[0].max(q[0]), p[1].max(q[1])]
     }
 
-    fn hauteur(&self, u: i32, v: i32) -> i32 {
+    pub(super) fn hauteur(&self, u: i32, v: i32) -> i32 {
         let p = self.monde(u, v);
         (self.sol)(p[0], p[1])
     }
 
     /// Pose `q`, la facade vers `tour` (0 : vers les v negatifs, puis par quarts de tour), sur le rectangle dont `coin`
     /// est le plus petit coin. `devant` : le point de la rue qu'il regarde. Non si le sol ne s'y prete pas.
-    fn poser(&mut self, q: &Rc<Maquette>, coin: [i32; 2], tour: u8, devant: [i32; 2]) -> bool {
+    pub(super) fn poser(&mut self, q: &Rc<Maquette>, coin: [i32; 2], tour: u8, devant: [i32; 2]) -> bool {
         let (l, p) = if tour % 2 == 0 { (q.dim[0], q.dim[2]) } else { (q.dim[2], q.dim[0]) };
         let bout = [coin[0] + l - 1, coin[1] + p - 1];
         let mer = self.seed.sea();
         let rue = self.hauteur(devant[0], devant[1]);
         let hs = [self.hauteur((coin[0] + bout[0]) / 2, (coin[1] + bout[1]) / 2), self.hauteur(coin[0], coin[1]), self.hauteur(bout[0], bout[1]), self.hauteur(coin[0], bout[1]), self.hauteur(bout[0], coin[1])];
-        if rue <= mer || hs.iter().any(|h| *h < mer || (h - rue).abs() > 9) {
+        if !self.v.sorte.plat && (rue <= mer || hs.iter().any(|h| *h < mer || (h - rue).abs() > 9)) {
             return false;
         }
-        let y = (2 * rue + hs[0]).div_euclid(3).max(mer + 1);
+        let y = if self.v.sorte.plat { self.v.site[1] } else { (2 * rue + hs[0]).div_euclid(3) }.max(mer + 1);
         let c = self.cadre(coin, bout);
         let rot = (tour + self.axe) & 3;
         let hi = [q.dim[0] - 1, q.dim[1] - 1, q.dim[2] - 1];
         let t = transform(hi, 0, rot);
+        let y = y - q.creux;
         let origin = [c[0] - t[0].min(0), y, c[1] - t[2].min(0)];
         let pose = Placed { t: 0, origin, rot, lo: [c[0], y, c[1]], hi: [c[2], y + hi[1], c[3]], depth: 0, seed: self.graine };
         debug_assert_eq!((pose.world(hi)[0], pose.world(hi)[2]), (origin[0] + t[0], origin[2] + t[2]));
@@ -807,7 +922,7 @@ impl Chantier<'_> {
 
     /// Une rangee de lots le long d'une rue : `grande` (la grand-rue) ou la rue en croix ; `sens` : vers quel bout ;
     /// `cote` : de quel cote. Part a `debut` et rend ou elle s'arrete, et les maquettes qui n'ont pas trouve de place.
-    fn rangee(&mut self, grande: bool, sens: i32, cote: i32, debut: i32, recul: i32, lots: Vec<Rc<Maquette>>) -> (i32, Vec<Rc<Maquette>>) {
+    pub(super) fn rangee(&mut self, grande: bool, sens: i32, cote: i32, debut: i32, recul: i32, lots: Vec<Rc<Maquette>>) -> (i32, Vec<Rc<Maquette>>) {
         let (mut k, mut restent) = (debut, Vec::new());
         let mut fin = debut;
         for q in lots {
@@ -844,16 +959,14 @@ impl Chantier<'_> {
 
 /// La ville de la prairie, vers 1870 : dix commerces sur la grand-rue, dont le saloon, des maisons de planches et de
 /// terre, l'ecole, la grange, la ferme, le chateau d'eau et l'eolienne. Les treize metiers y ont chacun leur poste.
-fn prairie(c: &mut Chantier) {
+pub(super) fn prairie(c: &mut Chantier) {
     use super::metiers::tous;
     let g = c.graine;
     let couleurs = [0u8, 4, 3, 8, 5, 12, 11, 0, 13, 1];
-    // La place d'abord : elle borde les quatre rues.
     let place = Rc::new(place_centrale(g));
-    c.poser(&place, [-8, -8], 0, [0, 0]);
     // Les commerces : le marchand a l'angle, les autres dans un ordre tire au sort.
     let a_part = [POSTE_FERMIER, POSTE_ELEVEUR, POSTE_INSTITUTRICE, POSTE_CUISINIER, POSTE_MARCHAND];
-    let mut metiers: Vec<Metier> = tous().filter(|m| !a_part.contains(&super::metiers::fiche(*m).unwrap().poste)).collect();
+    let mut metiers: Vec<Metier> = tous().take(super::metiers::PRAIRIE).filter(|m| !a_part.contains(&super::metiers::fiche(*m).unwrap().poste)).collect();
     for i in (1..metiers.len()).rev() {
         metiers.swap(i, c.rng.range(0, i as i32 + 1) as usize);
     }
@@ -863,6 +976,21 @@ fn prairie(c: &mut Chantier) {
     for k in 0..8 {
         lots.push(Rc::new(if k % 3 == 2 { maison_de_terre() } else { maison(couleurs[(k * 3 + g as usize) % 10], g >> k) }));
     }
+    // La rue en croix : l'ecole et la grange, la ferme et les champs, puis ce qui n'a pas trouve de place.
+    let croix: [Vec<Rc<Maquette>>; 4] = [
+        vec![Rc::new(ecole()), Rc::new(champ(g >> 3))],
+        vec![Rc::new(grange()), Rc::new(eolienne())],
+        vec![Rc::new(ferme(g)), Rc::new(champ(g >> 5)), Rc::new(maison_de_terre())],
+        vec![Rc::new(chateau_d_eau()), Rc::new(maison(0, g)), Rc::new(champ(g >> 7))],
+    ];
+    deux_rues(c, place, lots, croix);
+}
+
+/// Le plan commun des villes et des villages : la place (17 sur 17), la grand-rue et ses `lots` a tour de role des deux
+/// cotes, la rue en croix ; ce qui ne trouve pas de place s'essaie plus loin.
+pub(super) fn deux_rues(c: &mut Chantier, place: Rc<Maquette>, lots: Vec<Rc<Maquette>>, croix: [Vec<Rc<Maquette>>; 4]) {
+    // La place d'abord : elle borde les quatre rues.
+    c.poser(&place, [-8, -8], 0, [0, 0]);
     // Les quatre rangees de la grand-rue, a tour de role.
     let mut rangs: [Vec<Rc<Maquette>>; 4] = Default::default();
     for (k, q) in lots.into_iter().enumerate() {
@@ -876,13 +1004,6 @@ fn prairie(c: &mut Chantier) {
         *b = (*b).max(fin);
         restent.extend(r);
     }
-    // La rue en croix : l'ecole et la grange, la ferme et les champs, puis ce qui n'a pas trouve de place.
-    let croix: [Vec<Rc<Maquette>>; 4] = [
-        vec![Rc::new(ecole()), Rc::new(champ(g >> 3))],
-        vec![Rc::new(grange()), Rc::new(eolienne())],
-        vec![Rc::new(ferme(g)), Rc::new(champ(g >> 5)), Rc::new(maison_de_terre())],
-        vec![Rc::new(chateau_d_eau()), Rc::new(maison(0, g)), Rc::new(champ(g >> 7))],
-    ];
     let mut travers = [20i32, 20];
     let mut dehors = Vec::new();
     for (k, (mut rang, (sens, cote))) in croix.into_iter().zip(cotes).enumerate() {
@@ -937,28 +1058,52 @@ pub fn batir(seed: Seed, sorte: &'static Sorte, x: i32, z: i32) -> Village {
 }
 
 /// La sorte de village qui se fonde ici : la contree la veut, et le sol est assez plat et sec.
-fn fondation(seed: Seed, x: i32, z: i32) -> Option<&'static Sorte> {
+pub(super) fn fondation(seed: Seed, x: i32, z: i32) -> Option<&'static Sorte> {
     let (h0, p) = super::colonne(seed, x, z);
-    let sorte = SORTES.iter().find(|s| s.contrees.contains(&p))?;
+    // Parmi les sortes qui veulent cette contree, au sort, selon leur part.
+    let veulent = || SORTES.iter().filter(|s| s.contrees.contains(&p) && (!s.nation || nations::ouvertes()));
+    let total: u32 = veulent().map(|s| s.part).sum();
+    if total == 0 {
+        return None;
+    }
+    let mut tire = hash(x, 0x7A3, z, seed.n) % total;
+    let sorte = veulent().find(|s| {
+        let a_elle = tire < s.part;
+        tire = tire.wrapping_sub(s.part);
+        a_elle
+    })?;
+    // Les collines de la cote ouest montent davantage, et les terres mouillees du golfe ne sont jamais tout a fait seches :
+    // on y batit quand meme (le sol epouse le village).
+    let pente = if matches!(p, COLLINES_DOREES | COTE_DES_SEQUOIAS | FORET_PLUVIALE | CASCADES | CHAPARRAL) { 30 } else { 18 };
+    let mut mouille = if matches!(p, EVERGLADES | MANGROVE | BAYOU) { 14 } else { 0 };
+    if h0 < seed.sea() - 1 {
+        return None;
+    }
     let (mut bas, mut haut) = (h0, h0);
     for k in -2..=2 {
         for j in -2..=2 {
             let col = super::relief::colonne(seed, x + k * 24, z + j * 24);
             if col.h <= seed.sea() + 1 || col.riviere && k.abs() <= 1 && j.abs() <= 1 {
-                return None;
+                if mouille == 0 {
+                    return None;
+                }
+                mouille -= 1;
             }
             (bas, haut) = (bas.min(col.h), haut.max(col.h));
         }
     }
-    (haut - bas <= 18).then_some(sorte)
+    (haut - bas <= pente).then_some(sorte)
 }
 
 thread_local! {
     static VUS: RefCell<HashMap<(Seed, i32, i32), Option<Rc<Village>>>> = RefCell::default();
 }
 
+/// Le pas des cases du placement.
+pub(super) const PAS: i32 = CASES.spacing * 16;
+
 /// Le village de cette case du placement.
-fn de_la_case(seed: Seed, gx: i32, gz: i32) -> Option<Rc<Village>> {
+pub(super) fn de_la_case(seed: Seed, gx: i32, gz: i32) -> Option<Rc<Village>> {
     if let Some(v) = VUS.with(|c| c.borrow().get(&(seed, gx, gz)).cloned()) {
         return v;
     }
@@ -975,8 +1120,19 @@ fn de_la_case(seed: Seed, gx: i32, gz: i32) -> Option<Rc<Village>> {
     v
 }
 
-/// Les villages qui touchent ce rectangle de colonnes.
+/// Les villages et les petits lieux qui touchent ce rectangle de colonnes.
 pub fn autour(seed: Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Rc<Village>> {
+    let mut v = villes(seed, x0, z0, x1, z1);
+    v.extend(haltes::autour(seed, x0, z0, x1, z1));
+    v.extend(super::voies::autour(seed, x0, z0, x1, z1).iter().flat_map(|v| v.gares.clone()).filter(|g| {
+        let b = &g.batis[0].pose;
+        b.lo[0] - 8 <= x1 && b.hi[0] + 8 >= x0 && b.lo[2] - 8 <= z1 && b.hi[2] + 8 >= z0
+    }));
+    v
+}
+
+/// Les villages seuls.
+pub fn villes(seed: Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Rc<Village>> {
     let pas = CASES.spacing * 16;
     let m = RAYON + 32;
     let mut out = Vec::new();
@@ -993,12 +1149,17 @@ pub fn autour(seed: Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Rc<Village>
 
 /// Le village le plus proche, a `r` blocs au plus.
 pub fn chercher(seed: Seed, x: i32, z: i32, r: i32) -> Option<[i32; 3]> {
+    chercher_sorte(seed, x, z, r, |_| true)
+}
+
+/// Le village le plus proche dont la sorte plait a `veut`.
+pub fn chercher_sorte(seed: Seed, x: i32, z: i32, r: i32, veut: impl Fn(&'static Sorte) -> bool) -> Option<[i32; 3]> {
     let pas = CASES.spacing * 16;
     let (gx, gz) = (x.div_euclid(pas), z.div_euclid(pas));
     let mut mieux: Option<(i64, [i32; 3])> = None;
     for k in 0..=r / pas + 1 {
         for (a, b) in (-k..=k).flat_map(|a| (-k..=k).map(move |b| (a, b))).filter(|(a, b)| a.abs().max(b.abs()) == k) {
-            if let Some(v) = de_la_case(seed, gx + a, gz + b) {
+            if let Some(v) = de_la_case(seed, gx + a, gz + b).filter(|v| veut(v.sorte)) {
                 let d = ((v.site[0] - x) as i64).pow(2) + ((v.site[2] - z) as i64).pow(2);
                 if d <= (r as i64).pow(2) && mieux.is_none_or(|m| d < m.0) {
                     mieux = Some((d, v.site));
@@ -1039,6 +1200,9 @@ pub fn habitants(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], Espece)> {
 impl Village {
     /// Cette colonne est-elle a moins de `m` blocs d'un batiment ou d'une rue ? Rien d'autre n'y pousse.
     pub fn tient(&self, x: i32, z: i32, m: i32) -> bool {
+        if self.sorte.plat && (x - self.site[0]).abs().max((z - self.site[2]).abs()) <= cite::DEMI + m {
+            return true;
+        }
         let dans = |a: [i32; 4]| x >= a[0] - m && z >= a[1] - m && x <= a[2] + m && z <= a[3] + m;
         self.rues.iter().any(|r| dans(*r)) || self.batis.iter().any(|b| dans([b.pose.lo[0], b.pose.lo[2], b.pose.hi[0], b.pose.hi[2]]))
     }
@@ -1050,11 +1214,21 @@ impl Village {
     }
 }
 
+/// Le sol que la ville veut en (x, z), et combien elle y tient : autour de chaque batiment ; sous une grande ville,
+/// partout, et le terrain la rejoint en pente douce.
+fn vise(v: &Village, x: i32, z: i32) -> Option<(i32, f32)> {
+    if !v.sorte.plat {
+        return beard_target(v.batis.iter().map(|b| (&b.pose, &b.gabarit)), x, z);
+    }
+    let d = ((x - v.site[0]).abs().max((z - v.site[2]).abs()) - cite::DEMI).max(0) as f32 / cite::PENTE as f32;
+    (d < 1.0).then(|| (v.site[1], (1.0 - d) * (1.0 - d) * (1.0 + 2.0 * d)))
+}
+
 /// Le terrain qui epouse les batiments : appele quand le sol est pose, avant les plantes. Met `hs` a jour.
 pub fn barbe(c: &mut Chunk, v: &Village, cx: i32, cz: i32, mer: i32, hs: &mut [[i32; 16]; 16]) {
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z) = (cx * 16 + lx as i32, cz * 16 + lz as i32);
-        let Some((t, poids)) = beard_target(v.batis.iter().map(|b| (&b.pose, &b.gabarit)), x, z) else { continue };
+        let Some((t, poids)) = vise(v, x, z) else { continue };
         let h = hs[lz][lx];
         let neuf = ((h as f32 + (t - h) as f32 * poids).round() as i32).clamp(2, H as i32 - 3);
         if neuf == h {
@@ -1085,19 +1259,19 @@ pub fn barbe(c: &mut Chunk, v: &Village, cx: i32, cz: i32, mer: i32, hs: &mut [[
 }
 
 /// La hauteur du sol en (x, z) une fois le terrain venu a la ville (voir `barbe`).
-fn sol_dresse(seed: Seed, v: &Village, x: i32, z: i32) -> i32 {
+pub(super) fn sol_dresse(seed: Seed, v: &Village, x: i32, z: i32) -> i32 {
     let h = super::relief::colonne(seed, x, z).h;
-    beard_target(v.batis.iter().map(|b| (&b.pose, &b.gabarit)), x, z).map_or(h, |(t, poids)| ((h as f32 + (t - h) as f32 * poids).round() as i32).clamp(2, H as i32 - 3))
+    vise(v, x, z).map_or(h, |(t, poids)| ((h as f32 + (t - h) as f32 * poids).round() as i32).clamp(2, H as i32 - 3))
 }
 
 /// Pose sur ce chunk ce qui lui revient du village : les rues, les reverberes, les batiments et leurs fondations.
 pub fn dresser(c: &mut Chunk, seed: Seed, v: &Village, cx: i32, cz: i32, mer: i32, hs: &[[i32; 16]; 16]) {
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z, h) = (cx * 16 + lx as i32, cz * 16 + lz as i32, hs[lz][lx]);
-        if v.rues.iter().any(|r| x >= r[0] && z >= r[1] && x <= r[2] && z <= r[3]) && !v.batis.iter().any(|b| b.pose.covers(x, z)) {
+        if v.rues.iter().any(|r| x >= r[0] && z >= r[1] && x <= r[2] && z <= r[3]) && !v.batis.iter().any(|b| b.maquette.creux == 0 && b.pose.covers(x, z)) {
             let y = h.max(mer);
             // La rue suit le sol ; sur l'eau, un ponton.
-            c.set(lx, y as usize, lz, if h < mer { w::planks(CHENE) } else if hash(x, 0x7A2, z, 5) % 7 == 0 { GRAVEL } else { crate::tsuika::MICHI });
+            c.set(lx, y as usize, lz, if h < mer { w::planks(CHENE) } else { v.sorte.rue[(hash(x, 0x7A2, z, 5) % 7 == 0) as usize] });
             for dy in 1..=3 {
                 c.set(lx, (y + dy) as usize, lz, AIR);
             }
@@ -1110,14 +1284,34 @@ pub fn dresser(c: &mut Chunk, seed: Seed, v: &Village, cx: i32, cz: i32, mer: i3
                 dans && voisin.max(mer) == y + 1
             });
             if plus_haut && !v.lampes.contains(&[x, z]) {
-                c.set(lx, y as usize, lz, GRAVEL);
-                c.set(lx, y as usize + 1, lz, w::slab(CHENE));
+                c.set(lx, y as usize, lz, v.sorte.rue[1]);
+                c.set(lx, y as usize + 1, lz, if v.sorte.rue == PAVES { forme(ishi::GRANITE_GRIS_TAILLE, SLAB) } else { w::slab(CHENE) });
             }
             if v.lampes.contains(&[x, z]) {
-                for dy in 1..=3 {
-                    c.set(lx, (y + dy) as usize, lz, w::fence(CHENE));
+                match v.sorte.lampe {
+                    Lampe::Reverbere => {
+                        c.set(lx, y as usize + 1, lz, REVERBERE);
+                        let i = idx(lx, y as usize + 2, lz);
+                        (c.b[i], c.m[i]) = (REVERBERE, DOOR_UPPER);
+                    }
+                    l => {
+                        let bois = if l == Lampe::Potence { w::fence(w::SAKURA) } else { w::fence(CHENE) };
+                        for dy in 1..=3 {
+                            c.set(lx, (y + dy) as usize, lz, bois);
+                        }
+                        c.set(lx, y as usize + 4, lz, LANTERN);
+                    }
                 }
-                c.set(lx, y as usize + 4, lz, LANTERN);
+            }
+        }
+        if v.sorte.plat {
+            if let Some((sol, pose)) = cite::rue(x - v.site[0], z - v.site[2]) {
+                let y = h.max(mer);
+                c.set(lx, y as usize, lz, sol);
+                for (k, (b, m)) in pose.into_iter().enumerate() {
+                    let i = idx(lx, y as usize + 1 + k, lz);
+                    (c.b[i], c.m[i]) = (b, m);
+                }
             }
         }
         for b in v.batis.iter().filter(|b| b.pose.covers(x, z)) {
@@ -1136,7 +1330,7 @@ pub fn dresser(c: &mut Chunk, seed: Seed, v: &Village, cx: i32, cz: i32, mer: i3
                 }
             }
             // Les fondations, jusqu'au sol.
-            if b.maquette.case(b.pose.local([x, base, z])).is_some() {
+            if b.maquette.creux == 0 && !b.maquette.leger && b.maquette.case(b.pose.local([x, base, z])).is_some() {
                 for y in (2..base).rev().take(14) {
                     let cur = c.get(lx, y as usize, lz);
                     if !matches!(cur, AIR | WATER | LAVA) && solid(cur, 0) {
@@ -1207,10 +1401,11 @@ mod tests {
     /// H2 : les villes de la prairie : on en trouve, chacune a ses treize metiers, une cloche, et un lit pour chacun.
     #[test]
     fn la_ville_de_la_prairie_est_complete() {
+        let prairie = |s: &'static Sorte| std::ptr::eq(s, &SORTES[0]);
         let seed = graine();
         let mut villes = Vec::new();
         for k in 0..60 {
-            let Some(s) = chercher(seed, -3000 - k * 173, (k * 97) % 3000 - 1500, 1600) else { continue };
+            let Some(s) = chercher_sorte(seed, -3000 - k * 253, (k * 197) % 6000 - 3000, 3200, prairie) else { continue };
             if !villes.contains(&s) {
                 villes.push(s);
             }
@@ -1221,7 +1416,7 @@ mod tests {
         for g in 0..12u32 {
             let seed = crate::terre::graine(Seed::current(900 + g), crate::terre::USA);
             for k in 0..14 {
-                let Some(s) = chercher(seed, -2500 - k * 611, (k * 397) % 3000 - 1500, 1600) else { continue };
+                let Some(s) = chercher_sorte(seed, -2500 - k * 611, (k * 397) % 3000 - 1500, 2400, prairie) else { continue };
                 let v = autour(seed, s[0], s[2], s[0], s[2]).into_iter().find(|v| v.site == s).unwrap();
                 let (lits, metiers) = v.compte();
                 if metiers.len() < 13 || lits < 16 {
@@ -1235,10 +1430,11 @@ mod tests {
             let (lits, metiers) = v.compte();
             assert!(lits >= 16 && metiers.len() == 13, "{s:?} : {lits} lits, {} metiers, {} batiments", metiers.len(), v.batis.len());
             let n = releve(seed, &v);
-            for f in crate::usa::metiers::METIERS {
+            for f in &crate::usa::metiers::METIERS[..crate::usa::metiers::PRAIRIE] {
                 assert!(n.get(&f.poste).is_some_and(|n| *n >= 1), "{s:?} : pas de {}", f.nom);
             }
-            assert_eq!((n.get(&LIT), n.get(&CLOCHE)), (Some(&lits), Some(&1)), "{s:?}");
+            // La gare, au bout de la rue, peut avoir son lit a elle.
+            assert!(n.get(&LIT).is_some_and(|n| (lits..=lits + 4).contains(n)) && n.get(&CLOCHE) == Some(&1), "{s:?} : {:?}", n.get(&LIT));
             assert!(v.batis.iter().all(|b| b.pose.lo[1] > seed.sea()));
             let betes: usize = (-6..=6).flat_map(|a| (-6..=6).map(move |b| (a, b))).map(|(a, b)| betes(&v, s[0].div_euclid(16) + a, s[2].div_euclid(16) + b).len()).sum();
             assert!(betes >= 8, "{betes} betes");
@@ -1267,7 +1463,7 @@ mod tests {
         for k in -3..=3 {
             if let Some(s) = chercher(seed, k * 1500, 0, 3000) {
                 let v = autour(seed, s[0], s[2], s[0], s[2]).into_iter().find(|v| v.site == s).unwrap();
-                println!("VILLE {s:?} {:?}", v.batis.iter().map(|b| (b.pose.lo, b.pose.hi, b.maquette.metier.map(crate::trade::profession_name))).collect::<Vec<_>>());
+                println!("VILLE {} {s:?} {:?}", v.sorte.nom, v.batis.iter().map(|b| (b.pose.lo, b.pose.hi, b.maquette.metier.map(crate::trade::profession_name))).collect::<Vec<_>>());
             }
         }
         for p in (0..CONTREES.len() as u32).map(|k| Pays::Autre(crate::registre::PAYS + k)) {

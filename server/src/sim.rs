@@ -296,6 +296,14 @@ impl Server {
                     }
                 }
             }
+            // Un meuble de deux blocs : ses moities se tiennent, et il pose sur quelque chose.
+            _ if shared::usa::meubles::double(b) => {
+                let haut = m & blocks::DOOR_UPPER != 0;
+                let autre = self.world.get(add(p, [0, if haut { -1 } else { 1 }, 0])).is_none_or(|(u, um)| u == b && (um & blocks::DOOR_UPPER != 0) != haut);
+                if !autre {
+                    if haut { self.world.set(p, AIR, 0); } else { self.break_block(p, true); }
+                }
+            }
             // Une grande fleur : la moitie haute suit la basse ; la basse casse (et se ramasse) sans sa moitie haute ou
             // sans sol pour la porter (DoublePlantBlock.updateShape).
             _ if shared::kusa::double(b) => {

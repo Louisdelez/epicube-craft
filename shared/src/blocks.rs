@@ -1889,6 +1889,8 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Pod if b == crate::kekkai::AKARI => false,
         // Le kuhaku se traverse.
         Shape::Pod if b == crate::hinagata::KUHAKU => false,
+        // Une base de baseball, une roue posee contre un mur : on passe.
+        Shape::Pod if matches!(b, crate::apport::BASE_BASEBALL | crate::apport::ROUE_CHARIOT | crate::apport::GIROUETTE) => false,
         // La tokonoma ne retient rien.
         Shape::Pod if crate::tokonoma::is(b) || b == crate::kakejiku::KAKEJIKU => false,
         // Le voile d'un torii allume (bit 1) se traverse ; on s'enfonce dans la neige poudreuse (on ne tient sur son
@@ -1956,6 +1958,11 @@ pub fn sturdy_side(n: B, nm: u8, side: [i32; 3], near: Near) -> bool {
     }
     if shape(n) == Shape::Cube {
         return n != CACTUS;
+    }
+    // Une cloture, un muret, une cloison n'ont jamais une face entiere ; et leur forme depend de leurs voisins : le leur
+    // demander ferait tourner en rond un muret et la cloture d'a cote.
+    if matches!(shape(n), Shape::Fence | Shape::Wall | Shape::Pane) {
+        return false;
     }
     let all = boxes_near(n, nm, true, near);
     let (axis, far) = if side[0] != 0 { (0, side[0] > 0) } else { (2, side[2] > 0) };
@@ -2177,7 +2184,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Fence if collide => arms(0.125, 1.5),
         // Le kakine : un poteau de quatre seiziemes et, vers chaque voisin, deux traverses (les modeles fence_post et
         // fence_side). La palissade de bambou, elle, tend ses cannes sur toute sa hauteur.
-        Shape::Fence if crate::woods::is_fence(b) || b == KURO_FENCE => {
+        Shape::Fence if crate::woods::is_fence(b) || b == KURO_FENCE || b == crate::apport::CLOTURE_RANCH => {
             let mut v = vec![[0.375, 0.0, 0.375, 0.625, 1.0, 0.625]];
             for (k, on) in arm_links(b, near).into_iter().enumerate() {
                 if on {
@@ -2215,6 +2222,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Bamboo => vec![[5.0, 0.0, 5.0, 11.0, 16.0, 11.0].map(|v| v / 16.0)],
         // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
+        Shape::Pod if crate::apport::meuble_de(b) => crate::usa::meubles::boites(b, m, collide),
         Shape::Pod if b == SARU => crate::saru::boxes(m),
         Shape::Pod if b == ISHIKIRI => vec![[0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0]],
         Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
@@ -2369,6 +2377,10 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
             v.push((bx, [tile; 6], true));
         }
         return v;
+    }
+    // Les meubles et les machines des USA.
+    if crate::apport::meuble_de(b) {
+        return crate::usa::meubles::parts(b, m);
     }
     // Le saru-no-koshikake : ses consoles, le chapeau dessus.
     // L'ishikiri-dai : son socle de neuf seiziemes, et la lame de sa scie, dans le sens de son regard.

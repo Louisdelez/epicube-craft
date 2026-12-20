@@ -232,6 +232,10 @@ impl Server {
             return false;
         }
         self.sound(pos, shared::proto::sound::STRIP, 0);
+        // Le bouleau a papier laisse une bande d'ecorce : de quoi faire un canoe.
+        if let Some(ecorce) = shared::usa::machines::ecorce(b) {
+            self.drop_at_block(pos, shared::items::Stack::new(ecorce, 1));
+        }
         self.wear_held(id);
         true
     }

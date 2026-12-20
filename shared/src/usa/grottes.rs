@@ -329,7 +329,7 @@ fn de_la_case(seed: Seed, gx: i32, gz: i32) -> Option<Rc<Grotte>> {
         _ => None,
     };
     // Ni sous un village, ni sous une merveille.
-    let g = g.filter(|g| super::villages::autour(seed, g.boite[0], g.boite[1], g.boite[2], g.boite[3]).is_empty() && super::merveilles::autour(seed, g.boite[0], g.boite[1], g.boite[2], g.boite[3]).is_empty()).map(Rc::new);
+    let g = g.filter(|g| !super::voies::pres(seed, g.boite) && super::villages::autour(seed, g.boite[0], g.boite[1], g.boite[2], g.boite[3]).is_empty() && super::merveilles::autour(seed, g.boite[0], g.boite[1], g.boite[2], g.boite[3]).is_empty()).map(Rc::new);
     VUES.with(|c| {
         let mut c = c.borrow_mut();
         if c.len() > 512 {

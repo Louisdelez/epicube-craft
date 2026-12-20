@@ -1,6 +1,6 @@
 //! Les eaux de l'Amerique (lot T10) : le grand fleuve, du Grand Lac au golfe du Mexique, et les chenaux des bayous. Il
 //! est toujours au niveau de la mer, et sa vallee est large : une barque le descend d'un bout a l'autre.
-use super::regions::{Lieu, Region};
+use super::regions::{Lieu, Region, CYCLE};
 use crate::gen::Seed;
 use crate::util::fbm2;
 
@@ -62,6 +62,119 @@ pub fn creuser(seed: Seed, x: i32, z: i32, l: &Lieu, h: f64) -> (f64, bool) {
     (h, lit)
 }
 
+/// Le fleuve le plus proche : le pays se repete d'est en ouest, et chaque Interieur a le sien. None loin de tout fleuve.
+pub fn fleuve(seed: Seed, x: i32, z: i32) -> Option<i32> {
+    let l = super::regions::lieu(seed, x, z);
+    (l.region == Region::Interieur).then(|| ((super::regions::RIVAGE - x as f64) / CYCLE as f64).floor() as i32)
+}
+
+type Milieux = std::collections::HashMap<(u32, i32, i32), f64>;
+
+thread_local! {
+    /// Les milieux deja cherches : le bateau repasse au meme endroit a chaque tick.
+    static MILIEUX: std::rc::Rc<std::cell::RefCell<Milieux>> = Default::default();
+}
+
+/// Le milieu du fleuve numero `k` a cette latitude.
+pub fn x_du_fleuve(seed: Seed, k: i32, z: f64) -> f64 {
+    let zi = z.floor() as i32;
+    // Entre deux colonnes, on glisse : pas d'a-coups.
+    let milieu = |z: i32| *MILIEUX.with(|m| m.clone()).borrow_mut().entry((seed.n, k, z)).or_insert_with(|| {
+        let but = axe(seed, z as f64);
+        let ecart = |x: f64| {
+            let d = super::regions::lieu(seed, x.round() as i32, z).u - but;
+            if d > CYCLE as f64 / 2.0 { d - CYCLE as f64 } else if d < -CYCLE as f64 / 2.0 { d + CYCLE as f64 } else { d }
+        };
+        let mut x = super::regions::RIVAGE - but - k as f64 * CYCLE as f64;
+        for _ in 0..6 {
+            x += ecart(x) * 0.85;
+        }
+        // La cote ondule : on finit a la main, au plus pres du milieu du lit, sans s'eloigner pour rien.
+        for pas in [8.0, 1.0] {
+            let (la, n) = (x, if pas > 1.0 { 3 } else { 8 });
+            x = (-n..=n).map(|i| la + i as f64 * pas).min_by(|a, b| ecart(*a).abs().total_cmp(&ecart(*b).abs())).unwrap_or(la);
+        }
+        x
+    });
+    // La moyenne de quelques colonnes adoucit les meandres que le bateau suivrait en zigzag.
+    let au = |z: i32| (-4..=4).map(|k| milieu(z + k * 3)).sum::<f64>() / 9.0;
+    let t = z - zi as f64;
+    au(zi) * (1.0 - t) + au(zi + 1) * t
+}
+
+/// Le bateau passe-t-il ici ? De l'eau profonde, large, au niveau de la mer.
+pub fn navigable(seed: Seed, k: i32, z: f64) -> bool {
+    let (x, zi) = (x_du_fleuve(seed, k, z).round() as i32, z.floor() as i32);
+    [-4, 0, 4].iter().all(|o| {
+        let c = super::relief::colonne(seed, x + o, zi);
+        c.h < seed.sea() - 1 && c.eau == seed.sea() && c.lieu.region == Region::Interieur
+    })
+}
+
+/// Le pas des escales, du nord au sud.
+pub const ESCALES: f64 = 384.0;
+
+/// Le numero de l'escale que l'on a passee.
+pub fn escale(z: f64) -> i64 {
+    (z / ESCALES).floor() as i64
+}
+
+/// Le ponton d'une escale : sa rive (la colonne ou il touche terre), s'il y a la de quoi accoster.
+pub fn ponton(seed: Seed, k: i32, n: i32) -> Option<(i32, i32, i32)> {
+    let z = n * ESCALES as i32;
+    let x = x_du_fleuve(seed, k, z as f64).round() as i32;
+    if !navigable(seed, k, z as f64) {
+        return None;
+    }
+    let cote = if crate::util::hash(k, 0xE5C, n, seed.n) & 1 == 0 { 1 } else { -1 };
+    [cote, -cote].into_iter().find_map(|s| (5..44).map(|d| x + s * d).find(|x| super::relief::colonne(seed, *x, z).h >= seed.sea()).map(|rive| (x + s * 4, rive + s * 2, z)))
+}
+
+/// Pose dans ce chunk ce qui lui revient du debarcadere : le tablier sur ses pieux, deux lanternes, un banc, l'ecriteau.
+pub(super) fn debarcadere(c: &mut crate::chunk::Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    use crate::blocks::*;
+    use crate::woods as w;
+    let (x0, z0, mer) = (cx * 16, cz * 16, seed.sea());
+    let n = ((z0 + 8) as f64 / ESCALES).round() as i32;
+    let z = n * ESCALES as i32;
+    if z + 2 < z0 || z - 2 > z0 + 15 {
+        return;
+    }
+    let Some(k) = fleuve(seed, x0 + 8, z) else { return };
+    if (x_du_fleuve(seed, k, z as f64) - (x0 + 8) as f64).abs() > 64.0 {
+        return;
+    }
+    let Some((eau, rive, _)) = ponton(seed, k, n) else { return };
+    let (bois, pieu) = (w::planks(w::CYPRES), w::log(w::CYPRES));
+    let vers = (rive - eau).signum();
+    for d in 0..=(rive - eau).abs() {
+        let x = eau + vers * d;
+        for dz in -2..=2i32 {
+            let zz = z + dz;
+            if !(x0..x0 + 16).contains(&x) || !(z0..z0 + 16).contains(&zz) {
+                continue;
+            }
+            let (lx, lz) = ((x - x0) as usize, (zz - z0) as usize);
+            let h = hs[lz][lx];
+            for y in mer + 1..=mer + 4 {
+                c.set(lx, y as usize, lz, AIR);
+            }
+            c.set(lx, mer as usize, lz, bois);
+            if dz.abs() == 2 && d % 4 == 0 {
+                for y in h + 1..=mer + 1 {
+                    c.set(lx, y as usize, lz, pieu);
+                }
+                if d == 0 || d + 4 > (rive - eau).abs() {
+                    c.set(lx, mer as usize + 2, lz, LANTERN);
+                }
+            }
+            if dz == 1 && (2..=3).contains(&d) {
+                crate::gen::set_m(c, lx, mer as usize + 1, lz, crate::apport::BANC, 2);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::relief::{colonne, Trait};
@@ -71,6 +184,31 @@ mod tests {
     /// Une colonne du fleuve a cette latitude.
     fn sur_le_fleuve(seed: Seed, z: i32) -> i32 {
         (-3600..-1800).min_by_key(|x| ((super::super::regions::lieu(seed, *x, z).u - axe(seed, z as f64)).abs() * 100.0) as i64).unwrap()
+    }
+
+    /// H12 : le bateau suit le fleuve sans a-coups, d'escale en escale, et chacune a son ponton.
+    #[test]
+    fn le_vapeur_va_d_escale_en_escale() {
+        for graine in [7, 2026, 99_173] {
+            let seed = crate::terre::graine(Seed::current(graine), crate::terre::USA);
+            let (mut passe, mut pontons) = (0, 0);
+            for n in 4..20 {
+                let z = n as f64 * ESCALES;
+                let x = sur_le_fleuve(seed, z as i32);
+                let k = fleuve(seed, x, z as i32).expect("un fleuve");
+                let mut avant = x_du_fleuve(seed, k, z);
+                assert!((avant - x as f64).abs() < 12.0, "{avant} {x}");
+                for j in 1..200 {
+                    let x = x_du_fleuve(seed, k, z + j as f64 * 0.5);
+                    assert!((x - avant).abs() < 6.0, "un bond de {avant} a {x}");
+                    avant = x;
+                    passe += navigable(seed, k, z + j as f64 * 0.5) as i32;
+                }
+                // Sur un grand lac, pas de rive a portee : le bateau passe sans s'arreter.
+                pontons += ponton(seed, k, n).is_some() as i32;
+            }
+            assert!(passe > 199 * 16 * 8 / 10 && pontons >= 9, "{passe} {pontons}");
+        }
     }
 
     /// T10 : on met la barque a l'eau pres du Grand Lac, et l'on arrive a la mer sans jamais la porter.

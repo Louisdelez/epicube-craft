@@ -223,7 +223,7 @@ fn placer(seed: Seed, sorte: Sorte, kx: i32, kz: i32) -> Option<Merveille> {
     let angle = (grain >> 8 & 255) as f64 / 255.0 * std::f64::consts::PI;
     // Un rectangle autour d'un pied.
     let autour = |p: [i32; 3], r: i32| [p[0] - r, p[2] - r, p[0] + r, p[2] + r];
-    let libre = |b: [i32; 4]| super::villages::autour(seed, b[0], b[1], b[2], b[3]).is_empty();
+    let libre = |b: [i32; 4]| !super::voies::pres(seed, b) && super::villages::autour(seed, b[0], b[1], b[2], b[3]).is_empty();
     if sorte == Sorte::Chute {
         // Elle tombe dans le grand fleuve, au nord du pays des chenes.
         let nord = kz * CLIMAT as i32 - CLIMAT as i32 / 2;

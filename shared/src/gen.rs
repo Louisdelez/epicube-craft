@@ -4049,6 +4049,52 @@ pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) 
             (items::DIAMOND, 1, 1, 0.06),
         ]
     };
+    // Les petits lieux d'Amerique (H9) : la cale d'un baleinier, la cabane d'un trappeur, le coeur du labyrinthe.
+    let baleinier = {
+        use crate::apport as a;
+        [
+            (a::HARPON, 1, 1, 0.7),
+            (a::DOLLAR, 2, 8, 0.7),
+            (a::PETROLE, 2, 6, 0.6),
+            (items::STRING, 3, 9, 0.5),
+            (items::BONE, 2, 7, 0.5),
+            (a::TOILE_CIREE, 1, 3, 0.4),
+            (items::IRON_INGOT, 1, 5, 0.4),
+            (items::GOLD_INGOT, 1, 3, 0.2),
+            (a::SEL, 2, 6, 0.4),
+            (a::IMPERMEABLE, 1, 1, 0.12),
+            (items::HOIBAN, 1, 1, 0.2),
+        ]
+    };
+    let trappeur = {
+        use crate::apport as a;
+        [
+            (a::FOURRURE, 2, 6, 0.8),
+            (a::CUIR_BISON, 1, 3, 0.5),
+            (a::BOEUF_SECHE, 1, 4, 0.6),
+            (a::PEMMICAN, 1, 3, 0.5),
+            (items::ARROW, 4, 14, 0.6),
+            (a::COUTEAU, 1, 1, 0.35),
+            (a::ECORCE_BOULEAU, 1, 4, 0.4),
+            (items::COAL, 1, 5, 0.4),
+            (a::MANTEAU_BISON, 1, 1, 0.12),
+            (a::ATLAS, 1, 1, 0.1),
+        ]
+    };
+    let labyrinthe = {
+        use crate::apport as a;
+        [
+            (a::EPI_MAIS, 4, 12, 0.9),
+            (a::POP_CORN, 2, 6, 0.6),
+            (a::POMME_AMOUR, 1, 4, 0.6),
+            (a::DOLLAR, 3, 9, 0.7),
+            (a::COURGE_FRUIT, 1, 4, 0.5),
+            (a::BALLE, 1, 2, 0.4),
+            (a::CHAPEAU, 1, 1, 0.3),
+            (items::DIAMOND, 1, 1, 0.12),
+            (items::GOLDEN_DAIKON, 1, 2, 0.4),
+        ]
+    };
     let ancient = table == crate::kurayami::LOOT_CITY;
     let camp_chest = table == st::LOOT_CAMP && dim == SURFACE;
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
@@ -4057,6 +4103,9 @@ pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) 
         (ZENITH, _) => Some(&sky),
         (_, crate::usa::villages::COFFRE) => Some(&usa),
         (_, crate::usa::grottes::COFFRE_MINE) => Some(&mine),
+        (_, crate::usa::villages::COFFRE_BALEINIER) => Some(&baleinier),
+        (_, crate::usa::villages::COFFRE_TRAPPEUR) => Some(&trappeur),
+        (_, crate::usa::villages::COFFRE_LABYRINTHE) => Some(&labyrinthe),
         (_, st::LOOT_HOUSE) => Some(&house),
         (_, st::LOOT_SHRINE) => Some(&shrine),
         (_, st::LOOT_TOMB) => Some(&tomb),

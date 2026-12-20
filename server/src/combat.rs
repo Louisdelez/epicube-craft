@@ -227,6 +227,12 @@ impl Server {
                 let left = st.dur.saturating_sub(1);
                 (dir * 32.0, shared::apport::TOMAHAWK, 7.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
             }
+            shared::apport::BALLE | shared::apport::FER_LANCER => {
+                if !creative {
+                    c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+                }
+                (dir * if st.id == shared::apport::BALLE { 24.0 } else { 14.0 }, st.id, 0.0, (!creative).then(|| Stack::new(st.id, 1)))
+            }
             shared::apport::HARPON => return self.harpon(id),
             _ => return,
         };

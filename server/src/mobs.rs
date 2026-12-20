@@ -397,12 +397,12 @@ impl Mob {
 const PIERCED_PLAYER: u32 = 1 << 31;
 
 pub struct Proj {
-    id: u32,
+    pub(crate) id: u32,
     pub(crate) pos: Vec3,
     pub(crate) vel: Vec3,
     age: f64,
     /// 0 = fleche, 1 = boule de feu, 2 = lance, 3 = kunai.
-    kind: shared::mobs::Espece,
+    pub(crate) kind: shared::mobs::Espece,
     /// Degats ; pour une fleche, ses degats de base (2, plus la Puissance) : elle blesse de
     /// vitesse (en blocs par tick) x base, arrondi au-dessus, comme dans Minecraft.
     dmg: f64,
@@ -859,7 +859,8 @@ impl Server {
 
     /// De meme, pour une seule creature.
     pub(crate) fn mob_msgs_de(&self, m: &Mob) -> impl Iterator<Item = ServerMsg> + use<> {
-        let state = faune::shown_state(m)
+        let state = m.ride.convoi.as_ref().map(|c| c.fantome as i16)
+            .or_else(|| faune::shown_state(m))
             .or_else(|| crate::wagons::shown_state(m))
             .or_else(|| compagnons::shown_state(m))
             .or_else(|| montures::shown_state(m, &self.world))
@@ -1418,7 +1419,7 @@ impl Server {
 
     /// Une creature qui se garde avec le monde (voir `mob_saves`).
     fn kept_on_save(m: &Mob) -> bool {
-        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI);
+        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI | mk::LOCOMOTIVE | mk::VOITURE);
         (!mk::spectral(m.kind) || shared::kazari::is(m.kind)) && !reborn(m.kind) && m.raid.is_none() && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
     }
 
@@ -1853,6 +1854,23 @@ impl Server {
                 }
                 return;
             }
+            // Le chariot bache, les betes qui le tirent, le train et le bateau a aubes (voir `attelage`, `horaires`).
+            if mk::d_amerique(m.kind) && m.kind != mk::CANOE || m.leash.attele.is_some() && m.hp > 0.0 {
+                if m.kind == mk::CHARIOT {
+                    if m.hp <= 0.0 || m.pos.y < -10.0 {
+                        m.dead = true;
+                        return;
+                    }
+                    m.ride.damage = (m.ride.damage - 1.0).max(0.0);
+                    crate::attelage::pas(&ile.srv.world, m, drivers.get(&m.id).map(|d| d.1));
+                }
+                if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.01 {
+                    m.sent = m.pos;
+                    m.sent_yaw = m.yaw;
+                    lane.acts.push(Act::Send(ServerMsg::MobPos { id: m.id, pos: m.pos.to_array(), yaw: m.yaw }));
+                }
+                return;
+            }
             if mk::is_boat(m.kind) {
                 // La barque flotte, glisse, se conduit (voir `bateau`).
                 if m.hp <= 0.0 || m.pos.y < -10.0 {
@@ -1861,7 +1879,9 @@ impl Server {
                 }
                 m.ride.damage = (m.ride.damage - 1.0).max(0.0);
                 let keys = drivers.get(&m.id).map(|d| d.1);
-                let (fall, eject) = crate::bateau::boat_step(&ile.srv.world, &mut m.pos, &mut m.vel, &mut m.yaw, &mut m.ride, keys);
+                // Le canoe d'ecorce est plus leger que la fune.
+                let elan = if m.kind == mk::CANOE { 0.056 } else { 0.04 };
+                let (fall, eject) = crate::bateau::boat_step(&ile.srv.world, &mut m.pos, &mut m.vel, &mut m.yaw, &mut m.ride, keys, elan);
                 if eject {
                     lane.acts.push(Act::Eject(m.id));
                 }
@@ -4928,6 +4948,10 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         if matches!(m.kind, mk::VILLAGER | mk::GYOSHONIN) {
             if c.dead || c.eye().distance(m.pos) > 6.0 {
+                return;
+            }
+            // Les gens d'Amerique : une quete, des bonbons, sinon le commerce (voir `contes`, `fetes`).
+            if self.parler(id, mob_id) || self.quemander(id, mob_id) {
                 return;
             }
             return self.open_trade(id, mob_id);

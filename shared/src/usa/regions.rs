@@ -33,7 +33,7 @@ pub const BANDES: [(Region, i32); 9] = [
 /// La longueur d'une traversee complete.
 pub const CYCLE: i32 = 12_288;
 /// Le rivage de l'Atlantique passe a cette distance a l'est du point de depart.
-const RIVAGE: f64 = 420.0;
+pub(super) const RIVAGE: f64 = 420.0;
 /// Du nord le plus froid au sud le plus chaud.
 pub const CLIMAT: f64 = 4096.0;
 /// Sur quelle largeur deux regions voisines se fondent.

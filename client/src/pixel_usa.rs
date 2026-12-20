@@ -218,6 +218,9 @@ const ADOBES: [&str; 16] = [
 fn mur(fam: usize, f: Tile) -> Art {
     use shared::ishi::*;
     let graine = 6000 + fam as u32 * 8;
+    if let Some(a) = crate::pixel_usa_gens::mur(fam, f) {
+        return a;
+    }
     match fam {
         GRANITE_GRIS => granite(0xA9A8A4, graine),
         GRANITE_GRIS_TAILLE => art::bricks(&MOELLONS, &pierre(0xA3A29E), N, graine),
@@ -402,7 +405,7 @@ fn bloc(b: u32, f: Tile) -> Option<Art> {
     if f >= n.textures as Tile {
         return None;
     }
-    if let Some(a) = crate::pixel_usa_terre::bloc(b, f) {
+    if let Some(a) = crate::pixel_usa_terre::bloc(b, f).or_else(|| crate::pixel_usa_gens::bloc(b, f)) {
         return Some(a);
     }
     let roche = || art::stone(&vec![('d', 0x6E6E70), ('a', 0x7A7A7C), ('b', 0x868688), ('c', 0x949496)], N, 300);
@@ -874,7 +877,7 @@ pub(crate) fn pelure(t: [u32; 3]) -> Art {
 }
 
 fn objet(id: u32) -> Art {
-    if let Some(a) = crate::pixel_usa_terre::objet(id) {
+    if let Some(a) = crate::pixel_usa_terre::objet(id).or_else(|| crate::pixel_usa_gens::objet(id)) {
         return a;
     }
     use ap::*;

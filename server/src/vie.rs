@@ -1,0 +1,105 @@
+//! La memoire du pays des USA : ce que les joueurs y ont fait et que le plan du monde ne sait pas. Un seul fichier,
+//! `gens_usa.json`, a cote du monde ; un champ nouveau s'ajoute sans rien casser.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+const FICHIER: &str = "gens_usa.json";
+
+/// Le nom d'une voie : la case de sa premiere ville, son sens.
+pub(crate) type Nom = shared::usa::voies::Nom;
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub(crate) struct Vie {
+    /// Les trous des voies deja combles : (la voie, le trou).
+    pub trous: BTreeSet<(Nom, usize)>,
+    /// Les voies entierement reparees : le train y roule.
+    pub lignes: BTreeSet<Nom>,
+    /// Le dernier soir ou le train fantome est passe sur une voie.
+    pub fantomes: BTreeMap<String, u64>,
+    /// Le cirque pose dans chaque ville (H12) ; les villes sans terrain pour lui, retenues le temps d'une partie.
+    pub cirques: BTreeMap<String, Pose>,
+    #[serde(skip)]
+    pub cirques_rates: BTreeSet<String>,
+    /// Le vote en cours, le jour de la derniere reunion, le chantier ouvert, ce qui est bati (H13).
+    pub scrutins: BTreeMap<String, Scrutin>,
+    pub reunions: BTreeMap<String, u64>,
+    pub chantiers: BTreeMap<String, Chantier>,
+    pub batis: BTreeMap<String, Vec<(usize, [i32; 4])>>,
+    /// Le decor des fetes ; les cadeaux deja recus (qui, le jour) ; la plus belle prise de la foire (H14).
+    pub fetes: BTreeMap<String, Pose>,
+    pub cadeaux: BTreeMap<String, u64>,
+    pub peches: BTreeMap<String, (String, String, u32)>,
+    /// Le record de rodeo de chacun, en ticks (H15).
+    pub rodeo: BTreeMap<String, u32>,
+    /// Le feu du soir, le jour du dernier conte, les ports ou vit Manzo, les quetes de chacun (H16).
+    pub veillees: BTreeMap<String, Pose>,
+    pub contes: BTreeMap<String, u64>,
+    pub manzos: BTreeSet<String>,
+    pub quetes: BTreeMap<String, BTreeMap<u8, Quete>>,
+    /// Ce que chacun a decouvert (H17) : les cles de `shared::usa::carnet`.
+    pub carnets: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// Des blocs poses pour un temps : le jour, l'emprise, le sol, et chacun d'eux.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub(crate) struct Pose {
+    pub jour: u64,
+    pub rect: [i32; 4],
+    pub y: i32,
+    pub blocs: Vec<shared::usa::ouvrages::Bloc>,
+}
+
+/// Le vote d'un village : les trois projets, la voix de chaque joueur (le projet).
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub(crate) struct Scrutin {
+    pub jour: u64,
+    pub choix: [usize; 3],
+    pub voix: BTreeMap<String, usize>,
+}
+
+/// Le batiment que le village monte : lequel, ou, combien de blocs deja passes, qui a aide.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub(crate) struct Chantier {
+    pub quoi: usize,
+    pub graine: u32,
+    pub coin: [i32; 2],
+    pub y: i32,
+    pub rot: u8,
+    pub rect: [i32; 4],
+    pub pose: usize,
+    pub aide: BTreeMap<String, u32>,
+}
+
+/// Une quete commencee : ce qui est fait, quand elle expire (0 : jamais), si elle est finie.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub(crate) struct Quete {
+    pub fait: u32,
+    pub fin: u64,
+    pub fini: bool,
+}
+
+impl Vie {
+    pub(crate) fn lire(dir: &Option<PathBuf>) -> Vie {
+        dir.as_ref().and_then(|d| disque::lire(&d.join(FICHIER), |b| serde_json::from_slice(b).ok()).ok()).unwrap_or_default()
+    }
+}
+
+impl Server {
+    /// Ecrit la memoire du pays avec la partie.
+    pub(crate) fn save_vie(&self) {
+        let Some(d) = &self.save_dir else { return };
+        if self.vie == Vie::default() && !disque::existe(&d.join(FICHIER)) {
+            return;
+        }
+        if let Ok(texte) = serde_json::to_vec(&self.vie) {
+            disque::ecrire_en_gardant_plus_tard(d.join(FICHIER), texte);
+        }
+    }
+
+    /// Le nom sous lequel le pays se souvient d'un joueur.
+    pub(crate) fn compte_de(&self, id: u32) -> Option<String> {
+        self.clients.get(&id).map(|c| mobs::compagnons::owner_key(&c.account))
+    }
+}

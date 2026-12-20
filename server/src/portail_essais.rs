@@ -668,3 +668,31 @@ fn une_commande_mene_aux_usa() {
     assert_eq!(srv.clients[&1].dim, JAPON);
     assert!(srv.command(1, "J1", "executer dans atlantide lancer tp 0 0 0").is_err_and(|e| e.contains("usa")));
 }
+
+/// O7 : le chariot bache et le canoe passent le portail, chargement et passager compris.
+#[test]
+fn le_chariot_bache_et_le_canoe_passent_charges() {
+    for kind in [mk::CHARIOT, mk::CANOE] {
+        let (mut srv, _rx) = ouvert();
+        srv.clients.get_mut(&1).unwrap().pos = [0.5, 301.0, 0.5];
+        srv.tick_portails();
+        let milieu = Vec3::new(O[0] as f64 + 1.0, O[1] as f64, O[2] as f64 + 0.5);
+        let v = bete(&mut srv, kind, milieu);
+        let poule = bete(&mut srv, mk::CHICKEN, milieu);
+        mob(&mut srv, v).ride.seats = vec![Seat::Mob(poule)];
+        mob(&mut srv, poule).seat = Some(v);
+        let mut caisse: Vec<Slot> = vec![None; 54];
+        caisse[40] = Some(Stack::new(items::KOBAN, 12));
+        if kind == mk::CHARIOT {
+            srv.world.cargo.insert(v, caisse.clone());
+        }
+        srv.tick_portails();
+        srv.enter(USA);
+        assert_eq!((combien(&srv, v), combien(&srv, poule)), (1, 1));
+        assert!(srv.mobs.iter().any(|m| m.id == v), "espece {kind} : de l'autre cote");
+        assert_eq!(mob(&mut srv, v).ride.seats, vec![Seat::Mob(poule)]);
+        if kind == mk::CHARIOT {
+            assert_eq!(srv.world.cargo.get(&v), Some(&caisse));
+        }
+    }
+}

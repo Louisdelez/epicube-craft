@@ -68,6 +68,7 @@ impl Server {
                 if matches!(catch.id, items::RAW_FISH | items::FUGU | items::NETTAIGYO) && self.dim == shared::terre::USA && !shared::gen::pays_at(self.world.graine(), h.pos.x.floor() as i32, h.pos.z.floor() as i32).is_ocean() {
                     catch = Stack::new(if self.rng.range(0, 2) == 0 { shared::apport::POISSON_CHAT } else { shared::apport::ACHIGAN }, 1);
                 }
+                self.peser_la_prise(id, &catch);
                 // La prise vole vers le pecheur (0,1 de l'ecart par tick, un peu vers le haut).
                 let d = me - h.pos;
                 let vel = Vec3::new(d.x * 0.1, d.y * 0.1 + d.length().sqrt() * 0.08, d.z * 0.1) * 20.0;

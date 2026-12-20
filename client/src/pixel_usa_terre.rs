@@ -285,13 +285,13 @@ fn champ(b: u32, f: Tile) -> Option<Art> {
 }
 
 /// Un plat dans son bol : ce qui affleure, sur un bol de bois.
-fn bol(dessus: [&str; 3], pal: &[(char, u32)]) -> Art {
+pub(crate) fn bol(dessus: [&str; 3], pal: &[(char, u32)]) -> Art {
     let mut p: Gamme = vec![('B', 0x5A3E28), ('n', 0xA67C50), ('m', 0x7E5A3A)];
     p.extend_from_slice(pal);
     image(&["", "", dessus[0], dessus[1], dessus[2], ".BnBBBBBBBBBmB", ".BnnnnnnnnnmmB", "..BnnnnnnnmmB", "..BnnnnnnmmmB", "...BnnnnmmmB", "....BBmmmBB", "......BBB"], &p)
 }
 
-fn poisson(id: u32, cuit: bool) -> Art {
+pub(crate) fn poisson(id: u32, cuit: bool) -> Art {
     let chat = matches!(id, ap::POISSON_CHAT | ap::POISSON_CHAT_GRILLE);
     let t: [u32; 4] = match (chat, cuit) {
         (true, false) => [0x9AA0A8, 0x6A727C, 0x444A54, 0xE0DCD0],

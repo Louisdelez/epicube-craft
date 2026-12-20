@@ -306,6 +306,8 @@ La règle `tempetes_destructrices` laisse les tornades casser ce que les joueurs
 
 **La nuit.** L'**épouvantail** fuit le feu et qui tient une torche ; les **hors-la-loi fantômes** vont par trois et tirent à l'arbalète ; le **feu des marais** s'éloigne de qui le suit et aveugle qui le touche ; le **mineur fantôme** frappe trois coups dans la roche : la voûte s'éboule, ou un filon paraît. Les nuits y sont aussi dangereuses qu'au Japon.
 
+**Les villes.** Douze sortes, chacune dans ses contrées : la ville de la prairie, le port baleinier, le village de Nouvelle-Angleterre, le hameau des Appalaches, le quartier créole, la ville du Far West, le camp de mineurs, le rancho, le village de la vallée centrale, le quartier japonais, le quartier chinois et la ville art déco, avec ses gratte-ciel et son métro. `/sagasu structure port_baleinier` (ou un autre nom, sans accents) donne la plus proche.
+
 **La ville de la prairie.** Une grand-rue de boutiques à fausse façade, un saloon à étage, une école et sa cloche, une grange, des fermes et leurs champs, un château d'eau, une éolienne. On y dort dans un **lit à courtepointe**, et treize métiers y commercent, chacun à son poste. On y paie en **dollars d'argent** ; le marchand change un koban contre un dollar, et l'inverse. `/sagasu structure village` donne la plus proche.
 
 | Outil | Ce qu'il fait |
@@ -317,6 +319,55 @@ La règle `tempetes_destructrices` laisse les tornades casser ce que les joueurs
 | Couteau de chasse | plus de cuir et de viande sur les bêtes |
 | Harpon | tire la proie au bout de sa corde, ou vous tire vers le bloc où il se fiche |
 | Batte de hickory | renvoie les projectiles |
+
+**Les petits lieux.** Quinze, entre les villes : phare, baleinier échoué, pont couvert, cabane de trappeur, village des falaises, fort abandonné, ranch, observatoire, labyrinthe de maïs, chariots en cercle, station-service, moulin à eau, tour à eau, grange, épave. Un feu brûle au milieu des chariots en cercle ; l'observatoire dit la lune.
+
+**Les trains.** Des voies relient les villes, avec des trous. Comblez-les de rails : la ligne s'ouvre, et un train s'arrête à chaque gare. Les nuits de pleine lune, un train fantôme y passe à toute vitesse.
+
+**Les bateaux.** Un **bateau à aubes** remonte les grands fleuves de débarcadère en débarcadère ; il faut un billet. Le **canoë d'écorce** est plus rapide que la barque ; le **chariot bâché** s'attelle, porte deux coffres et un lit. Tout cela passe le portail, chargement compris.
+
+**La vie des gens.** Le soir, les habitants s'assoient sous leur porche et vous saluent.
+
+- **La réunion.** Tous les huit jours, la cloche appelle : le village vote son prochain bâtiment (`/voter 1`, `2` ou `3`). Il le bâtit ensuite sous vos yeux. Apportez un bloc sur le chantier : il compte pour quatre.
+- **Le cirque** passe trois jours dans chaque ville, tous les vingt-quatre jours. Il ne pose sa toile que sur un terrain libre, et rend le terrain comme il était.
+- **Les conteurs.** Le soir, près du feu de la place, un habitant raconte John Henry, Paul Bunyan, Johnny Appleseed ou Pecos Bill, puis lance un défi. `/quete` dit où vous en êtes.
+- **Manzō**, au port baleinier, donne deux quêtes qui relient les deux pays : « Deux arbres » et « Le cadeau ».
+
+| Fête (une par pleine lune) | Ce qu'on y fait |
+|---|---|
+| Mardi gras | attraper les colliers |
+| Foire du comté | concourir à la coupe avec une courge, une tarte ou une vache en longe ; pêcher la plus belle prise |
+| Juneteenth | partager le repas |
+| 4 Juillet | regarder le feu d'artifice |
+| Fête des moissons | la soupe des trois sœurs et la danse |
+| Halloween | demander des bonbons aux portes ; les monstres sont plus nombreux, et déguisés |
+| Thanksgiving | la dinde, à la grande table |
+| Noël | le sapin et son paquet |
+
+**Les jeux.** Ils se jouent dans tous les pays.
+
+- **Baseball** : quatre bases en losange, à six blocs ou plus l'une de l'autre. Touchez-en une, batte en main. Trois manches ; des habitants complètent les équipes.
+- **Fers à cheval** : lancez-les au pied d'une clôture ; le premier à 21 points gagne.
+- **Rodéo** : le jeu chronomètre qui tient sur une monture sauvage.
+- **Course** : à cheval, le tour des quatre bases.
+- **Banjo** : il joue sept airs anciens.
+
+**Les machines.**
+
+| Machine | Ce qu'elle fait | Feu |
+|---|---|---|
+| Presse à pommes | cidre, huile | non |
+| Évaporateur | deux sirops par seau de sève | oui |
+| Moulin à maïs | semoule, farine | non |
+| Fumoir | viandes et saumon fumés | oui |
+| Bassine à frire | poulet, poisson, frites, beignets | oui |
+| Claie à sécher | viande séchée, fromage, cuir | non |
+| Machine à coudre | trois toiles par bloc d'étoffe | non |
+| Derrick | du pétrole, posé au-dessus d'un suintement | non |
+
+**Les vêtements.** Le chapeau à large bord épargne la fatigue au soleil, l'imperméable sous la pluie, la salopette au travail ; le manteau de bison tient chaud ; les santiags font aller la monture plus vite. Ils protègent bien moins qu'une armure.
+
+**Le carnet de route** se remplit tout seul : objets, bêtes, plats et lieux, avec leur vraie histoire. Ouvrez-le en main, ou tapez `/carnet`.
 
 **Les recettes croisées** demandent une matière de chaque pays, et se font n'importe où.
 

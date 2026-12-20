@@ -408,7 +408,7 @@ fn mince(id: shared::items::Id) -> bool {
 
 /// Demi-blocs, marches, clotures, kido et nattes : tenus ou poses au sol, ils gardent leur forme.
 fn solid_shape(id: shared::items::Id) -> bool {
-    shared::blocks::is_block_item(id) && matches!(shape(id), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Mat | Shape::Trapdoor | Shape::Shelf)
+    shared::blocks::is_block_item(id) && shared::apport::meuble_de(id) || shared::blocks::is_block_item(id) && matches!(shape(id), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Mat | Shape::Trapdoor | Shape::Shelf)
 }
 
 /// Modele d'un bloc de construction : ses boites, chaque face habillee de la partie de tuile qu'elle couvre.
@@ -416,7 +416,14 @@ pub fn block_model(b: shared::blocks::B) -> Model {
     let near = |dx: i32, dz: i32| if dz == 0 && dx != 0 { b } else { shared::blocks::AIR };
     let e = 0.0004;
     let mut model = Model::default();
-    for k in shared::blocks::boxes(b, 0, false, near) {
+    // Un meuble montre ses pieces, chacune sa matiere ; un bloc, ses boites.
+    let pieces: Vec<shared::blocks::Piece> = if shared::apport::meuble_de(b) {
+        shared::usa::meubles::en_main(b)
+    } else {
+        let tiles = std::array::from_fn(|f| shared::blocks::tile(b, 0, f));
+        shared::blocks::boxes(b, 0, false, near).into_iter().map(|x| (x, tiles, false)).collect()
+    };
+    for (k, tiles, _) in pieces {
         let (mn, mx) = (Vec3::new(k[0], k[1], k[2]), Vec3::new(k[3], k[4], k[5]));
         let c = (mn + mx) / 2.0 - Vec3::splat(0.5);
         let h = (mx - mn) / 2.0;
@@ -430,7 +437,7 @@ pub fn block_model(b: shared::blocks::B) -> Model {
             (1.0 - mx.x, 1.0 - mn.x, 1.0 - mx.y, 1.0 - mn.y),
         ];
         let uv = std::array::from_fn(|f| {
-            let (u0, v0) = crate::atlas::tile_uv(shared::blocks::tile(b, 0, f));
+            let (u0, v0) = crate::atlas::tile_uv(tiles[f]);
             let s = 1.0 / 32.0 - 2.0 * e;
             let (a, b2, c2, d) = spans[f];
             [u0 + e + a * s, v0 + e + c2 * s, u0 + e + b2 * s, v0 + e + d * s]
@@ -625,6 +632,8 @@ pub fn forme(shapes: &Shapes, id: shared::items::Id) -> Option<Forme<'_>> {
         d.clear();
     }
     // La forme d'un bloc compte autant que sa texture : un demi-bloc et ses marches ont la meme.
+    // Un meuble a plusieurs peaux : le modele suit la place de chacune.
+    let place = if shared::apport::meuble_de(id) { shared::usa::meubles::en_main(id).iter().fold(place, |a, p| a.wrapping_mul(31).wrapping_add(crate::pages::place(p.1[0]))) } else { place };
     let m = d.entry((tile, if boites { id } else { 0 }, place, edition)).or_insert_with(|| {
         if boites {
             return std::sync::Arc::new(block_model(id));

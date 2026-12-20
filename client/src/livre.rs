@@ -92,6 +92,27 @@ pub fn fits(text: &str) -> bool {
     text.chars().count() <= PAGE_CHARS && wrap(text).len() <= PAGE_LINES
 }
 
+/// Le carnet de route d'Amerique, mis en pages : un feuillet de garde, puis les lignes, qui ne se coupent jamais.
+pub fn carnet(lignes: &[u16], lang: u8) -> Book {
+    use shared::usa::carnet::LIGNES;
+    let l = (lang as usize).min(2);
+    let garde = ["Carnet de route", "Road journal", "旅の手帳"][l];
+    let mut pages = vec![format!("{garde}\n\n{} / {}", lignes.len(), LIGNES.iter().filter(|x| !x.relire).count())];
+    let mut page = String::new();
+    for t in lignes.iter().filter_map(|k| LIGNES.get(*k as usize)).map(|x| x.texte[l]) {
+        let suite = if page.is_empty() { t.to_string() } else { format!("{page}\n\n{t}") };
+        if page.is_empty() || fits(&suite) {
+            page = suite;
+        } else {
+            pages.push(std::mem::replace(&mut page, t.to_string()));
+        }
+    }
+    if !page.is_empty() {
+        pages.push(page);
+    }
+    Book { title: garde.into(), author: String::new(), pages }
+}
+
 impl BookScreen {
     pub fn open(book: Book, written: bool, lectern: Option<[i32; 3]>, page: u16) -> BookScreen {
         let mut pages = book.pages;
@@ -332,6 +353,26 @@ mod tests {
 
     fn key(pressed: Vec<KeyCode>, text: &str, backspace: u32) -> Input {
         Input { pressed, text: text.to_string(), backspace, ..Default::default() }
+    }
+
+    /// H17 : le carnet tient dans ses pages, et chaque signe des lignes et des phrases d'Amerique a son dessin.
+    #[test]
+    fn le_carnet_de_route_tient_dans_ses_pages() {
+        let _ = crate::atlas::build();
+        use shared::usa::{carnet::LIGNES, dits::DITS};
+        let toutes: Vec<u16> = (0..LIGNES.len() as u16).collect();
+        for lang in 0..3 {
+            let b = carnet(&toutes, lang);
+            for (k, p) in b.pages.iter().enumerate() {
+                assert!(fits(p), "langue {lang}, page {k} : {p}");
+            }
+            assert_eq!(b.pages.iter().skip(1).map(|p| p.split("\n\n").count()).sum::<usize>(), LIGNES.len());
+        }
+        let mut sans = std::collections::BTreeSet::new();
+        for t in LIGNES.iter().flat_map(|l| l.texte).chain(DITS.iter().flatten().copied()) {
+            sans.extend(t.chars().filter(|c| !c.is_whitespace() && crate::font::shape(*c).is_none()));
+        }
+        assert!(sans.is_empty(), "sans dessin : {sans:?}");
     }
 
     #[test]

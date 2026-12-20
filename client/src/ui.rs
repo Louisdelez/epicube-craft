@@ -218,8 +218,15 @@ impl Ui {
         let pt = |p: [f32; 3]| [x + (0.5 + 0.46 * (p[0] - p[2])) * size, y + (0.04 + 0.23 * (p[0] + p[2]) + 0.48 * (1.0 - p[1])) * size];
         // Une palissade montre un troncon, poteau et traverses.
         let near = |dx: i32, dz: i32| if dz == 0 && dx != 0 { b } else { blocks::AIR };
-        let mut parts = blocks::boxes(b, 0, false, near);
-        parts.sort_by(|a, c| (a[1], a[0] + a[2]).partial_cmp(&(c[1], c[0] + c[2])).unwrap_or(std::cmp::Ordering::Equal));
+        let meuble = shared::apport::meuble_de(b);
+        let mut pieces: Vec<blocks::Piece> = if meuble { shared::usa::meubles::en_main(b) } else { blocks::boxes(b, 0, false, near).into_iter().map(|x| (x, std::array::from_fn(|f| blocks::tile(b, 0, f)), false)).collect() };
+        if meuble {
+            // Du plus loin au plus pres de l'oeil, qui regarde le coin (1, 1, 1).
+            pieces.sort_by(|a, c| (a.0[0] + a.0[3] + a.0[2] + a.0[5] + a.0[1] + a.0[4]).total_cmp(&(c.0[0] + c.0[3] + c.0[2] + c.0[5] + c.0[1] + c.0[4])));
+        } else {
+            pieces.sort_by(|a, c| (a.0[1], a.0[0] + a.0[2]).partial_cmp(&(c.0[1], c.0[0] + c.0[2])).unwrap_or(std::cmp::Ordering::Equal));
+        }
+        let parts: Vec<blocks::Box6> = pieces.iter().map(|p| p.0).collect();
         let uvw = Self::white();
         for k in &parts {
             let ring = [[k[0], k[4], k[2]], [k[3], k[4], k[2]], [k[3], k[1], k[2]], [k[3], k[1], k[5]], [k[0], k[1], k[5]], [k[0], k[4], k[5]]].map(pt);
@@ -236,10 +243,10 @@ impl Ui {
                 }
             }
         }
-        for k in &parts {
+        for (k, tiles, _) in &pieces {
             let (x0, y0, z0, x1, y1, z1) = (k[0], k[1], k[2], k[3], k[4], k[5]);
             let face = |ui: &mut Ui, corners: [[f32; 3]; 4], tex: [[f32; 2]; 4], side: usize, shade: f32| {
-                let (u, v) = tile_uv(blocks::tile(b, 0, side));
+                let (u, v) = tile_uv(tiles[side]);
                 let uv = tex.map(|q| [u + q[0].clamp(0.0, 1.0) * e, v + q[1].clamp(0.0, 1.0) * e]);
                 ui.quad4(corners.map(pt), uv, [[shade, shade, shade, 1.0]; 4]);
             };
@@ -260,7 +267,9 @@ impl Ui {
             return;
         }
         let sh = if blocks::is_block_item(id) { blocks::shape(id) } else { Shape::None };
-        if sh == Shape::Cube && tint[0] > 0.9 {
+        if shared::apport::meuble_de(id) && tint[0] > 0.9 {
+            self.shaped(x, y, size, id);
+        } else if sh == Shape::Cube && tint[0] > 0.9 {
             self.cube(x, y, size, id);
         } else if matches!(sh, Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Gate | Shape::Shelf) && tint[0] > 0.9 {
             // En relief ; une natte, vue de biais, ne serait qu'un trait : elle se montre a plat, comme l'echelle.

@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 pub const PLANTED: u32 = 1 << 31;
 
 /// 60 : les bisons, les cordes et l'atlas des USA (`ServerMsg::Corde`, `ServerMsg::Page`, `ServerMsg::Bearings`).
-pub const PROTOCOL_VERSION: u32 = 60;
+pub const PROTOCOL_VERSION: u32 = 61;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -971,6 +971,8 @@ pub enum ServerMsg {
     /// Vague 5 des extensions : le serveur permet-il aux extensions de ses joueurs d'agir (trier, poser, pecher) et
     /// celles marquees « triche » ? La regle `extensions_agissantes`.
     ExtPolicy { actions: bool },
+    /// Le carnet de route s'ouvre : les lignes deja ecrites (leur rang dans `usa::carnet::LIGNES`).
+    Carnet { lignes: Vec<u16> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

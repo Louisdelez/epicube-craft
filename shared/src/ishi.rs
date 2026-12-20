@@ -187,6 +187,12 @@ pub const FAMS: &[Fam] = &[
     usa_bois(29, "clin_vert", "Clin vert", B3),
     usa_bois(30, "clin_rouge", "Clin rouge", B3),
     usa_bois(31, "clin_noir", "Clin noir", B3),
+    // La ville (O4).
+    usa(32, "beton", "Béton", B3, 2.0, 8.0),
+    usa(33, "brique_brune", "Brique brune", B3, 2.0, 6.0),
+    usa(34, "granite_noir", "Granite noir poli", B3, 2.0, 8.0),
+    usa(35, "carreaux_de_metro", "Carreaux de métro", B3, 1.5, 6.0),
+    usa(36, "terre_cuite_vernissee", "Terre cuite vernissée", B3, 1.8, 6.0),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -277,6 +283,11 @@ pub const TOLE_ONDULEE: usize = 82;
 pub const TUILE_RONDE: usize = 83;
 pub const BARDEAUX: usize = 84;
 pub const CLIN: usize = 85;
+pub const BETON: usize = CLIN + 16;
+pub const BRIQUE_BRUNE: usize = CLIN + 17;
+pub const GRANITE_NOIR: usize = CLIN + 18;
+pub const CARREAUX_METRO: usize = CLIN + 19;
+pub const TERRE_CUITE: usize = CLIN + 20;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;

@@ -43,6 +43,8 @@ pub(crate) struct Leash {
     pub to: Option<Tether>,
     /// C'est un lasso (voir `gestes`) : pas de tsuna, une corde plus longue, et seul un joueur le tient.
     pub lasso: bool,
+    /// Elle tire ce chariot, a cette place (voir `attelage`).
+    pub attele: Option<(u32, u8)>,
     /// L'elan de rotation que lui donne la laisse (degres par tick).
     pub spin: f64,
     /// Ou elle va, et a combien de fois sa vitesse, quand la laisse est lache (ce tick).
@@ -254,6 +256,11 @@ impl Server {
             return false;
         }
         let center = body(&self.mobs[ti]).center();
+        // Le chariot : on y attelle les betes que l'on mene ; accroupi et les mains vides, on les detelle.
+        if self.mobs[ti].kind == mk::CHARIOT && self.atteler(p, target) || sneaking && held.is_none() && self.deteler(p, target) {
+            self.leash_sound(center, 0);
+            return true;
+        }
         // Accroupi : les creatures qu'on tient passent a celle-ci (qui ne doit pas etre un petit).
         if sneaking && leashable(&self.mobs[ti]) && self.mobs[ti].age >= 0.0 {
             let mut any = false;
@@ -373,6 +380,10 @@ impl Server {
             // Une creature qui monte dans un vehicule lache sa laisse (Mob.startRiding).
             if m.seat.is_some() || m.hp <= 0.0 || m.dead {
                 self.untie(i, true);
+                continue;
+            }
+            // Attelee, elle est tenue par le timon.
+            if m.leash.attele.is_some() && matches!(t, Tether::Mob(v) if self.mobs.iter().any(|o| o.id == v && o.hp > 0.0)) {
                 continue;
             }
             let b = match self.hold(t) {

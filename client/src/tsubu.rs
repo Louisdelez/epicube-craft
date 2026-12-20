@@ -453,7 +453,7 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
             puff(p.as_vec3() + Vec3::new(r(), 1.0, r()), Vec3::new(0.0, 0.6 + r() * 0.4, 0.0), 1.0 + r(), PORTAL, 0.0);
         }
         // Fourneau, tatara et shichirin allumes : de la fumee et une flamme devant la gueule.
-        _ if shared::ro::is_oven(b) && m & shared::ro::LIT != 0 && r() < 0.6 => {
+        _ if shared::ro::is_oven(b) && !shared::usa::machines::sans_feu(b) && m & shared::ro::LIT != 0 && r() < 0.6 => {
             let f = FACES[shared::ro::front(m)];
             let pos = c + Vec3::new(f[0] as f32 * 0.52, (r() * 6.0 - 3.0) / 16.0 - 0.15, f[2] as f32 * 0.52) + Vec3::new(f[2] as f32, 0.0, f[0] as f32) * (r() - 0.5) * 0.6;
             puff(pos, Vec3::ZERO, 0.8, SMOKE, -0.4);

@@ -34,6 +34,8 @@ pub(crate) struct Gestes {
     pub sac: Option<[[i32; 3]; 2]>,
     /// La page de l'atlas deja dite au client.
     pub page: Option<u32>,
+    /// Ses points aux fers a cheval (voir `jeux`).
+    pub fers: u32,
 }
 
 /// Ce que le harpon a accroche.
@@ -62,6 +64,20 @@ impl Server {
                 true
             }
             BATEE => target.is_some_and(|(p, _)| self.in_reach(id, p) && (!pret || self.batee(id, p))),
+            BANJO => {
+                if pret {
+                    self.repos(id, 20);
+                    self.banjo(id);
+                }
+                true
+            }
+            CARNET => {
+                if pret {
+                    self.repos(id, 10);
+                    self.ouvrir_le_carnet(id);
+                }
+                true
+            }
             BATTE | BATTE_LAQUEE => {
                 self.batte(id);
                 true
@@ -209,7 +225,8 @@ impl Server {
                     continue;
                 }
                 p.pos = oeil + look * 1.0;
-                p.vel = look * p.vel.length().max(20.0) * force;
+                // Une balle de baseball part d'autant plus loin qu'on la prend au bon moment, pres de soi.
+                p.vel = look * if p.kind == BALLE { (33.0 - pres.length() * 3.0) * force.min(1.15) } else { p.vel.length().max(20.0) * force };
                 p.dmg *= if p.kind == 0 { 1.0 } else { force };
                 p.owner = Some(id);
                 p.by = None;
@@ -410,6 +427,15 @@ impl Server {
             self.wear_held(id);
         } else {
             self.range_sac(id);
+        }
+    }
+
+    /// Dormir sous la bache du chariot : comme dans un sac, sans rien user.
+    pub(crate) fn sous_la_bache(&mut self, id: u32) {
+        let tenu = self.clients.get_mut(&id).map(|c| (c.sel, c.inv[c.sel].take()));
+        self.sac(id);
+        if let (Some((k, s)), Some(c)) = (tenu, self.clients.get_mut(&id)) {
+            c.inv[k] = s;
         }
     }
 

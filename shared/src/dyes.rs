@@ -323,6 +323,9 @@ pub fn is_glass(b: B) -> bool {
 
 /// Une cloison shoji, nue ou teinte (les vitres de Minecraft).
 pub fn is_pane(b: B) -> bool {
+    if crate::apport::vitrail_de(b) {
+        return true;
+    }
     b == SHOJI || pane_color(b).is_some()
 }
 

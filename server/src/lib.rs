@@ -1,6 +1,7 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
 mod lieu;
+mod gens;
 mod chrono;
 mod akagane;
 mod arbres;
@@ -90,7 +91,14 @@ mod mods;
 mod orbes;
 mod remedes;
 pub mod party;
+mod attelage;
+mod horaires;
+mod commune;
+mod contes;
+mod fetes;
+mod jeux;
 mod portail;
+mod vie;
 mod rails;
 mod realms;
 mod tamashii;
@@ -1056,6 +1064,18 @@ struct Server {
     /// Les portails entre pays (voir `portail`) : leurs paires, ce qui est arrive dans un voile sans en etre
     /// encore sorti, les mondes tout juste ouverts, et s'il faut sauver d'un bloc.
     portails: portail::Paires,
+    pub(crate) vie: vie::Vie,
+    /// Ce qui se passe dans les villes d'Amerique pres des joueurs (voir `commune`, `fetes`, `contes`, `jeux`).
+    pub(crate) ambiances: Vec<commune::Ambiance>,
+    pub(crate) airs: Vec<fetes::EnCours>,
+    pub(crate) portes: Vec<(String, u32, u64)>,
+    pub(crate) conteurs: HashMap<String, (u32, Vec3)>,
+    pub(crate) recits: Vec<contes::Recit>,
+    pub(crate) parties: Vec<jeux::Partie>,
+    pub(crate) fers: Vec<(u32, u32, Vec3)>,
+    pub(crate) rodeos: HashMap<u32, (u32, u64)>,
+    pub(crate) courses_a_cheval: HashMap<u32, jeux::Tour>,
+    pub(crate) repos_de_course: HashMap<u32, u64>,
     arrives: HashSet<u32>,
     ouverts: HashSet<Terre>,
     traverse: bool,
@@ -1328,6 +1348,17 @@ impl Server {
             weather_cycle: true,
             naissance,
             portails: portail::Paires::lire(&save_dir),
+            vie: vie::Vie::lire(&save_dir),
+            ambiances: Vec::new(),
+            airs: Vec::new(),
+            portes: Vec::new(),
+            conteurs: HashMap::new(),
+            recits: Vec::new(),
+            parties: Vec::new(),
+            fers: Vec::new(),
+            rodeos: HashMap::new(),
+            courses_a_cheval: HashMap::new(),
+            repos_de_course: HashMap::new(),
             arrives: HashSet::new(),
             ouverts: HashSet::from([JAPON]),
             traverse: false,
@@ -4556,7 +4587,7 @@ impl Server {
             return;
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
-        c.exhaustion += 0.005;
+        c.exhaustion += 0.005 * shared::usa::habits::labeur(&c.armor);
         if time > 0.0 || held == Some(items::SHEARS) {
             // Un outil s'use d'un cran par bloc ; une arme detournee en outil, de deux ; les ciseaux, d'un cran
             // quel que soit le bloc, meme casse d'un coup (ShearsItem.mineBlock).
@@ -4580,6 +4611,8 @@ impl Server {
         self.break_block(pos, harvest);
         self.stat_item(id, b, shared::kiroku::MINED, 1);
         self.abattre(id, pos, b);
+        self.casse_pour_quete(id, b);
+        self.creuser_le_rivage(id, pos, b);
         self.dig_ench = shared::ench::Ench::NONE;
         self.dig_tool = None;
         self.digger = None;
@@ -4692,7 +4725,7 @@ impl Server {
             }
             // Les deux moities d'une porte (ou d'une grande fleur) partent ensemble : la basse seule donne la porte,
             // qu'on ait casse le haut ou le bas ; en creatif (ou sans pouvoir la ramasser), rien ne tombe.
-            _ if blocks::shape(b) == blocks::Shape::Door || shared::kusa::double(b) || shared::usa::cultures::double_des(b).is_some() => {
+            _ if blocks::shape(b) == blocks::Shape::Door || shared::kusa::double(b) || shared::usa::meubles::double(b) || shared::usa::cultures::double_des(b).is_some() => {
                 let upper = m & blocks::DOOR_UPPER != 0;
                 let other = [pos[0], pos[1] + if upper { -1 } else { 1 }, pos[2]];
                 if self.world.get(other).is_some_and(|(ob, om)| ob == b && (om & blocks::DOOR_UPPER != 0) != upper) {
@@ -4798,10 +4831,7 @@ impl Server {
                 self.fit_container(pos, b);
                 self.open_window(id, Win::Chest(pos));
             }
-            FURNACE | blocks::TATARA | blocks::SMOKER => {
-                self.world.furnaces.entry(pos).or_default();
-                self.open_window(id, Win::Furnace(pos));
-            }
+            _ if shared::ro::is_oven(b) => self.open_oven(id, pos),
             blocks::YAKUEN => {
                 self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
                 self.world.brewers.entry(pos).or_insert((0, 0));
@@ -4818,7 +4848,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | KENDAI | BONSHO | shared::apport::CLOCHE | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            shared::apport::machine_de(b) || shared::usa::meubles::siege(b).is_some() || b == shared::apport::FESTIN || matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | KENDAI | BONSHO | shared::apport::CLOCHE | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
                 || b == shared::ezu::EZUDAI
                 || shared::woods::is_sign(b)
@@ -4863,7 +4893,7 @@ impl Server {
         }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
-        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some())) {
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CHARIOT)))) {
             self.place_boat(id);
             return true;
         }
@@ -5105,11 +5135,11 @@ impl Server {
                     self.open_window(id, Win::Brewing(pos));
                     return true;
                 }
-                FURNACE | blocks::TATARA => {
-                    self.world.furnaces.entry(pos).or_default();
-                    self.open_window(id, Win::Furnace(pos));
+                _ if matches!(b, FURNACE | blocks::TATARA) || shared::apport::machine_de(b) => {
+                    self.open_oven(id, pos);
                     return true;
                 }
+                _ if shared::apport::meuble_de(b) && self.meuble_use(id, pos, b) => return true,
                 _ if blocks::is_bed(b) => {
                     self.sleep(id, pos);
                     return true;
@@ -5155,10 +5185,14 @@ impl Server {
             if self.use_tool(id, pos, place) {
                 return true;
             }
+            if self.aider_le_chantier(id, place) {
+                return true;
+            }
             let held = self.clients.get(&id).and_then(|c| c.held());
             if self.place(id, pos, place) {
                 if let Some(h) = held {
                     self.stat_item(id, h, shared::kiroku::USED, 1);
+                    self.plante_pour_quete(id, h as blocks::B);
                 }
                 self.vibrate_at(place, shared::sasayaki::PLACE, Some(sasayaki::Who::Player(id)));
                 return true;
@@ -5747,6 +5781,9 @@ impl Server {
             // Le jūbako s'ouvre vers la face ou on le pose (ShulkerBoxBlock.getStateForPlacement).
             b if shared::jubako::is(b) => shared::jubako::meta(shared::signal::index6(normal.map(|v| v as f64)), false),
             blocks::ISHIKIRI => shared::signal::index4(back),
+            // Un meuble se tourne vers celui qui le pose ; l'horloge, l'epouvantail, le derrick veulent deux cases libres.
+            b if shared::usa::meubles::double(b) && !self.world.get([cell[0], cell[1] + 1, cell[2]]).is_some_and(|(a, _)| items::replaceable(a)) => return false,
+            b if shared::apport::genre(b) == Some(shared::apport::Genre::Meuble) => shared::signal::index4(back),
             // Les fours regardent le joueur (AbstractFurnaceBlock.getStateForPlacement).
             b if shared::ro::is_oven(b) => shared::ro::meta(shared::signal::index4(back) as usize, false),
             // Le muret prend ses cotes hauts et son poteau du bloc du dessus (WallBlock.getStateForPlacement).
@@ -6118,7 +6155,7 @@ impl Server {
             self.open_sign(id, cell, false);
         }
         // La moitie haute de la porte (DoorBlock.setPlacedBy) et de la grande fleur (DoublePlantBlock.setPlacedBy).
-        if blocks::shape(nb) == blocks::Shape::Door || shared::kusa::double(nb) {
+        if blocks::shape(nb) == blocks::Shape::Door || shared::kusa::double(nb) || shared::usa::meubles::double(nb) {
             self.world.set([cell[0], cell[1] + 1, cell[2]], nb, meta | blocks::DOOR_UPPER);
         }
         // Un tapis de haigoke contre un mur en porte un second une fois sur deux par pan (MossyCarpetBlock.setPlacedBy).
@@ -6131,6 +6168,7 @@ impl Server {
         }
         if shared::signal::is_rail(nb) {
             self.fix_rails_around(cell);
+            self.rail_pose(id, cell);
         }
         // En creatif, la pile ne diminue pas.
         if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {
@@ -6784,9 +6822,9 @@ impl Server {
                 }
                 // Vers la tailleuse : la pierre dans sa case.
                 (SlotRef::Inv(_), Win::Ishikiri(_)) if shared::ishikiri::accepts(st.id) => add_to(&mut c.craft[0..1], st),
-                (SlotRef::Inv(_), Win::Furnace(p)) => match self.world.furnaces.get_mut(&p) {
-                    Some(f) if craft::smelt(st.id).is_some() => add_to(std::slice::from_mut(&mut f.input), st),
-                    Some(f) if craft::fuel(st.id) > 0.0 => add_to(std::slice::from_mut(&mut f.fuel), st),
+                (SlotRef::Inv(_), Win::Furnace(p)) => match (shared::ro::accepte(self.world.bloc_de(p), st.id), self.world.furnaces.get_mut(&p)) {
+                    (true, Some(f)) => add_to(std::slice::from_mut(&mut f.input), st),
+                    (_, Some(f)) if craft::fuel(st.id) > 0.0 => add_to(std::slice::from_mut(&mut f.fuel), st),
                     _ => Some(st),
                 },
                 (SlotRef::Inv(i), _) if i < 9 => add_to(&mut c.inv[9..], st),
@@ -6839,19 +6877,26 @@ impl Server {
         // Le gril shichirin ne cuit que la cuisine, le tatara que les minerais et les metaux, mais deux fois plus vite
         // (et brulent d'autant) ; voir `shared::ro`.
         let kinds: HashMap<[i32; 3], blocks::B> = self.world.furnaces.keys().map(|p| (*p, self.world.get(*p).map(|(b, _)| b).unwrap_or(FURNACE))).collect();
+        // Les derricks qui ont du petrole sous eux : on ne cherche qu'une fois par seconde, le reste du temps on s'en souvient.
+        let pompes: HashSet<[i32; 3]> = kinds.iter().filter(|(p, b)| **b == shared::apport::DERRICK && self.suintement_sous(**p)).map(|(p, _)| *p).collect();
         for (pos, f) in self.world.furnaces.iter_mut() {
             let kind = kinds.get(pos).copied().unwrap_or(FURNACE);
             let dt = DT * shared::ro::speed(kind);
             let was_lit = f.burn > 0.0;
-            let result = f.input.filter(|s| shared::ro::cooks(kind, s.id)).and_then(|s| craft::smelt(s.id));
-            let can_cook = result.is_some_and(|r| match f.output {
+            let machine = shared::apport::machine_de(kind);
+            let result = if kind == shared::apport::DERRICK { pompes.contains(pos).then_some((shared::apport::PETROLE, 1, shared::usa::machines::POMPE_TEMPS)) } else { f.input.and_then(|s| shared::ro::donne(kind, s.id)) };
+            let can_cook = result.is_some_and(|(r, n, _)| match f.output {
                 None => true,
-                Some(o) => o.id == r && o.n < items::max_stack(r),
+                Some(o) => o.id == r && o.n + n <= items::max_stack(r),
             });
+            // Une machine qu'on tourne a la main, ou que le soleil travaille, n'a pas besoin de feu.
+            if machine && shared::usa::machines::sans_feu(kind) {
+                (f.burn, f.burn_max) = if can_cook { (1.0, 1.0) } else { (0.0, 1.0) };
+            }
             if f.burn > 0.0 {
                 f.burn -= dt;
             }
-            if f.burn <= 0.0 && can_cook {
+            if f.burn <= 0.0 && can_cook && kind != shared::apport::DERRICK {
                 if let Some(fu) = f.fuel.filter(|s| craft::fuel(s.id) > 0.0) {
                     f.burn = craft::fuel(fu.id);
                     f.burn_max = f.burn;
@@ -6866,21 +6911,26 @@ impl Server {
             }
             if f.burn > 0.0 && can_cook {
                 f.cook += dt;
-                if f.cook >= craft::COOK_TIME {
+                if f.cook >= result.map_or(craft::COOK_TIME, |r| r.2) {
                     f.cook = 0.0;
-                    if let (Some(inp), Some(r)) = (f.input, result) {
+                    let sort = |f: &mut shared::items::Slot, r, n| {
+                        *f = Some(match *f {
+                            Some(o) => Stack { n: o.n + n, ..o },
+                            None => Stack::new(r, n),
+                        })
+                    };
+                    if let (Some((r, n, _)), shared::apport::DERRICK) = (result, kind) {
+                        sort(&mut f.output, r, n);
+                    } else if let (Some(inp), Some((r, n, _))) = (f.input, result) {
                         *self.world.furnace_xp.entry(*pos).or_default() += craft::smelt_xp(inp.id);
                         // Le kaimen gorge d'eau qui seche remplit le seau pose a la place du combustible.
                         if inp.id == shared::kaimen::NURE as items::Id && f.fuel.is_some_and(|x| x.id == items::BUCKET) {
                             f.fuel = Some(Stack::new(items::WATER_BUCKET, 1));
                         }
                         // Le seau de seve bout, le sirop reste, et le seau se rend.
-                        let seau = (inp.id == shared::apport::SEAU_SEVE).then(|| Stack::new(items::BUCKET, 1));
+                        let seau = (machine || inp.id == shared::apport::SEAU_SEVE).then(|| shared::usa::machines::rendu(inp.id)).flatten().map(|x| Stack::new(x, 1));
                         f.input = if inp.n > 1 { Some(Stack { n: inp.n - 1, ..inp }) } else { seau };
-                        f.output = Some(match f.output {
-                            Some(o) => Stack { n: o.n + 1, ..o },
-                            None => Stack::new(r, 1),
-                        });
+                        sort(&mut f.output, r, n);
                     }
                 }
             } else {
@@ -6945,7 +6995,7 @@ impl Server {
             .clients
             .iter()
             .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode))
-            .filter(|(_, c)| self.touches_cactus(Vec3::from(c.pos), c.hw(), c.h()))
+            .filter(|(_, c)| self.touches_cactus(Vec3::from(c.pos), c.hw(), c.h()) || self.touches_block(Vec3::from(c.pos), c.hw(), c.h(), shared::apport::BARBELE))
             .map(|(id, _)| *id)
             .collect();
         // Ceux qui marchent sur la roche ardente, sans se baisser ni bottes de givre (MagmaBlock.stepOn).
@@ -7006,6 +7056,19 @@ impl Server {
             }
         }
         self.frost_walk();
+        // Le temps qu'il fait sur la tete de qui porte un chapeau ou un impermeable : grand soleil en pays chaud, pluie.
+        let ciel: HashMap<u32, (bool, bool)> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && c.armor.iter().flatten().any(|s| matches!(s.id, shared::apport::CHAPEAU | shared::apport::IMPERMEABLE)))
+            .map(|(id, c)| {
+                let p = [c.pos[0].floor() as i32, (c.pos[1] + 1.62).floor() as i32, c.pos[2].floor() as i32];
+                let pluie = self.precip_at(p) == meteo::Precip::Rain;
+                let ouvert = self.top_solid_any(p[0], p[2]).is_none_or(|top| top < p[1]);
+                let chaud = shared::gen::temperature_at(self.world.graine(), shared::gen::pays_at(self.world.graine(), p[0], p[2]), p[0], p[1], p[2]) >= 1.0;
+                (*id, (!pluie && ouvert && chaud && (0.0..0.5).contains(&(self.time % 1.0)), pluie))
+            })
+            .collect();
         for (id, c) in self.clients.iter_mut() {
             if !c.ready || c.dead || c.dim != dim {
                 continue;
@@ -7033,7 +7096,9 @@ impl Server {
                 let at = |dy: f64| [p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32];
                 let wet = |dy: f64| self.world.water(at(dy));
                 if whole < 2.0 && c.riding.is_none() {
-                    c.exhaustion += if wet(1.62) {
+                    let (soleil, pluie) = ciel.get(id).copied().unwrap_or_default();
+                    let repos = shared::usa::habits::fatigue(&c.armor, soleil, pluie || wet(0.1));
+                    c.exhaustion += repos * if wet(1.62) {
                         0.01 * whole
                     } else if wet(0.1) {
                         0.01 * flat
@@ -7594,8 +7659,16 @@ impl Server {
         crate::chrono::mark("tick_survival");
         self.tick_leashes();
         crate::chrono::mark("tick_leashes");
+        self.tick_attelages();
         self.tick_mobs();
         crate::chrono::mark("tick_mobs");
+        self.place_attelages();
+        self.tick_horaires();
+        crate::chrono::mark("tick_horaires");
+        self.tick_commune();
+        self.tick_contes();
+        self.tick_jeux();
+        crate::chrono::mark("tick_commune");
         self.cram();
         crate::chrono::mark("cram");
         self.cart_push();
@@ -8124,7 +8197,7 @@ impl Server {
                         let flame = if f.burn_max > 0.0 { (f.burn / f.burn_max).clamp(0.0, 1.0) } else { 0.0 };
                         c.send(ServerMsg::Container {
                             slots: vec![f.input, f.fuel, f.output],
-                            progress: [flame, f.cook / craft::COOK_TIME],
+                            progress: [flame, f.cook / shared::ro::duree(self.world.bloc_de(p), f.input.map(|s| s.id))],
                         });
                     }
                 }
@@ -8232,6 +8305,7 @@ impl Server {
         }
         self.enter(back);
         self.save_portails();
+        self.save_vie();
         if let Some(d) = ensemble {
             disque::fin_ensemble(&d);
         }

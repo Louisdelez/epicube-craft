@@ -101,6 +101,8 @@ pub(crate) struct Held {
     pub(crate) beds: Vec<(u32, [i32; 3])>,
     /// Ou sont les villageois, au debut du tick.
     pub(crate) at: Vec<(u32, Vec3)>,
+    /// Les sieges pris, ou vers lesquels quelqu'un va (voir `commune`). Un joueur assis compte, sous le numero de son siege.
+    pub(crate) sieges: Vec<(u32, [i32; 3])>,
 }
 
 /// Les cles de `Folk::more` : son type (G7) ; son metier, quand c'est celui d'un autre pays ; la creature de pays qu'il
@@ -176,6 +178,10 @@ pub(crate) struct Folk {
     pub(crate) renonce: Vec<([i32; 3], u64)>,
     /// Les ticks, passes le heros du village en vue, avant son prochain present (None : 600, le premier).
     pub(crate) gift: Option<i32>,
+    /// Amerique (voir `commune`) : le siege ou il passe la soiree, jusqu'a quand il y est assis, son dernier salut.
+    pub(crate) porche: Option<[i32; 3]>,
+    pub(crate) assis: u64,
+    pub(crate) salut: u64,
 }
 
 /// La meme vie, telle qu'elle s'ecrit : le metier sur un octet ; celui d'un autre pays, tout entier, dans `more`.
@@ -395,6 +401,11 @@ impl Server {
             jobs: folk().filter_map(|m| m.folk.job.map(|j| (m.id, j))).collect(),
             beds: folk().filter(|m| m.kind == mk::VILLAGER).filter_map(|m| m.folk.bed.map(|j| (m.id, j))).collect(),
             at: folk().filter(|m| m.kind == mk::VILLAGER).map(|m| (m.id, m.pos)).collect(),
+            sieges: self.mobs.iter().filter_map(|m| match m.kind {
+                mk::VILLAGER => m.folk.porche.map(|p| (m.id, p)),
+                mk::ZABUTON => Some((m.id, [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32])),
+                _ => None,
+            }).collect(),
         }
     }
 
@@ -826,7 +837,9 @@ impl crate::tour::Tour<'_> {
                 self.wake_villager(m);
             }
         }
-        let (state, metier) = (m.folk.state(), m.folk.metier_de_pays());
+        self.saluer(m);
+        let gestes = if m.folk.salut > 0 && self.srv.tick < m.folk.salut + 40 { crate::commune::SALUE } else { 0 } | if m.folk.assis >= self.srv.tick { crate::commune::ASSIS } else { 0 };
+        let (state, metier) = (m.folk.state() | gestes, m.folk.metier_de_pays());
         if (state, metier) != m.folk.shown {
             m.folk.shown = (state, metier);
             self.broadcast(ServerMsg::MobState { id: m.id, state, metier }, None);
@@ -865,6 +878,10 @@ impl crate::tour::Tour<'_> {
         // Il rejoint le villageois avec qui il aura un petit (voir `nouka`).
         if let Some(partner) = m.folk.mate.and_then(|(p, _)| held.at.iter().find(|x| x.0 == p)).map(|x| x.1) {
             return Some(self.folk_mate_step(m, partner, speed, paths));
+        }
+        // En Amerique : la fete, le chantier, le cirque, la veillee, le porche du soir (voir `commune`).
+        if let Some(go) = self.sortie(m, t, speed, paths, held) {
+            return Some(go);
         }
         match act {
             Activity::Rest => return self.go_to_bed(m, speed, paths, true),
@@ -1256,7 +1273,7 @@ mod tests {
         srv.enter(USA);
         assert_eq!((srv.dim, srv.world.dim), (USA, USA));
         let seed = srv.world.graine();
-        let site = villages::chercher(seed, -5000, 0, 6000).expect("une ville");
+        let site = villages::chercher_sorte(seed, -5000, 0, 6000, |s| std::ptr::eq(s, &villages::SORTES[0])).expect("une ville");
         let ville = villages::autour(seed, site[0], site[2], site[0], site[2]).into_iter().find(|v| v.site == site).unwrap();
         let (cx, cz) = (site[0] >> 4, site[2] >> 4);
         for dz in -6..=6 {
@@ -1270,6 +1287,9 @@ mod tests {
         srv.settle_nio();
         srv.settle_villagers();
         srv.world.updates.clear();
+        // Ceux d'un petit lieu voisin (un phare, une cabane) sont chez eux : on ne les compte pas.
+        let bords = ville.batis.iter().map(|b| [b.pose.lo[0], b.pose.lo[2], b.pose.hi[0], b.pose.hi[2]]).collect::<Vec<_>>();
+        srv.mobs.retain(|m| m.folk.bed.is_some_and(|l| bords.iter().any(|r| (r[0]..=r[2]).contains(&l[0]) && (r[1]..=r[3]).contains(&l[2]))));
         let (lits, _) = ville.compte();
         assert_eq!(srv.mobs.len(), lits, "un habitant par lit, et pas de Nio");
         assert!(srv.mobs.iter().all(|m| m.kind == mk::VILLAGER && m.skin == bt::HABITANT && m.folk.corps() == bt::HABITANT));
@@ -1284,7 +1304,7 @@ mod tests {
         let _rx = player(&mut srv, [site[0] as f64, 250.0, site[2] as f64]);
         srv.clients.get_mut(&1).unwrap().dim = USA;
         srv.time = 0.1;
-        let pris = |srv: &Server| metiers::tous().filter(|p| srv.mobs.iter().any(|m| m.folk.prof == *p)).count();
+        let pris = |srv: &Server| metiers::tous().take(metiers::PRAIRIE).filter(|p| srv.mobs.iter().any(|m| m.folk.prof == *p)).count();
         for _ in 0..6000 {
             srv.tick += 1;
             srv.tick_mobs();
@@ -1292,7 +1312,7 @@ mod tests {
                 break;
             }
         }
-        let manquent: Vec<_> = metiers::tous().filter(|p| !srv.mobs.iter().any(|m| m.folk.prof == *p)).map(trade::profession_name).collect();
+        let manquent: Vec<_> = metiers::tous().take(metiers::PRAIRIE).filter(|p| !srv.mobs.iter().any(|m| m.folk.prof == *p)).map(trade::profession_name).collect();
         assert!(manquent.len() <= 1, "postes vides : {manquent:?}");
         // Le marchand change l'argent, un pour un ; le joueur y gagne un dollar, pas plus.
         let marchand = trade::profession_of_site(shared::apport::POSTE_MARCHAND).unwrap();

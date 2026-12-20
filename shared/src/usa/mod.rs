@@ -18,12 +18,24 @@ pub mod eaux;
 pub mod faune;
 pub mod grottes;
 pub mod merveilles;
+pub mod machines;
 pub mod metiers;
+pub mod meubles;
 pub mod mines;
+pub mod airs;
+pub mod carnet;
+pub mod dits;
+pub mod ouvrages;
 pub mod plantes;
 pub mod recettes;
 pub mod regions;
 pub mod relief;
+pub mod bourgs;
+pub mod cite;
+pub mod habits;
+pub mod haltes;
+pub mod voies;
+pub mod nations;
 pub mod villages;
 
 /// Le sol d'une colonne et sa contree.
@@ -122,10 +134,11 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
         h(lx, lz + 1) - h(lx, lz.saturating_sub(1)) >= 4 || h(lx.saturating_sub(1), lz) - h(lx + 1, lz) >= 4 || h(lx, lz.saturating_sub(1)) - h(lx, lz + 1) >= 5 || h(lx + 1, lz) - h(lx.saturating_sub(1), lz) >= 5
     };
     let villages = villages::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
+    let voies = voies::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
     let merveilles = merveilles::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
     let grottes = grottes::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
     // Rien ne pousse au-dessus d'un gouffre ni sur une merveille.
-    let reserve = |x: i32, z: i32, marge: i32| villages.iter().any(|v| v.tient(x, z, marge)) || merveilles.iter().any(|m| m.tient(x, z, 3)) || grottes.iter().any(|g| g.ouvre(x, z, 3));
+    let reserve = |x: i32, z: i32, marge: i32| voies.iter().any(|v| v.touche([x - 3, z - 3, x + 3, z + 3])) || villages.iter().any(|v| v.tient(x, z, marge)) || merveilles.iter().any(|m| m.tient(x, z, 3)) || grottes.iter().any(|g| g.ouvre(x, z, 3));
     // La roche, l'eau et les grottes.
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z, h) = (x0 + lx as i32, z0 + lz as i32, hs[lz][lx]);
@@ -209,9 +222,13 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
             planter(&mut c, &autour, x0, z0, (x, z), kind);
         }
     }
+    for v in &voies {
+        voies::poser(&mut c, seed, v, cx, cz, &hs);
+    }
     for v in &villages {
         villages::dresser(&mut c, seed, v, cx, cz, mer, &hs);
     }
+    eaux::debarcadere(&mut c, seed, cx, cz, &hs);
     let familles = pays.map(|r| r.map(|p| p.family()));
     crate::gen::freeze_top(&mut c, seed, &familles, &pays, &hs, (x0, z0));
     c

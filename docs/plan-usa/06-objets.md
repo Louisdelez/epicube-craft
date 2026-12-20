@@ -138,4 +138,13 @@ Avec un troisième pays, une recette pourra demander des matières de trois mond
 - Le couteau de chasse vaut deux niveaux de Butin, sur les bêtes seulement.
 - La hache de bûcheron abat un arbre d'Amérique d'un coup, un cran d'usure par tronc ; pas une maison en bois : il lui faut des feuilles vivantes.
 - Un essai vérifie que chacune des six recettes croisées demande une matière introuvable dans l'autre pays, et qu'aucune recette neuve n'en cache une ancienne.
-- Les textures témoins attendent l'avis de Louis (O1).
+- Louis a approuvé les textures témoins (O1) le 20 décembre 2026 : la suite garde ce style.
+
+**Les choix faits en programmant (O3, O4, O5, O7 et O8) :**
+
+- Les meubles servent : on s'assoit, on tire de l'eau à la pompe, on joue du piano, on partage la dinde de fête en huit parts.
+- Huit machines. La presse, le moulin, la claie et la machine à coudre tournent sans feu ; l'évaporateur, le fumoir et la bassine à frire en veulent un ; le derrick pompe seul au-dessus d'un suintement. Toutes se remplissent et se vident par des trémies.
+- Le four fait toujours du sirop d'érable ; l'évaporateur en fait deux fois plus, trois fois plus vite.
+- Les vêtements protègent peu et rendent un service : le chapeau au soleil, l'imperméable sous la pluie, le manteau de bison au froid, la salopette au travail, les santiags en selle. Aucun ne vaut une armure de fer.
+- Un essai compare tous les plats, ceux du Japon compris : aucun n'est le meilleur à la fois pour la faim et pour la durée.
+- Les palourdes se creusent dans le sable, au bord de la mer : une fois sur quatre à la pelle.

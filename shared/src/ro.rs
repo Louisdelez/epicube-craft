@@ -12,7 +12,18 @@ use crate::items::Id;
 pub const LIT: u8 = 1;
 
 pub fn is_oven(b: B) -> bool {
-    matches!(b, FURNACE | SMOKER | TATARA)
+    matches!(b, FURNACE | SMOKER | TATARA) || crate::apport::machine_de(b)
+}
+
+/// Ce que le four ou la machine `b` fait de `id` : l'objet, combien, et en combien de secondes (avant `speed`).
+pub fn donne(b: B, id: Id) -> Option<(Id, u8, f64)> {
+    if crate::apport::machine_de(b) {
+        return crate::usa::machines::recette(b, id).map(|r| (r.sort, r.n, r.temps));
+    }
+    if !cooks(b, id) {
+        return None;
+    }
+    crate::craft::smelt(id).map(|x| (x, 1, crate::craft::COOK_TIME))
 }
 
 pub fn facing(m: u8) -> usize {
@@ -37,8 +48,24 @@ pub fn blasts(id: Id) -> bool {
     ores.iter().any(|o| *o as Id == id) || matches!(id, RAW_IRON | RAW_GOLD | RAW_COPPER) || crate::craft::nugget_of(id).is_some()
 }
 
+/// Ce qu'un clic rapide y range : les fours prennent tout ce qui se cuit, une machine ce qu'elle travaille.
+pub fn accepte(b: B, id: Id) -> bool {
+    if crate::apport::machine_de(b) { cooks(b, id) } else { crate::craft::smelt(id).is_some() }
+}
+
+/// Les secondes que prend ce qu'il travaille.
+pub fn duree(b: B, entre: Option<Id>) -> f64 {
+    if b == crate::apport::DERRICK {
+        return crate::usa::machines::POMPE_TEMPS;
+    }
+    entre.and_then(|i| donne(b, i)).map_or(crate::craft::COOK_TIME, |r| r.2)
+}
+
 /// Ce que le four `b` accepte de cuire.
 pub fn cooks(b: B, id: Id) -> bool {
+    if crate::apport::machine_de(b) {
+        return crate::usa::machines::recette(b, id).is_some();
+    }
     crate::craft::smelt(id).is_some()
         && match b {
             SMOKER => crate::craft::grills(id),
@@ -49,7 +76,7 @@ pub fn cooks(b: B, id: Id) -> bool {
 
 /// Sa vitesse : le shichirin et le tatara cuisent (et brulent) deux fois plus vite.
 pub fn speed(b: B) -> f64 {
-    if b == FURNACE {
+    if b == FURNACE || crate::apport::machine_de(b) {
         1.0
     } else {
         2.0

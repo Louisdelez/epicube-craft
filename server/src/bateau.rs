@@ -75,6 +75,8 @@ pub(crate) struct Ride {
     /// G41 : ticks avant que la colonne de bulles agisse (bubbleTime), son sens (vers le bas), et si la barque est
     /// au-dessus d'une colonne a ce tick.
     bubble: i32,
+    /// La voie que suit un train (voir `horaires`).
+    pub(crate) convoi: Option<crate::horaires::Convoi>,
     bubble_down: bool,
     pub(crate) above_awa: bool,
 }
@@ -204,7 +206,7 @@ fn current(world: &World, pos: Vec3) -> Vec3 {
 
 /// Un tick de barque (floatBoat, controlBoat, puis le deplacement). `keys` : les touches du conducteur, s'il y en
 /// a un. Renvoie la chute que les passagers encaissent (en points) et s'il faut les rejeter.
-pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, r: &mut Ride, keys: Option<u8>) -> (f64, bool) {
+pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, r: &mut Ride, keys: Option<u8>, elan: f64) -> (f64, bool) {
     let old = r.status;
     let (st, level, fr) = status(world, *pos);
     r.status = st;
@@ -303,7 +305,7 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
         // Notre lacet tourne dans l'autre sens que celui de Minecraft.
         *yaw -= r.spin.to_radians();
         if up {
-            f += 0.04;
+            f += elan;
         }
         if down {
             f -= 0.005;
@@ -342,7 +344,10 @@ impl Server {
             return self.set_ride(id, None);
         }
         let Some(m) = self.mobs.iter().find(|m| m.id == vehicle && m.hp > 0.0) else { return };
-        if c.dead || c.sneaking || c.eye().distance(m.pos) > 6.0 || !room(m) {
+        if c.dead || c.sneaking || c.eye().distance(m.pos) > mk::portee(m.kind) || !room(m) {
+            return;
+        }
+        if !self.embarquer(id, vehicle) {
             return;
         }
         self.set_ride(id, Some(vehicle));
@@ -447,7 +452,7 @@ impl Server {
     /// il se brise (et redevient un objet, sauf en creatif ; son contenu tombe a terre). `fiery` : le feu, la lave ou
     /// une explosion, qui amorcent le daihachi a poudre au lieu de le briser ; il s'amorce aussi brise en roulant.
     pub(crate) fn hurt_vehicle(&mut self, v: u32, amount: f64, creative: bool, fiery: bool) {
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::vehicle(m.kind) && m.hp > 0.0) else { return };
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::vehicle(m.kind) && !mk::a_horaire(m.kind) && m.hp > 0.0) else { return };
         m.ride.damage += amount * 10.0;
         let broken = creative || m.ride.damage > 40.0;
         let (kind, at, wood) = (m.kind, m.pos + Vec3::Y * 0.3, m.essence());
@@ -543,11 +548,12 @@ impl Server {
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let Some(at) = aim_water_or_block(&self.world, eye, dir, 5.0) else { return false };
         // On ne la pose pas sur soi ni sur un autre vehicule ou une creature qu'on a dans l'oeil.
-        if overlaps(&self.world, at, HW - 0.1, H - 0.1) {
+        let (hw, h) = if c.held().and_then(mk::vehicle_of_item) == Some(mk::CHARIOT) { mk::size(mk::CHARIOT) } else { (HW, H) };
+        if overlaps(&self.world, at, hw - 0.1, h - 0.1) {
             return false;
         }
         let creative = c.mode == shared::rules::CREATIVE;
-        let kind = c.held().and_then(mk::vehicle_of_item).filter(|k| mk::is_boat(*k)).unwrap_or(mk::BOAT);
+        let kind = c.held().and_then(mk::vehicle_of_item).filter(|k| mk::is_boat(*k) || *k == mk::CHARIOT).unwrap_or(mk::BOAT);
         let wood = c.held().and_then(items::fune_of).map_or(shared::woods::HINOKI, |f| f.0);
         if let Some(v) = self.spawn_vehicle(kind, at, yaw) {
             self.set_boat_wood(v, wood);
@@ -620,6 +626,7 @@ impl Server {
             let driven = matches!(seats.first(), Some(Seat::Player(_)));
             let can = match kind {
                 k if mk::is_boat(k) => !driven,
+                k if mk::d_amerique(k) => false,
                 _ => Vec3::new(vel.x, 0.0, vel.z).length() * DT > 0.1,
             };
             if room == 0 || !can || self.mobs[i].hp <= 0.0 {

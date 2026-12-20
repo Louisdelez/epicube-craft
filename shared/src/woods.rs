@@ -820,6 +820,23 @@ mod tests {
         assert_eq!(name(stripped_wood(SAKURA)).as_deref(), Some("Bois écorcé de sakura"));
     }
 
+    /// Un muret contre une cloture, une cloture contre une cloison : leurs formes se lisent sans tourner en rond (la
+    /// pile du serveur debordait).
+    #[test]
+    fn toutes_les_clotures_se_cotoient() {
+        use crate::blocks::{boxes_in, shape, Shape};
+        let l: Vec<B> = crate::commands::all_items().into_iter().filter_map(crate::items::place_block).filter(|b| matches!(shape(*b), Shape::Fence | Shape::Wall | Shape::Pane)).collect();
+        assert!(l.iter().any(|b| shape(*b) == Shape::Wall) && l.iter().any(|b| shape(*b) == Shape::Fence) && l.iter().any(|b| shape(*b) == Shape::Pane));
+        for a in &l {
+            for b in &l {
+                // Un damier des deux : chacun ne voit que l'autre.
+                for collide in [false, true] {
+                    assert!(!boxes_in(*a, 0, collide, |x, z| (if (x + z) % 2 == 0 { *a } else { *b }, 0)).is_empty());
+                }
+            }
+        }
+    }
+
     /// D6c : les marches tournent en coin selon leurs voisines (StairBlock.getStairsShape), les kakine se relient
     /// entre eux, aux kido en travers et aux faces pleines (FenceBlock.connectsTo), le kido ferme arrete les corps
     /// comme une cloture et s'efface ouvert (FenceGateBlock).

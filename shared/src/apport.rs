@@ -64,6 +64,14 @@ pub enum Genre {
     Lacustre,
     /// Une liane contre les faces qu'elle couvre (meta : celle de `tsuta`).
     Grimpante,
+    /// Un meuble, tourne vers soi : ses petites boites sont dans `usa::meubles`.
+    Meuble,
+    /// Une machine : un four d'un autre usage (`usa::machines`), et sa meta (`ro::meta`).
+    Machine,
+    /// Une cloison mince qui se relie a ses voisines : un vitrail, une grille, du barbele.
+    Vitre,
+    /// Une cloture a poteaux et traverses.
+    Cloture,
 }
 
 /// Un bloc seul.
@@ -106,6 +114,23 @@ const fn baies(mot: &'static str, nom: &'static str, genre: Genre) -> Neuf {
 
 const fn poste(mot: &'static str, nom: &'static str, durete: f32, outil: u8) -> Neuf {
     Neuf { genre: Genre::Poste, textures: 4, ..cube(mot, nom, durete, outil) }
+}
+
+/// Un meuble : `textures`, les dessins qui lui sont propres.
+const fn meuble(mot: &'static str, nom: &'static str, textures: u8) -> Neuf {
+    Neuf { genre: Genre::Meuble, textures, ..cube(mot, nom, 1.5, T_HACHE) }
+}
+
+const fn fer(mot: &'static str, nom: &'static str, textures: u8) -> Neuf {
+    Neuf { outil: T_PIOCHE, durete: 2.5, resistance: 4.0, ..meuble(mot, nom, textures) }
+}
+
+const fn machine(mot: &'static str, nom: &'static str, textures: u8) -> Neuf {
+    Neuf { genre: Genre::Machine, ..fer(mot, nom, textures) }
+}
+
+const fn vitre(mot: &'static str, nom: &'static str, outil: u8) -> Neuf {
+    Neuf { genre: Genre::Vitre, ..cube(mot, nom, 0.8, outil) }
 }
 
 /// Les blocs seuls, dans l'ordre de leurs numeros. On ajoute a la fin.
@@ -195,6 +220,57 @@ pub static NEUFS: &[Neuf] = &[
     Neuf { pays: "japon", durete: 0.2, resistance: 0.2, outil: T_HACHE, feu: (15, 100), ..plante("kuzu", "Kuzu", Genre::Grimpante) },
     Neuf { pays: "japon", genre: Genre::Terre, textures: 3, ..cube("racine_de_kuzu", "Racine de kuzu", 1.0, T_HACHE) },
     Neuf { feu: (5, 20), ..cube("barrage_de_castor", "Branches et boue", 1.0, T_HACHE) },
+    // La maison (O3).
+    meuble("fauteuil_a_bascule", "Fauteuil à bascule", 0),
+    meuble("tabouret", "Tabouret de comptoir", 0),
+    meuble("chaise", "Chaise de cuisine", 0),
+    meuble("banc", "Banc", 0),
+    meuble("table_de_ferme", "Table de ferme", 0),
+    meuble("plan_de_cuisine", "Plan de cuisine", 0),
+    meuble("horloge_haute", "Horloge haute", 2),
+    fer("baignoire", "Baignoire à pieds", 1),
+    Neuf { lumiere: 14, ..fer("lampe_a_petrole", "Lampe à pétrole", 1) },
+    // La campagne (O3).
+    meuble("boite_aux_lettres", "Boîte aux lettres", 1),
+    fer("girouette", "Girouette", 1),
+    meuble("abreuvoir", "Abreuvoir", 1),
+    fer("pompe_a_eau", "Pompe à eau", 0),
+    meuble("epouvantail", "Épouvantail", 1),
+    meuble("roue_de_chariot", "Roue de chariot", 1),
+    Neuf { genre: Genre::Cloture, feu: (5, 20), ..cube("cloture_de_ranch", "Clôture de ranch", 2.0, T_HACHE) },
+    vitre("barbele", "Barbelé", T_PIOCHE),
+    // La ville (O4).
+    Neuf { textures: 1, ..roche("chrome", "Chrome", 3.0, 6.0, 1) },
+    Neuf { textures: 1, ..roche("fonte_ouvragee", "Fonte ouvragée", 3.0, 6.0, 1) },
+    Neuf { textures: 1, ..roche("frise_art_deco", "Frise art déco", 2.0, 4.0, 1) },
+    roche("bitume", "Bitume", 1.5, 4.0, 0),
+    Neuf { lumiere: 13, ..roche("enseigne_rouge", "Enseigne lumineuse rouge", 1.0, 1.0, 0) },
+    Neuf { lumiere: 13, ..roche("enseigne_bleue", "Enseigne lumineuse bleue", 1.0, 1.0, 0) },
+    Neuf { lumiere: 13, ..roche("enseigne_doree", "Enseigne lumineuse dorée", 1.0, 1.0, 0) },
+    vitre("grille_de_fonte", "Grille de balcon", T_PIOCHE),
+    vitre("vitrail_rose", "Vitrail rose", T_AUCUN),
+    vitre("vitrail_bleu", "Vitrail bleu", T_AUCUN),
+    vitre("vitrail_dore", "Vitrail doré", T_AUCUN),
+    Neuf { lumiere: 15, ..fer("reverbere", "Réverbère de fonte", 1) },
+    Neuf { lumiere: 15, ..fer("plafonnier", "Plafonnier art déco", 1) },
+    fer("bouche_d_incendie", "Bouche d'incendie", 0),
+    // Les postes du pecheur, du musicien et du cheminot (H6, H11).
+    meuble("poste_pecheur", "Casier à homards", 1),
+    meuble("poste_musicien", "Piano droit", 2),
+    fer("poste_cheminot", "Signal de voie", 1),
+    // Les machines (O5) et les gestes de la cuisine (O8).
+    machine("presse_a_pommes", "Presse à pommes", 1),
+    machine("evaporateur", "Évaporateur à sirop", 3),
+    machine("moulin_a_mais", "Moulin à maïs", 0),
+    machine("fumoir", "Fumoir à barbecue", 2),
+    machine("friteuse", "Bassine à frire", 3),
+    machine("sechoir", "Claie à sécher", 2),
+    machine("machine_a_coudre", "Machine à coudre", 0),
+    machine("derrick", "Derrick", 1),
+    // Les fetes et les jeux (H14, H15, O8).
+    meuble("festin", "Dinde de fête", 1),
+    meuble("base_de_baseball", "Base de baseball", 0),
+    fer("coupe", "Coupe du comté", 0),
 ];
 
 macro_rules! suite {
@@ -211,7 +287,13 @@ suite! { BLOCS; SABLE_GYPSE GYPSE CROUTE_SEL TOURBE TERRE_ROUGE GRAVIER_OR MINER
     SAGUARO JOSUE TETE_JOSUE AGAVE FIGUIER
     TOMATIER PIMENTIER PLANT_GOMBO PLANT_ARACHIDE PLANT_PATATE
     MYRTILLIER CANNEBERGIER POMMES_BRANCHE PECANS_BRANCHE AVOCATS_BRANCHE MIKANS_BRANCHE
-    PLANT_MANOOMIN KUZU KUZU_RACINE BARRAGE }
+    PLANT_MANOOMIN KUZU KUZU_RACINE BARRAGE
+    FAUTEUIL_BASCULE TABOURET CHAISE BANC TABLE_FERME PLAN_CUISINE HORLOGE_HAUTE BAIGNOIRE LAMPE_PETROLE
+    BOITE_LETTRES GIROUETTE ABREUVOIR POMPE EPOUVANTAIL ROUE_CHARIOT CLOTURE_RANCH BARBELE
+    CHROME FONTE_OUVRAGEE FRISE_DECO BITUME ENSEIGNE_ROUGE ENSEIGNE_BLEUE ENSEIGNE_DOREE GRILLE_FONTE VITRAIL_ROSE VITRAIL_BLEU VITRAIL_DORE REVERBERE PLAFONNIER BOUCHE_INCENDIE
+    CASIER_HOMARDS PIANO SIGNAL
+    PRESSE_POMMES EVAPORATEUR MOULIN_MAIS FUMOIR FRITEUSE SECHOIR MACHINE_COUDRE DERRICK
+    FESTIN BASE_BASEBALL COUPE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -339,6 +421,68 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     mets("achigan_grille", "Achigan grillé", 6.0, 9.6),
     objet("pelage", "Pelage"),
     objet("sonnette_de_crotale", "Sonnette de crotale"),
+    // Ce que rendent les machines, et de quoi cuisiner (O5, O8).
+    objet("semoule_de_mais", "Semoule de maïs"),
+    objet("farine_de_froment", "Farine de froment"),
+    objet("huile_de_tournesol", "Huile de tournesol"),
+    mets("fromage", "Fromage", 3.0, 3.6),
+    mets("palourdes", "Palourdes", 1.0, 0.4),
+    Objet { pile: 16, ..mets("cidre", "Cidre de pomme", 4.0, 3.2) },
+    mets("saucisse_fumee", "Saucisse fumée", 6.0, 7.2),
+    mets("viande_sechee", "Bœuf séché", 5.0, 8.0),
+    mets("bison_seche", "Bison séché", 5.0, 9.0),
+    mets("saumon_fume", "Saumon fumé", 6.0, 8.4),
+    mets("poitrine_fumee", "Poitrine de bœuf fumée", 9.0, 12.0),
+    mets("travers_de_porc", "Travers de porc", 9.0, 11.2),
+    mets("poulet_frit", "Poulet frit", 7.0, 9.2),
+    mets("poisson_frit", "Poisson frit", 6.0, 8.0),
+    mets("frites_de_patate_douce", "Frites de patate douce", 6.0, 5.2),
+    mets("beignets", "Beignets", 6.0, 3.6),
+    // Les plats (O8).
+    Objet { pile: 16, ..mets("chaudree_de_palourdes", "Chaudrée de palourdes", 9.0, 10.0) },
+    mets("homard_au_beurre", "Homard au beurre", 9.0, 12.8),
+    mets("tarte_aux_pommes", "Tarte aux pommes", 8.0, 4.8),
+    mets("tarte_a_la_courge", "Tarte à la courge", 8.0, 5.0),
+    mets("sauce_aux_canneberges", "Sauce aux canneberges", 4.0, 2.4),
+    mets("biscuits_en_sauce", "Biscuits et sauce", 7.0, 7.6),
+    Objet { pile: 16, ..mets("haricots_aux_yeux_noirs", "Haricots aux yeux noirs", 7.0, 8.0) },
+    Objet { pile: 16, ..mets("jambalaya", "Jambalaya", 10.0, 11.0) },
+    Objet { pile: 16, ..mets("chili", "Chili", 9.0, 10.8) },
+    Objet { pile: 16, ..mets("haricots_de_cow_boy", "Haricots de cow-boy", 8.0, 9.0) },
+    mets("galette_de_mais", "Galette de maïs", 4.0, 4.8),
+    mets("tamales", "Tamales", 8.0, 9.2),
+    Objet { pile: 16, ..mets("ragout_de_piment_vert", "Ragoût de piment vert", 8.0, 10.0) },
+    Objet { pile: 16, ..mets("manoomin_aux_baies", "Manoomin aux baies", 8.0, 8.4) },
+    mets("saumon_sur_planche", "Saumon sur planche de cèdre", 8.0, 11.0),
+    mets("hamburger", "Hamburger", 10.0, 9.0),
+    mets("hot_dog", "Hot-dog", 8.0, 7.0),
+    mets("bagel", "Bagel", 6.0, 6.0),
+    mets("pizza", "Pizza", 9.0, 9.6),
+    mets("pain_au_levain", "Pain au levain", 6.0, 7.2),
+    mets("salade_d_agrumes", "Salade d'agrumes", 5.0, 3.0),
+    Objet { pile: 16, ..mets("milk_shake", "Milk-shake", 5.0, 2.0) },
+    Objet { pile: 16, ..mets("soda", "Soda", 2.0, 0.4) },
+    mets("pomme_d_amour", "Pomme d'amour", 4.0, 1.2),
+    mets("bonbons", "Bonbons", 1.0, 0.2),
+    // Les vetements (O7).
+    Objet { pile: 1, usure: 220, ..objet("chapeau_a_large_bord", "Chapeau à large bord") },
+    Objet { pile: 1, usure: 320, ..objet("manteau_de_bison", "Manteau de bison") },
+    Objet { pile: 1, usure: 300, ..objet("salopette", "Salopette") },
+    Objet { pile: 1, usure: 260, ..objet("santiags", "Santiags") },
+    Objet { pile: 1, usure: 320, ..objet("impermeable", "Imperméable") },
+    objet("toile_ciree", "Toile cirée"),
+    objet("ecorce_de_bouleau", "Écorce de bouleau"),
+    // Les vehicules (O7).
+    Objet { pile: 1, ..objet("canoe_d_ecorce", "Canoë d'écorce") },
+    Objet { pile: 1, ..objet("chariot_bache", "Chariot bâché") },
+    // Les fetes, les jeux et les quetes (H14 a H17).
+    Objet { pile: 16, ..objet("balle_de_baseball", "Balle de baseball") },
+    Objet { pile: 1, ..objet("banjo", "Banjo") },
+    Objet { pile: 16, ..objet("collier_de_perles", "Collier de Mardi gras") },
+    Objet { pile: 16, ..objet("fer_a_lancer", "Fer à cheval") },
+    Objet { pile: 1, ..objet("carnet_de_route", "Carnet de route") },
+    Objet { pile: 1, ..objet("plan_du_telegraphe", "Plan du télégraphe") },
+    Objet { pile: 16, ..objet("ticket_de_bateau", "Billet de bateau") },
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -350,7 +494,12 @@ suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOT
     NOIX_PECAN AVOCAT MYRTILLES TOMATE PIMENT GOMBO ARACHIDES PATATE_DOUCE PATATE_DOUCE_ROTIE
     MANOOMIN BOL_MANOOMIN SEAU_SEVE SIROP_ERABLE MIKAN GRAINES_KUZU
     GUMBO GUACAMOLE TARTE_PECANS TARTE_MYRTILLES CREPES
-    GIBIER_CRU GIBIER_GRILLE ALLIGATOR_CRU ALLIGATOR_GRILLE HOMARD_CRU HOMARD_CUIT CRABE_CRU CRABE_CUIT POISSON_CHAT POISSON_CHAT_GRILLE ACHIGAN ACHIGAN_GRILLE FOURRURE SONNETTE }
+    GIBIER_CRU GIBIER_GRILLE ALLIGATOR_CRU ALLIGATOR_GRILLE HOMARD_CRU HOMARD_CUIT CRABE_CRU CRABE_CUIT POISSON_CHAT POISSON_CHAT_GRILLE ACHIGAN ACHIGAN_GRILLE FOURRURE SONNETTE
+    SEMOULE FARINE HUILE FROMAGE PALOURDES CIDRE SAUCISSE BOEUF_SECHE BISON_SECHE SAUMON_FUME POITRINE TRAVERS POULET_FRIT POISSON_FRIT FRITES BEIGNETS
+    CHAUDREE HOMARD_BEURRE TARTE_POMMES TARTE_COURGE SAUCE_CANNEBERGES BISCUITS YEUX_NOIRS JAMBALAYA CHILI HARICOTS_COWBOY GALETTE TAMALES RAGOUT_PIMENT MANOOMIN_BAIES SAUMON_PLANCHE
+    HAMBURGER HOT_DOG BAGEL PIZZA LEVAIN SALADE_AGRUMES MILK_SHAKE SODA POMME_AMOUR BONBONS
+    CHAPEAU MANTEAU_BISON SALOPETTE SANTIAGS IMPERMEABLE TOILE_CIREE ECORCE_BOULEAU CANOE_ECORCE CHARIOT_BACHE
+    BALLE BANJO COLLIER_PERLES FER_LANCER CARNET PLAN_TELEGRAPHE BILLET }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -466,7 +615,7 @@ fn fiche(n: &Neuf) -> Props {
         needs_tool: n.besoin,
         flame: n.feu,
         replaceable: false,
-        piston: if plante || matches!(n.genre, Genre::Lit | Genre::Cloche) { P_DETRUIT } else { P_NORMAL },
+        piston: if plante || matches!(n.genre, Genre::Lit | Genre::Cloche | Genre::Meuble) { P_DETRUIT } else if n.genre == Genre::Machine { P_BLOQUE } else { P_NORMAL },
     }
 }
 
@@ -500,7 +649,9 @@ pub fn forme(b: B) -> Option<Shape> {
         Genre::Cactus => Shape::Model,
         Genre::Grimpante => Shape::Vine,
         Genre::Lit => Shape::Bed,
-        Genre::Cloche => Shape::Pod,
+        Genre::Cloche | Genre::Meuble | Genre::Machine => Shape::Pod,
+        Genre::Vitre => Shape::Pane,
+        Genre::Cloture => Shape::Fence,
         _ => Shape::Cross,
     })
 }
@@ -547,6 +698,20 @@ pub fn lit_de(b: B) -> bool {
     genre(b) == Some(Genre::Lit)
 }
 
+/// Un meuble ou une machine : ses boites sont dans `usa::meubles`.
+pub fn meuble_de(b: B) -> bool {
+    matches!(genre(b), Some(Genre::Meuble | Genre::Machine))
+}
+
+pub fn machine_de(b: B) -> bool {
+    genre(b) == Some(Genre::Machine)
+}
+
+/// Un vitrail : translucide, comme une cloison shoji teinte.
+pub fn vitrail_de(b: B) -> bool {
+    matches!(b, VITRAIL_ROSE | VITRAIL_BLEU | VITRAIL_DORE)
+}
+
 pub fn poste_de(b: B) -> bool {
     genre(b) == Some(Genre::Poste)
 }
@@ -572,7 +737,9 @@ pub fn tile(b: B, m: u8, f: usize) -> Option<Tile> {
             }
         }
         // Le lit : la courtepointe, le bois, l'icone. La cloche : ses flancs, son dessus, l'icone.
-        Genre::Lit => 0,
+        Genre::Lit | Genre::Vitre | Genre::Cloture => 0,
+        // Un meuble d'un seul morceau de texture : celle de sa plus grande boite (ses eclats, son bruit de pas).
+        Genre::Meuble | Genre::Machine => return Some(crate::usa::meubles::teinte(b, f)),
         Genre::Cloche => matches!(f, 2 | 3) as Tile,
         _ => match (n.textures, f) {
             (1, _) | (_, 2) => 0,
@@ -593,6 +760,9 @@ pub fn icone(id: Id) -> Option<Tile> {
     }
     if matches!(genre(id), Some(Genre::Lit | Genre::Cloche)) {
         return Some(T_BLOCS + (id - BLOCS) * 16 + 2);
+    }
+    if meuble_de(id) {
+        return Some(crate::usa::meubles::teinte(id, 4));
     }
     // Un buisson se montre mur.
     if agee(id) {
@@ -618,8 +788,8 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, BARRAGE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", BLOCS_END));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, SONNETTE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", OBJETS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(COUPE).unwrap().mot, COUPE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "coupe", BLOCS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(BILLET).unwrap().mot, BILLET + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "ticket_de_bateau", OBJETS_END));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());
         let mots: std::collections::HashSet<_> = blocs().map(|b| props(b).unwrap().key).collect();

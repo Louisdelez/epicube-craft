@@ -340,6 +340,13 @@ impl Server {
             "executer" => self.cmd_execute(id, name, args),
             "equipe" => self.cmd_team(id, args),
             "equipe_msg" => self.cmd_team_msg(id, &rest(0)),
+            // Sans reunion, la reponse le dit : ce n'est pas une commande fausse.
+            "voter" => Ok(self.voter(id, args.first().and_then(|n| n.parse().ok()).unwrap_or(0)).unwrap_or_else(|e| e)),
+            "quete" => self.cmd_quete(id, args),
+            "carnet" => {
+                self.ouvrir_le_carnet(id);
+                Ok(String::new())
+            }
             "barre" => self.cmd_bossbar(id, args),
             "texte" => self.cmd_tellraw(id, args),
             "son" => self.cmd_playsound(id, args),
@@ -640,6 +647,7 @@ mod tests {
                 "etiquette" => " @s ajouter garde",
                 "equipe" => " ajouter aka",
                 "equipe_msg" => " bonjour",
+                "voter" => " 1",
                 "barre" => " ajouter oni Oni",
                 "texte" => " @s \"bonjour\"",
                 "son" => " taiko",

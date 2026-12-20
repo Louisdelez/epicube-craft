@@ -505,7 +505,8 @@ impl Server {
         let mut chunks = self.spawn_area.2.clone();
         let seen: HashSet<(i32, i32)> = chunks.iter().copied().collect();
         let n = chunks.len();
-        let monster_cap = MONSTER_CAP * n / MAGIC;
+        // Les monstres sortent plus nombreux la nuit d'Halloween (voir `fetes`).
+        let monster_cap = MONSTER_CAP * n / MAGIC * if self.halloween() { 3 } else { 2 } / 2;
         let creature_cap = CREATURE_CAP * n / MAGIC;
         // Seules comptent les creatures des chunks ou l'on fait naitre (autour des joueurs), comme dans Minecraft :
         // un troupeau laisse a l'autre bout du monde n'empeche plus les naissances ici.

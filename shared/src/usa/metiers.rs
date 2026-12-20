@@ -1,4 +1,4 @@
-//! Les treize metiers des villes d'Amerique (lot H5) : un poste chacun, cinq niveaux, et le dollar d'argent pour
+//! Les seize metiers des villes d'Amerique (lots H5, H6 et H11) : un poste chacun, cinq niveaux, et le dollar d'argent pour
 //! monnaie. Tout le reste (niveaux, reassort, demande, reputation) est celui de `trade`. Dans les offres, « koban »
 //! veut dire la monnaie du metier : `trade::roll_en` paie en dollars.
 //!
@@ -44,7 +44,14 @@ pub static METIERS: &[Fiche] = &[
     m("Instituteur", POSTE_INSTITUTRICE, 3, &[BOOK, WASHI], [[70, 90, 70], [40, 60, 44]], instituteur),
     m("Télégraphiste", POSTE_TELEGRAPHISTE, 3, &[VOLT_DUST, WASHI], [[36, 56, 92], [214, 176, 70]], telegraphiste),
     m("Cuisinier", POSTE_CUISINIER, 0, &[BOEUF_GRILLE, PAIN, PORC_GRILLE], [[244, 244, 240], [190, 50, 50]], cuisinier),
+    // Ceux des ports, des cabarets et du rail (H6, H11).
+    m("Pêcheur", CASIER_HOMARDS, 0, &[HOMARD_CUIT, PALOURDES, POISSON_CHAT_GRILLE], [[226, 190, 60], [36, 56, 92]], pecheur),
+    m("Musicien", PIANO, 4, &[NOTE as Id, BEIGNETS], [[96, 36, 72], [214, 176, 70]], musicien),
+    m("Cheminot", SIGNAL, 2, &[RAIL as Id, COAL], [[52, 74, 116], [40, 40, 44]], cheminot),
 ];
+
+/// Ceux de la ville de la prairie : les treize premiers.
+pub const PRAIRIE: usize = 13;
 
 pub fn fiche(p: Metier) -> Option<&'static Fiche> {
     METIERS.get(p.checked_sub(PAYS)? as usize)
@@ -83,7 +90,7 @@ fn marchand(n: u8) -> Vec<Deal> {
     let change = |gen| Deal { gen, uses: 64, xp: 1, mult: 0.0 };
     match n {
         1 => vec![change(Pay(KOBAN, 1, 1)), change(Sell(1, KOBAN, 1))],
-        2 => vec![d(Sell(1, SEL, 8), 12, 5), d(Buy(COTON_FIL, 20), 16, 10), d(Sell(1, LANTERN as Id, 1), 12, 5)],
+        2 => vec![d(Sell(1, SEL, 8), 12, 5), d(Buy(COTON_FIL, 20), 16, 10), d(Sell(1, LANTERN as Id, 1), 12, 5), d(Sell(1, BILLET, 2), 16, 5)],
         3 => vec![d(Sell(4, HOIBAN, 1), 12, 10), d(Buy(TURQUOISE, 6), 12, 20)],
         4 => vec![d(Sell(5, WADOKEI, 1), 12, 15), d(Buy(CUIR_BISON, 5), 12, 30), d(Sell(2, PETROLE, 5), 12, 15)],
         _ => vec![g(Sell(6, SADDLE, 1), 6, 30), d(Sell(20, NAFUDA, 1), 6, 30)],
@@ -191,16 +198,46 @@ fn cuisinier(n: u8) -> Vec<Deal> {
     }
 }
 
+fn pecheur(n: u8) -> Vec<Deal> {
+    match n {
+        1 => vec![d(Buy(STRING, 22), 16, 2), d(Buy(COAL, 15), 16, 2), d(Sell(1, PALOURDES, 6), 16, 1)],
+        2 => vec![d(Buy(POISSON_CHAT, 13), 16, 10), d(Buy(ACHIGAN, 13), 16, 10), d(Sell(1, HOMARD_CUIT, 3), 16, 5)],
+        3 => vec![d(Buy(HOMARD_CRU, 9), 12, 20), g(Enchanted(3, FISHING_ROD), 3, 10), d(Sell(2, CASIER_HOMARDS as Id, 1), 12, 10)],
+        4 => vec![d(Buy(CRABE_CRU, 10), 12, 30), d(Sell(2, CHAUDREE, 1), 12, 15)],
+        _ => vec![g(Sell(6, HARPON, 1), 6, 30), d(Sell(3, HOMARD_BEURRE, 2), 12, 30)],
+    }
+}
+
+fn musicien(n: u8) -> Vec<Deal> {
+    match n {
+        1 => vec![d(Buy(STRING, 22), 16, 2), d(Buy(w::planks(w::ERABLE) as Id, 48), 16, 2), d(Sell(1, NOTE as Id, 2), 12, 1)],
+        2 => vec![d(Buy(LEATHER, 7), 12, 10), d(Sell(1, COLLIER_PERLES, 6), 16, 5)],
+        3 => vec![d(Sell(6, BANJO, 1), 12, 10), d(Buy(GOLD_NUGGET, 28), 12, 20)],
+        4 => vec![d(Sell(1, BEIGNETS, 4), 16, 15), d(Sell(3, TABOURET as Id, 2), 12, 15)],
+        _ => vec![d(Sell(12, PIANO as Id, 1), 6, 30), d(Sell(20, NAFUDA, 1), 6, 30)],
+    }
+}
+
+fn cheminot(n: u8) -> Vec<Deal> {
+    match n {
+        1 => vec![d(Buy(COAL, 15), 16, 2), d(Sell(1, RAIL as Id, 6), 16, 1), d(Sell(1, BILLET, 2), 16, 1)],
+        2 => vec![d(Buy(IRON_INGOT, 4), 12, 10), d(Sell(2, CART, 1), 12, 5)],
+        3 => vec![d(Sell(3, POWERED_RAIL as Id, 4), 12, 10), d(Buy(w::log(w::CHENE_BLANC) as Id, 16), 16, 20)],
+        4 => vec![d(Sell(3, SIGNAL as Id, 1), 12, 15), d(Sell(1, LANTERN as Id, 1), 12, 15)],
+        _ => vec![d(Sell(4, CHEST_CART, 1), 6, 30), d(Sell(5, WADOKEI, 1), 12, 30)],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::trade::{self as t, new_offers_of, Offer};
     use std::collections::HashMap;
 
-    /// H5 : treize metiers, un poste chacun, cinq niveaux qui ont toujours deux offres, payees en dollars.
+    /// H5, H6, H11 : seize metiers, un poste chacun, cinq niveaux qui ont toujours deux offres, payees en dollars.
     #[test]
-    fn treize_metiers_de_cinq_niveaux() {
-        assert_eq!(tous().count(), 13);
+    fn seize_metiers_de_cinq_niveaux() {
+        assert_eq!(tous().count(), 16);
         for p in tous() {
             let f = fiche(p).unwrap();
             assert_eq!((t::job_site(p), t::profession_of_site(f.poste), t::profession_name(p)), (Some(f.poste), Some(p), f.nom));

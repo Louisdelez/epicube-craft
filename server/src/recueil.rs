@@ -122,7 +122,9 @@ impl Server {
     pub(crate) fn fill_furnace(&mut self, id: u32, input: shared::items::Id, all: bool) {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Win::Furnace(p) = c.window else { return };
-        if c.dead || craft::smelt(input).is_none() || !c.recueil.contains(&rc::smelt_key(input)) {
+        let kind = self.world.bloc_de(p);
+        let machine = shared::apport::machine_de(kind);
+        if c.dead || !shared::ro::accepte(kind, input) || !machine && !c.recueil.contains(&rc::smelt_key(input)) {
             return;
         }
         let Some(f) = self.world.furnaces.get_mut(&p) else { return };

@@ -239,6 +239,9 @@ pub fn ancienne_matiere(b: B) -> (&'static str, &'static str) {
         _ if shared::apport::genre(b).is_some() => {
             use shared::apport::Genre as G;
             match (shared::apport::genre(b), shared::apport::neuf(b).map_or(0, |n| n.outil)) {
+                _ if matches!(b, shared::apport::VITRAIL_ROSE | shared::apport::VITRAIL_BLEU | shared::apport::VITRAIL_DORE) => ("pierre", "verre"),
+                (Some(G::Meuble | G::Cloture), shared::props::T_HACHE) => ("bois", "bois"),
+                (Some(G::Meuble | G::Machine | G::Vitre | G::Cloture), _) => ("pierre", "metal"),
                 (Some(G::Sable), _) => ("sable", "terre"),
                 (Some(G::Terre), _) | (Some(G::Plante | G::Haute | G::Seche | G::Pendante | G::Culture | G::Cactus | G::Baies | G::Fruit | G::Lacustre | G::Grimpante), _) => ("herbe", "terre"),
                 (Some(G::Cube), shared::props::T_HACHE) => ("bois", "bois"),
@@ -288,6 +291,7 @@ pub fn anime(b: B, m: u8, at: Vec3, pres: &dyn Fn(i32) -> (B, u8)) {
     // (evenement, chance a chaque ecoute, volume)
     let (id, chance, vol): (&str, f32, f32) = match b {
         FURNACE if m & shared::ro::LIT != 0 => ("block.furnace.fire_crackle", 0.06, 0.6),
+        _ if shared::apport::machine_de(b) && !shared::usa::machines::sans_feu(b) && m & shared::ro::LIT != 0 => ("block.smoker.smoke", 0.06, 0.6),
         TATARA if m & shared::ro::LIT != 0 => ("block.blastfurnace.fire_crackle", 0.06, 0.6),
         SMOKER if m & shared::ro::LIT != 0 => ("block.smoker.smoke", 0.06, 0.6),
         IRORI | shared::tamashii::IRORI if m & 1 != 0 => ("block.campfire.crackle", 0.12, 0.7),

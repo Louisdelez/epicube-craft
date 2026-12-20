@@ -308,13 +308,18 @@ impl Server {
             }
             // Les merveilles et les grandes grottes d'un pays (lots T9 et T11 des USA).
             "structure" if shared::terre::sol(src.dim).is_some() => {
-                use shared::usa::{grottes, merveilles};
+                use shared::usa::{grottes, haltes, merveilles, villages};
                 if let Some(s) = merveilles::SORTES.into_iter().find(|s| s.mot() == w) {
                     (s.nom().to_string(), merveilles::chercher(seed, s, x, z).map(|p| (p[0], Some(p[1]), p[2])))
                 } else if let Some(s) = grottes::SORTES.into_iter().find(|s| s.mot() == w) {
                     (s.nom().to_string(), grottes::chercher(seed, s, x, z, 6400).map(|p| (p[0], Some(p[1]), p[2])))
+                } else if let Some(h) = haltes::HALTES.iter().find(|h| h.mot == w) {
+                    (h.sorte.nom.to_string(), haltes::chercher(seed, &w, x, z, 6400).map(|p| (p[0], Some(p[1]), p[2])))
+                } else if let Some(s) = villages::SORTES.iter().find(|s| s.mot() == w && (!s.nation() || shared::usa::nations::ouvertes())) {
+                    (s.nom.to_string(), villages::chercher_sorte(seed, x, z, 12_800, |v| std::ptr::eq(v, s)).map(|p| (p[0], Some(p[1]), p[2])))
                 } else {
-                    let choix: Vec<&str> = std::iter::once("village").chain(merveilles::SORTES.iter().map(|s| s.mot())).chain(grottes::SORTES.iter().map(|s| s.mot())).collect();
+                    let villes: Vec<String> = villages::SORTES.iter().filter(|s| !s.nation() || shared::usa::nations::ouvertes()).map(|s| s.mot()).collect();
+                    let choix: Vec<&str> = std::iter::once("village").chain(villes.iter().map(|s| s.as_str())).chain(haltes::HALTES.iter().map(|h| h.mot)).chain(merveilles::SORTES.iter().map(|s| s.mot())).chain(grottes::SORTES.iter().map(|s| s.mot())).collect();
                     return Err(format!("Structure inconnue : {w}. Choix : {}", choix.join(", ")));
                 }
             }

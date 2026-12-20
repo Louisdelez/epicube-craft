@@ -77,6 +77,8 @@ const SPIT_RANGE: f64 = 20.0;
 /// Ce qui fait d'une creature une monture.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Steed {
+    /// Ce que les bottes de son cavalier ajoutent a son pas (0 sans santiags).
+    pub entrain: f64,
     /// Confiance de l'equide sauvage (0 a 100).
     pub temper: i32,
     /// Qualites : vie maximum, vitesse (blocs par tick), force de saut.
@@ -143,6 +145,8 @@ pub(crate) struct Rider {
     pub pitch: f64,
     /// Il tient le daikon au bout d'un baton (dans l'une ou l'autre main).
     pub stick: bool,
+    /// L'allure que lui donnent les bottes de son cavalier (les santiags).
+    pub eperons: f64,
 }
 
 /// Ce que fait une monture ce tick.
@@ -351,7 +355,7 @@ pub(crate) fn ridden_step(world: &World, m: &mut Mob, yaw: f64, keys: u8, wet: b
         s.stats[1] + 0.1
     } else {
         s.stats[1]
-    };
+    } * (1.0 + s.entrain);
     let mut v = m.vel * DT;
     if still && on_ground {
         (v.x, v.z) = (0.0, 0.0);
@@ -482,7 +486,7 @@ impl Server {
                 Some(crate::bateau::Seat::Player(p)) => self.clients.get(p).filter(|c| c.ready && !c.dead && c.dim == self.dim && c.riding == Some(m.id)).map(|c| {
                     let want = stick_of(m.kind);
                     let stick = c.held() == Some(want) || c.offhand.is_some_and(|st| st.id == want);
-                    (m.id, Rider { id: *p, key: owner_key(&c.account), yaw: c.yaw, pitch: c.pitch, keys: c.steer, stick })
+                    (m.id, Rider { id: *p, key: owner_key(&c.account), yaw: c.yaw, pitch: c.pitch, keys: c.steer, stick, eperons: shared::usa::habits::eperons(&c.armor) })
                 }),
                 _ => None,
             })
@@ -1014,6 +1018,7 @@ impl crate::tour::Tour<'_> {
                 s.boost = (t + 1 <= total).then_some((t + 1, total));
             }
             s.crazy = None;
+            s.entrain = r.eperons - 1.0;
             return Lead::Reins { yaw: r.yaw, keys: r.keys };
         }
         s.boost = None;

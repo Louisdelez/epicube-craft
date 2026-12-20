@@ -1280,6 +1280,11 @@ impl World {
         Some(shared::ezu::column(|y| c.c.b[idx(lx, y as usize, lz)], c.top as i32))
     }
 
+    /// Le bloc seul ; l'air si la zone n'est pas chargee.
+    pub fn bloc_de(&self, p: [i32; 3]) -> blocks::B {
+        self.get(p).map_or(blocks::AIR, |x| x.0)
+    }
+
     /// (bloc, metadonnee), ou None si la zone n'est pas chargee.
     pub fn get(&self, p: [i32; 3]) -> Option<(blocks::B, u8)> {
         if p[1] < 0 || p[1] >= H as i32 {

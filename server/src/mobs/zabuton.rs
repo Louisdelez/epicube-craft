@@ -29,7 +29,32 @@ fn buried(world: &World, pos: Vec3) -> bool {
     world.get(c).is_some_and(|(b, m)| top_of(world, c).is_some_and(|t| c[1] as f64 + t > pos.y + 0.01) && blocks::shape(b) == blocks::Shape::Cube && blocks::solid(b, m))
 }
 
+/// La couleur de l'assise qu'on ne voit pas : celle d'un fauteuil, d'un banc, d'une baignoire.
+pub const ASSISE: u8 = 200;
+
 impl Server {
+    /// S'asseoir sur le siege pose en `pos` : une assise invisible l'accueille (une par siege), et s'en va avec lui.
+    pub(crate) fn s_asseoir(&mut self, id: u32, pos: [i32; 3], b: B) -> bool {
+        let Some(haut) = shared::usa::meubles::siege(b) else { return false };
+        let Some(c) = self.clients.get(&id) else { return false };
+        if c.sneaking || c.riding.is_some() {
+            return false;
+        }
+        let at = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + haut, pos[2] as f64 + 0.5);
+        if self.mobs.iter().any(|m| m.kind == mk::ZABUTON && m.pet.variant == ASSISE && !m.dead && cell(m.pos - Vec3::Y * 0.02) == pos) {
+            return true;
+        }
+        let mob = self.next_drop;
+        self.spawn_mob(mk::ZABUTON, at, 0.0, 1.0);
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob) {
+            m.pet.variant = ASSISE;
+        }
+        self.broadcast(ServerMsg::MobState { id: mob, state: ASSISE as i16, metier: 0 }, None);
+        self.set_ride(id, Some(mob));
+        self.sound(pos, shared::proto::sound::ZABUTON, S_SIT);
+        true
+    }
+
     /// Le zabuton tenu, pose sur le dessus du bloc vise (CushionItem.useOn) : faux si ce n'est pas l'objet, si l'on vise
     /// une autre face, s'il n'y tiendrait pas, ou si un autre zabuton y est deja.
     pub(crate) fn place_zabuton(&mut self, id: u32, pos: [i32; 3], place: [i32; 3]) -> bool {
@@ -125,6 +150,16 @@ impl crate::tour::Tour<'_> {
     /// cent ticks, il verifie son appui (BlockAttachedEntity.tick, Cushion.tickAtCheckInterval).
     pub(super) fn zabuton_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
         if m.dead {
+            return;
+        }
+        // L'assise d'un fauteuil, d'un banc : elle s'en va quand on se leve, ou que le meuble n'est plus la.
+        if m.pet.variant == ASSISE {
+            let dessous = self.srv.world.get(cell(m.pos - Vec3::Y * 0.02)).map(|x| x.0);
+            if m.ride.seats.is_empty() || dessous.is_some_and(|b| shared::usa::meubles::siege(b).is_none()) {
+                m.dead = true;
+                m.hp = 0.0;
+                acts.push(Act::Eject(m.id));
+            }
             return;
         }
         let c = cell(m.pos + Vec3::Y * 0.1);

@@ -750,7 +750,7 @@ pub fn lame(id: Id) -> bool {
 /// Les armes de jet que l'on tient : le yari, le kunai, et celles des autres pays (le genre de leur projectile est
 /// leur numero d'objet).
 pub fn jet(id: Id) -> bool {
-    matches!(id, YARI | KUNAI | crate::apport::TOMAHAWK | crate::apport::HARPON)
+    matches!(id, YARI | KUNAI | crate::apport::TOMAHAWK | crate::apport::HARPON | crate::apport::BALLE | crate::apport::FER_LANCER)
 }
 
 /// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
@@ -820,14 +820,14 @@ pub fn wear_slot(id: Id) -> Option<u8> {
     if id == HAGOROMO {
         Some(BODY)
     } else {
-        armor(id).map(|a| a.0)
+        armor(id).map(|a| a.0).or_else(|| crate::usa::habits::habit(id).map(|h| h.0))
     }
 }
 
 /// Points d'armure d'une piece (un demi-plastron de la barre chacun ; 20 au plus pour une tenue complete).
 pub fn armor_points(id: Id) -> f64 {
     const POINTS: [[f64; 4]; 9] = [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [2.0, 5.0, 3.0, 1.0], [3.0, 8.0, 6.0, 3.0], [3.0, 8.0, 6.0, 3.0], [2.0, 4.0, 3.0, 1.0], [2.0, 0.0, 0.0, 0.0], [2.0, 5.0, 4.0, 1.0]];
-    armor(id).map_or(0.0, |(slot, tier)| POINTS[tier as usize][slot as usize])
+    armor(id).map_or_else(|| crate::usa::habits::habit(id).map_or(0.0, |h| h.1), |(slot, tier)| POINTS[tier as usize][slot as usize])
 }
 
 /// Robustesse d'une piece : elle empeche les gros coups de percer l'armure.
@@ -1250,6 +1250,7 @@ pub fn repair_item(id: Id) -> Option<Id> {
         // La robe hagoromo se repare au voile du makura-gaeshi (l'elytre, a la membrane de fantome).
         HAGOROMO => Some(YUREI_VEIL),
         OKAMI_YOROI => Some(SENZANKO_UROKO),
+        _ if crate::usa::habits::habit(id).is_some() => crate::usa::habits::raccommode(id),
         crate::apport::LASSO => Some(STRING),
         crate::apport::TOMAHAWK | crate::apport::COUTEAU | crate::apport::HARPON => Some(IRON_INGOT),
         crate::apport::BATTE | crate::apport::BATTE_LAQUEE => Some(crate::craft::ANY_PLANKS),
@@ -2316,7 +2317,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         // La porte et la grande fleur se ramassent par leur moitie basse.
-        _ if (shape(b) == Shape::Door || crate::kusa::double(b)) && m & DOOR_UPPER != 0 => vec![],
+        _ if (shape(b) == Shape::Door || crate::kusa::double(b) || crate::usa::meubles::double(b)) && m & DOOR_UPPER != 0 => vec![],
         // Le futon et la natte goza se ramassent par leur chevet (ou par leur seule case, pour un futon d'avant).
         _ if crate::blocks::is_bed(b) && m & (BED_PAIR | BED_HEAD) == BED_PAIR => vec![],
         // Autant de bougies que la case en portait.

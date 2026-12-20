@@ -327,8 +327,11 @@ pub fn turn_meta(b: B, m: u8, mirror: u8, rotation: u8) -> u8 {
     if b == SHODANA || b == crate::sasayaki::MIMI_CHOSEI {
         return field4(m, 6, mirror, rotation);
     }
-    if crate::apport::poste_de(b) {
+    if crate::apport::poste_de(b) || crate::apport::genre(b) == Some(crate::apport::Genre::Meuble) {
         return field4(m, 0, mirror, rotation);
+    }
+    if crate::apport::machine_de(b) {
+        return (m & !6) | (crate::ro::meta(field4(crate::ro::facing(m) as u8, 0, mirror, rotation) as usize, false) & 6);
     }
     if is_chest(b) || b == crate::shinbitsu::SHINBITSU {
         return field4(m, 4, mirror, rotation);

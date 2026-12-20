@@ -175,9 +175,21 @@ Le Japon a ses sanctuaires, ses kofun et ses yagura. Voici leurs équivalents.
 
 - Un village d'un pays se tire dans une grille de 34 chunks, comme ceux du Japon. La ville de la prairie se bâtit sur un plan (une grand-rue, ses boutiques, les maisons, les fermes derrière) et non pièce à pièce : elle a toujours ses treize postes, son école, sa grange et sa place. Elle se pose dans les hautes herbes, les herbes courtes, les dunes herbeuses, le Texas et la savane.
 - Le sol monte ou descend jusqu'à la ville : pas de falaise au bout de la rue, pas de maison en l'air.
-- Les métiers de cette étape sont ceux de la prairie : fermier, forgeron, marchand, menuisier, éleveur, meunier, tisserand, trappeur, orpailleur, docteur, instituteur, télégraphiste, cuisinier. Le pêcheur et le cheminot du tableau viendront avec les ports et les gares (H6, H11), comme le musicien.
+- Les métiers de cette étape sont ceux de la prairie : fermier, forgeron, marchand, menuisier, éleveur, meunier, tisserand, trappeur, orpailleur, docteur, instituteur, télégraphiste, cuisinier. Le pêcheur, le cheminot et le musicien sont venus avec les ports, les gares et le quartier créole (H6, H11).
 - Les cinq niveaux s'appellent novice, apprenti, compagnon, expert et maître. Tout se paie en dollars d'argent.
 - Le comptoir de change est chez le **marchand**, dès son premier niveau, un pour un dans les deux sens, au même prix pour tous. Un essai cherche, parmi toutes les offres des deux pays, une boucle qui rapporterait : il n'y en a pas.
 - Sous la ville, le sol reste plein : ni grotte, ni ravin, ni suintement de pétrole à moins de dix blocs. Au pied des maisons, l'herbe haute est fauchée. Une planche adoucit chaque ressaut de la rue.
 - Aucun Nio ne garde une ville américaine. Un tonneau y est un tonneau : il ne fait pas un pêcheur.
-- Les lots H3 et H4 ne sont pas commencés : ils attendent des lecteurs des nations.
+
+**Les choix faits en programmant (H3, H4, H6 à H9, H11 à H17) :**
+
+- **Les nations sont éteintes.** Leurs douze villages (H3) et leurs textes (H4) sont programmés, mais aucun monde n'en montre un tant que `OUVERTES` vaut `false` dans `shared/src/usa/nations.rs`. Pour les faire relire, on lance le jeu avec `EPICUBE_NATIONS=1`. Les pages noires du carnet (l'esclavage, la piste des Larmes, les camps de 1942, la loi de 1882) et la voix wampanoag de Thanksgiving suivent la même règle. Les villages des nations n'ont ni vote, ni cirque, ni fête : ce n'est pas au jeu d'en inventer pour elles.
+- Chaque sorte de ville a ses contrées ; les petits lieux se tirent dans leur propre grille, entre les villes.
+- **Le rail.** Une voie relie deux villes voisines, avec quelques trous. Le dernier trou comblé ouvre la ligne : le train de passagers s'arrête alors à chaque gare. Le train fantôme passe les nuits de pleine lune.
+- **Le cirque** vient trois jours sur vingt-quatre, dans chaque ville à son tour. Il ne se pose que sur un terrain libre et ne reprend que ses propres blocs. Un cavalier est déposé avant le départ ; un tonneau où l'on a rangé quelque chose reste.
+- **La réunion** se tient à mi-chemin de deux fêtes. Un joueur a une voix, chaque habitant présent aussi. Le bâtiment voté monte sous les yeux des joueurs, bloc par bloc ; chaque bloc apporté en vaut quatre. On abat les arbres du terrain d'abord, mais jamais on ne bâtit sur ce qu'un joueur a posé.
+- **Les fêtes** tombent à la pleine lune, tous les huit jours. Le décor n'occupe que des cases vides, et s'en va le lendemain.
+- **Le baseball** se joue partout, au Japon aussi : quatre bases en losange suffisent. Trois manches, cinq frappeurs par équipe, des habitants complètent.
+- **Les conteurs** lancent chacun un défi. Les objets de légende (O9) viendront à l'étape 6 ; le jeu retient qui a déjà gagné, et les leur donnera.
+- **Manzō**, au port baleinier, est inspiré de Nakahama Manjirō sans porter son nom. Il donne « Deux arbres » puis « Le cadeau ».
+- **Le carnet** tient environ trois cents lignes en trois langues. Un essai refuse tout objet, bloc, bête ou lieu d'Amérique qui n'aurait pas la sienne.

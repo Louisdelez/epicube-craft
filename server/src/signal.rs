@@ -319,7 +319,7 @@ impl Server {
                 self.fit_container(src, b);
                 Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
             }
-            Some(FURNACE | SMOKER | TATARA) => Some(self.world.furnaces.get(&src).and_then(|f| f.output)),
+            Some(b) if shared::ro::is_oven(b) => Some(self.world.furnaces.get(&src).and_then(|f| f.output)),
             Some(shared::chikuonki::CHIKUONKI) => Some(self.chikuonki_disc(src)),
             Some(shared::haniwa::HANIWA) => Some(self.haniwa_inside(src)),
             // Un composteur plein donne son engrais a la tremie dessous.
@@ -337,7 +337,7 @@ impl Server {
             }
             Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_take(src),
             Some(shared::haniwa::HANIWA) => self.haniwa_take(src),
-            Some(FURNACE | SMOKER | TATARA) => {
+            Some(b) if shared::ro::is_oven(b) => {
                 if let Some(f) = self.world.furnaces.get_mut(&src) {
                     f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                 }
@@ -439,7 +439,7 @@ impl Server {
                     false
                 }
             }
-            Some(FURNACE | SMOKER | TATARA) => {
+            Some(b) if shared::ro::is_oven(b) => {
                 let f = self.world.furnaces.entry(to).or_default();
                 let slot = if d[1] < 0 { &mut f.input } else { &mut f.fuel };
                 match slot {
@@ -676,7 +676,7 @@ impl Server {
                     }
                     self.world.chests.get(&q).map_or(0, |s| shared::tana::signal(s))
                 }
-                FURNACE | SMOKER | TATARA => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
+                x if shared::ro::is_oven(x) => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
                 // Daiza : 15 avec son oeil, rien sans (EndPortalFrameBlock).
