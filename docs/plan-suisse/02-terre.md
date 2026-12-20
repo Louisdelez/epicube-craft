@@ -1,0 +1,132 @@
+# 02. La terre (lots A)
+
+> Le relief, les contrées, les arbres, le sous-sol et le ciel. Les nombres de blocs sont **proposés** et se règlent en jeu aux lots A1 et A2.
+
+## 1. Une traversée des Alpes
+
+Le monde est infini, comme les deux autres. Trois règles disent où l'on est.
+
+**Du nord au sud, les Alpes.** Les régions se suivent dans l'ordre réel. Une traversée fait 7 168 blocs.
+
+| Région, du nord au sud | Largeur proposée | Ce qu'on voit |
+|---|---|---|
+| Jura | 768 | de longues crêtes parallèles, des sapins, des falaises blanches |
+| Plateau | 1 792 | des collines, des lacs, des champs, des bourgs |
+| Préalpes | 896 | des montagnes vertes, des brumes, des chalets |
+| Hautes Alpes | 1 408 | des vallées en auge, des arêtes, des glaciers |
+| Grandes vallées | 640 | une plaine étroite entre deux murs, sèche et ensoleillée |
+| Alpes du Sud | 896 | mélèzes, aroles, hautes vallées à lacs, granit |
+| Tessin | 768 | châtaigniers, camélias, lacs bleus, air doux |
+
+**Puis le pays repart en miroir** ★ : après le Tessin, on retrouve les Alpes du Sud, puis les Grandes vallées, et ainsi de suite jusqu'au Jura. Chaque région garde ses vraies voisines, sans mer inventée ni couture.
+
+**D'ouest en est, les langues.** Français sur 2 048 blocs, allemand sur 2 560, romanche sur 1 536, puis retour en miroir. Au Tessin, partout, l'italien. La langue change les villages, les enseignes et les saluts ([04](04-gens.md)), pas le relief.
+
+**De bas en haut, le climat.** C'est la règle propre à ce pays.
+
+| Étage | Blocs au-dessus des lacs | Ce qui y pousse |
+|---|---|---|
+| Collines | 0 à 30 | champs, vignes, hêtres |
+| Montagne | 30 à 75 | hêtres et sapins, puis épicéas |
+| Sous les cimes | 75 à 125 | épicéas, mélèzes, aroles |
+| Alpage | 125 à 170 | herbe rase, fleurs, plus un arbre |
+| Neiges | 170 et plus | roche, glace |
+
+Le code le permet déjà : un pays choisit la contrée d'une colonne en connaissant sa hauteur. Monter change donc la contrée, donc la température, donc ce qui pousse.
+
+**Les cols.** Une muraille qu'on ne peut pas passer serait punitive. Chaque massif a un col praticable à pied, à 110 blocs au plus, avec son chemin muletier. Un essai traverse le pays du nord au sud, pour cent graines, sans creuser.
+
+**Le point de départ**, près de 0, donne sur le Plateau, au bord d'un lac, à la limite du français et de l'allemand. À pied et à plat, une traversée prendrait environ vingt-huit minutes (4,3 blocs par seconde) ; avec les cols, bien plus. Le train de montagne prend alors tout son sens.
+
+Le découpage s'inspire des régions biogéographiques de l'Office fédéral de l'environnement, qui en compte six ([OFEV](https://ckan.opendata.swiss/fr/dataset/biogeographische-regionen-der-schweiz-ch)) ; les Préalpes et les Grandes vallées sont séparées ici pour le jeu.
+
+## 2. Les 38 contrées
+
+| Région | Contrées |
+|---|---|
+| **Jura** (5) | crêtes de sapins, pâturage boisé, haute tourbière, combe aux dolines, falaises blanches |
+| **Plateau** (8) | collines cultivées, vergers à hautes tiges, hêtraie, rive de roseaux, Grand Lac, coteau de vignes, plaine noire, collines de l'Emmental |
+| **Préalpes** (5) | prés à narcisses, forêt de sapins et d'épicéas, marais d'altitude, crêtes calcaires, lac des falaises |
+| **Hautes Alpes** (7) | vallée glaciaire, pessière de montagne, alpage fleuri, lande à rhododendrons, éboulis et moraines, Grand Glacier, cimes éternelles |
+| **Grandes vallées** (5) | plaine du fleuve, steppe rocheuse, vignes en murs secs, pinède claire, vergers d'abricotiers |
+| **Alpes du Sud** (4) | mélézin, forêt d'aroles, haute vallée aux lacs, vallée de granit |
+| **Tessin** (4) | châtaigneraie, collines aux camélias, lac du Sud, plaine du Sud |
+
+**Cinq merveilles**, une par traversée et par longueur de langue, inspirées de vrais sites sans les copier :
+
+| Merveille | Le vrai lieu |
+|---|---|
+| Le Grand Glacier, son fleuve de glace et ses crevasses | Aletsch, le plus grand des Alpes ; il a perdu 1,3 km entre 1980 et 2016 ([source](https://en.wikipedia.org/wiki/Aletsch_Glacier)) |
+| La Grande Chute, qu'on approche en barque | chutes du Rhin, environ 150 m de large et 23 m de haut ([source](https://en.wikipedia.org/wiki/Rhine_Falls)) |
+| La Dent, une pyramide seule contre le ciel | le Cervin |
+| Le Cirque de pierre, un fer à cheval de falaises | le Creux du Van |
+| Le Trou sans fond, une grotte à plusieurs étages | le Hölloch |
+
+## 3. Les arbres
+
+12 essences neuves, chacune avec sa menuiserie complète.
+
+| Essence | Où | Particularité |
+|---|---|---|
+| Épicéa | montagne | le bois courant ; l'arbre des chalets |
+| Sapin blanc | Jura, Préalpes | haut et sombre ; supporte l'ombre |
+| Hêtre | collines | sous-bois nu ; faînes |
+| Mélèze | Alpes du Sud, Grandes vallées | seul conifère qui perd ses aiguilles ; or en altitude ; bois qui ne pourrit pas |
+| Arole | limite des arbres | pousse très lentement ; le cassenoix sème ses graines ([WSL](https://www.wsl.ch/en/publications/swiss-stone-pine-portrait-of-a-mountain-forest-tree/)) ; bois parfumé |
+| Pin sylvestre | versants secs | écorce orange |
+| Châtaignier | Tessin | farine de châtaigne |
+| Noyer | collines | noix, huile, teinture brune |
+| Tilleul | places des villages | tisane ; bois à sculpter |
+| Érable sycomore | Préalpes | grand arbre seul dans le pré |
+| Frêne | vallées | manches, skis, luges |
+| Cerisier | Plateau | fruits noirs ; il n'est pas le sakura |
+
+Le palmier du Tessin est une plante de jardin, venue d'Asie de l'Est : il peut être un cadeau du Japon ([quête](04-gens.md)).
+
+## 4. Le sous-sol
+
+La base commune reste : pierre, charbon, fer, or, akagane, diamant, reiseki, gunjō, argile. La Suisse réelle était pauvre en minerais, fer excepté, mais riche en sel, asphalte, pierre et cristaux ([DHS](https://hls-dhs-dss.ch/fr/articles/026232/2016-11-21/)). Le jeu le montre : des minerais communs aussi fréquents qu'ailleurs, pour que le pays se suffise, et surtout des pierres.
+
+| Matière neuve | Où | À quoi elle sert |
+|---|---|---|
+| **Cristal de roche** | fours à cristaux, dans les fentes du granit | optique, lampes, montres, recettes croisées |
+| Cristal fumé, fluorite rose | les mêmes, plus haut | décor, teintures, trésor |
+| Sel gemme | mines du pied des Alpes ; Bex, centre du sel depuis le XVIᵉ siècle ([DHS](https://hls-dhs-dss.ch/fr/articles/026232/2016-11-21/)) | le même sel que celui des USA ; fromage, séchage |
+| Asphalte | Jura ; un cinquième de la production mondiale en 1846 ([source](https://en.wikipedia.org/wiki/La_Presta_Asphalt_Mine)) | route lisse, goudron : remplace celui du pétrole |
+| Or de filon | près du col du Sud ; Gondo, exploité de 1550 à 1897 ([DHS](https://hls-dhs-dss.ch/fr/articles/008216/2005-11-29/)) | or ordinaire, dans du quartz |
+| Glace bleue de glacier | glacier | conserve les aliments ; fond au chaud |
+| Calcaire jaune, molasse, gneiss, serpentine, marbre blanc, ardoise noire | selon la région | la pierre à bâtir du pays |
+
+**Attention au quartz.** Le sekiei du jeu vient de Yomi. Le cristal de roche est une **autre** matière et ne le remplace dans aucune recette : sinon, la Suisse rendrait Yomi inutile.
+
+## 5. Le ciel
+
+| Temps | Où, quand | Ce qui se passe |
+|---|---|---|
+| **Mer de brouillard** | Plateau, le matin | tout est gris en bas ; au-dessus de 60 blocs, on sort au soleil et la brume s'étend comme un lac |
+| **Fœhn** | vallées nord-sud des Alpes | vent de pente, chaud et très sec ([MétéoSuisse](https://www.meteoswiss.admin.ch/weather/weather-and-climate-from-a-to-z/foehn.html)). L'air devient limpide, la neige fond, le feu se propage plus vite |
+| **Bise** | Plateau et lacs, par temps froid | vent du nord-est ; l'embrun gèle sur les quais |
+| **Avalanche** | pentes raides chargées de neige, sous les cimes et plus haut | un craquement, puis un nuage blanc. Elle emporte joueurs et bêtes et les ensevelit |
+| **Orage de montagne** | fin d'après-midi | éclate vite sur les arêtes ; on l'entend venir |
+| **Embrasement** | cimes, au coucher du soleil | la roche devient rose quelques minutes ; sans effet, seulement beau |
+
+**L'avalanche, en détail.** Comme les tornades, elle se calcule de la graine, du jour et de l'heure : serveur et joueurs la voient au même endroit. Elle suit toujours les mêmes couloirs, visibles à l'absence d'arbres. **Une forêt l'arrête**, des râteliers aussi. Enseveli, on creuse pour sortir, un ami creuse, ou un saint-bernard trouve. ★ Elle ne casse que neige, herbes et feuilles, sauf si la règle `tempetes_destructrices` est allumée. La gestion du danger d'avalanche est inscrite à l'UNESCO depuis 2018, avec l'Autriche ([OFC](https://www.bak.admin.ch/en/inscribed-swiss-traditions-unesco-representative-list-of-intangible-cultural-heritage)).
+
+## 6. Les lots
+
+| Lot | Ce qu'on fait | Dépend de | C'est fini quand |
+|---|---|---|---|
+| **A1** | Les régions du nord au sud, les langues d'ouest en est, le miroir | F6 | l'ordre est juste pour cent graines, aller et retour ; on naît sur le Plateau |
+| **A2** | Le relief : plis du Jura, collines, vallées en auge, arêtes, cols | A1 | chaque région se reconnaît sans ses arbres ; l'essai des cols passe ; la vue la plus chargée est mesurée |
+| **A3** | Les 38 contrées et les cinq étages : couleurs, sols, herbes | A2 | une capture de chacune, jugée par Louis |
+| **A4** | Les 12 essences et leur menuiserie | A3 | chaque arbre pousse, se coupe, se replante |
+| **A5** | Pierres et minerais, fours à cristaux | A2 | la fréquence de chaque matière est mesurée sur mille chunks |
+| **A6** | Lacs profonds, torrents, cascades | A2 | un torrent se suit du glacier jusqu'au lac |
+| **A7** | Les glaciers : glace bleue, crevasses, moraines, grotte de glace | A3 | on traverse un glacier à pied ; un pont de neige cède |
+| **A8** | Les grottes : calcaire du Jura, gouffres, galeries à cristaux | A5 | on y entre depuis la surface, jusqu'au fond |
+| **A9** | Les cinq merveilles | A6, A7, A8 | chacune se trouve en moins d'une traversée |
+| **A10** | Les fleurs et plantes : edelweiss, gentiane bleue, rhododendron, narcisse, camélia, palmier | A3 | chaque étage a les siennes |
+| **A11** | La neige par étage : épaisseur, pas ralenti, neige qui tient ou fond | A3 | le Japon et les USA gardent leur neige |
+| **A12** | Mer de brouillard, fœhn, bise, orage de montagne, embrasement | A11 | chaque temps a sa région ; sortir du brouillard est net à l'écran |
+| **A13** | Les avalanches, la forêt protectrice, les râteliers | A11 | une maison de joueur est intacte ; une forêt de vingt blocs arrête la coulée |
+| **A14** | Le lointain, la carte et les musiques par région | A3 | les cimes se voient du Plateau par temps clair |

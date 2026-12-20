@@ -1,0 +1,113 @@
+# 03. Le vivant : cultures, bêtes, créatures (lots B)
+
+## 1. Ce qui pousse
+
+La règle des climats existe déjà : une culture se plaît, survit ou ne prend pas. Les cultures du Japon et des USA y répondront donc ici sans rien écrire : le blé et la pomme en bas, le maïs au sud, le riz au Tessin seulement.
+
+### 16 cultures neuves
+
+| Culture | Où elle se plaît | Voyage-t-elle bien ? |
+|---|---|---|
+| Pomme de terre | presque partout, jusqu'à la montagne | oui, partout où il ne fait pas brûlant. Elle vient d'Amérique du Sud |
+| Seigle | Grandes vallées, en altitude | oui, même au froid |
+| Orge | montagne | oui |
+| Épeautre | Plateau | oui |
+| Lin | collines fraîches | climats frais |
+| Chou, poireau, oignon | Plateau | oui |
+| Betterave à sucre | plaine noire | climats tempérés |
+| Vigne | coteaux bien exposés | coteaux secs : Californie, sud du Japon |
+| Cerisier | Plateau | climats tempérés |
+| Abricotier | Grandes vallées | climats secs |
+| Noyer | collines | climats tempérés |
+| Châtaignier | Tessin | climats doux |
+| Gentiane jaune | alpage | **non** : elle reste en altitude. Sa racine fait un remède amer |
+| Safran | steppe rocheuse | **presque jamais** : trois brins par fleur |
+
+**Trois idées qui changent la façon de cultiver.**
+
+1. **Le bisse.** Les Grandes vallées sont sèches : les cultures y attendent de l'eau. On la fait descendre du torrent par un canal de bois accroché à la falaise. Le Valais en compte plus de 600 ([Suisse Tourisme et autres](https://www.loisirs.ch/dossiers/18696/les-bisses)), et l'irrigation traditionnelle est inscrite à l'UNESCO depuis 2023 ([source](https://www.loisirs.ch/actualites/32513/les-bisses-valaisans-inscrits-a-l-unesco)).
+2. **Le mur de vigne.** Une vigne contre un mur de pierres sèches, face au sud, mûrit deux fois plus vite : la pierre garde la chaleur.
+3. **Le foin.** On fauche un pré, on le laisse sécher un jour sans pluie, on le rentre. Une bête qui a du foin à l'étable donne du lait même sous la neige.
+
+## 2. Les bêtes
+
+| Milieu | Bêtes neuves | Déjà dans le jeu, qui reviennent ici |
+|---|---|---|
+| **Ferme** (7) | vache brune, vache tachetée, vache d'Hérens, chèvre à col noir, mouton nez-noir, saint-bernard, bouvier | cochon, poule, uma, roba, abeille |
+| **Montagne** (8) | bouquetin, chamois, marmotte, lièvre variable, hermine, lagopède, aigle royal, gypaète barbu | |
+| **Forêt** (9) | cerf élaphe, chevreuil, lynx, ours brun, écureuil roux, blaireau, grand tétras, cassenoix, salamandre tachetée | ōkami (le loup), kitsune roux (le renard), sanglier |
+| **Eaux** (7) | truite, omble, féra, brochet, cygne, grèbe huppé, écrevisse | castor |
+| **Petits et de passage** (3) | papillon apollon, vipère aspic, cigogne | |
+
+34 bêtes neuves. Huit idées qui donnent de la vie :
+
+1. **Le bouquetin est à sauver.** En vrai, il avait disparu de Suisse ; tous ceux d'aujourd'hui descendent des bêtes du Grand Paradis, en Italie, et les premiers cabris furent passés en fraude en 1906 ([Swissinfo](https://www.swissinfo.ch/eng/archive-banking-fintech/long-live-the-king-of-the-alps/5352038)). Dans le jeu, une seule harde vit, au plus haut d'un massif perdu. On y prend trois cabris, on les élève, on les relâche : la montagne se repeuple pour tous les joueurs.
+2. **La poya et la désalpe.** Sur un cycle de 64 jours, les troupeaux montent à l'alpage puis redescendent, fleuris, cloches au cou. Un joueur peut mener le sien. La saison d'alpage est inscrite à l'UNESCO depuis 2023 ([OFC](https://www.bak.admin.ch/en/inscribed-swiss-traditions-unesco-representative-list-of-intangible-cultural-heritage)).
+3. **Les reines.** Les vaches d'Hérens luttent d'elles-mêmes, front contre front, pour mener le troupeau ([Vallesiana](https://www.vallesiana.ch/data/documents/ElevagetraditionneletlescombatsdereinesenValais.pdf)). La vaincue s'en va, aucune n'est blessée. La reine guide les autres : suivie d'un joueur, tout le troupeau vient.
+4. **Le goût de l'herbe.** Le lait d'une vache nourrie à l'alpage fait un autre fromage que celui de la plaine ([05](05-objets.md)).
+5. **Le saint-bernard** s'apprivoise, trouve un joueur enseveli et le réchauffe. **Sans tonnelet** : il vient d'un tableau de Landseer ([Mental Floss](https://www.mentalfloss.com/animals/dogs/why-are-st-bernards-always-depicted-barrels-around-their-necks)). Le carnet le dit.
+6. **La marmotte** siffle quand un aigle ou un monstre approche : l'écouter suffit.
+7. **Le cassenoix** cache des graines d'arole ; celles qu'il oublie deviennent des arbres.
+8. **L'ours brun** est rare et fuit. Le dernier ours sauvage du pays a été tué en 1904 ([Swissinfo](https://www.swissinfo.ch/eng/climate-solutions/going-on-a-swiss-bear-hunt/4652602)) ; le parc national date de 1914. Dans le **parc** du jeu, rien ne se chasse ni ne se coupe.
+
+Comme partout, un pays garde ses sauvages, l'élevage voyage, et une bête hors de son climat vit mais ne fait pas de petits.
+
+## 3. Les créatures
+
+### Les nuits ordinaires
+
+| Créature | D'où elle vient | En jeu |
+|---|---|---|
+| **Le porteur de borne** | récits de bornes déplacées la nuit, à confirmer | porte une pierre brûlante ; attaque qui creuse près de lui ; se calme si l'on pose une borne |
+| **Le reître de fer** | inventé pour le jeu : les mercenaires des ruines | lent, cuirassé, en bande de trois, à la hallebarde |
+| **Le cristallier de glace** | inventé pour le jeu | dans les grottes ; casse les lampes, craint le feu |
+| **Le bonhomme d'hiver** | inventé, cousin du Böögg de Zurich | immobile tant qu'on le regarde ; fond au feu et par le fœhn |
+
+Le feu des marais des USA sert aussi dans les tourbières.
+
+### Les rares
+
+| Créature | D'où elle vient | En jeu |
+|---|---|---|
+| **La vouivre** | Jura ; dès 1273, un récit neuchâtelois récompense son vainqueur ([étude](https://www.centre-etudes-francoprovencales.eu/bollettini/nouvelles-centre-66-2012-1015.pdf)) | serpent ailé. Elle pose son escarboucle pour se baigner : on peut la voler, pas impunément |
+| **Le basilic** | Bâle ; en 1474, un coq y fut jugé pour avoir pondu ([source](https://esoterx.com/2017/09/06/fowl-play-the-trial-of-a-sorcerous-swiss-rooster/)) | son regard fige ; un miroir le lui renvoie |
+| **Le dahu** | Alpes et Jura, une farce ([source](https://www.wikipedia.org/wiki/Dahu)) | deux pattes plus courtes : il ne marche que dans un sens. Appelé de dos, il se retourne et roule |
+| **Le diable du pont** | Schöllenen ; le nom apparaît en 1587 ([source](https://en.wikipedia.org/wiki/Sch%C3%B6llenen_Gorge)) | jamais un ennemi : il bâtit un pont en une nuit et réclame le premier passant. À vous de ruser |
+| **Le nain de montagne** | récits des Alpes, à préciser | rend un outil réparé contre du lait ; disparaît si l'on se moque |
+| **Le servan** | esprit des fermes de Suisse romande, à confirmer | range ou dérange l'étable selon qu'on lui laisse de la crème |
+| **L'automate horloger** | les automates du pays de Neuchâtel | garde les trésors de la manufacture ; se remonte, puis obéit |
+| **La Créature du glacier** | *Frankenstein*, 1818, en partie sur un glacier des Alpes ; domaine public | fuit, observe, aide un joueur perdu. Jamais hostile la première |
+| **La procession du glacier** | Aletsch : les âmes en peine marchent dans la glace ([UNESCO Jungfrau-Aletsch](https://jungfraualetsch.ch/wp-content/uploads/2021/03/kultur2.pdf)) | **ce n'est pas un monstre.** On la laisse passer. Ouvrir sa porte une nuit de passage porte chance |
+
+### Les deux boss
+
+- **Le Rollibock**, bélier de glace du glacier d'Aletsch, qui déchaîne l'eau et la boue si l'on prononce son nom à la légère ([même source](https://jungfraualetsch.ch/wp-content/uploads/2021/03/kultur2.pdf)). On le réveille en criant son nom dans un cor des Alpes. Il charge, brise la glace sous les pieds, lâche des crues. On gagne en l'attirant sur une crevasse.
+- **Le dragon du Pilate.** Un paysan aurait vu tomber sa « pierre du dragon » en 1421 ; elle est au musée d'histoire naturelle de Lucerne ([source](https://ryo.co/fr/destinations/suisse/lieux/le-legende-de-la-montagne-aux-dragons/)). Il vole d'une cime à l'autre et dort dans une grotte. On le combat au sommet : le vent tourne, et il faut l'avoir dans le dos pour que les flèches portent.
+
+Leur force suit le nombre de joueurs, comme aux USA.
+
+### Ce qu'on laisse de côté, exprès
+
+- **Les masques du Lötschental et les Silvesterchläuse.** Ce sont des traditions vivantes, pas des monstres. On les voit dans les fêtes ([04](04-gens.md)).
+- **Le Sennentuntschi**, la poupée des vachers : un récit de violence, pas pour ce jeu.
+- **Le barbegazi.** Je n'ai trouvé aucune source ancienne : il semble moderne.
+- **Le Tatzelwurm et le Toggeli** attendent une source. S'ils en ont une, ils s'ajoutent à B12.
+
+## 4. Les lots
+
+| Lot | Ce qu'on fait | Dépend de | C'est fini quand |
+|---|---|---|---|
+| **B1** | Les champs : pomme de terre, seigle, orge, épeautre, lin, chou, poireau, oignon, betterave | F2, A3 | un essai par réponse du climat ; rien ne change ailleurs |
+| **B2** | Vignes, vergers, châtaignes, safran, gentiane ; mur de vigne, bisse | B1, A4, A6 | un bisse arrose un champ sec à soixante blocs du torrent |
+| **B3** | Le foin : faucher, sécher, rentrer | B1 | une bête nourrie donne du lait sous la neige |
+| **B4** | Les cinq bêtes de ferme à lait et à laine | F2, A3 | lait, laine, petits ; elles passent les deux portails |
+| **B5** | L'alpage : poya, désalpe, cloches, reines | B3, B4 | un troupeau de trente monte et redescend sans perdre une bête |
+| **B6** | Le saint-bernard et le bouvier | B4, A13 | un joueur enseveli est retrouvé ; le bouvier ramène une vache égarée |
+| **B7** | Le bouquetin : la harde unique, l'élevage, le retour ; le parc | B8 | une montagne vide se repeuple, pour tous les joueurs |
+| **B8** | Les autres bêtes de la montagne | F2, A3 | chaque bête a son modèle et ses gestes |
+| **B9** | Les bêtes des forêts, la vipère, l'apollon | F2, A4 | idem |
+| **B10** | Les bêtes des lacs et des torrents, la cigogne | F2, A6 | idem |
+| **B11** | Les nuits : porteur de borne, reître, cristallier, bonhomme d'hiver | F3, A3 | une nuit est aussi dangereuse qu'au Japon et aux USA, à mesure égale |
+| **B12** | Les neuf créatures rares | B11, G7 | chacune se comporte comme son récit |
+| **B13** | Boss : le Rollibock | A7, M8 | un combat seul ou à plusieurs |
+| **B14** | Boss : le dragon du Pilate | A8, B11 | idem ; sa pierre guérit |
