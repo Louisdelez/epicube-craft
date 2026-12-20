@@ -118,6 +118,7 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("rayon_des_chunks_d_apparition", 7, "Chunks gardés au point d'apparition", "Chunks toujours chargés autour du point du monde."),
     ("pousse_lianes", 7, "Les lianes poussent", "Les lianes s'étendent d'elles-mêmes."),
     ("extensions_agissantes", 4, "Extensions qui agissent", "Les extensions des joueurs peuvent trier, poser, pêcher à leur place ; sinon, elles et celles qui trichent sont coupées."),
+    ("tempetes_destructrices", 7, "Les tornades cassent les maisons", "En Amérique, une tornade abîme aussi ce que les joueurs ont bâti ; sinon, elle n'arrache que l'herbe et les feuilles."),
 ];
 
 /// Une rangee de la page : quoi, ou, et son reglage.

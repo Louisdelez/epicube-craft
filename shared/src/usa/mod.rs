@@ -11,10 +11,16 @@ use std::collections::HashMap;
 
 pub mod arbres;
 pub mod betes;
+pub mod ciel;
 pub mod contrees;
 pub mod cultures;
+pub mod eaux;
+pub mod faune;
+pub mod grottes;
+pub mod merveilles;
 pub mod metiers;
 pub mod mines;
+pub mod plantes;
 pub mod recettes;
 pub mod regions;
 pub mod relief;
@@ -51,7 +57,7 @@ impl Autour {
 /// Jusqu'ou un arbre voisin deborde sur le chunk.
 const LOIN: i32 = 9;
 /// Le plus large des houppiers (`arbres::houppier`, et le paletuvier).
-const HOUPPIER: i32 = 6;
+const HOUPPIER: i32 = 7;
 /// Le plus serre des bois, en essais pour dix mille colonnes.
 const SERRE: u32 = 240;
 
@@ -103,11 +109,12 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut hs = [[0i32; 16]; 16];
     let mut pays = [[contrees::HERBES_HAUTES; 16]; 16];
     let mut lits = [[false; 16]; 16];
+    let mut eaux = [[mer; 16]; 16];
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z) = (x0 + lx as i32, z0 + lz as i32);
         let col = relief::colonne(seed, x, z);
         let p = contrees::contree(seed, x, z, &col);
-        (hs[lz][lx], pays[lz][lx], lits[lz][lx]) = (col.h, p, col.riviere);
+        (hs[lz][lx], pays[lz][lx], lits[lz][lx], eaux[lz][lx]) = (col.h, p, col.riviere, col.eau);
         autour.vues.borrow_mut().insert((x, z), (col.h, p));
     }
     let raide = |lx: usize, lz: usize| {
@@ -115,10 +122,15 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
         h(lx, lz + 1) - h(lx, lz.saturating_sub(1)) >= 4 || h(lx.saturating_sub(1), lz) - h(lx + 1, lz) >= 4 || h(lx, lz.saturating_sub(1)) - h(lx, lz + 1) >= 5 || h(lx + 1, lz) - h(lx.saturating_sub(1), lz) >= 5
     };
     let villages = villages::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
+    let merveilles = merveilles::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
+    let grottes = grottes::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
+    // Rien ne pousse au-dessus d'un gouffre ni sur une merveille.
+    let reserve = |x: i32, z: i32, marge: i32| villages.iter().any(|v| v.tient(x, z, marge)) || merveilles.iter().any(|m| m.tient(x, z, 3)) || grottes.iter().any(|g| g.ouvre(x, z, 3));
     // La roche, l'eau et les grottes.
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z, h) = (x0 + lx as i32, z0 + lz as i32, hs[lz][lx]);
-        for y in 0..=h.max(mer) {
+        let eau = eaux[lz][lx];
+        for y in 0..=h.max(eau) {
             let b = match y {
                 0 => BEDROCK,
                 y if y > h => WATER,
@@ -130,7 +142,8 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
         let nappe = crate::gen::water_table(seed, x, z);
         // Sous l'eau, les grottes restent loin du fond.
         // Sous une ville, le sol reste plein : ni gouffre au bout de la rue, ni grotte sous un plancher.
-        let haut = if h <= mer + 2 { h - 12 } else if villages.iter().any(|v| v.tient(x, z, 10)) { h - 16 } else { h };
+        // Sous une merveille non plus : l'eau de la chute et du geyser ne fuit pas.
+        let haut = if merveilles.iter().any(|m| m.tient(x, z, 8)) { h.min(mer) - 16 } else if h <= mer + 2 || eau > mer { h - 12 } else if villages.iter().any(|v| v.tient(x, z, 10)) { h - 16 } else { h };
         for y in 1..=haut {
             if crate::gen::cave_deep(seed, x, y, z, h) || crate::gen::ravine(seed, x, y, z, h) {
                 c.set(lx, y as usize, lz, if y <= 10 { LAVA } else if y <= nappe { WATER } else { AIR });
@@ -180,12 +193,16 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
         villages::barbe(&mut c, v, cx, cz, mer, &mut hs);
     }
     mines::poser(&mut c, seed, cx, cz, &hs, &pays, &|x, z| villages.iter().any(|v| v.tient(x, z, 10)));
-    lieux(&mut c, seed, cx, cz, &hs, &pays);
+    lieux(&mut c, seed, cx, cz, &hs, &pays, &|x, z| merveilles.iter().any(|m| m.tient(x, z, 12)));
+    grottes::poser(&mut c, seed, cx, cz, &hs, &pays, &grottes);
+    merveilles::poser(&mut c, seed, cx, cz, &hs, &merveilles);
     plantes(&mut c, seed, x0, z0, &hs, &pays, &villages);
+    // Les saguaros et les arbres de Josue, bras compris.
+    plantes::semer(&mut c, &autour, x0, z0, &|x, z| reserve(x, z, 6));
     // Les arbres, ceux des colonnes voisines compris.
     for z in z0 - LOIN..z0 + 16 + LOIN {
         for x in x0 - LOIN..x0 + 16 + LOIN {
-            if villages.iter().any(|v| v.tient(x, z, 8)) {
+            if reserve(x, z, 8) {
                 continue;
             }
             let Some(kind) = arbre(&autour, x, z) else { continue };
@@ -289,9 +306,13 @@ fn plantes(c: &mut Chunk, seed: Seed, x0: i32, z0: i32, hs: &[[i32; 16]; 16], pa
                         crate::gen::set_m(c, lx, (h + 1 + n) as usize, lz, b, m);
                     }
                 }
-                contrees::MANOOMIN if fond <= 2 && r % 3 == 0 && fond == 1 => {
-                    // Le riz sauvage depasse de l'eau : des quenouilles en attendant sa recolte en canoe (lot V6).
-                    c.set(lx, mer as usize + 1, lz, if r2 % 3 == 0 { LOTUS } else { AIR });
+                contrees::MANOOMIN if fond <= 2 && r % 5 < 3 => {
+                    // Le riz sauvage depasse de l'eau : on le recolte en barque (lot V6).
+                    if r2 % 7 == 0 {
+                        c.set(lx, mer as usize + 1, lz, LOTUS);
+                    } else {
+                        crate::gen::set_m(c, lx, mer as usize + 1, lz, crate::apport::PLANT_MANOOMIN, 3);
+                    }
                 }
                 contrees::BAYOU | contrees::EVERGLADES if r % 9 == 0 => c.set(lx, mer as usize + 1, lz, LOTUS),
                 _ if r % 4 == 0 && fond >= 2 && fond < 24 => crate::gen::set_m(c, lx, hu + 1, lz, WATER, AMAMO_SHORT),
@@ -336,13 +357,13 @@ fn plantes(c: &mut Chunk, seed: Seed, x0: i32, z0: i32, hs: &[[i32; 16]; 16], pa
             c.set(lx, hu + 1, lz, b);
             crate::gen::set_m(c, lx, hu + 2, lz, b, DOOR_UPPER);
         } else {
-            c.set(lx, hu + 1, lz, b);
+            crate::gen::set_m(c, lx, hu + 1, lz, b, if crate::apport::agee(b) { 2 + (r2 >> 9 & 1) as u8 } else { 0 });
         }
     }
 }
 
 /// Les lieux de la nature : les arches du plateau rouge, les cheminees des badlands, les geysers.
-fn lieux(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], pays: &[[Pays; 16]; 16]) {
+fn lieux(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], pays: &[[Pays; 16]; 16], pris: &dyn Fn(i32, i32) -> bool) {
     let (x0, z0) = (cx * 16, cz * 16);
     // Une arche par carre de 96 blocs, la ou le plateau rouge s'y prete ; elle deborde sur ses voisins.
     const PAS: i32 = 96;
@@ -354,7 +375,7 @@ fn lieux(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], pays
                 continue;
             }
             let (h, p) = colonne(seed, px, pz);
-            if p != contrees::PLATEAU_ROUGE {
+            if p != contrees::PLATEAU_ROUGE || pris(px, pz) {
                 continue;
             }
             let (rayon, haut, angle) = (7.0 + (r >> 12 & 7) as f64, 9.0 + (r >> 15 & 7) as f64, (r >> 20 & 255) as f64 / 255.0 * std::f64::consts::PI);
@@ -378,7 +399,7 @@ fn lieux(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], pays
     }
     // Un geyser par chunk du bassin, une fois sur trois : une vasque, sa source chaude sous elle.
     let r = hash(cx, 0x3D2, cz, seed.n);
-    if r % 3 == 0 && (3..13).all(|k| pays[k][k] == contrees::GEYSERS && pays[k][15 - k] == contrees::GEYSERS) {
+    if r % 3 == 0 && !pris(x0 + 8, z0 + 8) && (3..13).all(|k| pays[k][k] == contrees::GEYSERS && pays[k][15 - k] == contrees::GEYSERS) {
         let h = (4..12).flat_map(|z| (4..12).map(move |x| (z, x))).map(|(z, x): (usize, usize)| hs[z][x]).min().unwrap_or(0);
         for (z, x) in (3..13usize).flat_map(|z| (3..13usize).map(move |x| (z, x))) {
             let d = ((x as f64 - 7.5).powi(2) + (z as f64 - 7.5).powi(2)).sqrt();
@@ -405,7 +426,7 @@ fn lieux(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], pays
     }
     // Les cheminees de fee des badlands.
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
-        if pays[lz][lx] != contrees::BADLANDS {
+        if pays[lz][lx] != contrees::BADLANDS || pris(x0 + lx as i32, z0 + lz as i32) {
             continue;
         }
         let (x, z, h) = (x0 + lx as i32, z0 + lz as i32, hs[lz][lx]);

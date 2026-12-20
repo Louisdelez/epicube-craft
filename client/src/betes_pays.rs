@@ -72,7 +72,7 @@ fn brut(e: Espece) -> Option<Vec<Raw>> {
         FEU_DES_MARAIS => feu(&mut v),
         MINEUR_FANTOME => mineur(&mut v),
         HABITANT => habitant(&mut v),
-        _ => return None,
+        _ => return crate::betes_terre::brut(e, &mut v).then_some(v),
     }
     Some(v)
 }

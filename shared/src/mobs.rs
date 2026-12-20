@@ -1505,7 +1505,7 @@ pub fn lure(kind: Espece) -> Option<Id> {
 /// (la carotte), toutes les graines pour la grue (riz, kabocha, soja, comme les graines du poulet).
 pub fn food(kind: Espece, id: Id) -> bool {
     if base(kind) != kind {
-        return crate::usa::betes::mange(kind, id) || food(base(kind), id);
+        return crate::usa::betes::mange(kind, id) || !crate::usa::faune::propre(kind) && food(base(kind), id);
     }
     match kind {
         COW | SHEEP | YAGI | KOKE_SHIKA => id == items::WHEAT_ITEM,
@@ -1561,7 +1561,7 @@ pub fn food(kind: Espece, id: Id) -> bool {
 /// sanglier suit aussi le radis au bout d'un baton (a 1,2).
 pub fn tempts(kind: Espece, id: Id) -> bool {
     if base(kind) != kind {
-        return crate::usa::betes::mange(kind, id) || tempts(base(kind), id);
+        return crate::usa::betes::mange(kind, id) || !crate::usa::faune::propre(kind) && tempts(base(kind), id);
     }
     match kind {
         UMA | ROBA | RABA => id == items::GOLDEN_DAIKON,

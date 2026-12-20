@@ -54,6 +54,16 @@ pub enum Genre {
     Lit,
     /// Une cloche, qui s'accroche et sonne comme le bonsho (voir `bonsho`).
     Cloche,
+    /// Un cactus en colonne, rentre d'un seizieme : il pique et s'allonge (voir `usa::plantes`).
+    Cactus,
+    /// Un buisson de quatre ages (la meta) : mur, on y cueille a la main et il repousse.
+    Baies,
+    /// Un fruit pendu sous le feuillage de son arbre, quatre ages.
+    Fruit,
+    /// Une plante qui sort d'une eau peu profonde, quatre ages (le manoomin).
+    Lacustre,
+    /// Une liane contre les faces qu'elle couvre (meta : celle de `tsuta`).
+    Grimpante,
 }
 
 /// Un bloc seul.
@@ -88,6 +98,10 @@ const fn plante(mot: &'static str, nom: &'static str, genre: Genre) -> Neuf {
 
 const fn culture(mot: &'static str, nom: &'static str) -> Neuf {
     Neuf { genre: Genre::Culture, textures: 8, ..cube(mot, nom, 0.0, T_AUCUN) }
+}
+
+const fn baies(mot: &'static str, nom: &'static str, genre: Genre) -> Neuf {
+    Neuf { textures: 4, ..plante(mot, nom, genre) }
 }
 
 const fn poste(mot: &'static str, nom: &'static str, durete: f32, outil: u8) -> Neuf {
@@ -157,6 +171,30 @@ pub static NEUFS: &[Neuf] = &[
     // Les villages (H2).
     Neuf { genre: Genre::Lit, textures: 3, ..cube("lit", "Lit à courtepointe", 0.2, T_AUCUN) },
     Neuf { genre: Genre::Cloche, textures: 3, besoin: false, resistance: 5.0, ..cube("cloche", "Cloche d'école", 5.0, T_PIOCHE) },
+    // Les plantes du desert (T7).
+    Neuf { genre: Genre::Cactus, textures: 2, ..cube("saguaro", "Saguaro", 0.4, T_AUCUN) },
+    Neuf { feu: (5, 5), textures: 2, ..cube("tronc_de_josue", "Tronc d'arbre de Josué", 2.0, T_HACHE) },
+    plante("tete_de_josue", "Feuilles d'arbre de Josué", Genre::Seche),
+    baies("agave", "Agave", Genre::Baies),
+    baies("figuier_de_barbarie", "Figuier de Barbarie", Genre::Baies),
+    // Les cultures du sud (V5).
+    culture("plant_de_tomate", "Plant de tomate"),
+    culture("plant_de_piment", "Plant de piment"),
+    culture("plant_de_gombo", "Plant de gombo"),
+    culture("plant_d_arachide", "Plant d'arachide"),
+    culture("plant_de_patate_douce", "Plant de patate douce"),
+    // Les baies et les vergers (V4, V7).
+    baies("myrtillier", "Myrtillier", Genre::Baies),
+    baies("buisson_de_canneberge", "Buisson de canneberge", Genre::Baies),
+    baies("pommes_au_verger", "Pommes sur la branche", Genre::Fruit),
+    baies("pecans_au_verger", "Noix de pécan sur la branche", Genre::Fruit),
+    baies("avocats_au_verger", "Avocats sur la branche", Genre::Fruit),
+    Neuf { pays: "japon", ..baies("mikans_au_verger", "Mikans sur la branche", Genre::Fruit) },
+    // Le manoomin (V6), le kuzu (V7), le barrage des castors (V12).
+    baies("plant_de_manoomin", "Manoomin", Genre::Lacustre),
+    Neuf { pays: "japon", durete: 0.2, resistance: 0.2, outil: T_HACHE, feu: (15, 100), ..plante("kuzu", "Kuzu", Genre::Grimpante) },
+    Neuf { pays: "japon", genre: Genre::Terre, textures: 3, ..cube("racine_de_kuzu", "Racine de kuzu", 1.0, T_HACHE) },
+    Neuf { feu: (5, 20), ..cube("barrage_de_castor", "Branches et boue", 1.0, T_HACHE) },
 ];
 
 macro_rules! suite {
@@ -169,7 +207,11 @@ suite! { BLOCS; SABLE_GYPSE GYPSE CROUTE_SEL TOURBE TERRE_ROUGE GRAVIER_OR MINER
     ARMOISE HERBE_BISON BARBON LUPIN RUDBECKIE CASTILLEJA ECHINACEE PAVOT TRILLE CANNEBERGE SPARTINE SARRACENIE YUCCA RHODODENDRON QUENOUILLE MOUSSE_ESPAGNOLE ANCOLIE FOUGERE_EPEE
     MAIS HARICOT COURGE BLE COTON TOURNESOL TOPINAMBOUR
     POSTE_FERMIER POSTE_FORGERON POSTE_MARCHAND POSTE_MENUISIER POSTE_ELEVEUR POSTE_MEUNIER POSTE_TISSERAND POSTE_TRAPPEUR POSTE_ORPAILLEUR POSTE_DOCTEUR POSTE_INSTITUTRICE POSTE_TELEGRAPHISTE POSTE_CUISINIER
-    BALLE_COTON BOTTE_BLE RONDINS LIT CLOCHE }
+    BALLE_COTON BOTTE_BLE RONDINS LIT CLOCHE
+    SAGUARO JOSUE TETE_JOSUE AGAVE FIGUIER
+    TOMATIER PIMENTIER PLANT_GOMBO PLANT_ARACHIDE PLANT_PATATE
+    MYRTILLIER CANNEBERGIER POMMES_BRANCHE PECANS_BRANCHE AVOCATS_BRANCHE MIKANS_BRANCHE
+    PLANT_MANOOMIN KUZU KUZU_RACINE BARRAGE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -255,13 +297,60 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     mets("pop_corn_au_soja", "Pop-corn au soja", 3.0, 2.4),
     mets("graisse_de_bison", "Pemmican", 6.0, 9.6),
     Objet { repas: (2.0, 0.4), ..objet("baies_de_canneberge", "Canneberges") },
+    // Le desert (T7).
+    mets("figue_de_barbarie", "Figue de Barbarie", 2.0, 1.2),
+    objet("coeur_d_agave", "Cœur d'agave"),
+    mets("agave_confit", "Agave confit", 5.0, 6.0),
+    // Les vergers, les baies et les cultures du sud (V4, V5).
+    mets("noix_de_pecan", "Noix de pécan", 2.0, 2.4),
+    mets("avocat", "Avocat", 4.0, 4.8),
+    mets("myrtilles", "Myrtilles", 2.0, 0.4),
+    mets("tomate", "Tomate", 2.0, 1.2),
+    mets("piment", "Piment", 1.0, 0.6),
+    mets("gombo", "Gombo", 1.0, 0.6),
+    mets("arachides", "Arachides", 2.0, 1.2),
+    mets("patate_douce", "Patate douce", 1.0, 0.6),
+    mets("patate_douce_rotie", "Patate douce rôtie", 5.0, 6.0),
+    // Le manoomin et l'erable (V6), le mikan et le kuzu (V7).
+    objet("manoomin", "Grains de manoomin"),
+    Objet { pile: 16, ..mets("bol_de_manoomin", "Bol de manoomin", 6.0, 7.2) },
+    Objet { pile: 1, ..objet("seau_de_seve", "Seau de sève d'érable") },
+    Objet { pile: 16, ..mets("sirop_d_erable", "Sirop d'érable", 4.0, 1.6) },
+    Objet { pays: "japon", ..mets("mikan", "Mikan", 3.0, 1.8) },
+    Objet { pays: "japon", ..objet("graines_de_kuzu", "Graines de kuzu") },
+    // Les plats.
+    Objet { pile: 16, ..mets("gumbo", "Gumbo", 10.0, 12.0) },
+    mets("guacamole", "Guacamole", 7.0, 8.4),
+    mets("tarte_aux_pecans", "Tarte aux pécans", 8.0, 4.8),
+    mets("tarte_aux_myrtilles", "Tarte aux myrtilles", 8.0, 4.8),
+    mets("crepes_au_sirop", "Crêpes au sirop", 7.0, 8.4),
+    // Les betes de la terre et de l'eau (V10 a V12).
+    mets("gibier_cru", "Gibier cru", 3.0, 1.8),
+    mets("gibier_grille", "Gibier grillé", 8.0, 12.8),
+    mets("alligator_cru", "Alligator cru", 3.0, 1.8),
+    mets("alligator_grille", "Alligator grillé", 7.0, 9.6),
+    mets("homard_cru", "Homard cru", 2.0, 0.4),
+    mets("homard_cuit", "Homard cuit", 8.0, 12.8),
+    mets("crabe_cru", "Crabe cru", 2.0, 0.4),
+    mets("crabe_cuit", "Crabe cuit", 6.0, 7.2),
+    mets("poisson_chat", "Poisson-chat", 2.0, 0.4),
+    mets("poisson_chat_grille", "Poisson-chat grillé", 6.0, 9.6),
+    mets("achigan", "Achigan", 2.0, 0.4),
+    mets("achigan_grille", "Achigan grillé", 6.0, 9.6),
+    objet("pelage", "Pelage"),
+    objet("sonnette_de_crotale", "Sonnette de crotale"),
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
     PAIN MAIS_GRILLE TOPINAMBOUR_CUIT COURGE_ROTIE SOUPE_TROIS_SOEURS PAIN_MAIS
     BOEUF_CRU BOEUF_GRILLE PORC_CRU PORC_GRILLE DINDE_CRUE DINDE_ROTIE BISON_CRU BISON_GRILLE CUIR_BISON
     LASSO BATEE HACHE_BUCHERON TOMAHAWK COUTEAU HARPON BATTE
-    BOUSSOLE_RIVES ATLAS SAC_COUCHAGE BATTE_LAQUEE SOUDURE POP_CORN PEMMICAN BAIES_CANNEBERGE }
+    BOUSSOLE_RIVES ATLAS SAC_COUCHAGE BATTE_LAQUEE SOUDURE POP_CORN PEMMICAN BAIES_CANNEBERGE
+    FIGUE_BARBARIE COEUR_AGAVE AGAVE_CONFIT
+    NOIX_PECAN AVOCAT MYRTILLES TOMATE PIMENT GOMBO ARACHIDES PATATE_DOUCE PATATE_DOUCE_ROTIE
+    MANOOMIN BOL_MANOOMIN SEAU_SEVE SIROP_ERABLE MIKAN GRAINES_KUZU
+    GUMBO GUACAMOLE TARTE_PECANS TARTE_MYRTILLES CREPES
+    GIBIER_CRU GIBIER_GRILLE ALLIGATOR_CRU ALLIGATOR_GRILLE HOMARD_CRU HOMARD_CUIT CRABE_CRU CRABE_CUIT POISSON_CHAT POISSON_CHAT_GRILLE ACHIGAN ACHIGAN_GRILLE FOURRURE SONNETTE }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -366,7 +455,7 @@ fn fiches() -> &'static Vec<Option<Props>> {
 }
 
 fn fiche(n: &Neuf) -> Props {
-    let plante = matches!(n.genre, Genre::Plante | Genre::Haute | Genre::Seche | Genre::Pendante | Genre::Culture);
+    let plante = matches!(n.genre, Genre::Plante | Genre::Haute | Genre::Seche | Genre::Pendante | Genre::Culture | Genre::Cactus | Genre::Baies | Genre::Fruit | Genre::Lacustre | Genre::Grimpante);
     Props {
         key: mot(format!("{}:{}", n.pays, n.mot)),
         hardness: n.durete,
@@ -408,6 +497,8 @@ pub fn objet_par_mot(cle: &str) -> Option<Id> {
 pub fn forme(b: B) -> Option<Shape> {
     neuf(b).map(|n| match n.genre {
         Genre::Cube | Genre::Sable | Genre::Terre | Genre::Poste => Shape::Cube,
+        Genre::Cactus => Shape::Model,
+        Genre::Grimpante => Shape::Vine,
         Genre::Lit => Shape::Bed,
         Genre::Cloche => Shape::Pod,
         _ => Shape::Cross,
@@ -422,6 +513,21 @@ pub fn haute(b: B) -> bool {
 /// Une fleur ou une herbe d'un pays (pas une culture).
 pub fn plante_de(b: B) -> bool {
     matches!(genre(b), Some(Genre::Plante | Genre::Haute | Genre::Seche | Genre::Pendante))
+}
+
+/// Un cactus en colonne.
+pub fn cactus_de(b: B) -> bool {
+    genre(b) == Some(Genre::Cactus)
+}
+
+/// Un buisson, un fruit ou une plante d'eau, de quatre ages.
+pub fn agee(b: B) -> bool {
+    matches!(genre(b), Some(Genre::Baies | Genre::Fruit | Genre::Lacustre))
+}
+
+/// Une liane d'un pays.
+pub fn liane_de(b: B) -> bool {
+    genre(b) == Some(Genre::Grimpante)
 }
 
 pub fn culture_de(b: B) -> bool {
@@ -452,6 +558,7 @@ pub fn tile(b: B, m: u8, f: usize) -> Option<Tile> {
     let haut = (m & crate::flowers::UPPER != 0) as Tile;
     Some(base + match n.genre {
         Genre::Haute => haut,
+        Genre::Baies | Genre::Fruit | Genre::Lacustre => (m & 3) as Tile,
         // Le mais grandit sur deux blocs : huit dessins en bas, huit en haut.
         Genre::Culture => (m & 7) as Tile + if n.textures > 8 { haut * 8 } else { 0 },
         Genre::Poste => {
@@ -487,6 +594,10 @@ pub fn icone(id: Id) -> Option<Tile> {
     if matches!(genre(id), Some(Genre::Lit | Genre::Cloche)) {
         return Some(T_BLOCS + (id - BLOCS) * 16 + 2);
     }
+    // Un buisson se montre mur.
+    if agee(id) {
+        return Some(T_BLOCS + (id - BLOCS) * 16 + 3);
+    }
     objet_de(id).map(|_| T_OBJETS + id - OBJETS)
 }
 
@@ -507,8 +618,8 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(RONDINS).unwrap().mot, neuf(TOPINAMBOUR).unwrap().mot, CLOCHE + 1), ("cloche", "rondins", "plant_de_topinambour", BLOCS_END));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(CUIR_BISON).unwrap().mot, BAIES_CANNEBERGE + 1), ("baies_de_canneberge", "cuir_de_bison", OBJETS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, BARRAGE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", BLOCS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, SONNETTE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", OBJETS_END));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());
         let mots: std::collections::HashSet<_> = blocs().map(|b| props(b).unwrap().key).collect();

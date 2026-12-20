@@ -70,6 +70,9 @@ pub fn rend(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Vec<Stack> {
     if culture_de(b) {
         return super::cultures::recolte(b, m, rng, fortune);
     }
+    if let Some(v) = super::plantes::rend(b, m, rng, fortune) {
+        return v;
+    }
     let foi = |rng: &mut Rng, a: i32, z: i32| {
         let n = rng.range(a, z + 1);
         (n * ((rng.range(0, fortune.max(0) + 2) - 1).max(0) + 1)).min(64) as u8

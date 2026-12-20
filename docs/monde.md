@@ -265,9 +265,44 @@ La surface est un **pays** : le Japon. D'autres pays existent dans la même part
 
 **La terre.** Le pays est infini. D'est en ouest, les régions se suivent toujours dans le même ordre, de l'Atlantique au Pacifique : vieilles montagnes, plaines, Rocheuses, déserts et mesas, Sierra, côte. Du nord au sud, on passe de la neige aux marais. Quarante-huit contrées, quatorze essences d'arbres avec leur menuiserie, et leurs pierres : granite gris, grès rouge et crème, calcaire, ardoise bleue, gypse. Sous terre, les minerais communs, plus la **turquoise**, le **borax**, le **cuivre natif** et le **pétrole** qui suinte ; au bord des rivières, le **gravier aurifère**, que l'on lave à la batée.
 
-**Les champs.** Maïs, haricot, courge, blé, coton, tournesol et topinambour. Chaque culture a son climat : elle s'y plaît, elle y survit (quatre fois plus lente), ou elle n'y prend pas. Maïs, haricot et courge côte à côte, les **Trois Sœurs**, poussent plus vite. Une culture japonaise pousse au Japon comme avant.
+**Les merveilles.** Cinq lieux uniques, une fois chacun par traversée et par climat : la **Grande Arche**, le **Grand Geyser** (il jaillit quatre fois par jour et porte qui s'y tient), la **Caverne sans fin**, la **Tour de basalte** et la **Chute du Fer à cheval**. `/sagasu structure grande_arche` donne la plus proche ; de même avec `grand_geyser`, `caverne`, `tour_de_basalte` et `fer_a_cheval`.
+
+**Sous terre.** De grandes grottes de calcaire sous une doline, des **tubes de lave** dans les Cascades, des **mines d'or** abandonnées dans la Sierra, avec leurs rails et un coffre au fond. On y entre toujours à pied. `/sagasu structure grotte`, `tube_de_lave` ou `mine_d_or`.
+
+**Les géants.** Les séquoias géants ont un tronc de cinq blocs de côté ; les séquoias côtiers dépassent soixante blocs. Le saguaro, l'agave et le figuier de Barbarie piquent qui les touche.
+
+**Les tempêtes.** Chaque temps a sa région.
+
+| Temps | Où | Ce qui se passe |
+|---|---|---|
+| Orage géant, grêle | plaines, l'après-midi | ciel vert, averses de grêle |
+| Tornade | plaines, sous l'orage | elle enlève joueurs et bêtes, arrache herbes et feuilles, jamais les maisons |
+| Blizzard | montagnes et nord | on n'y voit plus à dix blocs et l'on gèle dehors : un toit ou un feu |
+| Ouragan | Golfe et Floride | le vent pousse ; au milieu, une accalmie |
+| Poussière | déserts et plaines sèches | une lumière orange, la vue bouchée |
+| Brouillard de mer | côte du Pacifique, le matin | sans danger |
+| Aurore | nord, la nuit | sans danger |
+
+La règle `tempetes_destructrices` laisse les tornades casser ce que les joueurs ont bâti ; elle est éteinte.
+
+**Les champs.** Maïs, haricot, courge, blé, coton, tournesol et topinambour. Chaque culture a son climat : elle s'y plaît, elle y survit (quatre fois plus lente), ou elle n'y prend pas. Maïs, haricot et courge côte à côte, les **Trois Sœurs**, poussent plus vite. Une culture japonaise pousse au Japon comme avant. Dans le sud : tomate, piment, gombo, arachide et patate douce.
+
+**Les vergers.** Pommes, noix de pécan, avocats et mikans se cueillent à la main sur la branche, puis repoussent ; myrtilles et canneberges aussi. Le **manoomin**, le riz sauvage des lacs du nord, se récolte depuis une barque. Dans le froid, un seau vide sur un **érable à sucre** le remplit de sève ; le four en fait du sirop.
+
+**La serre.** Un toit de verre, à dix blocs au plus, et un feu, de la lave ou un four allumé à moins de huit blocs : toute culture s'y plaît, en toute contrée (sauf le manoomin).
+
+**Le kuzu.** Sage au Japon, il envahit l'Amérique, jusqu'à 32 blocs de sa racine. Il épargne portes et coffres ; les chèvres le mangent.
 
 **Les bêtes.** Vache longhorn, cochon, mouton, poule et dindon s'élèvent et passent le portail en laisse. Le **bison** vit en troupeaux qui migrent, vers le sud puis vers le nord ; il charge qui le frappe, et qui l'approche de trop près les mains vides. Trop chassé, il disparaît de la région ; élevé, il revient.
+
+**Les bêtes sauvages.** Trente-cinq espèces, chacune dans son climat. Dans les bois : cerf, ours noir, raton laveur, opossum, moufette, dindon, orignal. Dans les plaines : antilope, chien de prairie, coyote, mustang. Dans l'ouest : wapiti, grizzly, mouflon, puma, crotale, tatou, géocoucou, tortue du désert, condor. Dans l'eau : castor, alligator, tortue happeuse, loutre, otarie, lamantin, baleine, homard, crabe, poisson-chat, achigan, saumon. Dans l'air : pygargue, colibri, monarque, luciole.
+
+- **L'opossum** fait le mort, la **tortue** rentre dans sa carapace, le **chien de prairie** siffle l'alerte.
+- **La moufette** lève la queue, puis asperge qui reste ; **le crotale** sonne avant de mordre. Reculez.
+- **L'orignal et le grizzly** chargent qui approche. **Le puma** ne vient que la nuit : regardez-le en face.
+- **Le raton laveur** vole dans les coffres la nuit : posez un bloc dessus.
+- **Le castor** barre les ruisseaux.
+- Une bête hors de son climat vit, mais ne fait pas de petits.
 
 **La nuit.** L'**épouvantail** fuit le feu et qui tient une torche ; les **hors-la-loi fantômes** vont par trois et tirent à l'arbalète ; le **feu des marais** s'éloigne de qui le suit et aveugle qui le touche ; le **mineur fantôme** frappe trois coups dans la roche : la voûte s'éboule, ou un filon paraît. Les nuits y sont aussi dangereuses qu'au Japon.
 

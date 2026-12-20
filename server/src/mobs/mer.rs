@@ -199,7 +199,8 @@ impl Server {
         let eye = c.eye();
         let creative = c.mode == shared::rules::CREATIVE;
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0 && !m.dead) else { return false };
-        let Some(bucket) = items::bucket_of(m.kind) else { return false };
+        // Les poissons d'un pays n'ont pas de seau : ils se pechent.
+        let Some(bucket) = items::bucket_of(m.kind).filter(|_| !shared::usa::faune::propre(m.skin)) else { return false };
         if eye.distance(m.pos) > 6.0 {
             return false;
         }

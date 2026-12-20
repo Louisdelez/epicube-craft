@@ -2147,6 +2147,9 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         return vec![[0.0, 0.0, 0.0, 1.0, 0.875, 1.0]];
     }
     // Le chemin de terre battue : quinze seiziemes (DirtPathBlock.SHAPE).
+    if crate::apport::cactus_de(b) {
+        return crate::usa::plantes::boites(b, &|dx, dz| near(dx, dz).0);
+    }
     if b == crate::tsuika::MICHI && collide {
         return vec![[0.0, 0.0, 0.0, 1.0, crate::tsuika::PATH_HEIGHT, 1.0]];
     }
@@ -2801,6 +2804,8 @@ pub fn washed_away(b: B) -> bool {
         || crate::flowers::any(b)
         || crate::apport::plante_de(b)
         || crate::apport::culture_de(b)
+        || crate::apport::agee(b)
+        || crate::apport::liane_de(b)
         || crate::dyes::carpet_color(b).is_some()
         || crate::woods::is_sapling(b)
         || crate::yomi::is_floor_plant(b)

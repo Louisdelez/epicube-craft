@@ -601,6 +601,9 @@ pub fn trader_pools() -> [Vec<Deal>; 3] {
         t(Sell(3, CACTUS as Id, 1), 8),
         t(Sell(3, NETTAIGYO_BUCKET, 1), 4),
         t(Sell(3, FUGU_BUCKET, 1), 4),
+        // Lot V7 : la pousse de mikan et les graines de kuzu.
+        t(Sell(5, crate::woods::sapling(crate::woods::MIKAN) as Id, 1), 5),
+        t(Sell(2, crate::apport::GRAINES_KUZU, 1), 6),
     ]);
     common.extend((0..woods::COUNT).map(|e| t(Sell(5, woods::id(woods::SAPLING, e) as Id, 1), 8)));
     // G7 : la nafuda, une pour un koban, cinq fois (emerald_name_tag).

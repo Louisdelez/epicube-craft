@@ -166,6 +166,7 @@ fn msg_id(c: &Cause) -> &'static str {
         Dmg::Thorns => "thorns",
         Dmg::FallingBlock => "fallingBlock",
         Dmg::Lightning => "lightningBolt",
+        Dmg::Grele => "hail",
         Dmg::Cactus => "cactus",
         Dmg::Kokemomo => "sweetBerryBush",
         Dmg::Stalactite => "fallingStalactite",
@@ -242,6 +243,8 @@ fn say(id: &str, form: u8, n: &str, w: &str, i: &str) -> Option<String> {
         ("fall", 1) => format!("{n} heurte le sol trop fort en fuyant {w}"),
         ("flyIntoWall", 0) => format!("{n} se fracasse contre un mur en plein vol"),
         ("flyIntoWall", 1) => format!("{n} se fracasse contre un mur en plein vol en fuyant {w}"),
+        ("hail", 0) => format!("{n} meurt sous la grêle"),
+        ("hail", 1) => format!("{n} meurt sous la grêle en fuyant {w}"),
         ("freeze", 0) => format!("{n} meurt de froid"),
         ("freeze", 1) => format!("{w} gèle {n} à mort"),
         ("generic", 0) => format!("{n} meurt"),
@@ -479,7 +482,7 @@ impl Server {
     /// de bas, sinon sur le bloc du dessous ; il faut un appui, la place d'un joueur, et, avec `safe`, rien qui
     /// brule ou pique.
     pub(crate) fn stand_in(&self, cell: [i32; 3], safe: bool) -> Option<[f64; 3]> {
-        let danger = |b: blocks::B| matches!(b, LAVA | blocks::FIRE | blocks::CACTUS | blocks::EMBER | blocks::ONIBI);
+        let danger = |b: blocks::B| matches!(b, LAVA | blocks::FIRE | blocks::CACTUS | shared::apport::SAGUARO | blocks::EMBER | blocks::ONIBI);
         let (b, m) = self.world.get(cell)?;
         if safe && danger(b) {
             return None;

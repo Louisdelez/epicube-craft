@@ -55,11 +55,92 @@ pub(crate) struct Amerique {
     coups: i32,
     /// Depuis combien de ticks on suit ce feu des marais.
     suivi: i32,
+    /// Les betes sauvages (voir `faune`).
+    pub(crate) faune: super::faune::Faune,
 }
 
 /// Les animaux d'une contree.
 pub(crate) fn betes_de(p: Pays) -> Vec<Naissance> {
     let ferme = |plus: &[Naissance]| [&[(MOUTON, 8, 4, 4), (COCHON, 10, 4, 4), (POULE, 10, 4, 4), (VACHE, 8, 4, 4)], plus].concat();
+    [du_troupeau(p, ferme), sauvages_de(p)].concat()
+}
+
+/// Les betes sauvages d'une contree (lots V10 a V13).
+fn sauvages_de(p: Pays) -> Vec<Naissance> {
+    // La foret de l'est : le cerf, le raton, l'opossum, la moufette, l'ours noir, le dindon.
+    let bois = |plus: &[Naissance]| [&[(CERF_DE_VIRGINIE, 14, 2, 5), (RATON, 7, 1, 2), (OPOSSUM, 5, 1, 1), (MOUFETTE, 5, 1, 2), (DINDON_SAUVAGE, 8, 3, 6)], plus].concat();
+    match p {
+        HERBES_HAUTES | HERBES_COURTES | DUNES_HERBEUSES => vec![(ANTILOPE, 16, 4, 8), (CHIEN_DE_PRAIRIE, 14, 4, 7), (COYOTE, 6, 1, 2), (mk::UMA, 6, 3, 6), (CERF_DE_VIRGINIE, 4, 2, 3)],
+        BADLANDS => vec![(ANTILOPE, 8, 3, 6), (CHIEN_DE_PRAIRIE, 10, 3, 6), (MOUFLON, 10, 3, 5), (COYOTE, 6, 1, 2), (CROTALE, 5, 1, 1), (mk::UMA, 5, 3, 6)],
+        TEXAS => vec![(TATOU, 10, 1, 2), (ANTILOPE, 8, 3, 6), (CERF_DE_VIRGINIE, 8, 2, 4), (GEOCOUCOU, 5, 1, 1), (CROTALE, 5, 1, 1), (COYOTE, 5, 1, 2), (mk::UMA, 5, 3, 6)],
+        SAVANE => bois(&[(TATOU, 4, 1, 1)]),
+        CHENES => bois(&[]),
+        CORNOUILLERS | FUMANTES | NOUVELLE_ANGLETERRE | PINEDE | BLANCHES => bois(&[(OURS_NOIR, 6, 1, 2)]),
+        MAINE | BOIS_DU_NORD | MANOOMIN | GRAND_LAC => vec![(ORIGNAL, 10, 1, 2), (CERF_DE_VIRGINIE, 10, 2, 4), (OURS_NOIR, 7, 1, 2), (RATON, 5, 1, 2), (DINDON_SAUVAGE, 5, 3, 5)],
+        BAYOU | EVERGLADES | MANGROVE | COTE_DU_GOLFE => vec![(CERF_DE_VIRGINIE, 8, 2, 3), (RATON, 10, 1, 3), (OPOSSUM, 8, 1, 1), (TATOU, 5, 1, 1), (PUMA, 2, 1, 1)],
+        SAPINS_NOIRS | GEYSERS | TREMBLES | PINS_TORDUS => vec![(WAPITI, 12, 4, 8), (GRIZZLY, 5, 1, 2), (ORIGNAL, 5, 1, 2), (OURS_NOIR, 5, 1, 1), (PUMA, 3, 1, 1), (COYOTE, 4, 1, 2)],
+        ALPINE | SOMMETS | GRANITE => vec![(MOUFLON, 14, 3, 6), (WAPITI, 8, 3, 6), (GRIZZLY, 4, 1, 2), (PUMA, 4, 1, 1)],
+        CASCADES | FORET_PLUVIALE | COTE_DES_SEQUOIAS | SEQUOIAS => vec![(WAPITI, 10, 3, 6), (OURS_NOIR, 8, 1, 2), (CERF_DE_VIRGINIE, 8, 2, 4), (PUMA, 4, 1, 1), (RATON, 5, 1, 2)],
+        GRAND_BASSIN | PLATEAU_ROUGE | MESA => vec![(MOUFLON, 10, 3, 5), (ANTILOPE, 6, 3, 5), (COYOTE, 8, 1, 2), (CROTALE, 7, 1, 1), (PUMA, 3, 1, 1), (GEOCOUCOU, 5, 1, 1), (mk::UMA, 7, 3, 6), (TORTUE_DU_DESERT, 4, 1, 1)],
+        GRAND_CANYON => vec![(MOUFLON, 14, 3, 5), (CROTALE, 8, 1, 1), (COYOTE, 8, 1, 2), (PUMA, 3, 1, 1), (GEOCOUCOU, 5, 1, 1)],
+        SONORA | GYPSE_BLANC | VALLEE_BRULANTE | DESERT_DE_SEL => vec![(CROTALE, 12, 1, 1), (TORTUE_DU_DESERT, 10, 1, 2), (GEOCOUCOU, 10, 1, 2), (COYOTE, 8, 1, 2), (TATOU, 6, 1, 2), (MOUFLON, 3, 2, 3)],
+        COLLINES_DOREES | CHAPARRAL | VALLEE_CENTRALE => vec![(CERF_DE_VIRGINIE, 10, 2, 5), (COYOTE, 8, 1, 2), (PUMA, 3, 1, 1), (CROTALE, 4, 1, 1), (RATON, 5, 1, 2), (MOUFETTE, 5, 1, 2)],
+        p if p.is_ocean() => vec![],
+        _ => bois(&[]),
+    }
+}
+
+/// Celles de l'eau : les nageuses, puis les poissons.
+pub(crate) fn eaux_de(p: Pays) -> (Vec<Naissance>, Vec<Naissance>) {
+    let froid = p.temperature() < 0.5;
+    let (mut nage, poissons) = match p {
+        MER_ATLANTIQUE => (vec![(HOMARD, 12, 1, 3), (CRABE_BLEU, 8, 1, 3), (BALEINE, 2, 1, 2), (mk::IRUKA, 4, 1, 2)], vec![(mk::SABA, 10, 3, 6), (SAUMON_DES_LACS, 5, 2, 4)]),
+        GOLFE => (vec![(LAMANTIN, 6, 1, 2), (CRABE_BLEU, 12, 2, 4), (mk::IRUKA, 6, 1, 3)], vec![(mk::NETTAIGYO, 14, 5, 8), (mk::SABA, 6, 3, 5)]),
+        PACIFIQUE | VARECH => (vec![(LOUTRE, 12, 2, 5), (OTARIE, 10, 2, 5), (BALEINE, 2, 1, 2), (CRABE_BLEU, 5, 1, 2)], vec![(mk::SABA, 10, 3, 6), (SAUMON_DES_LACS, 10, 2, 5)]),
+        BAYOU | EVERGLADES | MANGROVE => (vec![(ALLIGATOR, 14, 1, 3), (TORTUE_HAPPEUSE, 8, 1, 1), (LAMANTIN, if p == BAYOU { 1 } else { 5 }, 1, 2)], vec![(SILURE, 12, 1, 3), (PERCHE_NOIRE, 10, 2, 4)]),
+        COTE_DU_GOLFE => (vec![(ALLIGATOR, 8, 1, 2), (CRABE_BLEU, 10, 1, 3), (LAMANTIN, 4, 1, 1)], vec![(PERCHE_NOIRE, 10, 2, 4), (SILURE, 6, 1, 2)]),
+        MARAIS_SALES => (vec![(CRABE_BLEU, 14, 2, 4), (TORTUE_HAPPEUSE, 4, 1, 1)], vec![(mk::SABA, 8, 2, 4), (PERCHE_NOIRE, 6, 2, 3)]),
+        COTE_DES_SEQUOIAS | FORET_PLUVIALE | CASCADES => (vec![(OTARIE, 8, 2, 4), (CASTOR, 8, 2, 3)], vec![(SAUMON_DES_LACS, 14, 3, 6)]),
+        _ if froid => (vec![(CASTOR, 12, 2, 4)], vec![(SAUMON_DES_LACS, 10, 2, 4), (PERCHE_NOIRE, 8, 2, 3)]),
+        _ => (vec![(CASTOR, 8, 2, 3), (TORTUE_HAPPEUSE, 8, 1, 1)], vec![(SILURE, 12, 1, 3), (PERCHE_NOIRE, 12, 2, 4)]),
+    };
+    // Le castor ne vit pas dans un torrent du desert.
+    nage.retain(|n| !shared::usa::faune::sauvage(n.0) || shared::usa::faune::s_y_plait(n.0, p).is_ok());
+    (nage, poissons)
+}
+
+/// Celles de l'air, le jour ou la nuit : l'espece, la part des essais ou elle vient, son groupe, sa hauteur.
+pub(crate) fn volantes_de(p: Pays, jour: bool) -> Vec<(shared::mobs::Espece, f64, i32, f64)> {
+    let (t, h) = (p.temperature(), p.downfall());
+    let mut v = Vec::new();
+    if p.is_ocean() {
+        if jour && p != GOLFE {
+            v.push((PYGARGUE, 0.02, 1, 18.0));
+        }
+        return v;
+    }
+    if !jour {
+        if t > 0.4 && h > 0.35 {
+            v.push((LUCIOLE, if matches!(p, FUMANTES | CORNOUILLERS | BAYOU | SAVANE) { 0.9 } else { 0.5 }, 8, 1.5));
+        }
+        return v;
+    }
+    if matches!(p, HERBES_HAUTES | CHENES | SAVANE | TEXAS | COLLINES_DOREES | VALLEE_CENTRALE | CORNOUILLERS) {
+        v.push((MONARQUE, 0.25, 8, 2.0));
+    }
+    if t > 0.3 && !matches!(p, DESERT_DE_SEL | GYPSE_BLANC) {
+        v.push((COLIBRI, 0.12, 2, 2.0));
+    }
+    if matches!(p, GRAND_CANYON | PLATEAU_ROUGE | MESA | SONORA | CHAPARRAL | COLLINES_DOREES) {
+        v.push((CONDOR, 0.03, 1, 26.0));
+    } else if h > 0.4 {
+        v.push((PYGARGUE, 0.03, 1, 18.0));
+    }
+    v
+}
+
+/// Les betes de ferme et le bison d'une contree.
+fn du_troupeau(p: Pays, ferme: impl Fn(&[Naissance]) -> Vec<Naissance>) -> Vec<Naissance> {
     match p {
         HERBES_HAUTES | HERBES_COURTES | DUNES_HERBEUSES | BADLANDS => vec![(BISON, 24, 8, 16), (VACHE, 5, 4, 4), (POULE, 4, 4, 4), (DINDON, 4, 3, 5)],
         TEXAS => vec![(VACHE, 20, 4, 8), (BISON, 8, 8, 12), (COCHON, 4, 4, 4), (POULE, 4, 4, 4), (DINDON, 6, 3, 5)],
@@ -751,7 +832,11 @@ mod tests {
                     srv.tick = 1 + t;
                     srv.natural_spawn();
                 }
-                assert!(srv.mobs.iter().all(|m| m.de_pays() == (dim == USA)), "chacun chez soi");
+                // Les betes de ferme vivent partout ; les monstres et les betes sauvages, chacun chez soi.
+                let ferme = |k| matches!(k, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::UMA);
+                for m in &srv.mobs {
+                    assert!(m.de_pays() == (dim == USA) || dim == USA && ferme(m.kind), "chacun chez soi : {}", mk::label(m.espece()));
+                }
                 total += srv.mobs.iter().filter(|m| mk::hostile(m.kind)).count();
             }
             total as f64 / 3.0

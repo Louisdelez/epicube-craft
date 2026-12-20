@@ -1556,6 +1556,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if crate::woods::form(b) == Some(crate::woods::EMA) => [0, 1, 0],
         // L'eventail de corail au mur tient au mur qu'il a dans le dos.
         crate::apport::MOUSSE_ESPAGNOLE => [0, 1, 0],
+        _ if crate::apport::genre(b) == Some(crate::apport::Genre::Fruit) => [0, 1, 0],
         _ if crate::sango::is(b) && (1..=4).contains(&m) && b >= crate::sango::START + 20 => crate::signal::neg(crate::signal::DIRS4[(m - 1) as usize]),
         _ => [0, -1, 0],
     }
@@ -1694,7 +1695,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | crate::apport::HERBE_BISON | crate::apport::BARBON | crate::apport::SPARTINE | crate::apport::ARMOISE | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
+    matches!(b, AIR | WATER | LAVA | crate::apport::HERBE_BISON | crate::apport::BARBON | crate::apport::SPARTINE | crate::apport::ARMOISE | TALLGRASS | TSUTA | crate::apport::KUZU | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1825,7 +1826,7 @@ pub fn break_time_attr(b: B, m: u8, held: Option<Id>, efficiency: u8, bonus: f64
         _ if held == Some(SHEARS) && (foliage(b) || b == COBWEB) => 15.0,
         _ if held == Some(SHEARS) && crate::dyes::wool_color(b).is_some() => 5.0,
         // La liane, deux fois plus vite aux ciseaux (la regle `vine` de leur outil).
-        _ if held == Some(SHEARS) && matches!(b, TSUTA | HOTARU) => 2.0,
+        _ if held == Some(SHEARS) && matches!(b, TSUTA | HOTARU | crate::apport::KUZU) => 2.0,
         (Some((SWORD, _)), _) if b == COBWEB => 15.0,
         (Some((k, tier)), Some(best)) if k == best => tool_speed(tier),
         (Some((SWORD, _)), _) if foliage(b) || matches!(b, KABOCHA | SUIKA) => 1.5,
@@ -1878,6 +1879,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     }
     // La liane tsuta ne se recolte qu'aux ciseaux, Toucher de soie ou non (`drops_by`).
     if matches!(b, TSUTA | HOTARU | HIGENE | HAIGOKE_TARE) {
+        // V7 : parmi les lianes du Japon, il se cache des graines de kuzu.
+        if b == TSUTA && rng.chance(0.04) {
+            return vec![Stack::new(crate::apport::GRAINES_KUZU, 1)];
+        }
         return vec![];
     }
     let fortune = ench.level(e::FORTUNE) as i32;
@@ -2006,7 +2011,7 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     if held == Some(SHEARS) && crate::apport::plante_de(b) {
         return if crate::apport::haute(b) && m & DOOR_UPPER != 0 { vec![] } else { vec![Stack::new(b as Id, 1)] };
     }
-    if held == Some(SHEARS) && (foliage(b) || b == TSUTA) {
+    if held == Some(SHEARS) && (foliage(b) || b == TSUTA || b == crate::apport::KUZU) {
         return vec![Stack::new(b as Id, 1)];
     }
     // Les herbes aux ciseaux : elles-memes, deux pieces pour les hautes herbes et la grande fougere.
@@ -2104,6 +2109,10 @@ pub fn leaf_drops(b: B, essence: crate::woods::Essence, rng: &mut Rng, fortune: 
     }
     if rng.chance(at(&[0.02, 0.022222223, 0.025, 0.033333335, 0.1])) {
         v.push(Stack::new(STICK, rng.range(1, 3) as u8));
+    }
+    // V7 : le mikan se cache parmi les kusu, les arbres du Japon chaud.
+    if essence == w::KUSU && rng.chance(0.004) {
+        v.push(Stack::new(w::sapling(w::MIKAN) as Id, 1));
     }
     if matches!(essence, w::HINOKI | w::KEYAKI) && satsuki.is_none() && rng.chance(at(&[0.005, 0.0055555557, 0.00625, 0.008333334, 0.025])) {
         v.push(Stack::new(APPLE, 1));

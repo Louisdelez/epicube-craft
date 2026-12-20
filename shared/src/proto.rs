@@ -326,6 +326,15 @@ pub mod sound {
     pub const BETE_BAKU_CHERCHE: u8 = 9;
     pub const BETE_TRAITE_CERF: u8 = 10;
     pub const BETE_TRAITE_KOKE: u8 = 11;
+    /// Les betes d'Amerique : elle gronde avant de charger, le crotale sonne, le chien de prairie siffle, la moufette
+    /// asperge, la loutre casse un coquillage, la baleine souffle, le castor ronge, l'alligator claque.
+    pub const BETE_GRONDE: u8 = 12;
+    pub const BETE_SONNETTE: u8 = 13;
+    pub const BETE_SIFFLE: u8 = 14;
+    pub const BETE_JET: u8 = 15;
+    pub const BETE_COQUILLAGE: u8 = 16;
+    pub const BETE_SOUFFLE: u8 = 17;
+    pub const BETE_RONGE: u8 = 18;
 
     pub const BLOC_BALANCE: u8 = 0;
     pub const BLOC_SHIMENAWA_TENDUE: u8 = 1;

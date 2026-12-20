@@ -306,6 +306,18 @@ impl Server {
                 let trouve = shared::terre::sol(src.dim).and_then(|sol| (sol.village)(seed, x, z, 6400));
                 ("Village".to_string(), trouve.map(|p| (p[0], Some(p[1]), p[2])))
             }
+            // Les merveilles et les grandes grottes d'un pays (lots T9 et T11 des USA).
+            "structure" if shared::terre::sol(src.dim).is_some() => {
+                use shared::usa::{grottes, merveilles};
+                if let Some(s) = merveilles::SORTES.into_iter().find(|s| s.mot() == w) {
+                    (s.nom().to_string(), merveilles::chercher(seed, s, x, z).map(|p| (p[0], Some(p[1]), p[2])))
+                } else if let Some(s) = grottes::SORTES.into_iter().find(|s| s.mot() == w) {
+                    (s.nom().to_string(), grottes::chercher(seed, s, x, z, 6400).map(|p| (p[0], Some(p[1]), p[2])))
+                } else {
+                    let choix: Vec<&str> = std::iter::once("village").chain(merveilles::SORTES.iter().map(|s| s.mot())).chain(grottes::SORTES.iter().map(|s| s.mot())).collect();
+                    return Err(format!("Structure inconnue : {w}. Choix : {}", choix.join(", ")));
+                }
+            }
             "structure" => {
                 let (_, dim) = STRUCTURES.iter().find(|s| s.0 == w).ok_or_else(|| format!("Structure inconnue : {w}. Choix : {}", STRUCTURES.map(|s| s.0).join(", ")))?;
                 if *dim != src.dim {

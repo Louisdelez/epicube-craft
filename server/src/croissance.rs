@@ -31,7 +31,7 @@ pub(crate) fn keeps_farmland(b: B) -> bool {
 }
 
 impl Server {
-    fn block_at(&self, p: [i32; 3]) -> (B, u8) {
+    pub(crate) fn block_at(&self, p: [i32; 3]) -> (B, u8) {
         self.world.get(p).unwrap_or((AIR, 0))
     }
 
@@ -559,7 +559,7 @@ impl Server {
     /// Le cactus touche-t-il la boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) ? On se pique des qu'on
     /// entre dans sa case : il est rentre d'un seizieme.
     pub(crate) fn touches_cactus(&self, pos: Vec3, hw: f64, h: f64) -> bool {
-        self.touches_block(pos, hw, h, CACTUS)
+        self.touches_block(pos, hw, h, CACTUS) || self.touches_block(pos, hw, h, shared::apport::SAGUARO)
     }
 
     /// La boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) entre-t-elle dans une case du bloc `b` ?
@@ -618,7 +618,7 @@ impl Server {
         let (x0, x1) = ((pos.x - hw + E).floor() as i32, (pos.x + hw - E).floor() as i32);
         let (y0, y1) = ((pos.y + E).floor() as i32, (pos.y + h - E).floor() as i32);
         let (z0, z1) = ((pos.z - hw + E).floor() as i32, (pos.z + hw - E).floor() as i32);
-        (y0..=y1).any(|y| (z0..=z1).any(|z| (x0..=x1).any(|x| matches!(self.block_at([x, y, z]), (KOKEMOMO, 1..)))))
+        (y0..=y1).any(|y| (z0..=z1).any(|z| (x0..=x1).any(|x| matches!(self.block_at([x, y, z]), (KOKEMOMO | shared::apport::AGAVE | shared::apport::FIGUIER, 1..)))))
     }
 
     /// La nuit du gekka bijin : le ciel, sans compter la pluie, assombri d'au moins 4 (Level.isDarkOutside).
@@ -660,6 +660,7 @@ impl Server {
     pub(crate) fn plant_holds(&self, p: [i32; 3], b: B) -> Option<bool> {
         let ok = match b {
             CACTUS => self.cactus_ok(p),
+            shared::apport::SAGUARO => self.saguaro_tient(p),
             SATOKIBI => self.cane_ok(p),
             SHIITAKE | BENITENGU => self.mushroom_ok(p),
             WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KAGARI_NAE => self.crop_ok(p),

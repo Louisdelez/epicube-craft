@@ -1094,7 +1094,7 @@ impl World {
                     }
                 }
             };
-            if fresh && self.dim == shared::terre::JAPON {
+            if fresh && (self.dim == shared::terre::JAPON || shared::terre::sol(self.dim).is_some()) {
                 self.new_chunks.push(key);
             }
             let marks = marks.unwrap_or_else(|| marks_of(&c));

@@ -240,7 +240,8 @@ pub fn ancienne_matiere(b: B) -> (&'static str, &'static str) {
             use shared::apport::Genre as G;
             match (shared::apport::genre(b), shared::apport::neuf(b).map_or(0, |n| n.outil)) {
                 (Some(G::Sable), _) => ("sable", "terre"),
-                (Some(G::Terre), _) | (Some(G::Plante | G::Haute | G::Seche | G::Pendante | G::Culture), _) => ("herbe", "terre"),
+                (Some(G::Terre), _) | (Some(G::Plante | G::Haute | G::Seche | G::Pendante | G::Culture | G::Cactus | G::Baies | G::Fruit | G::Lacustre | G::Grimpante), _) => ("herbe", "terre"),
+                (Some(G::Cube), shared::props::T_HACHE) => ("bois", "bois"),
                 (Some(G::Cube), shared::props::T_PELLE) => ("sable", "terre"),
                 (Some(G::Lit), _) => ("bois", "tissu"),
                 (Some(G::Cloche), _) => ("pierre", "metal"),
@@ -456,6 +457,35 @@ pub fn voice(kind: shared::mobs::Espece, baby: bool) -> Option<(&'static str, f3
     Some((name, if baby { pitch * 1.45 } else { pitch }))
 }
 
+/// La voix et les pas d'une espece : ceux de quelle creature du jeu, et a quelle hauteur (0 : elle se tait).
+fn comme(e: shared::mobs::Espece) -> (shared::mobs::Espece, f32) {
+    use shared::usa::betes::*;
+    match e {
+        ANTILOPE => (mk::YAGI, 1.2),
+        MOUFLON => (mk::YAGI, 0.8),
+        CERF_DE_VIRGINIE => (mk::COW, 1.0),
+        WAPITI => (mk::COW, 1.35),
+        ORIGNAL => (mk::COW, 0.6),
+        OURS_NOIR => (mk::HIGUMA, 1.15),
+        GRIZZLY => (mk::HIGUMA, 0.85),
+        COYOTE => (mk::OKAMI, 1.35),
+        PUMA => (mk::YAMANEKO, 0.6),
+        RATON => (mk::KITSUNE, 1.3),
+        CHIEN_DE_PRAIRIE => (mk::USAGI, 1.2),
+        DINDON_SAUVAGE => (mk::CHICKEN, 0.75),
+        GEOCOUCOU => (mk::CHICKEN, 1.4),
+        ALLIGATOR => (mk::HIGUMA, 0.6),
+        OTARIE => (mk::IRUKA, 0.6),
+        LAMANTIN => (mk::IRUKA, 0.5),
+        BALEINE => (mk::IRUKA, 0.3),
+        LOUTRE => (mk::KITSUNE, 1.6),
+        PYGARGUE => (mk::MEJIRO, 0.6),
+        OPOSSUM | MOUFETTE | TATOU => (mk::USAGI, 0.0),
+        CROTALE | TORTUE_DU_DESERT | TORTUE_HAPPEUSE | CASTOR | HOMARD | CRABE_BLEU | CONDOR | LUCIOLE | MONARQUE | COLIBRI => (mk::USAGI, 0.0),
+        e => (mk::base(e), 1.0),
+    }
+}
+
 /// Une creature donne de la voix. `stress` : 0 au repos, 1 blessee, 2 mourante.
 /// Le son ElevenLabs d'une creature : 0 son cri, 1 sa blessure, 2 sa mort ; celui des petits s'ils en ont un.
 fn cri(kind: shared::mobs::Espece, baby: bool, stress: u8, wet: bool) -> Option<(&'static str, f32)> {
@@ -481,6 +511,7 @@ pub fn speak(kind: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8) {
 
 /// Les pas d'une creature : un par demi-balancement de sa marche (`walk`), dans l'eau sa nage, a moins de 16 blocs.
 pub fn pas_bete(kind: shared::mobs::Espece, baby: bool, at: Vec3, ear: Vec3, wet: bool) {
+    let (kind, _) = comme(kind);
     if at.distance_squared(ear) > 16.0 * 16.0 {
         return;
     }
@@ -538,8 +569,13 @@ fn imite(kind: shared::mobs::Espece, at: Vec3) {
 }
 
 /// Comme `speak`, en sachant si la creature est dans l'eau.
-pub fn speak_in(kind: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, wet: bool) {
-    if let Some((name, pitch)) = cri(kind, baby, stress, wet) {
+pub fn speak_in(espece: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, wet: bool) {
+    // Une bete de pays emprunte la voix d'une bete du jeu, a sa hauteur ; celles qui se taisent se taisent.
+    let (kind, haut) = comme(espece);
+    if haut <= 0.0 {
+        return;
+    }
+    if let Some((name, pitch)) = cri(kind, baby, stress, wet).map(|(n, p)| (n, p * haut)) {
         let (vol, range) = match stress {
             0 => (0.7, 18.0),
             1 => (0.9, 24.0),
@@ -547,7 +583,7 @@ pub fn speak_in(kind: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, we
         };
         let range = if kind == mk::WYRM { 90.0 } else { range };
         let cat = if shared::mobs::hostile(kind) { audio::Cat::Hostile } else { audio::Cat::Neutral };
-        let mut who = shared::mobs::label(kind);
+        let mut who = shared::mobs::label(espece);
         if let Some(c) = who.get(..1) {
             who = c.to_uppercase() + &who[1..];
         }
@@ -560,7 +596,7 @@ pub fn speak_in(kind: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, we
         audio::play_as(name, at, vol, pitch, range, cat, sub);
         return;
     }
-    if let Some((name, pitch)) = voice(kind, baby) {
+    if let Some((name, pitch)) = voice(kind, baby).map(|(n, p)| (n, p * haut)) {
         let (vol, bend, range) = match stress {
             0 => (0.55, 1.0, 18.0),
             1 => (0.9, 1.18, 24.0),
@@ -569,7 +605,7 @@ pub fn speak_in(kind: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, we
         // Le dragon s'entend de tres loin.
         let range = if kind == mk::WYRM { 90.0 } else { range };
         let cat = if shared::mobs::hostile(kind) { audio::Cat::Hostile } else { audio::Cat::Neutral };
-        let mut who = shared::mobs::label(kind);
+        let mut who = shared::mobs::label(espece);
         if let Some(c) = who.get(..1) {
             who = c.to_uppercase() + &who[1..];
         }
@@ -927,6 +963,13 @@ fn neufs(kind: u8, pitch: u8) -> Vec<(&'static str, f32, f32)> {
             kind::BETE_BAKU_CHERCHE => "entity.sniffer.searching",
             kind::BETE_TRAITE_CERF => "entity.cow.milk",
             kind::BETE_TRAITE_KOKE => "entity.mooshroom.milk",
+            kind::BETE_GRONDE => "entity.polar_bear.warning",
+            kind::BETE_SONNETTE => "entity.silverfish.ambient",
+            kind::BETE_SIFFLE => "entity.parrot.ambient",
+            kind::BETE_JET => "entity.llama.spit",
+            kind::BETE_COQUILLAGE => "entity.turtle.egg_crack",
+            kind::BETE_SOUFFLE => "entity.dolphin.splash",
+            kind::BETE_RONGE => "item.axe.strip",
             _ => return Vec::new(),
         })), 0.8, r),
         kind::BLOC => (un(match pitch {

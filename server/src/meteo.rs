@@ -187,7 +187,7 @@ impl Server {
         }
         for &key in keys {
             // La foudre, pendant l'orage : une fois sur 100 000 ticks par chunk.
-            if self.weather.rain && self.weather.thunder && self.rng.range(0, 100_000) == 0 {
+            if self.weather.rain && self.weather.thunder && self.rng.range(0, 12_500) == 0 && self.rng.range(0, 8) < self.foudroie(key.0 * 16 + 8, key.1 * 16 + 8) {
                 let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
                 if let Some(top) = self.top_solid_any(x, z) {
                     // Un hiraishin a 128 blocs l'attire ; sinon une creature sous le ciel, pres de la colonne.

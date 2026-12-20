@@ -76,6 +76,17 @@ fn cuisine(v: &mut Vec<Recipe>) {
     add(v, &["GGG"], &[('G', GRAINS_MAIS)], PAIN_MAIS, 1);
     add_any(v, &[EPI_MAIS, HARICOTS, COURGE_FRUIT, BOWL], SOUPE_TROIS_SOEURS, 1);
     add_any(v, &[BISON_GRILLE, BAIES_CANNEBERGE, SEL], PEMMICAN, 2);
+    // Les vergers et les cultures du sud (V4, V5), le manoomin et l'erable (V6).
+    add_any(v, &[GOMBO, TOMATE, PIMENT, ALLIGATOR_GRILLE, BOWL], GUMBO, 1);
+    add_any(v, &[GOMBO, TOMATE, PIMENT, CRABE_CUIT, BOWL], GUMBO, 1);
+    add_any(v, &[AVOCAT, TOMATE, PIMENT], GUACAMOLE, 1);
+    add(v, &["NNN", " S ", " G "], &[('N', NOIX_PECAN), ('S', SIROP_ERABLE), ('G', GERBE_BLE)], TARTE_PECANS, 2);
+    add(v, &["MMM", " S ", " G "], &[('M', MYRTILLES), ('S', SIROP_ERABLE), ('G', GERBE_BLE)], TARTE_MYRTILLES, 1);
+    add(v, &["GSG"], &[('G', GERBE_BLE), ('S', SIROP_ERABLE)], CREPES, 2);
+    add_any(v, &[MANOOMIN, MANOOMIN, MANOOMIN, BOWL], BOL_MANOOMIN, 1);
+    // La fourrure tient lieu de cuir ; quatre barrages de castor se redressent en batons.
+    add_any(v, &[FOURRURE, FOURRURE], LEATHER, 1);
+    carre(v, STICK, BARRAGE as Id, 1);
     // Le coton file : de la ficelle ; quatre, une etoffe blanche.
     add_any(v, &[COTON_FIL], STRING, 2);
     carre(v, COTON_FIL, crate::dyes::wool(crate::dyes::WHITE) as Id, 1);
@@ -133,6 +144,15 @@ pub fn cuit(id: Id) -> Option<Id> {
         PORC_CRU => PORC_GRILLE,
         DINDE_CRUE => DINDE_ROTIE,
         BISON_CRU => BISON_GRILLE,
+        GIBIER_CRU => GIBIER_GRILLE,
+        ALLIGATOR_CRU => ALLIGATOR_GRILLE,
+        HOMARD_CRU => HOMARD_CUIT,
+        CRABE_CRU => CRABE_CUIT,
+        POISSON_CHAT => POISSON_CHAT_GRILLE,
+        ACHIGAN => ACHIGAN_GRILLE,
+        PATATE_DOUCE => PATATE_DOUCE_ROTIE,
+        COEUR_AGAVE => AGAVE_CONFIT,
+        SEAU_SEVE => SIROP_ERABLE,
         x if x == MINERAI_TURQUOISE as Id => TURQUOISE,
         x if x == MINERAI_BORAX as Id => BORAX,
         x if x == CUIVRE_NATIF as Id => COPPER_INGOT,
@@ -172,8 +192,10 @@ mod tests {
         let betes: std::collections::HashSet<Id> = crate::usa::betes::BETES.iter().flat_map(|b| b.butin.iter().map(|x| x.0)).collect();
         // Ce que rendent les champs et les roches, et la monnaie des marchands.
         let sol = [TURQUOISE, BORAX, SEL, PETROLE, DOLLAR, GRAINS_MAIS, EPI_MAIS, HARICOTS, GRAINES_COURGE, COURGE_FRUIT, GRAINS_BLE, GERBE_BLE, GRAINES_COTON, COTON_FIL, GRAINES_TOURNESOL, TOPINAMBOUR_TUBERCULE, BAIES_CANNEBERGE];
+        // Ce qu'on cueille, ce qu'on entaille, ce que donnent la chasse et la peche (lots V4 a V7, V10 a V12).
+        let cueilli = [FIGUE_BARBARIE, COEUR_AGAVE, NOIX_PECAN, AVOCAT, MYRTILLES, TOMATE, PIMENT, GOMBO, ARACHIDES, PATATE_DOUCE, MANOOMIN, SEAU_SEVE, MIKAN, GRAINES_KUZU];
         for id in OBJETS..OBJETS_END {
-            assert!(fait(id) || four.contains(&id) || betes.contains(&id) || sol.contains(&id), "{} est introuvable", items::name(id));
+            assert!(fait(id) || four.contains(&id) || betes.contains(&id) || sol.contains(&id) || cueilli.contains(&id), "{} est introuvable", items::name(id));
         }
         for k in GRANITE_GRIS_TAILLE..CLIN + 16 {
             let b = ishi::block(k) as Id;

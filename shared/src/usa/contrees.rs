@@ -144,6 +144,12 @@ const PONDEROSA: Forme = ailleurs(w::PONDEROSA, 0);
 const DOUGLAS: Forme = ailleurs(w::DOUGLAS, 0);
 const PETIT_DOUGLAS: Forme = ailleurs(w::DOUGLAS, 1);
 const SEQUOIA: Forme = ailleurs(w::SEQUOIA, 1);
+const VIEUX_SEQUOIA: Forme = ailleurs(w::SEQUOIA, 2);
+const VIEUX_COTIER: Forme = ailleurs(w::SEQUOIA_COTIER, 2);
+const VIEUX_DOUGLAS: Forme = ailleurs(w::DOUGLAS, 2);
+const POMMIER: Forme = ailleurs(w::POMMIER, 0);
+const AVOCATIER: Forme = ailleurs(w::AVOCATIER, 0);
+const MIKAN: Forme = ailleurs(w::MIKAN, 0);
 const JEUNE_SEQUOIA: Forme = ailleurs(w::SEQUOIA, 0);
 const COTIER: Forme = ailleurs(w::SEQUOIA_COTIER, 1);
 const JEUNE_COTIER: Forme = ailleurs(w::SEQUOIA_COTIER, 0);
@@ -151,17 +157,17 @@ const MESQUITE: Forme = ailleurs(w::MESQUITE, 0);
 
 pub static TERRAINS: [Terrain; 48] = [
     // La cote atlantique.
-    t(G, GRIS, (160, &[(H, 8), (WARABI, 3), (CANNEBERGE, 2)]), (110, &[(PETIT_DOUGLAS, 6), (BOULEAU, 3)])),
-    t(G, GRIS, (170, &[(H, 8), (WARABI, 3), (ECHINACEE, 1), (TRILLE, 1)]), (190, &[(ERABLE, 7), (BOULEAU, 2), (CHENE, 2)])),
-    t((GRASS, SAND, 5), STONE, (260, &[(H, 5), (CANNEBERGE, 4), (SPARTINE, 4)]), (14, &[(PIN_LONG, 2), (CHENE, 1)])),
+    t(G, GRIS, (160, &[(H, 8), (WARABI, 3), (CANNEBERGE, 2), (MYRTILLIER, 2)]), (110, &[(PETIT_DOUGLAS, 6), (BOULEAU, 3)])),
+    t(G, GRIS, (170, &[(H, 8), (WARABI, 3), (ECHINACEE, 1), (TRILLE, 1)]), (190, &[(ERABLE, 14), (BOULEAU, 4), (CHENE, 4), (POMMIER, 1)])),
+    t((GRASS, SAND, 5), STONE, (260, &[(H, 5), (CANNEBERGE, 4), (SPARTINE, 4), (MYRTILLIER, 1), (FIGUIER, 1)]), (14, &[(PIN_LONG, 2), (CHENE, 1)])),
     t((GRASS, DORO, 4), STONE, (620, &[(SPARTINE, 12), (QUENOUILLE, 3)]), (4, &[(PIN_LONG, 1)])),
-    t((GRASS, SAND, 5), STONE, (300, &[(H, 8), (BARBON, 3), (SARRACENIE, 1), (RUDBECKIE, 1)]), (70, &[(PIN_LONG, 8), (CHENE, 1)])),
+    t((GRASS, SAND, 5), STONE, (300, &[(H, 16), (BARBON, 6), (SARRACENIE, 2), (RUDBECKIE, 2), (MYRTILLIER, 1)]), (70, &[(PIN_LONG, 8), (CHENE, 1)])),
     // Les Appalaches.
     t(G, GRIS, (150, &[(H, 6), (WARABI, 4), (TRILLE, 1)]), (170, &[(BOULEAU, 4), (PETIT_DOUGLAS, 5), (ERABLE, 2)])),
     t(G, ARDO, (240, &[(H, 5), (WARABI, 5), (RHODODENDRON, 4), (TRILLE, 2)]), (230, &[(CHENE, 4), (ERABLE, 2), (HICKORY, 2), (CORNOUILLER, 1)])),
-    t(G, CALC, (280, &[(H, 8), (TRILLE, 2), (RHODODENDRON, 2), (ANCOLIE, 1)]), (110, &[(CORNOUILLER, 7), (CHENE, 2), (HICKORY, 1)])),
+    t(G, CALC, (280, &[(H, 8), (TRILLE, 2), (RHODODENDRON, 2), (ANCOLIE, 1)]), (110, &[(CORNOUILLER, 14), (CHENE, 4), (HICKORY, 2), (POMMIER, 2)])),
     // L'interieur est.
-    t(G, GRIS, (170, &[(H, 5), (WARABI, 6), (TRILLE, 1)]), (230, &[(PETIT_DOUGLAS, 5), (BOULEAU, 4), (ERABLE, 1)])),
+    t(G, GRIS, (170, &[(H, 10), (WARABI, 12), (TRILLE, 2), (MYRTILLIER, 3)]), (230, &[(PETIT_DOUGLAS, 5), (BOULEAU, 4), (ERABLE, 1)])),
     t((GRASS, TOURBE, 4), STONE, (280, &[(H, 6), (QUENOUILLE, 4), (CANNEBERGE, 2)]), (60, &[(BOULEAU, 4), (PETIT_DOUGLAS, 2)])),
     t(G, GRES_LAC, (160, &[(H, 8), (WARABI, 1)]), (70, &[(BOULEAU, 3), (PETIT_DOUGLAS, 3)])),
     t(G, CALC, (220, &[(H, 9), (WARABI, 2), (TRILLE, 1), (RUDBECKIE, 1)]), (210, &[(CHENE, 5), (HICKORY, 5), (GRAND_CHENE, 1), (ERABLE, 1)])),
@@ -169,14 +175,14 @@ pub static TERRAINS: [Terrain; 48] = [
     t((GRASS, DORO, 4), STONE, (260, &[(H, 5), (QUENOUILLE, 4), (SARRACENIE, 1)]), (150, &[(CYPRES, 9), (GRAND_CHENE, 1)])),
     t((GRASS, TOURBE, 3), CALC, (760, &[(SPARTINE, 14), (QUENOUILLE, 3), (SARRACENIE, 1)]), (10, &[(CYPRES, 4), (CHENE, 1)])),
     t((DORO, DORO, 5), CALC, (60, &[(SPARTINE, 1)]), (190, &[(MANGLE, 1)])),
-    t((GRASS, SAND, 5), STONE, (240, &[(H, 6), (SPARTINE, 4), (LUPIN, 1)]), (30, &[(GRAND_CHENE, 2), (PACANIER, 2), (PIN_LONG, 2)])),
+    t((GRASS, SAND, 5), STONE, (240, &[(H, 6), (SPARTINE, 4), (LUPIN, 1)]), (30, &[(GRAND_CHENE, 4), (PACANIER, 4), (PIN_LONG, 4), (MIKAN, 1)])),
     // Les Grandes Plaines.
     t(G, CALC, (820, &[(BARBON, 12), (H, 6), (ECHINACEE, 1), (RUDBECKIE, 1)]), (1, &[(GRAND_CHENE, 1)])),
     t(G, CREME, (560, &[(HERBE_BISON, 12), (H, 4), (RUDBECKIE, 1), (ARMOISE, 1)]), (1, &[(MESQUITE, 1)])),
     t((GRASS, SAND, 6), CREME, (480, &[(HERBE_BISON, 6), (BARBON, 5), (YUCCA, 1)]), (0, &[])),
     t((TERRE_ROUGE, CREME, 3), CREME, (70, &[(HERBE_BISON, 4), (ARMOISE, 3)]), (1, &[(PONDEROSA, 1)])),
     t(G, GRIS, (190, &[(H, 8), (HERBE_BISON, 3), (ANCOLIE, 1)]), (150, &[(PONDEROSA, 6), (PETIT_DOUGLAS, 4)])),
-    t((GRASS, DIRT, 3), CALC, (330, &[(HERBE_BISON, 7), (LUPIN, 4), (CASTILLEJA, 2), (YUCCA, 1)]), (18, &[(MESQUITE, 6), (GRAND_CHENE, 1), (PACANIER, 1)])),
+    t((GRASS, DIRT, 3), CALC, (330, &[(HERBE_BISON, 14), (LUPIN, 8), (CASTILLEJA, 4), (YUCCA, 2), (FIGUIER, 2), (AGAVE, 1)]), (18, &[(MESQUITE, 6), (GRAND_CHENE, 1), (PACANIER, 1)])),
     // Les Rocheuses.
     t(G, GRIS, (260, &[(H, 8), (ANCOLIE, 3), (CASTILLEJA, 1)]), (240, &[(TREMBLE, 9), (PETIT_DOUGLAS, 1)])),
     t(G, GRIS, (140, &[(H, 7), (WARABI, 2), (ANCOLIE, 1)]), (230, &[(PIN_TORDU, 7), (PETIT_DOUGLAS, 3)])),
@@ -188,19 +194,19 @@ pub static TERRAINS: [Terrain; 48] = [
     t((CROUTE_SEL, CROUTE_SEL, 3), GYPSE, (4, &[(ARMOISE, 1)]), (0, &[])),
     t((AKASUNA, ROUGE, 2), ROUGE, (60, &[(ARMOISE, 5), (YUCCA, 2), (CASTILLEJA, 1)]), (6, &[(MESQUITE, 1)])),
     t((ROUGE, ROUGE, 1), ROUGE, (30, &[(ARMOISE, 4), (YUCCA, 1)]), (2, &[(MESQUITE, 1)])),
-    t(S, CREME, (90, &[(CACTUS, 5), (ARMOISE, 4), (YUCCA, 3), (PAVOT, 3), (CASTILLEJA, 1)]), (22, &[(MESQUITE, 1)])),
+    t(S, CREME, (120, &[(CACTUS, 2), (ARMOISE, 4), (YUCCA, 2), (PAVOT, 3), (CASTILLEJA, 1), (FIGUIER, 4), (AGAVE, 3)]), (22, &[(MESQUITE, 1)])),
     t((SABLE_GYPSE, SABLE_GYPSE, 6), GYPSE, (14, &[(YUCCA, 3), (ARMOISE, 1)]), (0, &[])),
     t((TERRE_ROUGE, GRAVEL, 3), CREME, (12, &[(ARMOISE, 1)]), (0, &[])),
     t((GRASS, TERRE_ROUGE, 3), ROUGE, (200, &[(H, 5), (HERBE_BISON, 4), (ARMOISE, 2)]), (90, &[(PONDEROSA, 1)])),
     // La Sierra et les Cascades.
-    t(G, GRIS, (200, &[(WARABI, 6), (FOUGERE_EPEE, 3), (H, 4), (LUPIN, 1)]), (70, &[(SEQUOIA, 3), (JEUNE_SEQUOIA, 4), (PONDEROSA, 5), (DOUGLAS, 3)])),
+    t(G, GRIS, (200, &[(WARABI, 6), (FOUGERE_EPEE, 3), (H, 4), (LUPIN, 1)]), (76, &[(VIEUX_SEQUOIA, 4), (SEQUOIA, 2), (JEUNE_SEQUOIA, 4), (PONDEROSA, 5), (DOUGLAS, 3)])),
     t(G, GRIS, (320, &[(H, 8), (LUPIN, 2), (CASTILLEJA, 2)]), (70, &[(PONDEROSA, 6), (PETIT_DOUGLAS, 3), (TREMBLE, 1)])),
-    t(G, BASALT, (200, &[(H, 5), (WARABI, 4), (LUPIN, 2)]), (190, &[(DOUGLAS, 4), (PETIT_DOUGLAS, 6)])),
+    t(G, BASALT, (200, &[(H, 5), (WARABI, 4), (LUPIN, 2)]), (190, &[(VIEUX_DOUGLAS, 1), (DOUGLAS, 4), (PETIT_DOUGLAS, 6)])),
     // La cote pacifique.
-    t((GRASS, DIRT, 5), STONE, (560, &[(FOUGERE_EPEE, 9), (WARABI, 5), (ZENMAI, 2), (TRILLE, 1)]), (230, &[(DOUGLAS, 8), (JEUNE_COTIER, 1), (ERABLE, 1)])),
-    t((GRASS, DIRT, 5), ARDO, (420, &[(FOUGERE_EPEE, 8), (WARABI, 4), (RHODODENDRON, 2), (TRILLE, 1)]), (100, &[(COTIER, 6), (JEUNE_COTIER, 3), (DOUGLAS, 2)])),
-    t(G, CREME, (640, &[(H, 14), (PAVOT, 4), (LUPIN, 2)]), (9, &[(GRAND_CHENE, 1)])),
-    t((GRASS, DIRT, 3), CREME, (380, &[(ARMOISE, 8), (YUCCA, 2), (PAVOT, 2), (H, 2)]), (45, &[(MESQUITE, 4), (CHENE, 1)])),
+    t((GRASS, DIRT, 5), STONE, (560, &[(FOUGERE_EPEE, 9), (WARABI, 5), (ZENMAI, 2), (TRILLE, 1)]), (230, &[(VIEUX_DOUGLAS, 4), (DOUGLAS, 6), (JEUNE_COTIER, 1), (ERABLE, 1)])),
+    t((GRASS, DIRT, 5), ARDO, (420, &[(FOUGERE_EPEE, 8), (WARABI, 4), (RHODODENDRON, 2), (TRILLE, 1)]), (110, &[(VIEUX_COTIER, 5), (COTIER, 4), (JEUNE_COTIER, 3), (DOUGLAS, 2)])),
+    t(G, CREME, (640, &[(H, 14), (PAVOT, 4), (LUPIN, 2)]), (9, &[(GRAND_CHENE, 5), (AVOCATIER, 1)])),
+    t((GRASS, DIRT, 3), CREME, (380, &[(ARMOISE, 16), (YUCCA, 4), (PAVOT, 4), (H, 4), (AGAVE, 1), (FIGUIER, 1)]), (45, &[(MESQUITE, 12), (CHENE, 3), (AVOCATIER, 1)])),
     t((GRASS, DIRT, 6), STONE, (340, &[(H, 9), (PAVOT, 4), (LUPIN, 1)]), (3, &[(GRAND_CHENE, 1)])),
     // Les mers.
     t(S, STONE, (0, &[]), (0, &[])),
@@ -429,11 +435,42 @@ pub fn roche_a(p: Pays, y: i32, fond: i32) -> Option<B> {
     }
 }
 
+/// La musique d'une contree (lot T14) : celle du paysage qui lui ressemble le plus (les noms d'`audio::region_music`).
+/// None : les contrees du Japon ont la leur.
+pub fn musique(p: Pays) -> Option<&'static str> {
+    rang(p)?;
+    Some(match p {
+        HERBES_HAUTES | HERBES_COURTES | DUNES_HERBEUSES | VALLEE_CENTRALE | COLLINES_DOREES => "plaine",
+        SAVANE | TEXAS | CHAPARRAL | GRAND_BASSIN => "savanna",
+        NOUVELLE_ANGLETERRE | CHENES | TREMBLES | PINEDE | FUMANTES => "foret",
+        CORNOUILLERS => "fleurs",
+        ALPINE => "prairie",
+        SOMMETS | BLANCHES => "cimes",
+        SONORA | DESERT_DE_SEL | GYPSE_BLANC | VALLEE_BRULANTE => "desert",
+        BADLANDS | PLATEAU_ROUGE | GRAND_CANYON | MESA | GEYSERS => "badlands",
+        BAYOU | EVERGLADES | MANGROVE | MARAIS_SALES | MANOOMIN => "marais",
+        FORET_PLUVIALE | COTE_DES_SEQUOIAS | SEQUOIAS => "lisiere",
+        BOIS_DU_NORD | SAPINS_NOIRS | PINS_TORDUS | CASCADES | GRANITE => "taiga",
+        CAP_DE_SABLE | COTE_DU_GOLFE | MAINE => "beach",
+        _ => "ocean",
+    })
+}
+
 /// Une plante seule tient-elle sur ce bloc ? Les plantes seches tiennent aussi sur le sable et les croutes.
 pub fn tient(b: B, g: Genre, dessous: B) -> bool {
     let terre = is_dirt(dessous) || matches!(dessous, GRASS | MOSS | FARMLAND);
     match g {
         Genre::Cube | Genre::Sable | Genre::Terre | Genre::Poste | Genre::Lit | Genre::Cloche => true,
+        // Le serveur regarde aussi ses cotes (un bras tient au tronc).
+        Genre::Cactus => dessous == b || matches!(dessous, SAND | AKASUNA | GRAVEL),
+        Genre::Baies => match b {
+            AGAVE | FIGUIER => terre || matches!(dessous, SAND | AKASUNA | GRAVEL),
+            _ => terre,
+        },
+        Genre::Fruit => crate::woods::leaves_of(dessous).and_then(super::arbres::fruit) == Some(b),
+        Genre::Lacustre => dessous == WATER,
+        Genre::Grimpante => true,
+        Genre::Seche if b == TETE_JOSUE => dessous == JOSUE || terre || matches!(dessous, SAND | AKASUNA | GRAVEL),
         Genre::Plante => terre,
         Genre::Haute => terre || dessous == b || b == QUENOUILLE && matches!(dessous, SAND | NENDO),
         Genre::Seche => terre || matches!(dessous, SAND | AKASUNA | GRAVEL | SABLE_GYPSE | CROUTE_SEL),

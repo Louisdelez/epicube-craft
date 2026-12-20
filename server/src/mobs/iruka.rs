@@ -66,6 +66,10 @@ fn water(world: &World, p: Vec3) -> bool {
 /// G23 : l'epave ou les torii engloutis les plus proches, a 50 chunks (findNearestMapStructure, dolphin_located).
 pub(crate) fn treasure_near(seed: shared::gen::Seed, at: Vec3) -> Option<Vec3> {
     use shared::structures::Kind;
+    // Un pays qui a son propre sol n'a ni les epaves ni les torii engloutis du Japon.
+    if shared::terre::sol(seed.terre).is_some() {
+        return None;
+    }
     let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
     [Kind::Epave, Kind::Minasoko]
         .into_iter()

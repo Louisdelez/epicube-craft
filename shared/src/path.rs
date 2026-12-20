@@ -141,7 +141,7 @@ fn malus(w: &impl BlockSource, x: i32, y: i32, z: i32) -> f64 {
     for dz in -1..=1 {
         for dx in -1..=1 {
             for dy in -1..=1 {
-                if matches!(cell_of(w, x + dx, y + dy, z + dz), blocks::LAVA | blocks::CACTUS) {
+                if matches!(cell_of(w, x + dx, y + dy, z + dz), blocks::LAVA | blocks::CACTUS | crate::apport::SAGUARO) {
                     return MALUS_DANGER;
                 }
             }

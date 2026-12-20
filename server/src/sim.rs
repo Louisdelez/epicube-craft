@@ -69,6 +69,8 @@ pub(crate) fn ticks_randomly(b: B) -> bool {
             || shared::woods::is_leaves(b)
             || shared::woods::is_sapling(b)
             || shared::apport::culture_de(b)
+            || shared::apport::agee(b)
+            || matches!(b, shared::apport::SAGUARO | shared::apport::TETE_JOSUE | shared::apport::KUZU_RACINE | shared::apport::KUZU)
     })
 }
 
@@ -278,6 +280,12 @@ impl Server {
                 }
             }
             _ if shared::apport::culture_de(b) => self.champ_reagit(p, b, m),
+            shared::apport::SAGUARO => {
+                if !self.saguaro_tient(p) {
+                    self.break_block(p, true);
+                }
+            }
+            shared::apport::KUZU => self.kuzu_reagit(p, m),
             CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KOKEMOMO | KAGARI_NAE => {
                 if self.plant_holds(p, b) == Some(false) {
                     self.break_block(p, true);
@@ -888,6 +896,7 @@ impl Server {
         }
         // Le feuillage venu d'un arbre tombe loin de tout tronc ; la pousse grandit a la lumiere, une fois sur sept.
         if shared::woods::is_leaves(b) {
+            self.fruit_noue(p, b);
             return self.tick_leaves(p, m);
         }
         let above = add(p, [0, 1, 0]);
@@ -902,6 +911,9 @@ impl Server {
         }
         if shared::apport::culture_de(b) {
             return self.tick_champ(p, b, m);
+        }
+        if b >= shared::apport::BLOCS {
+            return self.tick_plante(p, b, m);
         }
         // Les plantes qui ne passent pas par `growth_chance` suivent aussi leur contree.
         if matches!(b, TEA | KOKEMOMO | BAMBOO | TAKENOKO | SATOKIBI) {

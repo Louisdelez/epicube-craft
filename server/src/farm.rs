@@ -313,6 +313,12 @@ impl Server {
             return false;
         }
         match b {
+            _ if shared::apport::agee(b) => {
+                if m & 3 >= shared::usa::plantes::MUR || self.terre_refuse(pos, b).is_some() {
+                    return false;
+                }
+                self.world.set(pos, b, (m & 3) + 1);
+            }
             _ if shared::apport::culture_de(b) => {
                 let gain = self.rng.range(2, 6) as u8;
                 if self.terre_refuse(pos, b).is_some() || !self.champ_grandit(pos, gain) {

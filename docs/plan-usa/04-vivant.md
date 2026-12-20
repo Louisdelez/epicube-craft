@@ -148,4 +148,17 @@ Les bêtes des bûcherons viennent du livre de William T. Cox (1910), dans le do
 - Les bêtes de ferme naissent sur leur terre, jamais seules au Japon ; elles passent le portail en laisse.
 - L'épouvantail fuit le feu, les torches et qui en tient une. Le mineur fantôme ne montre un filon qu'une fois toutes les cinq minutes par joueur.
 - Une nuit mesurée sur le même temps : 41 monstres au Japon, 40 aux USA. Deux cents bisons coûtent une milliseconde par tick.
-- Les eaux américaines n'ont pas encore de poissons : ils viennent au lot V12.
+
+**Les choix faits en programmant (V2, V4 à V7 et V10 à V14) :**
+
+- Une serre est un toit de verre à dix blocs au plus au-dessus de la plante, et de quoi chauffer à moins de huit blocs : lave, feu, foyer, four allumé. Toute culture s'y plaît, sauf le manoomin, qui veut son lac.
+- Le pommier, le pacanier, l'avocatier et le mikan portent des fruits sur la branche. On les cueille à la main, et ils repoussent.
+- La sève d'érable : un seau vide sur un tronc, dans le froid. La même entaille redonne après une demi-journée.
+- Le kuzu s'arrête à 3 blocs de sa racine au Japon, et à 32 aux USA. Il ne couvre ni coffre, ni porte, ni panneau. Les chèvres le mangent.
+- Trente-cinq espèces sauvages, chacune avec son modèle. Elles empruntent leurs cris aux bêtes du jeu, à une autre hauteur, en attendant leurs propres sons.
+- Aucune n'attaque sans prévenir. Le crotale sonne, la moufette lève la queue, l'orignal et le grizzly ne chargent que de près. Le puma ne vient que la nuit, et renonce si on le regarde en face. En mode paisible, aucune n'attaque.
+- Le raton laveur prend une chose à manger dans un coffre, la nuit. Un bloc posé sur le coffre l'en empêche.
+- Le castor barre les ruisseaux étroits. La règle qui interdit aux créatures d'abîmer le monde l'arrête aussi.
+- Hors de son climat, une bête mange et vit, mais ne fait pas de petits. Un message dit pourquoi.
+- Le mustang est l'uma du jeu, avec d'autres robes. Aucune bête américaine ne naît seule au Japon.
+- Aux USA, une bête naît aussi dans les herbes que l'on traverse, et un morceau de terre neuf sur dix reçoit un troupeau, comme au Japon. Avant cette étape, la prairie restait presque vide : les deux règles manquaient. Un essai peuple cinq contrées et compte.

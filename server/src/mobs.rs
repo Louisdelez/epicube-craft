@@ -52,6 +52,7 @@ pub(crate) mod nio;
 pub(crate) mod yukidaruma;
 pub(crate) mod gyoshonin;
 pub(crate) mod amerique;
+pub(crate) mod faune;
 pub(crate) mod gestes;
 pub(crate) mod nobushi;
 pub(crate) mod onmyoji;
@@ -858,7 +859,8 @@ impl Server {
 
     /// De meme, pour une seule creature.
     pub(crate) fn mob_msgs_de(&self, m: &Mob) -> impl Iterator<Item = ServerMsg> + use<> {
-        let state = crate::wagons::shown_state(m)
+        let state = faune::shown_state(m)
+            .or_else(|| crate::wagons::shown_state(m))
             .or_else(|| compagnons::shown_state(m))
             .or_else(|| montures::shown_state(m, &self.world))
             .or_else(|| karakuri::shown_state(m))
@@ -1661,6 +1663,8 @@ impl Server {
         let adults: Vec<(shared::mobs::Espece, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI)).map(|m| (m.espece(), m.pos)).collect();
         // Le milieu des troupeaux de bisons (voir `amerique`).
         let herds = amerique::troupeaux(&self.mobs);
+        // Les betes de pays, les unes pour les autres (voir `faune`).
+        let voisines: faune::Voisines = if shared::terre::sol(self.dim).is_some() || self.mobs.iter().any(|m| faune::shown_state(m).is_some()) { self.mobs.iter().filter(|m| m.de_pays() && m.hp > 0.0).map(|m| (m.id, m.skin, m.pos, m.age < 0.0)).collect() } else { Vec::new() };
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
         // Coiffes d'un crane de gashadokuro : les gashadokuro les voient deux fois moins loin.
@@ -1941,7 +1945,13 @@ impl Server {
             m.tp_cd -= DT;
             let (hw, h) = m.dims();
             ile.neutral_rules(m, &players);
-            if m.kind == mk::WYRM {
+            ile.faune_tour(m, &mut lane.acts);
+            if shared::usa::faune::volante(m.skin) {
+                ile.vol_step(m, &players, &voisines, day, &mut lane.acts);
+            } else if shared::usa::faune::nageuse(m.skin) {
+                ile.nage_step(m, &players, &voisines, &lovers, day, &mut lane.acts);
+                ile.aquatic_growth(m, &mut lane.acts);
+            } else if m.kind == mk::WYRM {
                 ile.wyrm_step(m, &players, &crystals, &mut lane.acts);
             } else if m.kind == mk::MAKURA {
                 ile.makura_step(m, &players, day, &mut lane.acts);
@@ -2128,6 +2138,7 @@ impl Server {
             // Kuraoni calme va voir d'ou vient le bruit (voir `kuraoni`).
             let pet = if m.kind == mk::KURAONI && m.seat.is_none() { ile.kuraoni_walk(m, speed, &mut lane.paths).or(pet) } else { pet };
             let pet = if m.skin == shared::usa::betes::BISON { ile.bison_step(m, &players, &herds, speed, day, &mut lane.acts) } else { pet };
+            let pet = if shared::usa::faune::sauvage(m.skin) { ile.faune_step(m, &players, &voisines, speed, day, &mut lane.paths, &mut lane.acts) } else { pet };
             // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
             let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { ile.boar_step(m, &scene, &players, speed, &mut lane.paths, &mut lane.acts) } else { pet };
             // La tama-mushi s'en va passe sa vie (voir `tamamushi`).
@@ -2816,6 +2827,15 @@ impl Server {
                                 lane.acts.push(Act::Send(Server::mob_msg(m)));
                             }
                         }
+                    }
+                }
+                // La chevre mange le kuzu qu'elle touche, et rien d'autre ne l'arrete (lot V7 des USA).
+                if m.kind == mk::YAGI && ile.rng.range(0, 120) == 0 && ile.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+                    let p = cell(m.pos + Vec3::Y * 0.1);
+                    let vu = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].iter().flat_map(|d| [0, 1].map(|h| [p[0] + d[0], p[1] + h, p[2] + d[1]])).find(|q| ile.srv.world.get(*q).is_some_and(|x| x.0 == shared::apport::KUZU));
+                    if let Some(q) = vu {
+                        ile.poser(q, AIR, 0);
+                        m.hp = (m.hp + 1.0).min(m.max_hp());
                     }
                 }
                 m.lock_cd = (m.lock_cd - DT).max(0.0);
@@ -4903,6 +4923,7 @@ impl Server {
         if self.doro_shear(id, mob_id) {
             return;
         }
+        let (graine, dim) = (self.world.graine(), self.dim);
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         if matches!(m.kind, mk::VILLAGER | mk::GYOSHONIN) {
@@ -4963,6 +4984,21 @@ impl Server {
                 self.emaki_due.push((id, shared::emaki::ev::FEED_SNIFFLET));
             }
             return;
+        }
+        // Une bete sauvage qu'on nourrit ne s'en ira plus ; hors de son climat, elle mange, sans faire de petits.
+        if m.de_pays() {
+            m.pet.kept = true;
+            if m.love <= 0.0 && m.breed_cd <= 0.0 {
+                let pays = shared::gen::pays_at(graine, m.pos.x.floor() as i32, m.pos.z.floor() as i32);
+                let ennui = shared::terre::meteo(dim).then(|| shared::usa::faune::s_y_plait(m.skin, pays)).and_then(Result::err);
+                if let Some(pourquoi) = ennui {
+                    m.breed_cd = 10.0;
+                    c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+                    c.inv_dirty = true;
+                    c.send(ServerMsg::Info { text: pourquoi.to_string() });
+                    return;
+                }
+            }
         }
         if m.love > 0.0 || m.breed_cd > 0.0 {
             return;
@@ -5262,7 +5298,9 @@ fn shade_blink(world: &World, rng: &mut Rng, m: &mut Mob) {
 #[allow(clippy::too_many_arguments)]
 fn death_loot(rng: &mut Rng, m: &mut Mob, looting: i32, drops: bool, mount: Option<shared::mobs::Espece>, acts: &mut Vec<Act>) -> Vec<Stack> {
             // Une creature de pays, celui de sa fiche (voir `amerique`).
-            if let Some(v) = amerique::butin(m, if m.slayer.is_some() { looting } else { 0 }, rng) {
+            if let Some(mut v) = amerique::butin(m, if m.slayer.is_some() { looting } else { 0 }, rng) {
+                // Le raton rend ce qu'il a vole.
+                v.extend(m.am.faune.vol.take());
                 return if drops { v } else { Vec::new() };
             }
             // Une creature de mod laisse le butin que son mod a choisi.
@@ -5620,6 +5658,23 @@ mod elevage_tests {
         assert!(!mob(&srv, baby).age_lock && held(&srv, 0) == 1, "deux secondes entre deux usages");
         srv.tick_mobs();
         assert!(mob(&srv, baby).age > -mk::BABY_TIME, "il grandit");
+    }
+
+    /// V7 : la chevre degage le kuzu autour d'elle.
+    #[test]
+    fn la_chevre_mange_le_kuzu() {
+        let (mut srv, c) = meadow();
+        srv.spawn_mob(mk::YAGI, c, 0.0, 10.0);
+        let p = [c.x.floor() as i32, c.y.floor() as i32, c.z.floor() as i32];
+        let kuzu = [p[0] + 1, p[1], p[2]];
+        srv.world.set([kuzu[0] + 1, p[1], p[2]], STONE, 0);
+        srv.world.set(kuzu, shared::apport::KUZU, 63);
+        srv.world.updates.clear();
+        for _ in 0..3000 {
+            srv.mobs[0].pos = c;
+            srv.tick_mobs();
+        }
+        assert_eq!(srv.world.get(kuzu).unwrap().0, AIR);
     }
 
     #[test]

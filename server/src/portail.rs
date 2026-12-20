@@ -386,7 +386,7 @@ impl Server {
         // Pas dans un village ni un donjon : leurs blocs sont intacts, mais ce n'est pas du terrain.
         let (p, q) = (b.case(-2, -2, -2), b.case(b.w + 1, b.h + 1, 2));
         let touche = |x: &shared::haichi::Placed| (0..3).all(|k| x.lo[k] <= q[k] && x.hi[k] >= p[k]);
-        if !refaire && shared::structures::near_area(intact.graine, p[0], p[2], q[0], q[2]).iter().any(|l| l.pieces.iter().any(touche)) {
+        if !refaire && shared::terre::sol(intact.graine.terre).is_none() && shared::structures::near_area(intact.graine, p[0], p[2], q[0], q[2]).iter().any(|l| l.pieces.iter().any(touche)) {
             return false;
         }
         if !refaire {

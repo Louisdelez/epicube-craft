@@ -4031,6 +4031,24 @@ pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) 
             (a::LASSO, 1, 1, 0.08),
         ]
     };
+    // Le coffre au fond d'une mine d'or de la Sierra.
+    let mine = {
+        use crate::apport as a;
+        [
+            (items::GOLD_INGOT, 2, 7, 0.8),
+            (a::GRAVIER_OR as crate::items::Id, 2, 8, 0.6),
+            (items::IRON_INGOT, 2, 5, 0.5),
+            (RAIL as crate::items::Id, 8, 20, 0.6),
+            (TORCH as crate::items::Id, 4, 12, 0.6),
+            (a::HARICOTS, 2, 6, 0.5),
+            (a::PAIN, 1, 4, 0.4),
+            (a::DOLLAR, 3, 9, 0.5),
+            (a::BATEE, 1, 1, 0.3),
+            (items::tool_id(items::PICK, 2), 1, 1, 0.25),
+            (a::TURQUOISE, 1, 3, 0.2),
+            (items::DIAMOND, 1, 1, 0.06),
+        ]
+    };
     let ancient = table == crate::kurayami::LOOT_CITY;
     let camp_chest = table == st::LOOT_CAMP && dim == SURFACE;
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
@@ -4038,6 +4056,7 @@ pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) 
         (ABYSS, _) => Some(&yomi),
         (ZENITH, _) => Some(&sky),
         (_, crate::usa::villages::COFFRE) => Some(&usa),
+        (_, crate::usa::grottes::COFFRE_MINE) => Some(&mine),
         (_, st::LOOT_HOUSE) => Some(&house),
         (_, st::LOOT_SHRINE) => Some(&shrine),
         (_, st::LOOT_TOMB) => Some(&tomb),

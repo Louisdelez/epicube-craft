@@ -71,7 +71,8 @@ const fn neuf(mot: &'static str, nom: &'static str, ecorce: [u32; 3], bois: [u32
     Neuve { pays: "usa", mot, nom, ecorce, bois, feuilles, allure, teinte: false, ignifuge: false }
 }
 
-/// Les quatorze essences des USA (lot T5).
+/// Les quatorze essences des USA (lot T5), puis les arbres des vergers (lots V4 et V7) : le pommier, l'avocatier, et
+/// le mikan du Japon.
 pub static NEUVES: &[Neuve] = &[
     Neuve { teinte: true, ..neuf("chene_blanc", "chêne blanc", [0x6E675C, 0x8F8778, 0xABA392], [0xA98A5C, 0xC4A470, 0xD8BC8A], [0x3F6A28, 0x568A38, 0x72A84C], 0) },
     neuf("erable_a_sucre", "érable à sucre", [0x584C40, 0x75675A, 0x908272], [0xC79F72, 0xDDBB8E, 0xECD2AA], [0xB0401C, 0xD8622A, 0xF08C3C], 0),
@@ -87,6 +88,9 @@ pub static NEUVES: &[Neuve] = &[
     Neuve { ignifuge: true, ..neuf("sequoia_geant", "séquoia géant", [0x7C3C24, 0xA4532F, 0xC07046], [0x93442C, 0xB05A3A, 0xC8744E], [0x3A6636, 0x528246, 0x6E9E5A], 2) },
     neuf("sequoia_cotier", "séquoia côtier", [0x5C362A, 0x7C4A38, 0x98604A], [0x7E3628, 0x9A4634, 0xB45E46], [0x24502C, 0x366A3A, 0x4C844C], 2),
     neuf("mesquite", "mesquite", [0x3E332A, 0x56483B, 0x706050], [0x7A3C22, 0x94502E, 0xAE683E], [0x6C8040, 0x8A9C54, 0xA8B86E], 0),
+    neuf("pommier", "pommier", [0x55483E, 0x71624F, 0x8C7C68], [0xA87A58, 0xC4946C, 0xDCB088], [0x3E7230, 0x5A9440, 0x7EB45A], 3),
+    neuf("avocatier", "avocatier", [0x5A5040, 0x786C56, 0x94866C], [0x9C7448, 0xB88E5C, 0xD0AA78], [0x2E5C28, 0x44783A, 0x62984E], 0),
+    Neuve { pays: "japon", ..neuf("mikan", "mikan", [0x4E463A, 0x6A604E, 0x847A64], [0xC0A05C, 0xD8BA74, 0xEAD290], [0x2C6430, 0x42823E, 0x60A054], 1) },
 ];
 
 pub const CHENE_BLANC: Essence = 16;
@@ -103,6 +107,9 @@ pub const DOUGLAS: Essence = 26;
 pub const SEQUOIA: Essence = 27;
 pub const SEQUOIA_COTIER: Essence = 28;
 pub const MESQUITE: Essence = 29;
+pub const POMMIER: Essence = 30;
+pub const AVOCATIER: Essence = 31;
+pub const MIKAN: Essence = 32;
 
 /// Les blocs des essences des autres pays : `FORMS` places par essence, l'une apres l'autre.
 pub const NEUVES_START: B = crate::apport::BOIS;

@@ -1,5 +1,9 @@
-//! Les quatorze arbres des USA (lot T5) : la forme de chacun, pour le monde qui se genere comme pour les pousses.
-use crate::apport::MOUSSE_ESPAGNOLE;
+//! Les arbres des USA (lots T5, T6 et V4) : la forme de chacun, pour le monde qui se genere comme pour les pousses.
+//!
+//! Trois essences ont une troisieme forme, la plus vieille : le sequoia geant (le fut de cinq blocs de large), le sequoia
+//! cotier (trois, jusqu'a soixante-dix-huit de haut) et le sapin de Douglas. Des arbres de plusieurs siecles : le monde
+//! les porte, une pousse n'en donne pas (quatre pousses en carre donnent toujours le sequoia de deux blocs de large).
+use crate::apport::{AVOCATS_BRANCHE, MIKANS_BRANCHE, MOUSSE_ESPAGNOLE, PECANS_BRANCHE, POMMES_BRANCHE};
 use crate::trees::{self, ailleurs, Cell, Forme, Tree};
 use crate::util::Rng;
 use crate::woods::{self as w, Essence, AXIS_X, AXIS_Z};
@@ -22,6 +26,22 @@ pub fn par_quatre(e: Essence) -> bool {
     matches!(e, w::SEQUOIA | w::SEQUOIA_COTIER)
 }
 
+/// Le fruit qui pend sous le feuillage de cette essence.
+pub fn fruit(e: Essence) -> Option<crate::blocks::B> {
+    Some(match e {
+        w::POMMIER => POMMES_BRANCHE,
+        w::PACANIER => PECANS_BRANCHE,
+        w::AVOCATIER => AVOCATS_BRANCHE,
+        w::MIKAN => MIKANS_BRANCHE,
+        _ => return None,
+    })
+}
+
+/// Un geant de plusieurs siecles, au fut centre sur son pied.
+pub fn geant(kind: Forme) -> bool {
+    kind >= trees::AILLEURS && parts(kind).1 == 2
+}
+
 fn parts(kind: Forme) -> (Essence, Forme) {
     (trees::essence(kind), (kind - trees::AILLEURS) % trees::VARIANTES)
 }
@@ -32,9 +52,10 @@ pub fn large(kind: Forme) -> bool {
 
 pub fn portee(kind: Forme) -> i32 {
     match parts(kind) {
+        (w::SEQUOIA | w::SEQUOIA_COTIER | w::DOUGLAS, 2) => 9,
         (w::CHENE_BLANC, 1) => 8,
-        (w::CHENE_BLANC | w::PACANIER | w::MESQUITE | w::CYPRES, _) => 6,
-        (w::SEQUOIA, 1) => 7,
+        (w::PACANIER | w::MESQUITE | w::CYPRES, _) => 6,
+        (w::CHENE_BLANC, _) | (w::SEQUOIA, 1) => 7,
         _ => 5,
     }
 }
@@ -42,6 +63,13 @@ pub fn portee(kind: Forme) -> i32 {
 /// La hauteur et le rayon du houppier, a peu pres, pour le dessin du lointain.
 pub fn taille(kind: Forme) -> (i32, i32) {
     let grand = parts(kind).1 == 1;
+    if geant(kind) {
+        return match parts(kind).0 {
+            w::SEQUOIA => (54, 7),
+            w::SEQUOIA_COTIER => (70, 5),
+            _ => (46, 5),
+        };
+    }
     match parts(kind).0 {
         w::SEQUOIA => if grand { (40, 6) } else { (18, 4) },
         w::SEQUOIA_COTIER => if grand { (36, 5) } else { (20, 3) },
@@ -58,6 +86,8 @@ pub fn taille(kind: Forme) -> (i32, i32) {
 /// Le rayon du houppier au sol : deux arbres ne s'y melent pas.
 pub fn houppier(kind: Forme) -> i32 {
     match parts(kind) {
+        (w::SEQUOIA, 2) => 7,
+        (w::SEQUOIA_COTIER | w::DOUGLAS, 2) => 5,
         (w::CHENE_BLANC, 1) => 6,
         (w::SEQUOIA | w::SEQUOIA_COTIER, 1) => 5,
         (w::BOULEAU_PAPIER | w::TREMBLE | w::PIN_LONG | w::CORNOUILLER, _) | (w::PONDEROSA | w::DOUGLAS, 1) => 2,
@@ -142,6 +172,9 @@ impl Chantier<'_> {
 /// Construit l'arbre `kind` (une forme d'`ailleurs`), le pied en (0, 0, 0) a la hauteur `y0` du monde.
 pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn([i32; 3]) -> Cell) -> Option<Tree> {
     let (e, v) = parts(kind);
+    if geant(kind) && matches!(e, w::SEQUOIA | w::SEQUOIA_COTIER | w::DOUGLAS) {
+        return construire_geant(kind, rng, y0, plafond, at);
+    }
     let h = match (e, v) {
         (w::CHENE_BLANC, 0) => 5 + rng.range(0, 3),
         (w::CHENE_BLANC, _) => 6 + rng.range(0, 3),
@@ -152,6 +185,8 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
         (w::PIN_LONG, _) => 11 + rng.range(0, 5),
         (w::CYPRES, _) => 10 + rng.range(0, 5),
         (w::CORNOUILLER, _) => 3 + rng.range(0, 2),
+        (w::POMMIER | w::MIKAN, _) => 3 + rng.range(0, 2),
+        (w::AVOCATIER, _) => 5 + rng.range(0, 3),
         (w::TREMBLE, _) => 7 + rng.range(0, 5),
         (w::PONDEROSA, 0) => 12 + rng.range(0, 6),
         (w::PONDEROSA, _) => 8 + rng.range(0, 4),
@@ -201,6 +236,11 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
                 c.branche(rng, [0, y, 0], [d[0], y + monte, d[1]], boule);
             }
             c.boule(rng, [0, h, 0], boule.0 + 0.4, boule.1);
+        }
+        w::POMMIER | w::MIKAN | w::AVOCATIER => {
+            // Un verger : un fut court, une boule basse ou l'on cueille debout.
+            let r = if e == w::MIKAN { 2.0 } else { 2.5 };
+            c.boule(rng, [0, h, 0], r, 1.9);
         }
         w::ERABLE => {
             c.boule(rng, [0, h - 1, 0], 3.3, 3.2);
@@ -292,6 +332,16 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
             }
         }
     }
+    // Quelques fruits en bouton pendent deja sous le feuillage.
+    if let Some(f) = fruit(e) {
+        let sous: Vec<[i32; 3]> = c.arbre.leaves.iter().map(|p| [p[0], p[1] - 1, p[2]]).filter(|p| p[1] > 0 && !c.cases.contains_key(p) && at(*p) == Cell::Air).collect();
+        for p in sous {
+            if rng.range(0, 5) == 0 {
+                let age = rng.range(0, 4) as u8;
+                c.arbre.extra.push((p, f, age));
+            }
+        }
+    }
     // La mousse d'un feuillage venu apres elle s'en va.
     let cases = std::mem::take(&mut c.cases);
     let mut arbre = c.arbre;
@@ -299,9 +349,119 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
     Some(arbre)
 }
 
+/// Les trois geants (lot T6). Seul le coeur du tronc demande de la place : sur une pente, les buches du tour descendent
+/// jusqu'a la terre, et celles qui butent dessus s'arretent.
+fn construire_geant(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn([i32; 3]) -> Cell) -> Option<Tree> {
+    let e = parts(kind).0;
+    let h = match e {
+        w::SEQUOIA => 44 + rng.range(0, 17),
+        w::SEQUOIA_COTIER => 60 + rng.range(0, 19),
+        _ => 38 + rng.range(0, 15),
+    };
+    if y0 < 1 || y0 + h + 4 > plafond || (0..=h + 1).any(|y| matches!(at([0, y, 0]), Cell::Hard | Cell::Mud | Cell::Roots)) {
+        return None;
+    }
+    let mut c = Chantier { at, cases: HashMap::new(), arbre: Tree { kind, height: h, ..Tree::default() } };
+    // Le rayon du fut a chaque hauteur : le carre de l'ecart le plus grand qu'il couvre.
+    let fut = |y: i32| -> i32 {
+        let t = y as f32 / h as f32;
+        match e {
+            w::SEQUOIA => if y < 2 { 8 } else if t < 0.55 { 5 } else if t < 0.8 { 2 } else if t < 0.93 { 1 } else { 0 },
+            w::SEQUOIA_COTIER => if y < 1 { 4 } else if t < 0.62 { 2 } else if t < 0.88 { 1 } else { 0 },
+            _ => if t < 0.3 { 2 } else if t < 0.75 { 1 } else { 0 },
+        }
+    };
+    let pied = fut(0);
+    for (x, z) in (-2..=2).flat_map(|x: i32| (-2..=2).map(move |z: i32| (x, z))).filter(|(x, z)| x * x + z * z <= pied) {
+        c.arbre.soil.push([x, -1, z]);
+        for y in 1..=8 {
+            if !c.buche([x, -y, z], 0) {
+                break;
+            }
+        }
+        for y in 0..h {
+            if x * x + z * z > fut(y) {
+                break;
+            }
+            c.buche([x, y, z], 0);
+        }
+    }
+    // Le pied s'evase : des contreforts autour du fut.
+    let loin = if e == w::SEQUOIA { 3 } else { 2 };
+    for k in 0..12 {
+        let a = k as f32 * std::f32::consts::TAU / 12.0;
+        let (x, z) = ((a.cos() * loin as f32).round() as i32, (a.sin() * loin as f32).round() as i32);
+        let haut = rng.range(0, if e == w::SEQUOIA { 6 } else { 4 });
+        for y in (-8..haut).rev() {
+            if !c.buche([x, y, z], 0) {
+                break;
+            }
+        }
+    }
+    let vers = |a: f32, r: f32| [(a.cos() * r).round() as i32, (a.sin() * r).round() as i32];
+    if e == w::SEQUOIA {
+        // De grosses branches courtes, chacune sa touffe ronde, sur la moitie haute ; la cime est arrondie.
+        let mut a = rng.f() * std::f32::consts::TAU;
+        let mut y = h * 45 / 100;
+        while y < h - 3 {
+            let t = (y as f32 / h as f32 - 0.45) / 0.55;
+            let d = vers(a, 5.0 - 2.6 * t);
+            let monte = 1 + rng.range(0, 2);
+            c.branche(rng, [0, y, 0], [d[0], y + monte, d[1]], (2.5 - 0.5 * t, 1.7));
+            a += 2.399;
+            y += if t < 0.3 { 2 } else { 1 };
+        }
+        c.boule(rng, [0, h, 0], 2.6, 2.4);
+    } else {
+        // Une fleche d'etages inegaux ; le sequoia cotier se serre, le Douglas s'etale et pend.
+        let (nu, r) = if e == w::SEQUOIA_COTIER { (h * 42 / 100, 4.2f32) } else { (h * 30 / 100, 5.0) };
+        let long = (h - nu) as f32;
+        for y in nu..h {
+            let t = (h - y) as f32 / long;
+            let plein = r * t.powf(0.6) * (1.0 - 0.5 * (t - 0.8).max(0.0) / 0.2);
+            let rr = match (h - y) % 3 {
+                0 => plein,
+                1 => plein - 1.0,
+                _ => plein - 2.0,
+            };
+            c.disque(rng, [0, y, 0], (rr.round() as i32).max(1), 0);
+        }
+        c.disque(rng, [0, h, 0], 1, 0);
+        c.feuille([0, h + 1, 0]);
+        c.feuille([0, h + 2, 0]);
+    }
+    Some(c.arbre)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T6 : les geants ont leur taille, leur fut descend jusqu'au sol d'une pente, et rien ne deborde.
+    #[test]
+    fn les_geants_tiennent_sur_une_pente() {
+        for (e, bas, haut, large) in [(w::SEQUOIA, 44, 60, 5), (w::SEQUOIA_COTIER, 60, 78, 3), (w::DOUGLAS, 38, 52, 3)] {
+            let kind = ailleurs(e, 2);
+            // Le sol monte d'un bloc sur deux vers l'est.
+            let sol = |p: [i32; 3]| (p[0] as f32 * 0.5).floor() as i32 - 1;
+            let at = |p: [i32; 3]| if p[1] <= sol(p) { Cell::Hard } else { Cell::Air };
+            for g in 0..10 {
+                let a = trees::build(kind, &mut Rng::new(g * 17 + 3), 130, 384, &at).unwrap();
+                assert!((bas..=haut).contains(&a.height), "{} : {}", w::essence_name(e), a.height);
+                let buches: std::collections::HashSet<[i32; 3]> = a.logs.iter().map(|l| l.0).collect();
+                assert_eq!((-3..=3).filter(|x| buches.contains(&[*x, 6, 0])).count(), large);
+                for p in buches.iter().filter(|p| p[1] < 4) {
+                    let mut q = *p;
+                    while buches.contains(&q) {
+                        q[1] -= 1;
+                    }
+                    assert_eq!(q[1], sol(q), "{} : une buche en l'air en {p:?}", w::essence_name(e));
+                }
+                let r = trees::reach(kind);
+                assert!(a.logs.iter().map(|l| l.0).chain(a.leaves.iter().copied()).all(|p| p[0].abs() <= r && p[2].abs() <= r));
+            }
+        }
+    }
 
     /// T5 : chaque essence donne un arbre en plaine, tout son feuillage tient a un tronc (six cases au plus), et
     /// l'arbre reste dans sa portee.
@@ -309,7 +469,7 @@ mod tests {
     fn chaque_essence_a_son_arbre() {
         let at = |p: [i32; 3]| if p[1] < 0 { Cell::Hard } else { Cell::Air };
         for e in w::neuves() {
-            for v in [0, 1] {
+            for v in if geant(ailleurs(e, 2)) { 0..3 } else { 0..2 } {
                 for g in 0..12 {
                     let kind = ailleurs(e, v);
                     let a = trees::build(kind, &mut Rng::new(g * 31 + 5), 130, 384, &at).unwrap_or_else(|| panic!("{} ne pousse pas", w::essence_name(e)));

@@ -1,4 +1,4 @@
-//! Les betes et les creatures des USA (lots V8, V9 et V15).
+//! Les betes et les creatures des USA (lots V8 a V13, et V15).
 //!
 //! Chacune a son numero, son nom, ses chiffres et son modele, et se comporte comme une creature du jeu, sa `base`,
 //! dont le serveur lui prete les gestes ; ce qui lui est propre est dans `server::mobs::amerique`. C'est le meme
@@ -21,6 +21,42 @@ pub const HORS_LA_LOI: Espece = PAYS + 7;
 pub const FEU_DES_MARAIS: Espece = PAYS + 8;
 pub const MINEUR_FANTOME: Espece = PAYS + 9;
 pub const HABITANT: Espece = PAYS + 10;
+// Les betes sauvages (V10 a V13) : leur caractere et leur climat sont dans `faune`.
+pub const ANTILOPE: Espece = PAYS + 11;
+pub const CHIEN_DE_PRAIRIE: Espece = PAYS + 12;
+pub const COYOTE: Espece = PAYS + 13;
+pub const CERF_DE_VIRGINIE: Espece = PAYS + 14;
+pub const OURS_NOIR: Espece = PAYS + 15;
+pub const RATON: Espece = PAYS + 16;
+pub const OPOSSUM: Espece = PAYS + 17;
+pub const MOUFETTE: Espece = PAYS + 18;
+pub const DINDON_SAUVAGE: Espece = PAYS + 19;
+pub const GRIZZLY: Espece = PAYS + 20;
+pub const WAPITI: Espece = PAYS + 21;
+pub const ORIGNAL: Espece = PAYS + 22;
+pub const MOUFLON: Espece = PAYS + 23;
+pub const PUMA: Espece = PAYS + 24;
+pub const PYGARGUE: Espece = PAYS + 25;
+pub const CONDOR: Espece = PAYS + 26;
+pub const CROTALE: Espece = PAYS + 27;
+pub const TATOU: Espece = PAYS + 28;
+pub const GEOCOUCOU: Espece = PAYS + 29;
+pub const TORTUE_DU_DESERT: Espece = PAYS + 30;
+pub const CASTOR: Espece = PAYS + 31;
+pub const ALLIGATOR: Espece = PAYS + 32;
+pub const TORTUE_HAPPEUSE: Espece = PAYS + 33;
+pub const SILURE: Espece = PAYS + 34;
+pub const PERCHE_NOIRE: Espece = PAYS + 35;
+pub const SAUMON_DES_LACS: Espece = PAYS + 36;
+pub const HOMARD: Espece = PAYS + 37;
+pub const CRABE_BLEU: Espece = PAYS + 38;
+pub const LOUTRE: Espece = PAYS + 39;
+pub const LAMANTIN: Espece = PAYS + 40;
+pub const BALEINE: Espece = PAYS + 41;
+pub const OTARIE: Espece = PAYS + 42;
+pub const LUCIOLE: Espece = PAYS + 43;
+pub const MONARQUE: Espece = PAYS + 44;
+pub const COLIBRI: Espece = PAYS + 45;
 
 /// Une creature de pays. La table ne fait que s'allonger : son rang est son numero.
 pub struct Bete {
@@ -55,6 +91,42 @@ pub static BETES: &[Bete] = &[
     Bete { mot: "mineur_fantome", nom: "un mineur fantôme", base: mk::ZOMBIE, hp: 20.0, degats: 4.0, pas: 0.9, taille: (0.3, 1.9), butin: &[(items::COAL, 0, 2), (items::GOLD_NUGGET, 0, 3)], mange: &[] },
     // Les villages (H2) : ses metiers et sa tenue, voir `metiers`.
     Bete { mot: "habitant", nom: "un habitant", base: mk::VILLAGER, hp: 20.0, degats: 0.0, pas: 1.0, taille: (0.3, 1.95), butin: &[], mange: &[] },
+    // Les betes sauvages.
+    Bete { mot: "antilope_pronghorn", nom: "une antilope pronghorn", base: mk::COW, hp: 12.0, degats: 0.0, pas: 1.45, taille: (0.4, 1.4), butin: &[(GIBIER_CRU, 1, 2), (items::LEATHER, 0, 1)], mange: &[GERBE_BLE, HARICOTS] },
+    Bete { mot: "chien_de_prairie", nom: "un chien de prairie", base: mk::COW, hp: 4.0, degats: 0.0, pas: 1.1, taille: (0.2, 0.5), butin: &[], mange: &[GRAINES_TOURNESOL, GRAINS_BLE] },
+    Bete { mot: "coyote", nom: "un coyote", base: mk::COW, hp: 10.0, degats: 3.0, pas: 1.3, taille: (0.32, 0.85), butin: &[(FOURRURE, 0, 1)], mange: &[GIBIER_CRU, items::RAW_BIRD] },
+    Bete { mot: "cerf_de_virginie", nom: "un cerf de Virginie", base: mk::COW, hp: 12.0, degats: 0.0, pas: 1.25, taille: (0.42, 1.5), butin: &[(GIBIER_CRU, 1, 3), (items::LEATHER, 0, 2)], mange: &[EPI_MAIS, items::APPLE] },
+    Bete { mot: "ours_noir", nom: "un ours noir", base: mk::COW, hp: 26.0, degats: 5.0, pas: 1.1, taille: (0.6, 1.3), butin: &[(FOURRURE, 1, 2)], mange: &[MYRTILLES, items::RAW_SAKE] },
+    Bete { mot: "raton_laveur", nom: "un raton laveur", base: mk::COW, hp: 8.0, degats: 2.0, pas: 1.1, taille: (0.3, 0.6), butin: &[(FOURRURE, 0, 1)], mange: &[EPI_MAIS, items::RAW_FISH] },
+    Bete { mot: "opossum", nom: "un opossum", base: mk::COW, hp: 7.0, degats: 0.0, pas: 0.9, taille: (0.28, 0.5), butin: &[(FOURRURE, 0, 1)], mange: &[items::APPLE, FIGUE_BARBARIE] },
+    Bete { mot: "moufette", nom: "une moufette", base: mk::COW, hp: 7.0, degats: 0.0, pas: 0.85, taille: (0.28, 0.55), butin: &[(FOURRURE, 0, 1)], mange: &[MYRTILLES, items::RAW_BIRD] },
+    Bete { mot: "dindon_sauvage", nom: "un dindon sauvage", base: mk::CHICKEN, hp: 8.0, degats: 0.0, pas: 1.3, taille: (0.32, 1.0), butin: &[(DINDE_CRUE, 1, 2), (items::FEATHER, 1, 3)], mange: &[GRAINS_MAIS, GRAINS_BLE] },
+    Bete { mot: "grizzly", nom: "un grizzly", base: mk::COW, hp: 40.0, degats: 8.0, pas: 1.2, taille: (0.75, 1.6), butin: &[(FOURRURE, 2, 3)], mange: &[items::RAW_SAKE, MYRTILLES] },
+    Bete { mot: "wapiti", nom: "un wapiti", base: mk::COW, hp: 20.0, degats: 0.0, pas: 1.2, taille: (0.55, 1.8), butin: &[(GIBIER_CRU, 2, 4), (items::LEATHER, 1, 2)], mange: &[GERBE_BLE, items::APPLE] },
+    Bete { mot: "orignal", nom: "un orignal", base: mk::COW, hp: 36.0, degats: 8.0, pas: 1.1, taille: (0.75, 2.3), butin: &[(GIBIER_CRU, 3, 5), (items::LEATHER, 1, 3)], mange: &[items::APPLE, crate::blocks::LOTUS as Id] },
+    Bete { mot: "mouflon", nom: "un mouflon", base: mk::COW, hp: 14.0, degats: 4.0, pas: 1.15, taille: (0.45, 1.3), butin: &[(GIBIER_CRU, 1, 2), (items::LEATHER, 0, 1)], mange: &[GERBE_BLE] },
+    Bete { mot: "puma", nom: "un puma", base: mk::COW, hp: 22.0, degats: 6.0, pas: 1.4, taille: (0.45, 1.0), butin: &[(FOURRURE, 1, 1)], mange: &[GIBIER_CRU] },
+    Bete { mot: "pygargue", nom: "un pygargue à tête blanche", base: mk::KOMORI, hp: 12.0, degats: 4.0, pas: 1.0, taille: (0.4, 0.8), butin: &[], mange: &[POISSON_CHAT, items::RAW_FISH] },
+    Bete { mot: "condor", nom: "un condor de Californie", base: mk::KOMORI, hp: 16.0, degats: 0.0, pas: 1.0, taille: (0.5, 0.9), butin: &[(items::FEATHER, 0, 2)], mange: &[] },
+    Bete { mot: "crotale", nom: "un crotale", base: mk::COW, hp: 8.0, degats: 3.0, pas: 0.7, taille: (0.3, 0.4), butin: &[(SONNETTE, 0, 1)], mange: &[] },
+    Bete { mot: "tatou", nom: "un tatou", base: mk::COW, hp: 8.0, degats: 0.0, pas: 0.95, taille: (0.25, 0.45), butin: &[], mange: &[items::SPIDER_EYE] },
+    Bete { mot: "geocoucou", nom: "un grand géocoucou", base: mk::COW, hp: 5.0, degats: 4.0, pas: 1.7, taille: (0.2, 0.6), butin: &[(items::FEATHER, 0, 2)], mange: &[items::SPIDER_EYE, GRAINES_TOURNESOL] },
+    Bete { mot: "tortue_du_desert", nom: "une tortue du désert", base: mk::COW, hp: 20.0, degats: 0.0, pas: 0.3, taille: (0.35, 0.5), butin: &[], mange: &[FIGUE_BARBARIE, PIMENT] },
+    Bete { mot: "castor", nom: "un castor", base: mk::IRUKA, hp: 12.0, degats: 0.0, pas: 1.0, taille: (0.35, 0.6), butin: &[(FOURRURE, 1, 2)], mange: &[items::STICK] },
+    Bete { mot: "alligator", nom: "un alligator", base: mk::IRUKA, hp: 26.0, degats: 6.0, pas: 1.0, taille: (0.6, 0.6), butin: &[(ALLIGATOR_CRU, 1, 3), (items::LEATHER, 1, 2)], mange: &[items::RAW_BIRD] },
+    Bete { mot: "tortue_happeuse", nom: "une tortue happeuse", base: mk::IRUKA, hp: 16.0, degats: 3.0, pas: 1.0, taille: (0.4, 0.5), butin: &[], mange: &[items::RAW_FISH] },
+    Bete { mot: "poisson_chat_vivant", nom: "un poisson-chat", base: mk::SAKE, hp: 6.0, degats: 0.0, pas: 0.8, taille: (0.35, 0.4), butin: &[(POISSON_CHAT, 1, 1)], mange: &[] },
+    Bete { mot: "achigan_vivant", nom: "un achigan", base: mk::SABA, hp: 4.0, degats: 0.0, pas: 1.1, taille: (0.25, 0.35), butin: &[(ACHIGAN, 1, 1)], mange: &[] },
+    Bete { mot: "saumon_des_lacs", nom: "un saumon", base: mk::SAKE, hp: 3.0, degats: 0.0, pas: 1.1, taille: (0.3, 0.4), butin: &[(items::RAW_SAKE, 1, 1)], mange: &[] },
+    Bete { mot: "homard", nom: "un homard", base: mk::IRUKA, hp: 6.0, degats: 2.0, pas: 1.0, taille: (0.25, 0.3), butin: &[(HOMARD_CRU, 1, 1)], mange: &[items::RAW_FISH] },
+    Bete { mot: "crabe_bleu", nom: "un crabe bleu", base: mk::IRUKA, hp: 5.0, degats: 1.0, pas: 1.0, taille: (0.25, 0.3), butin: &[(CRABE_CRU, 1, 2)], mange: &[items::RAW_FISH] },
+    Bete { mot: "loutre_de_mer", nom: "une loutre de mer", base: mk::IRUKA, hp: 12.0, degats: 0.0, pas: 1.0, taille: (0.35, 0.5), butin: &[], mange: &[CRABE_CRU, items::RAW_FISH] },
+    Bete { mot: "lamantin", nom: "un lamantin", base: mk::IRUKA, hp: 30.0, degats: 0.0, pas: 1.0, taille: (0.75, 1.1), butin: &[], mange: &[crate::blocks::LOTUS as Id, crate::blocks::KOMBU as Id] },
+    Bete { mot: "baleine", nom: "une baleine à bosse", base: mk::IRUKA, hp: 120.0, degats: 0.0, pas: 1.0, taille: (1.5, 2.6), butin: &[], mange: &[] },
+    Bete { mot: "otarie", nom: "une otarie", base: mk::IRUKA, hp: 18.0, degats: 0.0, pas: 1.0, taille: (0.5, 1.1), butin: &[], mange: &[items::RAW_FISH, items::RAW_SAKE] },
+    Bete { mot: "luciole", nom: "une luciole", base: mk::KOMORI, hp: 1.0, degats: 0.0, pas: 1.0, taille: (0.08, 0.12), butin: &[], mange: &[] },
+    Bete { mot: "monarque", nom: "un papillon monarque", base: mk::KOMORI, hp: 1.0, degats: 0.0, pas: 1.0, taille: (0.12, 0.25), butin: &[], mange: &[] },
+    Bete { mot: "colibri", nom: "un colibri", base: mk::KOMORI, hp: 2.0, degats: 0.0, pas: 1.0, taille: (0.1, 0.22), butin: &[], mange: &[items::KUROMITSU] },
 ];
 
 /// La fiche d'une creature de pays.

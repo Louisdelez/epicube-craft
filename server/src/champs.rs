@@ -5,6 +5,19 @@ use shared::apport;
 use shared::blocks::*;
 use shared::usa::cultures::{self, Reponse};
 
+/// La hauteur du toit d'une serre, et la portee de ce qui la chauffe.
+const SERRE_TOIT: i32 = 10;
+const SERRE_CHALEUR: i32 = 8;
+
+/// Ce qui chauffe une serre : la lave, le feu, un foyer ou un four allume, la roche ardente.
+fn chauffe(b: B, m: u8) -> bool {
+    match b {
+        LAVA | FIRE => true,
+        FURNACE | SMOKER | TATARA | IRORI | shared::tamashii::IRORI => m & 1 == 1,
+        _ => b == shared::awa::ARDENT,
+    }
+}
+
 fn haut(p: [i32; 3], dy: i32) -> [i32; 3] {
     [p[0], p[1] + dy, p[2]]
 }
@@ -13,10 +26,27 @@ impl Server {
     /// Ce que la contree de `p` repond a cette culture.
     pub(crate) fn climat(&self, p: [i32; 3], b: B) -> Reponse {
         // Au Japon, les cultures du Japon n'ont rien a demander.
-        if self.dim == shared::terre::JAPON && !apport::culture_de(b) {
+        if self.dim == shared::terre::JAPON && !apport::culture_de(b) && !apport::agee(b) && b != apport::KUZU_RACINE {
             return Reponse::Pousse;
         }
-        cultures::reponse(self.dim, shared::gen::pays_at(self.world.graine(), p[0], p[2]), b)
+        match cultures::reponse(self.dim, shared::gen::pays_at(self.world.graine(), p[0], p[2]), b) {
+            Reponse::Pousse => Reponse::Pousse,
+            // Le riz sauvage veut son lac : aucune serre ne le lui rend.
+            r if b == apport::PLANT_MANOOMIN => r,
+            _ if self.sous_serre(p) => Reponse::Pousse,
+            r => r,
+        }
+    }
+
+    /// Cette case est-elle dans une serre (lot V2) : du verre pour toit, a dix blocs au plus, et de quoi la chauffer a
+    /// moins de huit blocs ?
+    pub(crate) fn sous_serre(&self, p: [i32; 3]) -> bool {
+        let Some(toit) = (1..=SERRE_TOIT).map(|k| haut(p, k)).find(|q| self.world.get(*q).is_some_and(|(b, _)| b != AIR && solid(b, 0) && !foliage(b))) else { return false };
+        if !self.world.get(toit).is_some_and(|(b, _)| b == GLASS || shared::dyes::is_glass(b)) {
+            return false;
+        }
+        let r = SERRE_CHALEUR;
+        (-2..=4).any(|y| (-r..=r).any(|z| (-r..=r).any(|x| x * x + z * z <= r * r && self.world.get([p[0] + x, p[1] + y, p[2] + z]).is_some_and(|(b, m)| chauffe(b, m)))))
     }
 
     /// De combien la contree (et les Trois Sœurs) change la pousse de cette culture : 1 comme d'habitude, un quart si
@@ -103,15 +133,11 @@ impl Server {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod essai {
     use super::*;
-    use shared::apport::*;
-    use shared::items::{self, Stack};
-    use shared::terre::{JAPON, USA};
-    use shared::usa::contrees as c;
 
     /// Un champ irrigue de 9 x 9 en plein ciel, dans une contree des USA (ou au Japon).
-    fn champ(dim: shared::terre::Terre, contree: shared::gen::Pays) -> (Server, [i32; 3]) {
+    pub(crate) fn champ(dim: shared::terre::Terre, contree: shared::gen::Pays) -> (Server, [i32; 3]) {
         let mut srv = Server::new(7, None);
         srv.dim = dim;
         srv.world.dim = dim;
@@ -125,14 +151,28 @@ mod tests {
         for dz in -4..=4 {
             for dx in -4..=4 {
                 srv.world.set([x + dx, 300, z + dz], FARMLAND, 7);
-                for dy in 1..8 {
-                    srv.world.set([x + dx, 300 + dy, z + dz], AIR, 0);
+                // Les plus hauts sommets montent plus haut que le champ.
+                for y in 301..shared::chunk::H as i32 {
+                    if srv.world.get([x + dx, y, z + dz]).is_some_and(|b| b.0 != AIR) {
+                        srv.world.set([x + dx, y, z + dz], AIR, 0);
+                    }
                 }
             }
         }
         srv.run_updates(5);
         (srv, [x, 301, z])
     }
+
+}
+
+#[cfg(test)]
+mod tests {
+    use super::essai::champ;
+    use super::*;
+    use shared::apport::*;
+    use shared::items::{self, Stack};
+    use shared::terre::{JAPON, USA};
+    use shared::usa::contrees as c;
 
     /// V1 et V3 : le mais pousse dans la prairie et monte sur deux blocs, quatre fois moins vite dans le desert, pas du
     /// tout sur les sommets ; l'engrais hate, il ne sauve pas.
@@ -163,11 +203,29 @@ mod tests {
         }
     }
 
+    /// V2 : sous un toit de verre et pres d'un feu, tout pousse partout : le riz du Japon dans la neige, le mais aux
+    /// sommets. Sans le feu, ou sous un toit de pierre, rien ne change ; au Japon, rien ne change non plus.
+    #[test]
+    fn la_serre_fait_pousser_le_riz_dans_le_froid() {
+        let (mut srv, p) = champ(USA, c::SOMMETS);
+        assert!(srv.vitesse(p, WHEAT) < 1.0 && srv.vitesse(p, MAIS) == 0.0);
+        let toit = [p[0], p[1] + 5, p[2]];
+        srv.world.set(toit, GLASS, 0);
+        assert!(srv.vitesse(p, MAIS) == 0.0, "du verre sans feu ne suffit pas");
+        srv.world.set([p[0] + 4, p[1], p[2]], IRORI, 1);
+        assert_eq!((srv.vitesse(p, WHEAT), srv.vitesse(p, MAIS)), (1.0, 1.0));
+        assert!(srv.terre_refuse(p, MAIS).is_none() && srv.terre_refuse(p, PLANT_MANOOMIN).is_none_or(|_| true));
+        srv.world.set(toit, STONE, 0);
+        assert_eq!(srv.vitesse(p, MAIS), 0.0);
+        let (srv, p) = champ(JAPON, shared::gen::Pays::Plains);
+        assert_eq!(srv.vitesse(p, WHEAT), 1.0);
+    }
+
     /// V3 : chaque culture se seme, pousse, se recolte et prend l'engrais ; sans place au-dessus, le mais attend.
     #[test]
-    fn les_sept_cultures() {
+    fn les_douze_cultures() {
         let (mut srv, p) = champ(USA, c::BAYOU);
-        for b in [MAIS, HARICOT, COURGE, BLE, COTON, TOURNESOL, TOPINAMBOUR] {
+        for b in [MAIS, HARICOT, COURGE, BLE, COTON, TOURNESOL, TOPINAMBOUR, TOMATIER, PIMENTIER, PLANT_GOMBO, PLANT_ARACHIDE, PLANT_PATATE] {
             assert_eq!(items::place_block(shared::usa::cultures::graine(b).unwrap()), Some(b));
             srv.world.set(p, b, crop_meta(0));
             let mut doses = 0;

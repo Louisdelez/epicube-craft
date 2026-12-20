@@ -100,6 +100,8 @@ mod tana;
 mod nouka;
 mod sommeil;
 mod sim;
+mod tempete;
+mod verger;
 mod village;
 mod yomi;
 #[cfg(test)]
@@ -1045,6 +1047,8 @@ struct Server {
     weather: meteo::Weather,
     /// La meteo des autres pays (celle du monde actif est `weather`, voir `enter`).
     ciels: std::collections::BTreeMap<Terre, meteo::Weather>,
+    /// Les erables entailles : jusqu'a quel tick ils ne donnent plus de seve (voir `verger`).
+    seve: HashMap<(Terre, i32, i32), u64>,
     /// La meteo change toute seule (regle de jeu).
     weather_cycle: bool,
     /// Le pays ou la partie commence : le point d'apparition du monde y est.
@@ -1320,6 +1324,7 @@ impl Server {
             day: world.day,
             weather: world.weather,
             ciels: Default::default(),
+            seve: Default::default(),
             weather_cycle: true,
             naissance,
             portails: portail::Paires::lire(&save_dir),
@@ -4906,7 +4911,7 @@ impl Server {
             if blocks::shape(b) == blocks::Shape::Fence && self.fence_leash(id, pos) {
                 return true;
             }
-            if self.farm_use(id, pos, place, b, bm) {
+            if self.cueille(id, pos, place, b, bm) || self.farm_use(id, pos, place, b, bm) {
                 return true;
             }
             if b == blocks::KAMA && self.kama_use(id, pos, bm) {
@@ -5787,6 +5792,13 @@ impl Server {
                     0
                 }
             }
+            b if shared::apport::liane_de(b) => {
+                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                match shared::usa::plantes::faces_du_kuzu(&get, cell) {
+                    0 => return false,
+                    m => m,
+                }
+            }
             blocks::TSUTA => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
                 match shared::tsuta::placement(&get, cell, look) {
@@ -5951,7 +5963,7 @@ impl Server {
             blocks::HOZUKI if self.world.get([cell[0], cell[1] - 1, cell[2]]).is_some_and(|x| blocks::is_hozuki(x.0)) => (blocks::HOZUKI_PLANT, 0),
             _ => (nb, meta),
         };
-        if !items::replaceable(cur) || !items::support_ok_at(nb, below, below_meta) {
+        if !items::replaceable(cur) || nb != shared::apport::SAGUARO && !items::support_ok_at(nb, below, below_meta) {
             return false;
         }
         // Le kombu se pose dans une source d'eau : l'eau garde la plante, d'un age tire au hasard (0 a 24) ;
@@ -5999,7 +6011,7 @@ impl Server {
             return true;
         }
         // Cactus, satokibi et champignons ne se posent que la ou ils tiendraient.
-        if matches!(nb, blocks::CACTUS | blocks::SATOKIBI | blocks::SHIITAKE | blocks::BENITENGU) && self.plant_holds(cell, nb) == Some(false) {
+        if (matches!(nb, blocks::CACTUS | blocks::SATOKIBI | blocks::SHIITAKE | blocks::BENITENGU) || nb == shared::apport::SAGUARO) && self.plant_holds(cell, nb) == Some(false) {
             return false;
         }
         if blocks::solid(nb, meta) {
@@ -6862,7 +6874,9 @@ impl Server {
                         if inp.id == shared::kaimen::NURE as items::Id && f.fuel.is_some_and(|x| x.id == items::BUCKET) {
                             f.fuel = Some(Stack::new(items::WATER_BUCKET, 1));
                         }
-                        f.input = if inp.n > 1 { Some(Stack { n: inp.n - 1, ..inp }) } else { None };
+                        // Le seau de seve bout, le sirop reste, et le seau se rend.
+                        let seau = (inp.id == shared::apport::SEAU_SEVE).then(|| Stack::new(items::BUCKET, 1));
+                        f.input = if inp.n > 1 { Some(Stack { n: inp.n - 1, ..inp }) } else { seau };
                         f.output = Some(match f.output {
                             Some(o) => Stack { n: o.n + 1, ..o },
                             None => Stack::new(r, 1),
@@ -6907,6 +6921,8 @@ impl Server {
         for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim && c.sleeping.is_none()) {
             c.rest = c.rest.saturating_add(1);
         }
+        // Ceux que le blizzard gele.
+        let transis: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && self.transi(Vec3::from(c.pos))).map(|(id, _)| *id).collect();
         // Ceux que la pluie mouille : leur feu s'eteint.
         let rainy: HashSet<u32> = self
             .clients
@@ -7237,7 +7253,7 @@ impl Server {
             let powder = shared::kori::powder_at(|q| self.world.get(q).map_or(AIR, |x| x.0), [p.x, p.y, p.z], c.hw(), c.h());
             let can_freeze = !shared::rules::invulnerable(c.mode) && !shared::kori::warm(&c.armor);
             let was = c.frozen;
-            c.frozen = shared::kori::chill(c.frozen, powder.is_some(), can_freeze);
+            c.frozen = shared::kori::chill(c.frozen, powder.is_some() || transis.contains(id), can_freeze);
             if was / 10 != c.frozen / 10 || (was == 0) != (c.frozen == 0) || shared::kori::frozen(was) != shared::kori::frozen(c.frozen) {
                 c.stats_dirty = true;
             }
@@ -7596,6 +7612,8 @@ impl Server {
         crate::chrono::mark("tick_goke");
         self.tick_funki();
         crate::chrono::mark("tick_funki");
+        self.tick_tempetes();
+        crate::chrono::mark("tick_tempetes");
         self.tick_raids();
         crate::chrono::mark("tick_raids");
         self.tick_charges();

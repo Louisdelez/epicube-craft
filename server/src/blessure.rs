@@ -40,6 +40,8 @@ pub(crate) enum Dmg {
     FallingBlock,
     /// La foudre.
     Lightning,
+    /// Un grelon des plaines d'Amerique.
+    Grele,
     /// Les epines du cactus.
     Cactus,
     /// Les epines du buisson de kokemomo.

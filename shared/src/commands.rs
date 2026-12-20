@@ -567,6 +567,20 @@ pub fn hint(input: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// Un pays ne prend pas le mot d'une chose qui existait avant lui : les modes et les commandes s'en servent.
+    #[test]
+    fn un_pays_ne_vole_pas_un_mot() {
+        let mut vus: std::collections::HashMap<String, Id> = std::collections::HashMap::new();
+        for id in game_items() {
+            let mot = item_word(id);
+            let neuf = id >= crate::registre::PAYS;
+            if let Some(avant) = vus.get(&mot).copied().or_else(|| old_word(&mot).filter(|a| *a != id)) {
+                assert!(!neuf || avant == id, "{mot} est deja le mot de {}", items::name(avant));
+            }
+            vus.entry(mot).or_insert(id);
+        }
+    }
+
     #[test]
     fn commands_are_found_by_either_name() {
         assert_eq!(find("mode").map(|c| c.name), Some("mode"));

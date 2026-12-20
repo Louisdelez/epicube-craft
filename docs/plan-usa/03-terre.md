@@ -129,3 +129,14 @@ Une règle de partie, `tempetes_destructrices`, permet à un serveur de laisser 
 - La hauteur du terrain se calcule au même endroit que la contrée : deux régions voisines se fondent l'une dans l'autre, sans marche.
 - Les quatre mers et le Grand Lac sont des contrées sous l'eau ; aucun village ne s'y pose.
 - Les minerais communs (fer, charbon, cuivre, or, diamant) se trouvent aux deux pays, aussi souvent. Par chunk, en moyenne sur mille : 17 turquoises, 52 borax, 15 cuivres natifs, 33 suintements de pétrole, 2 536 gypses. Un à deux blocs de gravier aurifère, au bord des rivières.
+
+**Les choix faits en programmant (T6, T7 et T9 à T14) :**
+
+- Les séquoias et les Douglas géants ne naissent qu'avec le pays. Une pousse de séquoia donne un arbre modeste ; quatre pousses en carré, un grand, au tronc de deux blocs.
+- Le saguaro, l'agave et le figuier de Barbarie piquent qui les touche. L'agave et le figuier se cueillent à la main.
+- Une grotte au plus par carré de 224 blocs, et l'on y entre toujours à pied. Un essai descend de la surface jusqu'au fond de six grottes de chaque sorte.
+- Le grand fleuve est creusé jusqu'à la mer : un essai le suit d'un bout à l'autre du climat.
+- Il y a une merveille de chaque sorte par traversée et par climat : la Grande Arche, le Grand Geyser, la Caverne sans fin, la Tour de basalte et la Chute du Fer à cheval. Le geyser jaillit quatre fois par jour, toujours aux mêmes heures. Sous une merveille, aucune grotte ordinaire ne passe : l'eau de la chute fuyait.
+- Les tempêtes se calculent de la graine, du jour et de l'heure. Le serveur et les joueurs voient donc la même tornade au même endroit sans se parler. Un toit protège du blizzard, de l'ouragan et de la tornade ; un feu, du blizzard.
+- `tempetes_destructrices` est la règle de partie qui laisse les tornades casser ce que les joueurs ont bâti. Éteinte par défaut.
+- Les terres américaines déjà visitées avant cette étape gardent leur ancien relief : une marche peut se voir au bord.

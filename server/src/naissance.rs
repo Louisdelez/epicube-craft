@@ -228,6 +228,10 @@ fn pays_creatures(p: shared::gen::Pays) -> Option<Vec<Entry>> {
 /// neige des Alpes (qui n'ont pas d'herbe) ; pour le rakuda, le sable seul ; pour l'usagi, l'herbe, la neige et le
 /// sable.
 fn animal_ground(kind: shared::mobs::Espece, b: B) -> bool {
+    // Les betes sauvages d'Amerique vont du sable a la neige, et sur les roches de leur pays.
+    if shared::usa::faune::sauvage(kind) {
+        return matches!(b, GRASS | SNOW | SAND | AKASUNA | ARETSUCHI | FUYODO | STONE | GRAVEL | DORO) || shared::usa::mines::roche_mere(b) || b >= shared::registre::PAYS as B && shared::blocks::opaque(b) && !shared::woods::is_log(b) && !shared::woods::is_leaves(b);
+    }
     match mk::base(kind) {
         mk::RAKUDA => b == SAND,
         mk::UMIGAME => matches!(b, SAND | AKASUNA),
@@ -465,7 +469,7 @@ impl Server {
         }
         // Les chunks neufs : un troupeau une fois sur dix.
         for key in std::mem::take(&mut self.world.new_chunks) {
-            if matches!(self.dim, shared::terre::JAPON | shared::terre::USA) && self.rng.d() < 0.1 {
+            if self.rng.d() < 0.1 {
                 self.herd_for_chunk(key);
             }
         }
@@ -538,7 +542,7 @@ impl Server {
             }
             return;
         }
-        // Les USA : leurs betes et leurs creatures a eux (voir `mobs::amerique`) ; leurs eaux attendent les leurs.
+        // Les USA : leurs betes et leurs creatures a eux (voir `mobs::amerique`).
         if shared::terre::sol(self.dim).is_some() {
             for key in chunks {
                 if hostile_on && monsters < monster_cap {
@@ -548,6 +552,20 @@ impl Server {
                 if friendly && creatures < creature_cap {
                     let list = self.betes_du_chunk(key);
                     creatures += self.spawn_in_chunk(key, &list, false, &players, &mut budget);
+                }
+                // Ses eaux, puis ses airs.
+                let pays = shared::gen::pays_at(self.world.graine(), key.0 * 16 + 8, key.1 * 16 + 8);
+                if swimmers < water_cap || fish < fish_cap {
+                    let (nageuses, poissons) = crate::mobs::amerique::eaux_de(pays);
+                    if swimmers < water_cap {
+                        swimmers += self.spawn_in_water(key, &entrees(nageuses), &players, &mut budget);
+                    }
+                    if fish < fish_cap {
+                        fish += self.spawn_in_water(key, &entrees(poissons), &players, &mut budget);
+                    }
+                }
+                if bats < bat_cap && self.rng.range(0, 40) == 0 {
+                    bats += self.spawn_volantes(key, pays, &players);
                 }
             }
             return;
@@ -579,6 +597,33 @@ impl Server {
                 bats += self.spawn_bats(key, &players, &mut budget);
             }
         }
+    }
+
+    /// Celles qui volent sous le ciel d'un pays : les lucioles la nuit, les papillons et les oiseaux le jour.
+    fn spawn_volantes(&mut self, key: (i32, i32), pays: shared::gen::Pays, players: &[Vec3]) -> usize {
+        if self.weather.rain {
+            return 0;
+        }
+        let list = crate::mobs::amerique::volantes_de(pays, self.is_day());
+        let mut born = 0;
+        for (espece, part, groupe, haut) in list {
+            if !self.rng.chance(part) {
+                continue;
+            }
+            let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
+            let Some(sol) = self.world.column_find(x, z, |b, _| b != AIR) else { continue };
+            let n = 1 + self.rng.range(0, groupe);
+            for _ in 0..n {
+                let pos = Vec3::new(x as f64 + 0.5 + self.rng.d() * 8.0 - 4.0, sol as f64 + 1.0 + haut * (0.6 + self.rng.d() * 0.6), z as f64 + 0.5 + self.rng.d() * 8.0 - 4.0);
+                let pres = players.iter().map(|p| p.distance(pos)).fold(f64::MAX, f64::min);
+                if !(12.0..96.0).contains(&pres) || !self.fits(espece, pos) {
+                    continue;
+                }
+                self.spawn_mob(espece, pos, 0.0, mk::max_hp(espece));
+                born += 1;
+            }
+        }
+        born
     }
 
     /// Des komori dans le noir d'une grotte du chunk : par 8 au plus, a plus de 24 blocs des joueurs.
@@ -776,7 +821,7 @@ impl Server {
                     }
                     continue;
                 }
-                if !self.fits(kind, pos) {
+                if !self.place_de_naitre(kind, pos) {
                     continue;
                 }
                 let floor = [px, y - 1, pz];
@@ -974,6 +1019,9 @@ impl Server {
         let sea = self.world.graine().sea();
         let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
         match kind {
+            // Les betes d'un pays : dans n'importe quelle eau a leur taille ; la baleine veut la pleine mer.
+            shared::usa::betes::BALEINE => (-9..=9).step_by(3).all(|d| (0..9).all(|k| wet([p[0] + d, sea - 1 - k, p[2]]) && wet([p[0], sea - 1 - k, p[2] + d]))),
+            k if shared::usa::faune::propre(k) => p[1] > sea - 24,
             // L'omugai, entre 5 et 25 blocs sous la surface (de 38 a 58 dans Minecraft).
             mk::OMUGAI => (sea - 25..=sea - 5).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
             k if k == mk::IKA || k == mk::IRUKA || mk::is_fish(k) => (sea - 12..=sea - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
@@ -999,6 +1047,17 @@ impl Server {
         }
         let darken = if self.weather.rain && self.weather.thunder { 10 } else { self.sky_darken() };
         sky.saturating_sub(darken).max(block) <= roll
+    }
+
+    /// La place de naitre : une case vide, ou, aux USA, les herbes qu'on traverse. La prairie en est couverte : sans elles,
+    /// presque rien n'y naitrait.
+    fn place_de_naitre(&self, kind: shared::mobs::Espece, pos: Vec3) -> bool {
+        if shared::terre::sol(self.dim).is_none() {
+            return self.fits(kind, pos);
+        }
+        let (hw, h) = mk::size(kind);
+        let herbe = |b: B, m: u8| b == AIR || shape(b) == Shape::Cross && !blocks::solid(b, m);
+        self.world.get([pos.x.floor() as i32, pos.y.floor() as i32, pos.z.floor() as i32]).is_some_and(|(b, m)| herbe(b, m)) && !shared::physics::d::overlaps(&self.world, pos, hw, h)
     }
 
     /// Les animaux d'un chunk : sans les bisons, la ou on les a trop chasses.
@@ -1030,7 +1089,7 @@ impl Server {
                 continue;
             }
             let pos = Vec3::new(x as f64 + 0.5, top as f64 + 1.0, z as f64 + 0.5);
-            if self.fits(kind, pos) {
+            if self.place_de_naitre(kind, pos) {
                 let id = self.next_drop;
                 self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
                 self.herd_robe(id, &mut robe);
@@ -1283,6 +1342,43 @@ mod tests {
         }
         assert!(srv.mobs.iter().any(|m| matches!(m.kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN)));
         assert!(srv.mobs.iter().all(|m| m.age >= 0.0));
+    }
+
+    /// V10 a V13 : sur la vraie terre d'Amerique, chaque contree se peuple de ses betes, au sol, dans l'eau et dans l'air.
+    #[test]
+    fn l_amerique_se_peuple() {
+        use shared::usa::{betes::*, contrees as c};
+        for (pays, attendues) in [
+            (c::HERBES_HAUTES, vec![BISON, ANTILOPE, CHIEN_DE_PRAIRIE]),
+            (c::GEYSERS, vec![WAPITI]),
+            (c::BAYOU, vec![ALLIGATOR, SILURE, PERCHE_NOIRE]),
+            (c::PACIFIQUE, vec![OTARIE, LOUTRE, SAUMON_DES_LACS]),
+            (c::SONORA, vec![CROTALE, GEOCOUCOU]),
+        ] {
+            let mut srv = Server::new(7, None);
+            let graine = shared::terre::graine(srv.world.graine(), shared::terre::USA);
+            let (x, z) = (0..60_000).map(|k: i32| (-((k * 37) % 12_288), (k / 64) * 48 - 9000)).find(|(x, z)| [(-64, -64), (64, 64), (64, -64), (-64, 64), (0, 0)].iter().all(|d| shared::gen::pays_at(graine, x + d.0, z + d.1) == pays)).expect("la contree");
+            srv.enter(shared::terre::USA);
+            for (a, b) in (-8..=8).flat_map(|a| (-8..=8).map(move |b| (a, b))) {
+                srv.world.ensure(((x >> 4) + a, (z >> 4) + b));
+            }
+            srv.time = 0.25;
+            let sol = srv.top_solid_any(x, z).unwrap() as f64 + 2.0;
+            let _rx = join(&mut srv, [x as f64, sol, z as f64]);
+            srv.clients.get_mut(&1).unwrap().dim = shared::terre::USA;
+            for t in 0..8000 {
+                srv.tick = t;
+                srv.natural_spawn();
+            }
+            let mut n: std::collections::BTreeMap<String, usize> = Default::default();
+            for m in &srv.mobs {
+                *n.entry(mk::label(m.espece())).or_default() += 1;
+            }
+            println!("{} : {n:?}", pays.name());
+            // Le plafond des betes peut laisser une espece de cote : pas la plupart.
+            let la = attendues.iter().filter(|e| n.contains_key(&mk::label(**e))).count();
+            assert!(la * 2 >= attendues.len(), "{} : {n:?}", pays.name());
+        }
     }
 
     /// Plaines et neiges : un kusare-uma (poids 5) parmi les oni (95) ; ailleurs, les oni seuls (poids 100).

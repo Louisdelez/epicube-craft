@@ -14,8 +14,8 @@ use shared::blocks::Tile;
 use shared::ishi;
 use shared::woods as w;
 
-const N: usize = 32;
-type Gamme = Vec<(char, u32)>;
+pub(crate) const N: usize = 32;
+pub(crate) type Gamme = Vec<(char, u32)>;
 
 /// Le dessin d'une texture des USA ; None si ce n'en est pas une.
 pub fn art(tile: Tile) -> Option<Art> {
@@ -45,7 +45,7 @@ fn mix(a: u32, b: u32, k: f32) -> u32 {
 }
 
 /// Une gamme `a` sombre, `b` moyen, `c` clair, `d` entre `a` et `b`.
-fn trois(t: [u32; 3]) -> Gamme {
+pub(crate) fn trois(t: [u32; 3]) -> Gamme {
     vec![('a', t[0]), ('b', t[1]), ('c', t[2]), ('d', mix(t[0], t[1], 0.5))]
 }
 
@@ -340,44 +340,44 @@ fn carte(rangs: &[&str], sol: bool) -> Vec<String> {
     v
 }
 
-fn plante(rangs: &[&str], pal: &[(char, u32)]) -> Art {
+pub(crate) fn plante(rangs: &[&str], pal: &[(char, u32)]) -> Art {
     art::sprite(&carte(rangs, true), pal, N)
 }
 
-fn image(rangs: &[&str], pal: &[(char, u32)]) -> Art {
+pub(crate) fn image(rangs: &[&str], pal: &[(char, u32)]) -> Art {
     art::sprite(&carte(rangs, false), pal, N)
 }
 
 /// Une toile de 16 ou l'on pose des tiges, des feuilles et des tetes.
-struct Toile([[char; 16]; 16]);
+pub(crate) struct Toile([[char; 16]; 16]);
 
 impl Toile {
-    fn new() -> Toile {
+    pub(crate) fn new() -> Toile {
         Toile([['.'; 16]; 16])
     }
 
-    fn p(&mut self, x: i32, y: i32, c: char) {
+    pub(crate) fn p(&mut self, x: i32, y: i32, c: char) {
         if (0..16).contains(&x) && (0..16).contains(&y) {
             self.0[y as usize][x as usize] = c;
         }
     }
 
     /// Une tige debout, du rang `haut` au sol.
-    fn tige(&mut self, x: i32, haut: i32, c: char) {
+    pub(crate) fn tige(&mut self, x: i32, haut: i32, c: char) {
         for y in haut..16 {
             self.p(x, y, c);
         }
     }
 
     /// Une feuille arquee qui part de (x, y) vers la droite (`s` = 1) ou la gauche (-1).
-    fn feuille(&mut self, x: i32, y: i32, s: i32, long: i32, c: char, d: char) {
+    pub(crate) fn feuille(&mut self, x: i32, y: i32, s: i32, long: i32, c: char, d: char) {
         for k in 1..=long {
             let yy = y - if k <= long / 2 { k } else { long - k + 1 - (k == long) as i32 };
             self.p(x + s * k, yy, if k > long / 2 { d } else { c });
         }
     }
 
-    fn pose(&mut self, x: i32, y: i32, m: &[&str]) {
+    pub(crate) fn pose(&mut self, x: i32, y: i32, m: &[&str]) {
         for (j, r) in m.iter().enumerate() {
             for (i, c) in r.chars().enumerate() {
                 if c != '.' {
@@ -387,7 +387,7 @@ impl Toile {
         }
     }
 
-    fn art(&self, pal: &[(char, u32)]) -> Art {
+    pub(crate) fn art(&self, pal: &[(char, u32)]) -> Art {
         let v: Vec<String> = self.0.iter().map(|r| r.iter().collect()).collect();
         art::sprite(&v, pal, N)
     }
@@ -401,6 +401,9 @@ fn bloc(b: u32, f: Tile) -> Option<Art> {
     let graine = 7000 + (b - BLOCS) * 16 + f;
     if f >= n.textures as Tile {
         return None;
+    }
+    if let Some(a) = crate::pixel_usa_terre::bloc(b, f) {
+        return Some(a);
     }
     let roche = || art::stone(&vec![('d', 0x6E6E70), ('a', 0x7A7A7C), ('b', 0x868688), ('c', 0x949496)], N, 300);
     let minerai = |tons: [u32; 3], brille: f32| art::ore(&roche(), &vec![('k', tons[0]), ('o', tons[1]), ('h', tons[2])], brille, graine);
@@ -853,19 +856,27 @@ fn poste(b: u32, f: Tile) -> Art {
 // ---------------------------------------------------------------- les objets
 
 /// Un petit tas de grains : `a` clair, `b` moyen, `c` sombre.
-const GRAINS: [&str; 9] = ["......ab", "....ab.bc.ab", "...abc.abc.bc", "..ab.abc.abc", ".abc.bc.ab.bc", "..bc.ab.abc.ab", "...ab.abc.abc", "....bc.bc.bc", "......ab"];
+pub(crate) const GRAINS: [&str; 9] = ["......ab", "....ab.bc.ab", "...abc.abc.bc", "..ab.abc.abc", ".abc.bc.ab.bc", "..bc.ab.abc.ab", "...ab.abc.abc", "....bc.bc.bc", "......ab"];
 /// Une piece de viande : `g` le gras, `a` clair, `b` moyen, `c` sombre, `o` l'os.
-const STEAK: [&str; 11] = ["....gggg", "..ggaaaagg", ".gaaababaagg", ".gabbbaabbbag", "gaabaoobbaabcg", "gabbooobabbbcg", "gabaaobbbabcc", ".gabbbabbbbcg", "..gcbbbbbccg", "...ggccccgg", ".....gggg"];
+pub(crate) const STEAK: [&str; 11] = ["....gggg", "..ggaaaagg", ".gaaababaagg", ".gabbbaabbbag", "gaabaoobbaabcg", "gabbooobabbbcg", "gabaaobbbabcc", ".gabbbabbbbcg", "..gcbbbbbccg", "...ggccccgg", ".....gggg"];
 const COTE: [&str; 11] = [".......gggg", ".....ggaaagg", "....gaababbag", "...gaabbbabcg", "..gabbabbbbcg", ".oogabbbabcg", "oOOogcbbbcg", "oOo.ogcccg", ".ooOo.gg", "..ooOo", "....oo"];
-const CUISSE: [&str; 12] = ["...aaaa", "..aaabbba", ".aababbbbb", ".aabbbbabbc", ".abbabbbbbc", ".bbbbbbabbc", "..bbabbbbccO", "...cbbbbcc.OO", "....cccc.OOO", "........OOo", "........Oo", "..........o"];
-const FILET: [&str; 10] = ["..........aaa", "......aaaabbba", "...aaabbabbbbc", ".aaabbbbbbabc", "aabbbabbbbbcc", "abbabbbbabbc", "abbbbbabbcc", "cbbbabbbcc", ".ccbbbcc", "...ccc"];
+pub(crate) const CUISSE: [&str; 12] = ["...aaaa", "..aaabbba", ".aababbbbb", ".aabbbbabbc", ".abbabbbbbc", ".bbbbbbabbc", "..bbabbbbccO", "...cbbbbcc.OO", "....cccc.OOO", "........OOo", "........Oo", "..........o"];
+pub(crate) const FILET: [&str; 10] = ["..........aaa", "......aaaabbba", "...aaabbabbbbc", ".aaabbbbbbabc", "aabbbabbbbbcc", "abbabbbbabbc", "abbbbbabbcc", "cbbbabbbcc", ".ccbbbcc", "...ccc"];
 
-fn viande(m: &[&str], cuite: bool, cru: [u32; 3], grille: [u32; 3]) -> Art {
+pub(crate) fn viande(m: &[&str], cuite: bool, cru: [u32; 3], grille: [u32; 3]) -> Art {
     let t = if cuite { grille } else { cru };
     image(m, &[('a', t[0]), ('b', t[1]), ('c', t[2]), ('g', if cuite { 0xE0B070 } else { 0xF6DCC8 }), ('o', 0xD8CCB0), ('O', 0xF8F2E0)])
 }
 
+/// Une peau tendue : clair, bord, ombre.
+pub(crate) fn pelure(t: [u32; 3]) -> Art {
+    image(&[".bb........bb", ".bab.bbbb.bab", "..babaaaabab", "..baaaacaaab", ".baacaaaaaab", ".baaaaaacaab", ".baaaaaaaaac", ".bacaaaaaaac", ".baaaacaaaac", "..baaaaaaac", "..bacccccac", ".bac.....cab", ".bb.......cc"], &[('a', t[0]), ('b', t[1]), ('c', t[2])])
+}
+
 fn objet(id: u32) -> Art {
+    if let Some(a) = crate::pixel_usa_terre::objet(id) {
+        return a;
+    }
     use ap::*;
     let grains = |a: u32, b: u32, c: u32| image(&GRAINS, &[('a', a), ('b', b), ('c', c)]);
     let bois_fer: Gamme = vec![('b', 0x5A3E28), ('m', 0x7E5A3A), ('n', 0xA67C50), ('c', 0xC89E6C), ('k', 0x3A3E46), ('i', 0x6A727C), ('g', 0x98A2AC), ('l', 0xC8D0D8), ('L', 0xF0F4F8), ('r', 0xB03A2C), ('w', 0xF2EEE2), ('e', 0xD0C4A6), ('y', 0xE8C04A), ('o', 0xB8862C), ('t', 0x36B8AE), ('T', 0x7CE4D6), ('z', 0x8A5A34)];
@@ -898,7 +909,7 @@ fn objet(id: u32) -> Art {
         PORC_CRU | PORC_GRILLE => viande(&COTE, id == PORC_GRILLE, [0xF8B4A8, 0xEC8E88, 0xC8666A], [0xE0A868, 0xC08444, 0x8A5628]),
         DINDE_CRUE | DINDE_ROTIE => viande(&CUISSE, id == DINDE_ROTIE, [0xF8D4C0, 0xECB09C, 0xC88474], [0xE8A04C, 0xC0702A, 0x8A4618]),
         BISON_CRU | BISON_GRILLE => viande(&FILET, id == BISON_GRILLE, [0xC84C48, 0x9C2C30, 0x6A1A22], [0x8E5630, 0x643A20, 0x422412]),
-        CUIR_BISON => image(&[".bb........bb", ".bab.bbbb.bab", "..babaaaabab", "..baaaacaaab", ".baacaaaaaab", ".baaaaaacaab", ".baaaaaaaaac", ".bacaaaaaaac", ".baaaacaaaac", "..baaaaaaac", "..bacccccac", ".bac.....cab", ".bb.......cc"], &[('a', 0x7A5030), ('b', 0xA47448), ('c', 0x4E3018)]),
+        CUIR_BISON => pelure([0x7A5030, 0xA47448, 0x4E3018]),
         LASSO => image(&["....eeeeee", "..eeoo..ooee", ".eeo......oee", ".eo........oe", "eeo........oee", "eo..........oe", "eeo........oee", ".eo........oe", ".eeo......oee", "..eeoo..ooee", "....eeeeeoo", "..........oe", "...........oee", ".............e"], &[('e', 0xE0C088), ('o', 0xA67C44)]),
         BATEE => image(&["", "", "....kkkkkk", "..kkllllllkk", ".klggggggggik", "klggiiiiiiggik", "kggiiyiiiiigik", "kggiiiiyiiigik", "kiggiiyiyiggik", ".kigggggggiik", "..kkiiiiiikk", "....kkkkkk"], &[('k', 0x3A3E46), ('l', 0xC8D0D8), ('g', 0x98A2AC), ('i', 0x6A727C), ('y', 0xFFD84A)]),
         HACHE_BUCHERON => image(&["......Ll", ".....LllgL", "....LllgggL", "...Lllggggin", "...Llgg.gnnn", "...Ll...nnm", "....L..nnm", "......nnm", ".....nnm", "....nnm", "...nnm", "..nnm", ".rrm", "rrm", ".r"], &bois_fer),

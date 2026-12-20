@@ -1627,7 +1627,7 @@ impl App {
                     let d = ((p[0] - bx) as f64).hypot((p[2] - bz) as f64);
                     left.push(format!("Structure proche : Village à {d:.0} blocs ({} {})", p[0], p[2]));
                 } else {
-                left.push(match shared::structures::nearest(self.graine(), bx, bz, 256) {
+                left.push(match shared::structures::nearest(self.graine(), bx, bz, 256).filter(|_| shared::terre::sol(d).is_none()) {
                     Some(site) => {
                         let d = ((site.x - bx) as f64).hypot((site.z - bz) as f64);
                         format!("Structure proche : {} à {:.0} blocs ({} {})", site.kind.name(), d, site.x, site.z)

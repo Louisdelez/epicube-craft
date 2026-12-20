@@ -41,6 +41,23 @@ fn plage(b: B) -> Option<Plage> {
         TOPINAMBOUR => p((0.2, 1.1, 0.2), (0.0, 2.0, 0.0), "Pousse presque partout"),
         BLE => p((0.3, 1.0, 0.25), (0.1, 1.3, 0.1), "Aime les plaines au climat doux"),
         COTON => p((0.8, 1.3, 0.35), (0.6, 2.0, 0.15), "Aime la chaleur"),
+        // Les cultures du sud (V5).
+        TOMATIER => p((0.6, 1.1, 0.3), (0.4, 2.0, 0.1), "Aime la chaleur douce"),
+        PIMENTIER => p((0.7, 1.3, 0.2), (0.5, 2.0, 0.1), "Aime la chaleur"),
+        PLANT_GOMBO => p((0.8, 1.2, 0.5), (0.65, 1.4, 0.35), "Aime la chaleur et la pluie"),
+        PLANT_ARACHIDE => p((0.75, 1.2, 0.4), (0.6, 1.4, 0.25), "Aime la chaleur"),
+        PLANT_PATATE => p((0.7, 1.3, 0.35), (0.5, 2.0, 0.15), "Aime la chaleur"),
+        // Les baies, les vergers (V4, V7) : la myrtille et la canneberge au frais, le reste au chaud.
+        MYRTILLIER => p((0.2, 0.9, 0.65), (0.1, 1.0, 0.5), "Aime les sols acides et la pluie"),
+        CANNEBERGIER => p((0.2, 0.65, 0.7), (0.1, 0.8, 0.6), "Aime les tourbières fraîches"),
+        AGAVE => p((0.8, 2.0, 0.0), (0.6, 2.0, 0.0), "Aime les terres sèches et chaudes"),
+        FIGUIER => p((0.6, 2.0, 0.0), (0.4, 2.0, 0.0), "Aime les terres sèches"),
+        POMMES_BRANCHE => p((0.25, 0.85, 0.4), (0.15, 1.0, 0.3), "Aime les hivers froids"),
+        PECANS_BRANCHE => p((0.65, 1.0, 0.35), (0.5, 1.2, 0.25), "Aime les longs étés"),
+        AVOCATS_BRANCHE => p((0.85, 1.2, 0.2), (0.75, 1.4, 0.15), "Craint le gel"),
+        MIKANS_BRANCHE => p((0.75, 1.0, 0.5), (0.6, 1.2, 0.25), "Aime la chaleur et la pluie"),
+        PLANT_MANOOMIN => p((0.1, 0.5, 0.6), (0.0, 0.6, 0.5), "Pousse dans les lacs froids des USA"),
+        KUZU_RACINE => p((0.7, 1.0, 0.6), (0.4, 1.2, 0.4), "Aime la chaleur et la pluie"),
         // Le riz : le bayou, la cote du Golfe, la vallee centrale et ses canaux.
         WHEAT => p((0.8, 1.0, 0.38), (0.5, 1.2, 0.35), "Aime la chaleur et l'eau"),
         SOY => p((0.45, 1.0, 0.3), (0.25, 1.3, 0.2), "Aime les plaines"),
@@ -57,7 +74,11 @@ fn plage(b: B) -> Option<Plage> {
 
 /// Que fait cette culture dans cette contree de ce pays ?
 pub fn reponse(dim: Terre, contree: Pays, b: B) -> Reponse {
-    let d_ici = culture_de(b);
+    let d_ici = culture_de(b) || agee(b) || b == KUZU_RACINE;
+    // Le manoomin ne quitte pas les lacs ou il nourrit les Anishinaabe.
+    if b == PLANT_MANOOMIN && dim != terre::USA {
+        return Reponse::Refus("Le manoomin ne pousse que dans les lacs froids des USA");
+    }
     // Le Japon ne change rien a ses cultures ; Yomi, Takamagahara et les mondes des mods non plus.
     if !d_ici && (dim == terre::JAPON || terre::nation(dim).is_none()) {
         return Reponse::Pousse;
@@ -93,13 +114,18 @@ pub fn plant(id: Id) -> Option<B> {
         GRAINES_COTON => COTON,
         GRAINES_TOURNESOL => TOURNESOL,
         TOPINAMBOUR_TUBERCULE => TOPINAMBOUR,
-        _ => return None,
+        TOMATE => TOMATIER,
+        PIMENT => PIMENTIER,
+        GOMBO => PLANT_GOMBO,
+        ARACHIDES => PLANT_ARACHIDE,
+        PATATE_DOUCE => PLANT_PATATE,
+        _ => return super::plantes::plant(id),
     })
 }
 
 /// La graine d'une culture d'Amerique.
 pub fn graine(b: B) -> Option<Id> {
-    [GRAINS_MAIS, HARICOTS, GRAINES_COURGE, GRAINS_BLE, GRAINES_COTON, GRAINES_TOURNESOL, TOPINAMBOUR_TUBERCULE].into_iter().find(|g| plant(*g) == Some(b))
+    [GRAINS_MAIS, HARICOTS, GRAINES_COURGE, GRAINS_BLE, GRAINES_COTON, GRAINES_TOURNESOL, TOPINAMBOUR_TUBERCULE, TOMATE, PIMENT, GOMBO, ARACHIDES, PATATE_DOUCE, MYRTILLES, BAIES_CANNEBERGE, MANOOMIN, GRAINES_KUZU].into_iter().find(|g| plant(*g) == Some(b))
 }
 
 /// Les cultures qui prennent deux blocs, a partir de quel stade.
@@ -145,14 +171,17 @@ pub fn recolte(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Vec<Stack> {
 pub fn compost(id: Id) -> Option<f64> {
     if let Some(o) = objet_de(id) {
         return Some(match id {
-            GRAINS_MAIS | GRAINES_COURGE | GRAINS_BLE | GRAINES_COTON | GRAINES_TOURNESOL | BAIES_CANNEBERGE => 0.3,
-            EPI_MAIS | HARICOTS | COURGE_FRUIT | GERBE_BLE | COTON_FIL | TOPINAMBOUR_TUBERCULE => 0.65,
-            PAIN | PAIN_MAIS | MAIS_GRILLE | TOPINAMBOUR_CUIT | COURGE_ROTIE => 0.85,
+            GRAINS_MAIS | GRAINES_COURGE | GRAINS_BLE | GRAINES_COTON | GRAINES_TOURNESOL | BAIES_CANNEBERGE | MYRTILLES | GRAINES_KUZU | MANOOMIN => 0.3,
+            EPI_MAIS | HARICOTS | COURGE_FRUIT | GERBE_BLE | COTON_FIL | TOPINAMBOUR_TUBERCULE | FIGUE_BARBARIE | COEUR_AGAVE | NOIX_PECAN | AVOCAT | TOMATE | PIMENT | GOMBO | ARACHIDES | PATATE_DOUCE | MIKAN => 0.65,
+            PAIN | PAIN_MAIS | MAIS_GRILLE | TOPINAMBOUR_CUIT | COURGE_ROTIE | PATATE_DOUCE_ROTIE | AGAVE_CONFIT | TARTE_PECANS | TARTE_MYRTILLES | CREPES => 0.85,
             _ => {
                 let _ = o;
                 0.0
             }
         });
+    }
+    if matches!(genre(id), Some(Genre::Cactus | Genre::Baies)) {
+        return Some(0.5);
     }
     if plante_de(id) {
         return Some(if haute(id) { 0.65 } else { 0.5 });
@@ -181,6 +210,18 @@ mod tests {
             (WHEAT, c::BAYOU, c::HERBES_HAUTES, c::MAINE),
             (SOY, c::HERBES_HAUTES, c::BOIS_DU_NORD, c::SOMMETS),
             (TEA, c::PINEDE, c::FUMANTES, c::SONORA),
+            (TOMATIER, c::CHENES, c::NOUVELLE_ANGLETERRE, c::SOMMETS),
+            (PIMENTIER, c::TEXAS, c::SONORA, c::MAINE),
+            (PLANT_GOMBO, c::BAYOU, c::CHENES, c::SONORA),
+            (PLANT_ARACHIDE, c::PINEDE, c::CHENES, c::MAINE),
+            (PLANT_PATATE, c::PINEDE, c::SONORA, c::MAINE),
+            (MYRTILLIER, c::MAINE, c::HERBES_HAUTES, c::SONORA),
+            (CANNEBERGIER, c::CAP_DE_SABLE, c::CHENES, c::SONORA),
+            (PECANS_BRANCHE, c::SAVANE, c::NOUVELLE_ANGLETERRE, c::SOMMETS),
+            (AVOCATS_BRANCHE, c::CHAPARRAL, c::SAVANE, c::MAINE),
+            (MIKANS_BRANCHE, c::COTE_DU_GOLFE, c::CHAPARRAL, c::MAINE),
+            (PLANT_MANOOMIN, c::MANOOMIN, c::FUMANTES, c::BAYOU),
+            (KUZU_RACINE, c::PINEDE, c::NOUVELLE_ANGLETERRE, c::SONORA),
         ] {
             assert_eq!(usa(b, oui), Pousse, "{}", crate::props::props(b).unwrap().key);
             assert_eq!(usa(b, lent), Lente, "{}", crate::props::props(b).unwrap().key);
@@ -199,7 +240,7 @@ mod tests {
     #[test]
     fn la_recolte_rend_de_quoi_resemer() {
         let mut rng = Rng::new(3);
-        for b in [MAIS, HARICOT, COURGE, BLE, COTON, TOURNESOL, TOPINAMBOUR] {
+        for b in [MAIS, HARICOT, COURGE, BLE, COTON, TOURNESOL, TOPINAMBOUR, TOMATIER, PIMENTIER, PLANT_GOMBO, PLANT_ARACHIDE, PLANT_PATATE] {
             let g = graine(b).unwrap();
             assert_eq!((items::place_block(g), items::pick(b)), (Some(b), Some(g)));
             assert_eq!(recolte(b, crop_meta(2), &mut rng, 0), vec![Stack::new(g, 1)]);

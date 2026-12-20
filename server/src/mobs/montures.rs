@@ -508,6 +508,12 @@ impl Server {
     /// RabbitGroupData) : la premiere nee donne la sienne aux suivantes.
     pub(crate) fn herd_robe(&mut self, id: u32, robe: &mut Option<u8>) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && matches!(m.kind, mk::UMA | mk::KAMOSHIKA | mk::USAGI)) else { return };
+        // Le mustang d'Amerique est un uma d'autres robes : creme, alezan, gris ou blanc, souvent pie ou mouchete.
+        if m.kind == mk::UMA && shared::terre::sol(self.dim).is_some() {
+            let fond = [1u8, 2, 2, 3, 5, 0][self.rng.range(0, 6) as usize];
+            let marque = [2u8, 2, 2, 3, 4, 1, 0][self.rng.range(0, 7) as usize];
+            m.pet.variant = fond | marque << 4;
+        }
         match *robe {
             Some(r) => m.pet.variant = (m.pet.variant & !15) | r,
             None => *robe = Some(m.pet.variant & 15),

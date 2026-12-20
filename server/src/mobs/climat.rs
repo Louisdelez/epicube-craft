@@ -99,7 +99,8 @@ impl Server {
 
 /// Ce que les joueurs voient du cerf et de la grue : leur climat (le sanglier le montre par sa robe de monture).
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
-    matches!(m.kind, mk::COW | mk::CHICKEN).then(|| m.pet.variant.min(COLD) as i16)
+    // Les betes sauvages d'un pays montrent leurs gestes a la place (voir `faune`).
+    (matches!(m.kind, mk::COW | mk::CHICKEN) && !shared::usa::faune::propre(m.skin)).then(|| m.pet.variant.min(COLD) as i16)
 }
 
 /// Le cerf et la grue n'ont pas d'état propre : on garde ce qu'on en a montré dans celui du gama.

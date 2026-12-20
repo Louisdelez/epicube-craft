@@ -32,6 +32,8 @@ pub struct Colonne {
     pub trait_: Trait,
     /// Le lit d'une riviere, ou d'un torrent a sec plus haut.
     pub riviere: bool,
+    /// Le niveau de l'eau : la mer, ou plus haut en amont d'une chute.
+    pub eau: i32,
 }
 
 fn lisse(a: f64, b: f64, v: f64) -> f64 {
@@ -250,6 +252,15 @@ pub fn colonne(seed: Seed, x: i32, z: i32) -> Colonne {
             riviere = cours < 0.016;
         }
     }
+    // Le grand fleuve et les bayous, puis la chute qui s'y jette.
+    if !matches!(trait_, Trait::Golfe | Trait::GrandLac) {
+        let (creuse, lit) = super::eaux::creuser(seed, x, z, &l, h);
+        (h, riviere) = (creuse, riviere || lit);
+    } else if super::eaux::dans_le_lit(seed, z, &l) {
+        // Il sort du lac et entre dans le golfe par un chenal : aucun haut-fond n'y arrete une barque.
+        h = h.min(super::eaux::FOND);
+    }
+    let (h, eau, lit) = super::merveilles::relief(seed, x, z, &l, h);
     let h = (h.round() as i32).clamp(-70, 225) + seed.sea();
-    Colonne { h, lieu: l, trait_, riviere }
+    Colonne { h, lieu: l, trait_, riviere: riviere || lit, eau: seed.sea() + eau }
 }

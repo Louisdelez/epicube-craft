@@ -14,9 +14,12 @@ mod lointain_disque;
 mod lumiere;
 mod atlas;
 mod betes_pays;
+mod betes_terre;
 mod pages;
 mod pixel_pays;
 mod pixel_usa;
+mod pixel_usa_terre;
+mod tempete;
 mod audio;
 mod browser;
 mod demarrage;
@@ -485,6 +488,8 @@ struct MobView {
     peek: f32,
     /// G41 : le balancement d'une barque au-dessus d'une colonne de bulles, de 0 a 1 (AbstractBoat.bubbleMultiplier).
     rock: f32,
+    /// Ce qui distingue ses gestes de ceux de sa voisine : elles ne battent pas des ailes ensemble.
+    phase: f32,
     /// G23 : l'allure d'un yoroi-kake (drapeaux, pose en degres, main gauche), si elle n'est pas celle de depart.
     stand: Option<Box<(u8, [[i16; 3]; 6], shared::items::Id)>>,
     /// Sa vie et sa vie maximale (`ServerMsg::MobHealth`), pour les extensions ; rien tant que le serveur ne l'a
@@ -1205,6 +1210,17 @@ fn push_parts(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32
         let center = p.pivot + q * (p.c - p.pivot);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(center * k), axes, Vec3::ZERO, p.h * k, color, Tex::Faces(&p.uv), light);
+    }
+}
+
+/// Une bete sauvage d'un pays, dans sa posture.
+#[allow(clippy::too_many_arguments)]
+fn push_bete(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, k: f32, pose: &betes_terre::Pose, color: [u8; 4], light: [u8; 4]) {
+    let basis = yaw_basis(yaw);
+    let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+    for p in parts {
+        let (c, q) = pose.place(p);
+        push_box(out, origin + world(c * k), [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)], Vec3::ZERO, p.h * k, color, Tex::Faces(&p.uv), light);
     }
 }
 
@@ -2495,6 +2511,8 @@ pub struct App {
     /// Jours ecoules (phase de la lune) ; meteo voulue et niveaux de pluie et d'orage (0 a 1, en fondu de
     /// 5 secondes comme dans Minecraft) ; eclair qui vient de tomber.
     day: u64,
+    /// Les tempetes d'Amerique (voir `tempete`).
+    tempete: tempete::Tempete,
     rain_on: bool,
     thunder_on: bool,
     rain: f32,
@@ -2876,6 +2894,7 @@ impl App {
             effects: Vec::new(),
             absorb: 0.0,
             day: 0,
+            tempete: Default::default(),
             rain_on: false,
             thunder_on: false,
             rain: 0.0,
@@ -3668,7 +3687,7 @@ impl App {
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { metier: 0, step_n: i32::MIN, kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, stand, health: None });
+                    self.mobs.insert(id, MobView { metier: 0, step_n: i32::MIN, kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, phase: (id % 97) as f32 * 1.37, stand, health: None });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -3683,8 +3702,13 @@ impl App {
                 }
                 ServerMsg::MobState { id, state, metier } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
+                        let neuf = m.state != state as f32;
                         m.state = state as f32;
                         m.metier = metier;
+                        let (e, at, yaw) = (m.skin, m.shown, m.yaw);
+                        if neuf {
+                            self.tsubu_faune(e, state, at, yaw);
+                        }
                     }
                 }
                 ServerMsg::MobGear { id, hand, head, wear } => {
@@ -3768,7 +3792,7 @@ impl App {
                         m.hurt = 0.3;
                         let at = m.shown + Vec3::Y * 0.6;
                         audio::play_at("frappe", at, 0.9);
-                        sounds::speak_in(m.kind, m.baby, m.shown, 1, self.world.water_at(m.shown + Vec3::Y * 0.5));
+                        sounds::speak_in(m.espece(), m.baby, m.shown, 1, self.world.water_at(m.shown + Vec3::Y * 0.5));
                         // Les coeurs sombres des degats, quand c'est nous qui frappons (a portee de bras).
                         if at.distance(self.pos) < 6.0 {
                             self.tsubu_with(|r, out| tsubu::damage(at, 4.0, r, out));
@@ -3798,7 +3822,7 @@ impl App {
                     self.beams.remove(&id);
                     // Disparue juste apres un coup : c'etait son dernier cri.
                     if let Some(m) = self.mobs.remove(&id).filter(|m| m.hurt > 0.0) {
-                        sounds::speak_in(m.kind, m.baby, m.shown, 2, self.world.water_at(m.shown + Vec3::Y * 0.5));
+                        sounds::speak_in(m.espece(), m.baby, m.shown, 2, self.world.water_at(m.shown + Vec3::Y * 0.5));
                     }
                 }
                 ServerMsg::ProjSpawn { id, pos, vel, kind } if kind & 0x80 != 0 => {
@@ -4693,6 +4717,7 @@ impl App {
                     }
                 }
             }
+            self.tsubu_tempete();
             for at in splash {
                 self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, 1.2, 0.0), life: 0.25, tile: tsubu::SPLASH, grav: 9.0, tint: None, var: 0, start: 0.0 });
             }
@@ -4918,13 +4943,13 @@ impl App {
             let stepped = m.step_n != i32::MIN && m.step_n != n;
             m.step_n = n;
             if stepped {
-                sounds::pas_bete(m.kind, m.baby, m.shown, eye, wet);
+                sounds::pas_bete(m.espece(), m.baby, m.shown, eye, wet);
             }
             m.voice -= dt;
             if m.voice <= 0.0 {
                 m.voice = 7.0 + ((*id as f32 * 7.31 + self.clock * 3.7).sin().abs()) * 16.0;
                 if m.shown.distance_squared(eye) < 20.0 * 20.0 {
-                    sounds::speak_in(m.kind, m.baby, m.shown + Vec3::Y * 0.5, 0, wet);
+                    sounds::speak_in(m.espece(), m.baby, m.shown + Vec3::Y * 0.5, 0, wet);
                 }
             }
         }
@@ -4962,7 +4987,7 @@ impl App {
                         shared::gen::Cavern::Kurayami => Some("abime"),
                         shared::gen::Cavern::Plain => None,
                     }).flatten();
-                    (Some(grotte.map_or_else(|| format!("{p:?}").to_lowercase(), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
+                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| format!("{p:?}").to_lowercase(), str::to_string), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
                 }
                 shared::terre::YOMI => (Some(format!("{:?}", shared::gen::yomi_biome(self.graine(), bx, bz)).to_lowercase()), false),
                 _ => (None, false),
@@ -6760,6 +6785,7 @@ impl App {
                     let lift = shared::kanketsu::LIFT;
                     (self.vel.y, self.vel_end.y) = (self.vel.y.max(lift), self.vel_end.y.max(lift));
                 }
+                self.vent_sur_moi(dt);
                 // Pose au sol, on appuie assez pour le toucher a chaque image. Sans cela, quand les images
                 // se suivent de pres, la gravite d'une seule ne suffit pas : le corps decolle une image sur
                 // deux, et tremble.
@@ -7336,6 +7362,7 @@ impl App {
         self.rain = (self.rain + if self.rain_on { step } else { -step }).clamp(0.0, 1.0);
         self.thunder = (self.thunder + if self.thunder_on { step } else { -step }).clamp(0.0, 1.0);
         self.flash = (self.flash - dt).max(0.0);
+        self.maj_tempete(dt);
         self.sky_cols_t -= dt;
         if self.sky_cols_t <= 0.0 {
             self.sky_cols_t = 1.0;
@@ -8533,6 +8560,22 @@ impl App {
                 ambient = ambient.max(0.6 * f);
             }
         }
+        // Les tempetes d'Amerique : leur voile prend l'horizon, puis le ciel ; l'orage geant assombrit tout.
+        let ciel_usa = self.tempete.temps;
+        let (voile, part) = ciel_usa.voile();
+        if part > 0.01 {
+            let lueur = (0.12 + 0.88 * day) * (1.0 - 0.25 * ciel_usa.geant.max(ciel_usa.ouragan));
+            let v = voile.map(|x| x * lueur);
+            horizon = mix3(horizon, v, part * 0.95);
+            zenith = mix3(zenith, v, part * if ciel_usa.geant >= part { 0.55 } else { 0.85 });
+            // Sous l'orage geant, un jour vert et bas, mais on voit venir la tornade.
+            daylight = daylight.max((0.3 + 0.7 * day) * 0.62 * ciel_usa.geant.max(ciel_usa.ouragan));
+            // La neige et la poussiere dans l'air repandent la lumiere : il fait pale, pas noir.
+            daylight += ((0.3 + 0.7 * day) - daylight).max(0.0) * ciel_usa.blizzard.max(ciel_usa.poussiere * 0.8);
+            if ciel_usa.poussiere > 0.0 {
+                sun_tint = mix3(sun_tint, [1.0, 0.62, 0.30], ciel_usa.poussiere * 0.8);
+            }
+        }
         // Vision nocturne : tout s'eclaire, et la lumiere vacille dans les dix dernieres secondes.
         if let Some(&(_, _, left)) = self.effects.iter().find(|e| e.0 == shared::effects::NIGHT_VISION) {
             let k = if left < 0.0 || left > 200.0 { 1.0 } else { 0.7 + 0.3 * (left * std::f32::consts::PI * 0.2).sin() };
@@ -8559,6 +8602,12 @@ impl App {
         if far_on {
             let far = st.far_view as f32 * 16.0;
             (fog[3], fog_end) = (fog[3].max(far * 0.45), far - 16.0);
+        }
+        // Les tempetes d'Amerique ferment la vue ; sous un toit, on y voit plus clair.
+        if let Some(v) = ciel_usa.vue() {
+            let v = v * (1.0 + 3.0 * self.tempete.abri);
+            fog_end = fog_end.min(v * 2.0);
+            fog[3] = fog[3].min(v * 0.25);
         }
         // Les vrais chunks sont charges dans un cercle de `view` chunks autour de celui du joueur, mais le dernier anneau
         // n'est pas maille (il lui manque ses voisins), d'autres arrivent encore, ou la carte n'a plus de place : le
@@ -9293,6 +9342,11 @@ impl App {
                 // Les fantomes luisent dans le noir, d'une paleur bleue ; le feu des marais, tout a fait.
                 l[1] = l[1].max(if betes_pays::luit(m.skin) { 255 } else { 120 });
             }
+            if betes_terre::luit(m.skin) {
+                // La luciole s'allume et s'eteint.
+                let t = self.clock as f32 * 1.3 + m.phase;
+                l[1] = l[1].max((t.sin().max(0.0).powf(0.6) * 255.0) as u8);
+            }
             let own = self.betes.modele(m.skin).or_else(|| self.mods.as_ref().and_then(|mods| mods.modele(m.skin)));
             // Un compagnon : sa robe teinte son pelage ; assis ou couche, il se tasse et ne marche plus ; l'okami en
             // colere s'assombrit.
@@ -9575,6 +9629,10 @@ impl App {
                 push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = models.get(mk::YOROI_KAKE as usize).filter(|_| m.kind == mk::YOROI_KAKE && own.is_none()) {
                 push_yoroi(&mut ents, model, shapes, m, origin, k, col, l);
+            } else if let Some(model) = own.filter(|_| shared::usa::faune::propre(m.skin)) {
+                // Les betes sauvages d'Amerique : leurs ailes, leur queue, leurs postures.
+                let pose = betes_terre::Pose::de(m.skin, m.state.max(0.0) as i16, walk, self.clock as f32, m.phase);
+                push_bete(&mut ents, &model.parts, origin, m.yaw, k, &pose, col, l);
             } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = mk::oni_kind(m.kind) && m.gear.0 != 0 && own.is_none();
@@ -10404,6 +10462,10 @@ impl App {
         }
         if !self.border.untouched() {
             self.push_border(&mut overlay, fog_end);
+        }
+        if !self.underwater && !self.underlava {
+            self.push_tempete(&mut overlay, day);
+            self.push_aurore(&mut overlay, eye);
         }
         if self.rain > 0.0 && shared::terre::jour(self.dim) && !self.underwater && !self.underlava {
             self.keep_weather(gfx, eye);
