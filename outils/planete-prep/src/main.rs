@@ -2,6 +2,7 @@
 //
 //   planete-prep verifie      dit quels dossiers existent, la place libre, et quels jeux sont deja dans brut/
 //   planete-prep inventaire   lit sur les serveurs la liste exacte des fichiers et leur taille, sans rien telecharger
+//   planete-prep telecharge   telecharge le brut requis dans l'archive (lot D3) ; coupe, il reprend ou il en etait
 //
 // Les donnees vivent sous EPICUBE_PLANETE (par defaut "/Volumes/Gdisk 500to/planete") et la copie de securite
 // du brut sous EPICUBE_PLANETE_ARCHIVE (par defaut "/Volumes/Dev/PlaneteArchive"). Le programme n'ecrit nulle
@@ -10,6 +11,7 @@
 mod inventaire;
 mod jeux;
 mod reseau;
+mod telecharge;
 mod verifie;
 
 use std::path::PathBuf;
@@ -82,7 +84,8 @@ fn aide() {
         "planete-prep : la preparation de la recette de la Terre\n\n\
          usage :\n  \
          planete-prep verifie      dossiers, place libre, jeux presents dans brut/ (n'ecrit rien)\n  \
-         planete-prep inventaire   taille exacte de chaque fichier, lue sur les serveurs sans telecharger\n\n\
+         planete-prep inventaire   taille exacte de chaque fichier, lue sur les serveurs sans telecharger\n  \
+         planete-prep telecharge   le brut requis vers l'archive, reprenable, verifie (lot D3)\n\n\
          EPICUBE_PLANETE         racine des donnees (defaut : \"{RACINE_DEFAUT}\")\n\
          EPICUBE_PLANETE_ARCHIVE copie de securite du brut (defaut : \"{ARCHIVE_DEFAUT}\")"
     );
@@ -94,6 +97,7 @@ fn main() {
     let r = match commande.as_str() {
         "verifie" => verifie::lance(&dossiers),
         "inventaire" => inventaire::lance(&dossiers),
+        "telecharge" => telecharge::lance(&dossiers),
         _ => {
             aide();
             std::process::exit(2);
