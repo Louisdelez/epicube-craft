@@ -2,7 +2,9 @@
 //
 //   planete-prep verifie      dit quels dossiers existent, la place libre, et quels jeux sont deja dans brut/
 //   planete-prep inventaire   lit sur les serveurs la liste exacte des fichiers et leur taille, sans rien telecharger
-//   planete-prep telecharge   telecharge le brut requis dans l'archive (lot D3) ; coupe, il reprend ou il en etait
+//   planete-prep telecharge   telecharge le brut requis dans l'archive (lot D3) ; coupe, il reprend ou il en etait ;
+//                             suivi d'ids de jeux, seulement ceux-la (les jeux NASA Earthdata lisent le jeton
+//                             EPICUBE_PLANETE_ARCHIVE/earthdata-jeton.txt)
 //
 // Les donnees vivent sous EPICUBE_PLANETE (par defaut "/Volumes/Gdisk 500to/planete") et la copie de securite
 // du brut sous EPICUBE_PLANETE_ARCHIVE (par defaut "/Volumes/Dev/PlaneteArchive"). Le programme n'ecrit nulle
@@ -97,7 +99,7 @@ fn main() {
     let r = match commande.as_str() {
         "verifie" => verifie::lance(&dossiers),
         "inventaire" => inventaire::lance(&dossiers),
-        "telecharge" => telecharge::lance(&dossiers),
+        "telecharge" => telecharge::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         _ => {
             aide();
             std::process::exit(2);

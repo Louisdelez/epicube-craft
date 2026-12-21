@@ -33,6 +33,8 @@ struct Fichier {
     dest: PathBuf,
     taille: u64,
     md5: Option<String>,
+    /// Derriere une connexion NASA Earthdata : demande avec le jeton (`earthdata-jeton.txt`).
+    connexion: bool,
 }
 
 enum Tache {
@@ -52,6 +54,10 @@ struct Etat {
     verifies: Mutex<File>,
     fini: AtomicBool,
     agent: ureq::Agent,
+    /// Sans redirection : celles des jeux NASA Earthdata se suivent a la main (`demande`).
+    direct: ureq::Agent,
+    /// Le jeton NASA Earthdata (une ligne dans l'archive, jamais affiche).
+    jeton: Option<String>,
 }
 
 impl Etat {
@@ -81,7 +87,8 @@ fn liste_morceaux(dest: &Path) -> PathBuf {
     PathBuf::from(p)
 }
 
-pub fn lance(dossiers: &Dossiers) -> Result<(), String> {
+/// `seulement` : les jeux a telecharger, par leur id ; vide : tous les jeux requis.
+pub fn lance(dossiers: &Dossiers, seulement: &[String]) -> Result<(), String> {
     let inv_chemin = dossiers.racine.join("inventaire-v1.json");
     let inv: serde_json::Value = serde_json::from_str(&fs::read_to_string(&inv_chemin).map_err(|e| format!("{}: {e}", inv_chemin.display()))?).map_err(|e| e.to_string())?;
     fs::create_dir_all(&dossiers.archive_brut).map_err(|e| e.to_string())?;
@@ -90,6 +97,8 @@ pub fn lance(dossiers: &Dossiers) -> Result<(), String> {
     let deja: HashSet<String> = fs::read_to_string(&verifies_chemin).unwrap_or_default().lines().map(str::to_string).collect();
     let verifies = OpenOptions::new().create(true).append(true).open(&verifies_chemin).map_err(|e| e.to_string())?;
 
+    // Le jeton NASA Earthdata, s'il est la : les jeux qui demandent cette connexion ne sont alors plus sautes.
+    let jeton = fs::read_to_string(dossiers.archive.join("earthdata-jeton.txt")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let mut fichiers = Vec::new();
     let mut sautes = Vec::new();
     let mut requetes = Vec::new();
@@ -98,10 +107,16 @@ pub fn lance(dossiers: &Dossiers) -> Result<(), String> {
             continue;
         }
         let id = j["id"].as_str().unwrap_or("?").to_string();
-        if let Some(c) = j["connexion"].as_str() {
-            sautes.push(format!("{id} ({c})"));
+        if !seulement.is_empty() && !seulement.contains(&id) {
             continue;
         }
+        let connexion = match j["connexion"].as_str() {
+            Some(c) if !c.contains("Earthdata") || jeton.is_none() => {
+                sautes.push(format!("{id} ({c})"));
+                continue;
+            }
+            c => c.is_some(),
+        };
         let dossier = dossiers.archive_brut.join(j["dossier_brut"].as_str().unwrap_or(&id));
         if let Some(q) = j["requete_sparql"].as_str() {
             requetes.push((id, dossier, q.to_string()));
@@ -110,7 +125,7 @@ pub fn lance(dossiers: &Dossiers) -> Result<(), String> {
         for f in j["fichiers"].as_array().into_iter().flatten() {
             let (Some(url), Some(nom), Some(taille)) = (f["url"].as_str(), f["nom"].as_str(), f["taille"].as_u64()) else { continue };
             let md5 = f["md5"].as_str().map(str::to_lowercase).or_else(|| f["etag"].as_str().filter(|e| !e.contains('-') && e.len() == 32).map(str::to_lowercase));
-            fichiers.push(Fichier { jeu: id.clone(), url: url.to_string(), dest: dossier.join(nom), taille, md5 });
+            fichiers.push(Fichier { jeu: id.clone(), url: url.to_string(), dest: dossier.join(nom), taille, md5, connexion });
         }
     }
 
@@ -118,6 +133,12 @@ pub fn lance(dossiers: &Dossiers) -> Result<(), String> {
         .timeout_connect(Duration::from_secs(30))
         .timeout_read(Duration::from_secs(90))
         .redirects(8)
+        .user_agent("planete-prep/0.1 (telechargement)")
+        .build();
+    let direct = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(30))
+        .timeout_read(Duration::from_secs(90))
+        .redirects(0)
         .user_agent("planete-prep/0.1 (telechargement)")
         .build();
     let total: u64 = fichiers.iter().map(|f| f.taille).sum();
@@ -175,6 +196,8 @@ pub fn lance(dossiers: &Dossiers) -> Result<(), String> {
         verifies: Mutex::new(verifies),
         fini: AtomicBool::new(false),
         agent,
+        direct,
+        jeton,
     });
     etat.note(&format!("debut : {} fichiers, {} ; deja la : {}", etat.fichiers.len(), octets(total), octets(faits)));
     for s in &sautes {
@@ -269,6 +292,53 @@ pub fn lance(dossiers: &Dossiers) -> Result<(), String> {
 
 /// Un fichier entier : reprend son `.part`, puis le verifie et le renomme. Un gros fichier en morceaux arrive ici
 /// une fois tous ses morceaux ecrits, pour la verification seulement.
+/// L'hote d'une adresse (sans le port).
+fn hote(url: &str) -> &str {
+    let reste = url.split_once("://").map_or(url, |r| r.1);
+    reste.split(['/', '?', '#']).next().unwrap_or("").split(':').next().unwrap_or("")
+}
+
+/// Demande le fichier `f` (sa plage `plage`, s'il y en a une). Un jeu NASA Earthdata envoie le jeton et suit lui-meme
+/// ses redirections : la plage est redemandee a chaque saut, et le jeton ne part qu'aux hotes d'Earthdata, jamais a
+/// l'adresse S3 signee ou il mene (qui refuserait deux autorisations).
+fn demande(etat: &Etat, f: &Fichier, plage: Option<String>) -> Result<ureq::Response, String> {
+    if !f.connexion {
+        let mut req = etat.agent.get(&f.url);
+        if let Some(p) = &plage {
+            req = req.set("Range", p);
+        }
+        return req.call().map_err(|e| e.to_string());
+    }
+    let jeton = etat.jeton.as_deref().ok_or("pas de jeton NASA Earthdata")?;
+    let mut url = f.url.clone();
+    for _ in 0..10 {
+        let h = hote(&url);
+        let mut req = etat.direct.get(&url);
+        if h.ends_with(".earthdata.nasa.gov") || h.ends_with(".earthdatacloud.nasa.gov") {
+            req = req.set("Authorization", &format!("Bearer {jeton}"));
+        }
+        if let Some(p) = &plage {
+            req = req.set("Range", p);
+        }
+        let rep = req.call().map_err(|e| match e {
+            // Le message d'erreur ne doit pas montrer l'adresse signee ni rien du jeton : le statut suffit.
+            ureq::Error::Status(c, _) => format!("statut {c} de {h}"),
+            ureq::Error::Transport(t) => format!("transport vers {h} : {}", t.kind()),
+        })?;
+        if !(300..400).contains(&rep.status()) {
+            return Ok(rep);
+        }
+        let suite = rep.header("Location").ok_or("redirection sans adresse")?.to_string();
+        url = if suite.starts_with("http") {
+            suite
+        } else {
+            let base = &url[..url.find("://").map_or(0, |i| i + 3) + hote(&url).len()];
+            format!("{base}{suite}")
+        };
+    }
+    Err("trop de redirections".into())
+}
+
 fn entier(etat: &Etat, i: usize) -> Result<(), String> {
     let f = &etat.fichiers[i];
     let p = part(&f.dest);
@@ -280,11 +350,7 @@ fn entier(etat: &Etat, i: usize) -> Result<(), String> {
             deja = 0;
         }
         if deja < f.taille {
-            let mut req = etat.agent.get(&f.url);
-            if deja > 0 {
-                req = req.set("Range", &format!("bytes={deja}-"));
-            }
-            let rep = req.call().map_err(|e| e.to_string())?;
+            let rep = demande(etat, f, (deja > 0).then(|| format!("bytes={deja}-")))?;
             // Un serveur qui ignore la plage renvoie tout : on repart de zero.
             if deja > 0 && rep.status() != 206 {
                 etat.faits.fetch_sub(deja, Ordering::Relaxed);
@@ -346,7 +412,7 @@ fn morceau(etat: &Etat, i: usize, k: u64) -> Result<(), String> {
     let f = &etat.fichiers[i];
     let debut = k * MORCEAU;
     let fin = (debut + MORCEAU).min(f.taille) - 1;
-    let rep = etat.agent.get(&f.url).set("Range", &format!("bytes={debut}-{fin}")).call().map_err(|e| e.to_string())?;
+    let rep = demande(etat, f, Some(format!("bytes={debut}-{fin}")))?;
     if rep.status() != 206 {
         return Err(format!("le serveur ne sert pas la plage (statut {})", rep.status()));
     }
