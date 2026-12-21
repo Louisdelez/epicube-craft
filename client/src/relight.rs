@@ -50,7 +50,16 @@ impl Area<'_> {
     /// La premiere case au-dessus du dernier obstacle de la colonne : le ciel en plein, de la jusqu'en haut.
     /// `swap` : la case (y, opacite) a lire autrement (le bloc d'avant).
     fn top(&self, x: i32, z: i32, swap: Option<(i32, u8)>) -> i32 {
+        // Lot C5 : une colonne de monde cubique sait son toit, qui peut etre au-dessus de ce que le joueur a (ou dans un
+        // cube qu'il n'a pas) : le ciel ne commence pas plus bas.
+        let toit = Area::at(x, 0, z).and_then(|(k, _)| {
+            let t = self.chunks[k].toit.as_ref()?;
+            Some((t[(z.rem_euclid(16) * 16 + x.rem_euclid(16)) as usize].saturating_add(1)).clamp(0, H as i32))
+        });
         for y in (0..H as i32).rev() {
+            if toit.is_some_and(|t| y < t) {
+                return toit.unwrap();
+            }
             let op = match swap {
                 Some((sy, op)) if sy == y => op,
                 _ => Area::at(x, y, z).map_or(0, |c| opacity(self.block(c).0)),
@@ -59,7 +68,7 @@ impl Area<'_> {
                 return y + 1;
             }
         }
-        0
+        toit.unwrap_or(0)
     }
 
     /// La lumiere que la case donne d'elle-meme (les blocs sont deja ceux d'apres) ; `tops` garde la hauteur du

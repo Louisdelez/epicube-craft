@@ -1,0 +1,680 @@
+//! Lots C3 et C6 du plan de la Terre : les mondes cubiques cote serveur.
+//!
+//! Un monde cubique (`shared::terre::cubique`) range toujours ses colonnes par (cx, cz), mais une colonne n'y tient que
+//! les cubes charges, de n'importe quelle hauteur (`shared::cube`). Un cube arrive du disque ou de la generation, seul ;
+//! il repart seul quand plus personne ne le regarde.
+//!
+//! La sauvegarde (C6) : une petite base cle -> valeur par monde (`<prefixe>cubes.base`), ou chaque cube change garde sa
+//! **difference** avec ce que la generation aurait donne : la liste de ses cases changees, ou le cube entier s'il en a
+//! beaucoup. Un cube redevenu celui de la generation (casse puis repose a l'identique) n'y pese plus rien. La base est
+//! un journal : chaque ecriture s'ajoute a la fin, l'index se refait a l'ouverture, et le journal se recopie sans ses
+//! vieilles versions quand elles y prennent plus de la moitie de la place.
+use crate::world::{World, SChunk};
+use shared::blocks;
+use shared::cube::{self, Cube};
+use std::collections::{HashMap, HashSet};
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Arc, Mutex};
+
+pub type Cle = [i32; 3];
+
+/// La cle d'un cube a partir d'une case du monde.
+pub fn cle_de(p: [i32; 3]) -> Cle {
+    [p[0] >> 4, p[1].div_euclid(16), p[2] >> 4]
+}
+
+/// L'etat des cubes d'un monde cubique (vide pour un pays).
+pub struct Etat {
+    /// Changes depuis leur derniere sauvegarde.
+    pub changes: HashSet<Cle>,
+    /// Leurs octets pour le reseau (`cube::emballer`), gardes tant qu'ils ne changent pas.
+    pub emballes: rustc_hash::FxHashMap<Cle, Arc<Vec<u8>>>,
+    /// Demandes a la reserve de fils, et ce qu'elle a fini.
+    pub demandes: HashSet<Cle>,
+    retour: mpsc::Sender<(Cle, Cube)>,
+    finis: Mutex<mpsc::Receiver<(Cle, Cube)>>,
+    prets: rustc_hash::FxHashMap<Cle, Cube>,
+    /// Les toits des colonnes : la plus haute case qui n'est pas de l'air (au-dessus, le plein ciel), par colonne.
+    pub toits: rustc_hash::FxHashMap<(i32, i32), Arc<[i32; 256]>>,
+    /// Les colonnes dont le toit a change, a renvoyer aux joueurs.
+    pub toits_changes: HashSet<(i32, i32)>,
+    /// La base (ouverte au premier usage), s'il y a un dossier.
+    base: Option<Base>,
+}
+
+impl Default for Etat {
+    fn default() -> Etat {
+        let (retour, finis) = mpsc::channel();
+        Etat {
+            changes: HashSet::new(),
+            emballes: Default::default(),
+            demandes: HashSet::new(),
+            retour,
+            finis: Mutex::new(finis),
+            prets: Default::default(),
+            toits: Default::default(),
+            toits_changes: HashSet::new(),
+            base: None,
+        }
+    }
+}
+
+impl Etat {
+    /// Un bloc du cube `k` vient de changer.
+    pub fn change(&mut self, k: Cle) {
+        self.changes.insert(k);
+        self.emballes.remove(&k);
+    }
+}
+
+/// La difference d'un cube avec celui de la generation : None s'il est le meme.
+pub fn difference(genere: &Cube, ici: &Cube) -> Option<Vec<u8>> {
+    if genere == ici {
+        return None;
+    }
+    let mut cases = Vec::new();
+    for i in 0..4096 {
+        let (x, y, z) = (i % 16, i / 256, (i / 16) % 16);
+        let (a, b) = (genere.get(x, y, z), ici.get(x, y, z));
+        if a != b {
+            cases.push((i as u16, b));
+        }
+    }
+    let (art_g, text_g) = parures(genere);
+    let (art_i, text_i) = parures(ici);
+    // Beaucoup de cases changees : le cube entier, plus court.
+    if cases.len() > 600 || art_g != art_i || text_g != text_i {
+        let mut out = vec![1u8];
+        out.extend(cube::emballer(ici));
+        return Some(out);
+    }
+    let mut out = vec![0u8];
+    out.extend_from_slice(&(cases.len() as u16).to_le_bytes());
+    for (i, (b, m)) in cases {
+        out.extend_from_slice(&i.to_le_bytes());
+        out.extend_from_slice(&b.to_le_bytes());
+        out.push(m);
+    }
+    Some(out)
+}
+
+fn parures(c: &Cube) -> (std::collections::BTreeMap<u16, u64>, std::collections::BTreeMap<u16, String>) {
+    match c {
+        Cube::Plein(c) => (c.art.clone(), c.text.clone()),
+        Cube::Uniforme { .. } => Default::default(),
+    }
+}
+
+/// Et l'inverse : le cube, a partir de celui de la generation et de sa difference.
+pub fn appliquer(genere: &Cube, diff: &[u8]) -> Option<Cube> {
+    match *diff.first()? {
+        1 => cube::deballer(&diff[1..]),
+        0 => {
+            let n = u16::from_le_bytes(diff.get(1..3)?.try_into().ok()?) as usize;
+            if diff.len() != 3 + n * 7 {
+                return None;
+            }
+            let mut col = shared::chunk::Chunk::vide();
+            col.poser_cube(0, genere);
+            for k in 0..n {
+                let o = 3 + k * 7;
+                let i = u16::from_le_bytes(diff[o..o + 2].try_into().ok()?) as usize;
+                let b = blocks::B::from_le_bytes(diff[o + 2..o + 6].try_into().ok()?);
+                if i >= 4096 {
+                    return None;
+                }
+                col.b[i] = b;
+                col.m[i] = diff[o + 6];
+            }
+            col.compact();
+            col.cube(0)
+        }
+        _ => None,
+    }
+}
+
+/// La base des cubes d'un monde : un journal d'enregistrements (cle, difference), et son index en memoire.
+pub struct Base {
+    chemin: PathBuf,
+    fichier: File,
+    /// Ou commence la difference de chaque cube dans le fichier, et sa longueur.
+    index: HashMap<Cle, (u64, u32)>,
+    /// La taille du fichier, et ce que les enregistrements encore valables y prennent.
+    taille: u64,
+    utile: u64,
+}
+
+/// En-tete d'un enregistrement : 0xC5, la cle (3 x i32), la longueur (u32, `EFFACE` : le cube est celui de la
+/// generation), la somme de la difference (u32).
+const ENTETE: u64 = 1 + 12 + 4 + 4;
+const EFFACE: u32 = u32::MAX;
+
+fn somme(d: &[u8]) -> u32 {
+    d.iter().fold(0x811c_9dc5u32, |h, b| (h ^ *b as u32).wrapping_mul(0x0100_0193))
+}
+
+impl Base {
+    /// Ouvre la base (la cree au besoin) et refait son index ; une fin abimee (coupure pendant une ecriture) est
+    /// laissee de cote, et la suite s'ecrit par-dessus.
+    pub fn ouvrir(chemin: &Path) -> std::io::Result<Base> {
+        let mut fichier = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(chemin)?;
+        let mut tout = Vec::new();
+        fichier.read_to_end(&mut tout)?;
+        let mut index = HashMap::new();
+        let mut pos = 0usize;
+        while pos + ENTETE as usize <= tout.len() && tout[pos] == 0xC5 {
+            let lire = |o: usize| i32::from_le_bytes(tout[o..o + 4].try_into().unwrap());
+            let k = [lire(pos + 1), lire(pos + 5), lire(pos + 9)];
+            let n = u32::from_le_bytes(tout[pos + 13..pos + 17].try_into().unwrap());
+            let s = u32::from_le_bytes(tout[pos + 17..pos + 21].try_into().unwrap());
+            let debut = pos + ENTETE as usize;
+            if n == EFFACE {
+                index.remove(&k);
+                pos = debut;
+                continue;
+            }
+            let Some(d) = tout.get(debut..debut + n as usize) else { break };
+            if somme(d) != s {
+                break;
+            }
+            index.insert(k, (debut as u64, n));
+            pos = debut + n as usize;
+        }
+        let taille = pos as u64;
+        fichier.set_len(taille)?;
+        let utile = index.values().map(|(_, n)| ENTETE + *n as u64).sum();
+        Ok(Base { chemin: chemin.to_path_buf(), fichier, index, taille, utile })
+    }
+
+    #[cfg(test)]
+    pub fn a(&self, k: &Cle) -> bool {
+        self.index.contains_key(k)
+    }
+
+    /// Ou lire la difference du cube `k` (pour un fil qui ouvre le fichier de son cote).
+    pub fn place(&self, k: &Cle) -> Option<(u64, u32)> {
+        self.index.get(k).copied()
+    }
+
+    pub fn lire(&mut self, k: &Cle) -> Option<Vec<u8>> {
+        let (o, n) = *self.index.get(k)?;
+        let mut d = vec![0u8; n as usize];
+        self.fichier.seek(SeekFrom::Start(o)).ok()?;
+        self.fichier.read_exact(&mut d).ok()?;
+        Some(d)
+    }
+
+    /// Ecrit la difference du cube `k` (None : il est redevenu celui de la generation, et s'efface).
+    pub fn ecrire(&mut self, k: Cle, diff: Option<&[u8]>) -> std::io::Result<()> {
+        if diff.is_none() && !self.index.contains_key(&k) {
+            return Ok(());
+        }
+        let mut rec = Vec::with_capacity(ENTETE as usize + diff.map_or(0, |d| d.len()));
+        rec.push(0xC5);
+        for v in k {
+            rec.extend_from_slice(&v.to_le_bytes());
+        }
+        rec.extend_from_slice(&diff.map_or(EFFACE, |d| d.len() as u32).to_le_bytes());
+        rec.extend_from_slice(&diff.map_or(0, somme).to_le_bytes());
+        if let Some(d) = diff {
+            rec.extend_from_slice(d);
+        }
+        self.fichier.seek(SeekFrom::Start(self.taille))?;
+        self.fichier.write_all(&rec)?;
+        if let Some((_, n)) = self.index.remove(&k) {
+            self.utile -= ENTETE + n as u64;
+        }
+        if let Some(d) = diff {
+            self.index.insert(k, (self.taille + ENTETE, d.len() as u32));
+            self.utile += ENTETE + d.len() as u64;
+        }
+        self.taille += rec.len() as u64;
+        Ok(())
+    }
+
+    /// Pousse sur le disque ; recopie le journal sans ses vieilles versions s'il y en a trop.
+    pub fn fixer(&mut self) -> std::io::Result<()> {
+        self.fichier.sync_data()?;
+        if self.taille > 1 << 20 && self.utile * 2 < self.taille {
+            self.recopier()?;
+        }
+        Ok(())
+    }
+
+    fn recopier(&mut self) -> std::io::Result<()> {
+        let mut neuf = self.chemin.clone().into_os_string();
+        neuf.push(".neuf");
+        let neuf = PathBuf::from(neuf);
+        let mut cles: Vec<Cle> = self.index.keys().copied().collect();
+        cles.sort_unstable();
+        {
+            let _ = std::fs::remove_file(&neuf);
+            let mut b = Base::ouvrir(&neuf)?;
+            for k in cles {
+                if let Some(d) = self.lire(&k) {
+                    b.ecrire(k, Some(&d))?;
+                }
+            }
+            b.fichier.sync_all()?;
+        }
+        std::fs::rename(&neuf, &self.chemin)?;
+        *self = Base::ouvrir(&self.chemin)?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn taille(&self) -> u64 {
+        self.taille
+    }
+}
+
+/// Lit la difference du cube `k` a sa place dans le fichier, d'un autre fil.
+fn lire_a(chemin: &Path, (o, n): (u64, u32)) -> Option<Vec<u8>> {
+    let mut f = File::open(chemin).ok()?;
+    f.seek(SeekFrom::Start(o)).ok()?;
+    let mut d = vec![0u8; n as usize];
+    f.read_exact(&mut d).ok()?;
+    Some(d)
+}
+
+impl World {
+    fn chemin_base(&self) -> Option<PathBuf> {
+        self.dir.as_ref().map(|d| d.join(format!("{}cubes.base", shared::terre::prefixe(self.dim))))
+    }
+
+    /// La base du monde, ouverte au premier usage.
+    fn base(&mut self) -> Option<&mut Base> {
+        if self.cubes.base.is_none() {
+            let chemin = self.chemin_base()?;
+            match Base::ouvrir(&chemin) {
+                Ok(b) => self.cubes.base = Some(b),
+                Err(e) => {
+                    eprintln!("base des cubes {} : {e}", chemin.display());
+                    return None;
+                }
+            }
+        }
+        self.cubes.base.as_mut()
+    }
+
+    /// Le cube `k` est-il charge ?
+    pub fn cube_charge(&self, k: Cle) -> bool {
+        self.chunks.get(&(k[0], k[2])).is_some_and(|c| c.c.a_le_cube(k[1]))
+    }
+
+    /// Le cube `k` est la tout de suite : charge, ou prepare par la reserve.
+    pub fn cube_a_portee(&self, k: Cle) -> bool {
+        self.cube_charge(k) || self.cubes.prets.contains_key(&k)
+    }
+
+    /// Le cube `k` tel que le monde le garde : sa difference appliquee a celui de la generation.
+    fn cube_du_disque(&mut self, k: Cle) -> Cube {
+        let (dim, seed) = (self.dim, self.graine());
+        let genere = cube::generer(dim, seed, k[0], k[1], k[2]);
+        match self.base().and_then(|b| b.lire(&k)) {
+            Some(d) => appliquer(&genere, &d).unwrap_or(genere),
+            None => genere,
+        }
+    }
+
+    /// Demande le cube `k` a la reserve, sans attendre : il arrive avec `ranger_cubes`. Un monde fait de colonnes
+    /// generees (la mini-planete) les fait d'un coup : tous les cubes de la colonne qui manquent viennent ensemble.
+    pub fn demander_cube(&mut self, k: Cle) {
+        if self.cube_a_portee(k) || self.cubes.demandes.contains(&k) {
+            return;
+        }
+        let lot: Vec<Cle> = if (0..cube::CUBES_PAYS).contains(&k[1]) {
+            (0..cube::CUBES_PAYS).map(|cy| [k[0], cy, k[2]]).filter(|c| !self.cube_a_portee(*c) && !self.cubes.demandes.contains(c)).collect()
+        } else {
+            vec![k]
+        };
+        let (dim, seed, retour) = (self.dim, self.graine(), self.cubes.retour.clone());
+        let places: Vec<Option<(u64, u32)>> = lot.iter().map(|c| self.base().and_then(|b| b.place(c))).collect();
+        let chemin = self.chemin_base();
+        self.cubes.demandes.extend(lot.iter().copied());
+        let envoi = lot.clone();
+        if !shared::fils::confier(shared::fils::Urgence::Proche, move || {
+            for (k, place) in envoi.into_iter().zip(places) {
+                let genere = cube::generer(dim, seed, k[0], k[1], k[2]);
+                let c = match place.zip(chemin.clone()).and_then(|(p, c)| lire_a(&c, p)) {
+                    Some(d) => appliquer(&genere, &d).unwrap_or(genere),
+                    None => genere,
+                };
+                let _ = retour.send((k, c));
+            }
+        }) {
+            for c in lot {
+                self.cubes.demandes.remove(&c);
+            }
+        }
+    }
+
+    /// Range les cubes que la reserve a finis.
+    pub fn ranger_cubes(&mut self) {
+        let finis: Vec<(Cle, Cube)> = self.cubes.finis.lock().unwrap_or_else(|e| e.into_inner()).try_iter().collect();
+        for (k, c) in finis {
+            // Demande depassee : charge sur place entre-temps.
+            if self.cubes.demandes.remove(&k) && !self.cube_charge(k) {
+                self.cubes.prets.insert(k, c);
+            }
+        }
+    }
+
+    /// Charge le cube `k` : prepare d'avance, ou lu et genere sur place.
+    pub fn charger_cube(&mut self, k: Cle) {
+        if self.cube_charge(k) {
+            return;
+        }
+        self.cubes.demandes.remove(&k);
+        let c = match self.cubes.prets.remove(&k) {
+            Some(c) => c,
+            None => self.cube_du_disque(k),
+        };
+        self.toit(k[0], k[2]);
+        let top = self.cubes.toits[&(k[0], k[2])].iter().copied().max().unwrap_or(0);
+        // Lot C5 : un cube de la hauteur d'un pays (0 a 384, toute la mini-planete) se range dans une colonne de 24 cubes qui
+        // commence au cube 0, comme celle d'un pays : le code qui lit `i / 256` comme la hauteur y reste juste. Les
+        // autres (un monde sans bornes) dans une colonne qui ne garde que ses cubes.
+        let fenetre = (0..cube::CUBES_PAYS).contains(&k[1]);
+        let col = self.chunks.entry((k[0], k[2])).or_insert_with(|| SChunk { c: if fenetre { shared::chunk::Chunk::fenetre_vide() } else { shared::chunk::Chunk::vide() }, modified: false, top });
+        col.c.poser_cube(k[1], &c);
+        // Les circuits et les lieux du cube (comme `ensure` pour une colonne).
+        if c.uniforme().is_none() {
+            for y in 0..16 {
+                for z in 0..16 {
+                    for x in 0..16 {
+                        let (b, m) = c.get(x, y, z);
+                        let p = [k[0] * 16 + x as i32, k[1] * 16 + y as i32, k[2] * 16 + z as i32];
+                        if blocks::is_signal(b) {
+                            self.signal.insert(p);
+                            self.signal_spots.push(p);
+                        }
+                        if crate::world::is_poi(b, m) {
+                            self.pois.entry((k[0], k[2])).or_default().push(p);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Le cube `k` emballe pour le reseau, charge au besoin.
+    pub fn octets_cube(&mut self, k: Cle) -> Arc<Vec<u8>> {
+        if let Some(e) = self.cubes.emballes.get(&k) {
+            return e.clone();
+        }
+        self.charger_cube(k);
+        let c = self.chunks[&(k[0], k[2])].c.cube(k[1]).unwrap_or(Cube::AIR);
+        let e = Arc::new(cube::emballer(&c));
+        self.cubes.emballes.insert(k, e.clone());
+        e
+    }
+
+    /// Le toit de la colonne (cx, cz) : celui de la generation, puis suivi a chaque bloc pose ou retire (`toit_suit`).
+    pub fn toit(&mut self, cx: i32, cz: i32) -> Arc<[i32; 256]> {
+        if let Some(t) = self.cubes.toits.get(&(cx, cz)) {
+            return t.clone();
+        }
+        let t = Arc::new(cube::toit_genere(self.dim, self.graine(), cx, cz));
+        self.cubes.toits.insert((cx, cz), t.clone());
+        // Les cubes sauves de la colonne peuvent l'avoir monte (un bloc pose au-dessus) : on les regarde.
+        let cles: Vec<Cle> = self.cubes.base.as_ref().map(|b| b.index.keys().filter(|k| (k[0], k[2]) == (cx, cz)).copied().collect()).unwrap_or_default();
+        for k in cles {
+            let c = self.cube_du_disque(k);
+            for y in 0..16 {
+                for z in 0..16 {
+                    for x in 0..16 {
+                        if c.get(x, y, z).0 != blocks::AIR {
+                            let h = k[1] * 16 + y as i32;
+                            let t = Arc::make_mut(self.cubes.toits.get_mut(&(cx, cz)).unwrap());
+                            if h > t[z * 16 + x] {
+                                t[z * 16 + x] = h;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.cubes.toits[&(cx, cz)].clone()
+    }
+
+    /// Un bloc vient d'etre pose ou retire en `p` : le toit de sa colonne suit.
+    pub fn toit_suit(&mut self, p: [i32; 3], b: blocks::B) {
+        let (cx, cz, k) = (p[0] >> 4, p[2] >> 4, ((p[2] & 15) * 16 + (p[0] & 15)) as usize);
+        let haut = self.toit(cx, cz)[k];
+        if b != blocks::AIR && p[1] > haut {
+            Arc::make_mut(self.cubes.toits.get_mut(&(cx, cz)).unwrap())[k] = p[1];
+            self.cubes.toits_changes.insert((cx, cz));
+        } else if b == blocks::AIR && p[1] == haut {
+            // Le toit s'en va : on descend jusqu'au prochain bloc, dans ce qui est charge ; plus bas, la generation.
+            let mut y = haut - 1;
+            let genere = cube::toit_genere(self.dim, self.graine(), cx, cz)[k];
+            while y > genere && self.get([p[0], y, p[2]]).is_some_and(|(b, _)| b == blocks::AIR) {
+                y -= 1;
+            }
+            Arc::make_mut(self.cubes.toits.get_mut(&(cx, cz)).unwrap())[k] = y;
+            self.cubes.toits_changes.insert((cx, cz));
+        }
+    }
+
+    /// Ecrit dans la base les cubes changes depuis la derniere fois.
+    pub fn sauver_cubes(&mut self) {
+        let changes: Vec<Cle> = self.cubes.changes.drain().collect();
+        if self.dir.is_none() {
+            return;
+        }
+        let (dim, seed) = (self.dim, self.graine());
+        for k in changes {
+            let Some(ici) = self.chunks.get(&(k[0], k[2])).and_then(|c| c.c.cube(k[1])) else { continue };
+            let genere = cube::generer(dim, seed, k[0], k[1], k[2]);
+            let d = difference(&genere, &ici);
+            if let Some(b) = self.base() {
+                if let Err(e) = b.ecrire(k, d.as_deref()) {
+                    eprintln!("base des cubes : {e}");
+                }
+            }
+        }
+        if let Some(b) = self.base() {
+            if let Err(e) = b.fixer() {
+                eprintln!("base des cubes : {e}");
+            }
+        }
+    }
+
+    /// Libere les cubes que personne ne regarde, en sauvant ceux qui ont change ; une colonne vide s'en va.
+    pub fn decharger_cubes(&mut self, mut garde: impl FnMut(&Cle) -> bool) {
+        let partir: Vec<Cle> = self.chunks.iter().flat_map(|(&(cx, cz), c)| c.c.cubes().map(move |cy| [cx, cy, cz])).filter(|k| !garde(k)).collect();
+        self.cubes.prets.retain(|k, _| garde(k));
+        if partir.is_empty() {
+            return;
+        }
+        if partir.iter().any(|k| self.cubes.changes.contains(k)) {
+            self.sauver_cubes();
+        }
+        let partis: HashSet<Cle> = partir.iter().copied().collect();
+        self.signal.retain(|p| !partis.contains(&cle_de(*p)));
+        for k in partir {
+            self.cubes.emballes.remove(&k);
+            if let Some(l) = self.pois.get_mut(&(k[0], k[2])) {
+                l.retain(|p| cle_de(*p) != k);
+            }
+            let vide = match self.chunks.get_mut(&(k[0], k[2])) {
+                Some(c) if c.c.bas == 0 && c.c.presents.len() == cube::CUBES_PAYS as usize => {
+                    c.c.vider_cube(k[1]);
+                    c.c.presents.iter().all(|p| !p)
+                }
+                Some(c) => {
+                    c.c.retirer_cube(k[1]);
+                    c.c.presents.is_empty()
+                }
+                None => false,
+            };
+            if vide {
+                self.chunks.remove(&(k[0], k[2]));
+                self.pois.remove(&(k[0], k[2]));
+                self.cubes.toits.remove(&(k[0], k[2]));
+            }
+        }
+    }
+
+    /// La taille de la base des cubes sur le disque (0 sans base).
+    #[cfg(test)]
+    pub fn taille_base(&mut self) -> u64 {
+        self.base().map_or(0, |b| b.taille())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dossier(nom: &str) -> PathBuf {
+        let d = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../target/essais-cubes")).join(nom);
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// Un monde cubique : la mini-planete, chargee cube par cube.
+    fn monde(d: &Path) -> World {
+        let mut w = World::open(77, Some(d.to_path_buf()), shared::terre::PLANETE);
+        w.cubique = true;
+        w
+    }
+
+    /// Un cube casse puis repose a l'identique ne pese plus rien ; un cube change se rouvre change.
+    #[test]
+    fn un_cube_repose_a_l_identique_ne_pese_plus_rien() {
+        let d = dossier("identique");
+        let mut w = monde(&d);
+        let k = [1080 >> 4, 150 / 16, 120 >> 4];
+        w.charger_cube(k);
+        let p = [1080, 150, 120];
+        let avant = w.get(p).unwrap();
+        assert!(w.set(p, blocks::GOLD_BLOCK, 0));
+        w.sauver_cubes();
+        assert!(w.taille_base() > 0);
+        let mut r = monde(&d);
+        r.charger_cube(k);
+        assert_eq!(r.get(p), Some((blocks::GOLD_BLOCK, 0)), "rouvert change");
+        assert!(r.set(p, avant.0, avant.1));
+        r.sauver_cubes();
+        assert!(!r.cubes.base.as_ref().unwrap().a(&k), "redevenu celui de la generation : efface");
+        let mut s = monde(&d);
+        s.charger_cube(k);
+        assert_eq!(s.get(p), Some(avant));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Lot C7 : un monde sans bornes descend a -100 000 et monte a +100 000 ; ce qu'on y pose (bloc, parure, ecrit)
+    /// s'y retrouve apres reouverture.
+    #[test]
+    fn un_monde_sans_bornes_va_de_moins_a_plus_cent_mille() {
+        let d = dossier("sans-bornes");
+        let ouvrir = || {
+            let mut w = World::open(5, Some(d.clone()), shared::terre::JAPON);
+            w.cubique = true;
+            w
+        };
+        let mut w = ouvrir();
+        let lieux = [[3, -100_000, -7], [3, 100_000, -7], [-40, 150, 9]];
+        for p in lieux {
+            let k = cle_de(p);
+            w.charger_cube(k);
+            assert_eq!(w.get(p).map(|x| x.0 == blocks::AIR || p[1] == 150), Some(true), "charge en {p:?}");
+            assert!(w.set(p, blocks::GOLD_BLOCK, 0), "pose en {p:?}");
+            w.set_art(p, 0x1234);
+            w.set_text(p, "tout en bas");
+            assert_eq!(w.get(p), Some((blocks::GOLD_BLOCK, 0)));
+        }
+        w.sauver_cubes();
+        let mut r = ouvrir();
+        for p in lieux {
+            r.charger_cube(cle_de(p));
+            assert_eq!(r.get(p), Some((blocks::GOLD_BLOCK, 0)), "rouvert en {p:?}");
+            assert_eq!(r.art(p), 0x1234, "parure en {p:?}");
+            assert_eq!(r.text(p), Some("tout en bas"), "ecrit en {p:?}");
+            assert_eq!(r.get([p[0], p[1] + 16, p[2]]), None, "le cube du dessus n'est pas charge");
+        }
+        r.decharger_cubes(|_| false);
+        assert!(r.chunks.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Le cube charge par la reserve arrive comme sur place ; decharge, il repart et sa colonne aussi.
+    #[test]
+    fn un_cube_vient_et_repart() {
+        let d = dossier("vient");
+        let mut w = monde(&d);
+        let k = [65, 9, 7];
+        w.demander_cube(k);
+        let t = std::time::Instant::now();
+        while !w.cube_a_portee(k) && t.elapsed().as_secs() < 30 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            w.ranger_cubes();
+        }
+        w.charger_cube(k);
+        let mut sur_place = monde(&d);
+        sur_place.charger_cube(k);
+        assert_eq!(w.chunks[&(65, 7)].c.cube(9), sur_place.chunks[&(65, 7)].c.cube(9));
+        assert_eq!(w.get([65 * 16, 9 * 16 - 1, 7 * 16]), None, "le cube du dessous n'est pas charge");
+        w.decharger_cubes(|_| false);
+        assert!(w.chunks.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Les differences : une liste courte pour quelques cases, le cube entier pour beaucoup.
+    #[test]
+    fn les_differences_se_relisent() {
+        let base = shared::gen::Seed::current(7);
+        let g = cube::generer(shared::terre::JAPON, base, 3, 5, -2);
+        let mut col = shared::chunk::Chunk::vide();
+        col.poser_cube(0, &g);
+        col.b[100] = blocks::GOLD_BLOCK;
+        let un = col.cube(0).unwrap();
+        let d = difference(&g, &un).unwrap();
+        assert!(d.len() < 16, "{} octets", d.len());
+        assert_eq!(appliquer(&g, &d), Some(un));
+        for i in 0..4096 {
+            col.b[i] = blocks::GOLD_BLOCK;
+        }
+        col.compact();
+        let tout = col.cube(0).unwrap();
+        let d = difference(&g, &tout).unwrap();
+        assert_eq!(d[0], 1);
+        assert_eq!(appliquer(&g, &d), Some(tout));
+        assert_eq!(difference(&g, &g), None);
+    }
+
+    /// La base survit a une fin abimee, et se recopie sans ses vieilles versions.
+    #[test]
+    fn la_base_se_repare_et_se_tasse() {
+        let d = dossier("base");
+        let chemin = d.join("cubes.base");
+        let mut b = Base::ouvrir(&chemin).unwrap();
+        let gros = vec![7u8; 4000];
+        for n in 0..600 {
+            b.ecrire([n % 3, 0, 0], Some(&gros)).unwrap();
+        }
+        b.ecrire([9, 9, 9], Some(b"neuf")).unwrap();
+        b.fichier.sync_all().unwrap();
+        let avant = b.taille();
+        b.fixer().unwrap();
+        assert!(b.taille() < avant / 10, "tasse : {} -> {}", avant, b.taille());
+        assert_eq!(b.lire(&[1, 0, 0]).as_deref(), Some(&gros[..]));
+        drop(b);
+        // Une ecriture coupee au milieu.
+        let mut f = OpenOptions::new().append(true).open(&chemin).unwrap();
+        f.write_all(&[0xC5, 1, 2, 3]).unwrap();
+        drop(f);
+        let mut b = Base::ouvrir(&chemin).unwrap();
+        assert_eq!(b.lire(&[9, 9, 9]).as_deref(), Some(&b"neuf"[..]));
+        b.ecrire([9, 9, 9], None).unwrap();
+        drop(b);
+        let b = Base::ouvrir(&chemin).unwrap();
+        assert!(!b.a(&[9, 9, 9]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

@@ -12,7 +12,7 @@
 //! plus loin que ce qui peut encore compter.
 use super::*;
 use shared::blocks::*;
-use shared::chunk::{idx, H};
+use shared::chunk::H;
 use shared::signal::DIRS6;
 
 /// Ce qu'un bloc retire a la lumiere qui le traverse (getLightBlock) : tout pour un bloc plein, un cran pour
@@ -33,10 +33,10 @@ struct Grid {
     cost: Vec<u8>,
     buckets: Vec<Vec<[i32; 3]>>,
     gen: u32,
-    /// Par colonne (31 x 31), ce qu'on sait deja du ciel pendant l'appel : de `clear` a H, rien n'attenue (15) ; a
-    /// `block` il y a un bloc opaque (0 en dessous).
+    /// Par colonne (31 x 31), ce qu'on sait deja du ciel pendant l'appel : de `clear` au haut du ciel, rien n'attenue
+    /// (15) ; a `block` il y a un bloc opaque (0 en dessous).
     col_stamp: Vec<u32>,
-    col: Vec<(i16, i16)>,
+    col: Vec<(i32, i32)>,
 }
 
 /// Les chunks lus par un calcul de lumiere : le dernier est garde sous la main.
@@ -59,36 +59,58 @@ impl<'a> Lecteur<'a> {
     }
 
     fn get(&mut self, p: [i32; 3]) -> Option<(B, u8)> {
-        if p[1] < 0 || p[1] >= H as i32 {
-            return None;
-        }
         let c = self.chunk(p[0], p[2])?;
-        let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+        let i = c.c.i((p[0] & 15) as usize, p[1], (p[2] & 15) as usize)?;
         Some((c.c.b[i], c.c.m[i]))
     }
+}
+
+/// Lot C3 du plan de la Terre : au-dessus de quelle couche la colonne (x, z) est en plein ciel. Un pays : le haut du
+/// monde (384) ; un monde cubique : juste au-dessus de son toit (voir `cubes`), ou du haut de ses cubes charges.
+fn haut_du_ciel(w: &crate::world::World, ch: &crate::world::SChunk, x: i32, z: i32) -> i32 {
+    if !w.cubique {
+        return H as i32;
+    }
+    match w.cubes.toits.get(&(x.div_euclid(16), z.div_euclid(16))) {
+        Some(t) => t[((z & 15) * 16 + (x & 15)) as usize].saturating_add(1),
+        None => ch.c.y1(),
+    }
+}
+
+/// Le bloc qui retient la lumiere en (x, y, z) de la colonne : l'air si son cube n'est pas charge.
+#[inline]
+fn bloc_ici(ch: &crate::world::SChunk, x: usize, y: i32, z: usize) -> B {
+    ch.c.at(x, y, z).map_or(AIR, |b| b.0)
+}
+
+/// La couche `y` commence-t-elle un cube tout d'air (a sauter d'un coup) ?
+#[inline]
+fn cube_d_air(ch: &crate::world::SChunk, y: i32) -> bool {
+    y.rem_euclid(16) == 0 && (!ch.c.a_le_cube(y.div_euclid(16)) || ch.c.b.uniform((y.div_euclid(16) - ch.c.bas) as usize) == Some(AIR))
 }
 
 impl Server {
     /// Lumiere du ciel qui tombe tout droit sur `p` : 15 a ciel ouvert, un cran de moins par case d'eau, de
     /// glace ou de feuillage (celle de `p` comprise), rien sous un bloc plein.
     pub(crate) fn sky_straight(&self, p: [i32; 3]) -> u8 {
-        if !shared::terre::jour(self.dim) || p[1] < 0 {
+        if !shared::terre::jour(self.dim) || (p[1] < 0 && !self.world.cubique) {
             return 0;
         }
-        if p[1] >= H as i32 {
+        let Some(ch) = self.world.chunks.get(&(p[0].div_euclid(16), p[2].div_euclid(16))) else { return 0 };
+        let haut = haut_du_ciel(&self.world, ch, p[0], p[2]);
+        if p[1] >= haut {
             return 15;
         }
-        let Some(ch) = self.world.chunks.get(&(p[0].div_euclid(16), p[2].div_euclid(16))) else { return 0 };
         let (x, z) = ((p[0] & 15) as usize, (p[2] & 15) as usize);
         let mut v = 15u8;
-        let mut y = p[1] as usize;
-        while y < H {
+        let mut y = p[1];
+        while y < haut {
             // n° 120 : une tranche toute d'air ne retient rien : sautee d'un coup.
-            if y % 16 == 0 && ch.c.b.uniform(y / 16) == Some(AIR) {
+            if cube_d_air(ch, y) {
                 y += 16;
                 continue;
             }
-            let d = damp(ch.c.b[idx(x, y, z)]);
+            let d = damp(bloc_ici(ch, x, y, z));
             y += 1;
             if d >= 15 {
                 return 0;
@@ -145,21 +167,23 @@ impl Server {
         let gen = *gen;
         // La lumiere du ciel tombee tout droit en `c` (comme `sky_straight`), en s'aidant de ce qu'on sait deja de sa
         // colonne.
+        let cubique = self.world.cubique;
         let mut straight = |rd: &mut Lecteur, c: [i32; 3]| -> u8 {
-            if !sky_dim || c[1] < 0 {
+            if !sky_dim || (c[1] < 0 && !cubique) {
                 return 0;
             }
-            if c[1] >= H as i32 {
+            let Some(ch) = rd.chunk(c[0], c[2]) else { return 0 };
+            let haut = haut_du_ciel(rd.world, ch, c[0], c[2]);
+            if c[1] >= haut {
                 return 15;
             }
-            let Some(ch) = rd.chunk(c[0], c[2]) else { return 0 };
             let k = (c[0] - p[0] + 15) as usize * SIDE + (c[2] - p[2] + 15) as usize;
             if col_stamp[k] != gen {
                 col_stamp[k] = gen;
-                col[k] = (H as i16, -1);
+                col[k] = (haut, i32::MIN);
             }
             let (clear, block) = col[k];
-            let y0 = c[1] as i16;
+            let y0 = c[1];
             if y0 >= clear {
                 return 15;
             }
@@ -169,15 +193,15 @@ impl Server {
             let (x, z) = ((c[0] & 15) as usize, (c[2] & 15) as usize);
             let mut v = 15u8;
             let mut dimmed = false;
-            let mut y = c[1] as usize;
-            while y < clear as usize {
-                if y % 16 == 0 && ch.c.b.uniform(y / 16) == Some(AIR) {
+            let mut y = c[1];
+            while y < clear {
+                if cube_d_air(ch, y) {
                     y += 16;
                     continue;
                 }
-                let d = damp(ch.c.b[idx(x, y, z)]);
+                let d = damp(bloc_ici(ch, x, y, z));
                 if d >= 15 {
-                    col[k].1 = col[k].1.max(y as i16);
+                    col[k].1 = col[k].1.max(y);
                     return 0;
                 }
                 if d > 0 {
@@ -232,7 +256,7 @@ impl Server {
                 }
                 for dir in DIRS6 {
                     let n = [c[0] + dir[0], c[1] + dir[1], c[2] + dir[2]];
-                    if n[1] < 0 || n[1] >= H as i32 {
+                    if !cubique && (n[1] < 0 || n[1] >= H as i32) {
                         continue;
                     }
                     let k = slot(n);

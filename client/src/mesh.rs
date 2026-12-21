@@ -437,6 +437,8 @@ struct Grilles {
     blk: Vec<u8>,
     tops: Vec<usize>,
     q: Vec<u32>,
+    /// Lot C5 : le toit de chaque colonne de la grille (monde cubique), la premiere couche en plein ciel ; vide : aucun.
+    toits: Vec<usize>,
 }
 
 fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>, kept: Option<[&Light; 9]>, mask: u32) -> Option<MeshData> {
@@ -496,6 +498,21 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
         }
     }
 
+    // Lot C5 : les toits des colonnes d'un monde cubique (au-dessus, le plein ciel).
+    g.toits.clear();
+    for dz in 0..3usize {
+        for dx in 0..3usize {
+            let c: &Chunk = chunks.get(&(cx + dx as i32 - 1, cz + dz as i32 - 1))?.borrow();
+            if let Some(t) = &c.toit {
+                g.toits.resize(LAYER, 0);
+                for z in 0..16 {
+                    for x in 0..16 {
+                        g.toits[(dz * 16 + z) * P + dx * 16 + x] = (t[z * 16 + x].saturating_add(1)).clamp(0, H as i32) as usize;
+                    }
+                }
+            }
+        }
+    }
     let mut out = MeshData::default();
     if let Some(kept) = kept {
         // La lumiere gardee des neuf chunks, recopiee dans les couches utiles : rien a recalculer.
@@ -557,7 +574,7 @@ fn light_from_scratch(g: &mut Grilles, used: usize) {
     g.tops.resize(LAYER, 0);
     g.q.clear();
     let (bl, me): (&[B], &[u8]) = (&g.bl, &g.me);
-    let (sky, blk, tops, q) = (&mut g.sky, &mut g.blk, &mut g.tops, &mut g.q);
+    let (sky, blk, tops, q, toits) = (&mut g.sky, &mut g.blk, &mut g.tops, &mut g.q, &g.toits);
     let table = shared::blocks::light_table().unwrap_or(&[]);
     let op = |b: B| match table.get(b as usize) {
         Some(&f) if !shared::mods::is_mod_block(b) => f & 15,
@@ -569,16 +586,21 @@ fn light_from_scratch(g: &mut Grilles, used: usize) {
     sky[ceiling * LAYER..].fill(15);
     for z in 0..P {
         for x in 0..P {
+            // Sous le toit d'un monde cubique (plus haut que ce qu'on a), pas de ciel.
+            let toit = toits.get(z * P + x).copied().unwrap_or(0);
+            for y in ceiling.min(H)..toit.min(H) {
+                sky[(y * P + z) * P + x] = 0;
+            }
             let mut y = ceiling;
-            while y > 0 {
+            while y > toit.min(ceiling) {
                 let i = ((y - 1) * P + z) * P + x;
-                if op(bl[i]) != 0 {
+                if op(bl[i]) != 0 || y <= toit {
                     break;
                 }
                 sky[i] = 15;
                 y -= 1;
             }
-            tops[z * P + x] = y;
+            tops[z * P + x] = y.max(toit.min(H));
         }
     }
     // Seules les cellules eclairees qui bordent une zone d'ombre ont besoin de se propager.

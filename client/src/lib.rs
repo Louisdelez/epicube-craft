@@ -2325,6 +2325,14 @@ pub struct App {
     /// bien plus que ce qu'un flottant simple sait placer au bloc pres : le client travaille donc en
     /// coordonnees locales, proches de zero, et ne convertit qu'en parlant au serveur.
     pub origin: [i32; 2],
+    /// Lot C5 : l'origine en hauteur, le bas de la fenetre de 384 blocs ou se range un monde sans bornes
+    /// (`shared::cube::fenetre`) ; 0 dans les pays et sur la mini-planete.
+    pub fenetre: i32,
+    /// Les toits des colonnes d'un monde cubique (voir `shared::cube`), en coordonnees locales, recus avant leurs cubes.
+    toits: HashMap<(i32, i32), Arc<[i32; 256]>>,
+    /// Lot C5 : l'heure (`clock`) du dernier cube arrive dans chaque colonne. Ses 24 cubes arrivent l'un apres l'autre :
+    /// elle n'est maillee qu'une fois le calme revenu, pas a chaque cube.
+    calme: HashMap<(i32, i32), f32>,
     /// Une nouvelle origine a ete demandee au serveur ; on attend qu'il renvoie tout.
     rebasing: bool,
     /// Son : dernier pas compte, etat dans l'eau, cadences des coups de pioche et de l'ecoute des alentours.
@@ -2857,6 +2865,9 @@ impl App {
             seed_label: None,
             reduced_debug: false,
             origin: [0, 0],
+            fenetre: 0,
+            toits: HashMap::new(),
+            calme: HashMap::new(),
             rebasing: false,
             step_n: 0,
             wet: false,
@@ -3226,8 +3237,8 @@ impl App {
         let most = if self.relecture.is_some() { 24 } else if self.net.decoded.is_some() { 8 } else { 3 };
         let mut decoded = 0;
         while let Some(msg) = self.inbox.pop_front() {
-            if matches!(msg, ServerMsg::Chunk { .. }) {
-                if decoded >= most {
+            if matches!(msg, ServerMsg::Chunk { .. } | ServerMsg::Cube { .. }) {
+                if decoded >= most * 4 && matches!(msg, ServerMsg::Cube { .. }) || decoded >= most && matches!(msg, ServerMsg::Chunk { .. }) {
                     self.inbox.push_front(msg);
                     break;
                 }
@@ -3329,7 +3340,9 @@ impl App {
                     // leurs, ce n'est pas du travail en retard), et ceux encore a ranger.
                     let chunks = &self.world.chunks;
                     let has_all = |&(cx, cz): &(i32, i32)| (-1..=1).all(|dz| (-1..=1).all(|dx| chunks.contains_key(&(cx + dx, cz + dz))));
-                    let waiting = self.dirty.iter().filter(|k| has_all(k)).count() + self.inbox.iter().filter(|m| matches!(m, ServerMsg::Chunk { .. })).count();
+                    let waiting = self.dirty.iter().filter(|k| has_all(k)).count()
+                        + self.inbox.iter().filter(|m| matches!(m, ServerMsg::Chunk { .. })).count()
+                        + self.inbox.iter().filter(|m| matches!(m, ServerMsg::Cube { .. })).count() / 8;
                     let per_tick = match waiting {
                         0..=24 => 36,
                         25..=64 => 12,
@@ -3346,22 +3359,7 @@ impl App {
                         None => decode_chunk(&data),
                     };
                     if let Some(Decoded { chunk: c, marks }) = got {
-                        // Ses bannieres, ses panneaux... : des listes a part, pour les dessiner sans fouiller le chunk a
-                        // chaque image.
-                        let cell = |i: &u32| {
-                            let i = *i as usize;
-                            [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32]
-                        };
-                        let key = (cx, cz);
-                        let lists: [&mut HashMap<(i32, i32), Vec<[i32; 3]>>; 8] =
-                            [&mut self.banners, &mut self.signs, &mut self.tanas, &mut self.spores, &mut self.bushes, &mut self.toros, &mut self.jubakos, &mut self.heads];
-                        for (list, found) in lists.into_iter().zip(marks.iter()) {
-                            if found.is_empty() {
-                                list.remove(&key);
-                            } else {
-                                list.insert(key, found.iter().map(cell).collect());
-                            }
-                        }
+                        self.ranger_marques((cx, cz), &marks);
                         self.world.chunks.insert((cx, cz), Arc::new(c));
                         self.a_refleter(cx, cz);
                         // La lumiere deborde sur les voisins : on les reconstruit aussi, leur lumiere recalculee.
@@ -3376,6 +3374,57 @@ impl App {
                 ServerMsg::Unload { cx, cz } => {
                     let key = self.loc_chunk(cx, cz);
                     self.unload_chunks(gfx, &[key]);
+                }
+                // Lot C5 : un monde cubique. Le toit d'une colonne vient avant son premier cube (et a chaque changement).
+                ServerMsg::Toit { cx, cz, toit } => {
+                    let key = self.loc_chunk(cx, cz);
+                    let mut t = [0i32; 256];
+                    for (d, s) in t.iter_mut().zip(toit) {
+                        *d = s.saturating_sub(self.fenetre);
+                    }
+                    let t = Arc::new(t);
+                    self.toits.insert(key, t.clone());
+                    if let Some(c) = self.world.chunks.get_mut(&key) {
+                        Arc::make_mut(c).toit = Some(t);
+                        self.cube_change(key);
+                    }
+                }
+                ServerMsg::Cube { cx, cy, cz, data } => {
+                    let key = self.loc_chunk(cx, cz);
+                    let cy = cy - self.fenetre.div_euclid(16);
+                    if let (Some(cube), true) = (shared::cube::deballer(&data), (0..(H / 16) as i32).contains(&cy)) {
+                        let toit = self.toits.get(&key).cloned();
+                        let col = self.world.chunks.entry(key).or_insert_with(|| {
+                            let mut c = Chunk::fenetre_vide();
+                            c.toit = toit;
+                            Arc::new(c)
+                        });
+                        let col = Arc::make_mut(col);
+                        col.vider_cube(cy);
+                        col.poser_cube(cy, &cube);
+                        self.relever(key);
+                        self.cube_change(key);
+                    }
+                }
+                ServerMsg::CubesOublies { list } => {
+                    let mut vides = Vec::new();
+                    for (cx, cy, cz) in list {
+                        let key = self.loc_chunk(cx, cz);
+                        let cy = cy - self.fenetre.div_euclid(16);
+                        let Some(c) = self.world.chunks.get_mut(&key) else { continue };
+                        let c = Arc::make_mut(c);
+                        c.vider_cube(cy);
+                        if c.presents.iter().all(|p| !p) {
+                            vides.push(key);
+                        } else {
+                            self.relever(key);
+                            self.cube_change(key);
+                        }
+                    }
+                    for k in &vides {
+                        self.toits.remove(k);
+                    }
+                    self.unload_chunks(gfx, &vides);
                 }
                 // n° 32 de l'audit Horizon : tous les chunks oublies d'un tick (une teleportation en oublie des
                 // centaines), retires en une passe.
@@ -4401,7 +4450,8 @@ impl App {
     /// Trop loin de l'origine d'affichage (plus de 4096 blocs) : on en demande une nouvelle.
     /// Le serveur repond en renvoyant tout ce qui nous entoure.
     fn rebase_if_far(&mut self) {
-        if !self.rebasing && self.joined && !shared::terre::planete(self.dim) && (self.pos.x.abs() > 4096.0 || self.pos.z.abs() > 4096.0) {
+        let haut = shared::terre::cubique(self.dim) && (self.pos.y < 64.0 || self.pos.y > shared::chunk::H as f32 - 64.0);
+        if !self.rebasing && self.joined && !shared::terre::planete(self.dim) && (self.pos.x.abs() > 4096.0 || self.pos.z.abs() > 4096.0 || haut) {
             self.rebasing = true;
             self.net.send(ClientMsg::Rebase);
         }
@@ -4410,6 +4460,9 @@ impl App {
     /// Place l'origine d'affichage pres de cette position du monde.
     fn set_origin(&mut self, p: [f64; 3]) {
         self.origin = [(p[0] / 1024.0).floor() as i32 * 1024, (p[2] / 1024.0).floor() as i32 * 1024];
+        // Le serveur fait le meme calcul (`Client.fenetre`) : il n'envoie que les cubes de cette fenetre.
+        self.fenetre = shared::cube::fenetre(shared::terre::cubique(self.dim) && !shared::terre::planete(self.dim), p[1]);
+        self.toits.clear();
         // La mini-planete tient en 2 880 blocs : l'origine reste au centre, ou le shader la courbe.
         if shared::terre::planete(self.dim) {
             self.origin = [0, 0];
@@ -4423,7 +4476,7 @@ impl App {
 
     /// Position du monde -> position locale.
     fn loc(&self, p: [f64; 3]) -> Vec3 {
-        Vec3::new((p[0] - self.origin[0] as f64) as f32, p[1] as f32, (p[2] - self.origin[1] as f64) as f32)
+        Vec3::new((p[0] - self.origin[0] as f64) as f32, (p[1] - self.fenetre as f64) as f32, (p[2] - self.origin[1] as f64) as f32)
     }
 
     /// Position locale -> position du monde.
@@ -4433,7 +4486,7 @@ impl App {
     }
 
     pub fn abs(&self, p: Vec3) -> [f64; 3] {
-        [p.x as f64 + self.origin[0] as f64, p.y as f64, p.z as f64 + self.origin[1] as f64]
+        [p.x as f64 + self.origin[0] as f64, p.y as f64 + self.fenetre as f64, p.z as f64 + self.origin[1] as f64]
     }
 
     /// Les chikuonki qui jouent : les croches venues sonnent ; chaque seconde, une note s'echappe du chikuonki
@@ -4445,8 +4498,9 @@ impl App {
         let clock = self.clock;
         let mut done = Vec::new();
         let mut puffs = Vec::new();
+        let (origin, fenetre) = (self.origin, self.fenetre);
         for (cell, (tune, t0, next)) in self.songs.iter_mut() {
-            let at = IVec3::from([cell[0] - self.origin[0], cell[1], cell[2] - self.origin[1]]).as_vec3() + Vec3::splat(0.5);
+            let at = IVec3::from([cell[0] - origin[0], cell[1] - fenetre, cell[2] - origin[1]]).as_vec3() + Vec3::splat(0.5);
             let t = clock - *t0;
             // Revenu d'une longue pause, on reprend la ou l'on en est, sans tout rejouer d'un coup.
             if (t / tune.step) as u32 > *next + 8 {
@@ -4476,11 +4530,11 @@ impl App {
     }
 
     fn loc_cell(&self, p: [i32; 3]) -> [i32; 3] {
-        [p[0] - self.origin[0], p[1], p[2] - self.origin[1]]
+        [p[0] - self.origin[0], p[1] - self.fenetre, p[2] - self.origin[1]]
     }
 
     fn abs_cell(&self, p: [i32; 3]) -> [i32; 3] {
-        [p[0] + self.origin[0], p[1], p[2] + self.origin[1]]
+        [p[0] + self.origin[0], p[1] + self.fenetre, p[2] + self.origin[1]]
     }
 
     /// Chunk du monde -> chunk local.
@@ -4521,6 +4575,44 @@ impl App {
     }
 
     /// Oublie ces chunks : leurs blocs, leur lumiere, leurs listes, leur maillage, leurs travaux en attente.
+    /// Les bannieres, les panneaux... d'un chunk : des listes a part, pour les dessiner sans fouiller le chunk a
+    /// chaque image.
+    fn ranger_marques(&mut self, key: (i32, i32), marks: &[Vec<u32>; 8]) {
+        let (cx, cz) = key;
+        let cell = |i: &u32| {
+            let i = *i as usize;
+            [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32]
+        };
+        let lists: [&mut HashMap<(i32, i32), Vec<[i32; 3]>>; 8] = [&mut self.banners, &mut self.signs, &mut self.tanas, &mut self.spores, &mut self.bushes, &mut self.toros, &mut self.jubakos, &mut self.heads];
+        for (list, found) in lists.into_iter().zip(marks.iter()) {
+            if found.is_empty() {
+                list.remove(&key);
+            } else {
+                list.insert(key, found.iter().map(cell).collect());
+            }
+        }
+    }
+
+    /// Lot C5 : les marques d'une colonne de monde cubique, relevees de nouveau apres l'arrivee ou l'oubli d'un cube.
+    fn relever(&mut self, key: (i32, i32)) {
+        let Some(c) = self.world.chunks.get(&key) else { return };
+        let marks = marques(c);
+        self.ranger_marques(key, &marks);
+    }
+
+    /// Lot C5 : un cube de la colonne `key` est arrive, parti, ou son toit a change : elle et ses voisines sont a
+    /// remailler, leur lumiere recalculee (elle deborde).
+    fn cube_change(&mut self, (cx, cz): (i32, i32)) {
+        self.a_refleter(cx, cz);
+        self.calme.insert((cx, cz), self.clock);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                self.dirty.insert((cx + dx, cz + dz));
+                self.light.remove(&(cx + dx, cz + dz));
+            }
+        }
+    }
+
     fn unload_chunks(&mut self, gfx: &mut Gfx, keys: &[(i32, i32)]) {
         // n° 83 : les chunks et leur lumiere sont liberes par un fil a part, tous ensemble.
         let mut trash = Vec::with_capacity(keys.len());
@@ -5644,7 +5736,7 @@ impl App {
                 let Some((t, _)) = self.target.filter(|_| !self.reduced()) else { return false };
                 let (b, _) = self.world.block(t.x, t.y, t.z);
                 let name = shared::props::key(b).map(str::to_string).unwrap_or_else(|| b.to_string());
-                let line = format!("/poser {} {} {} {name}", t.x + self.origin[0], t.y, t.z + self.origin[1]);
+                let line = format!("/poser {} {} {} {name}", t.x + self.origin[0], t.y + self.fenetre, t.z + self.origin[1]);
                 let said = if plat::copy(&line) { "données du bloc copiées dans le presse-papiers".to_string() } else { format!("bloc : {line}") };
                 self.debug_say(&said);
             }
@@ -7425,12 +7517,17 @@ impl App {
         }
         let (pcx, pcz) = chunk_of(self.pos);
         self.dirty.retain(|k| chunks.contains_key(k));
+        // Lot C5 : une colonne (ou sa voisine) qui recoit encore des cubes attend un peu.
+        let clock = self.clock;
+        self.calme.retain(|_, t| clock - *t < 0.12);
+        let calme = &self.calme;
+        let agite = |&(cx, cz): &(i32, i32)| !calme.is_empty() && (-1..=1).any(|dz| (-1..=1).any(|dx| calme.contains_key(&(cx + dx, cz + dz))));
         // n° 97 : un chunk a refaire hors de la vue attend le retour du joueur (il reste a refaire).
         let reach = (self.view as i32 + 1).pow(2);
         let mut ready: Vec<(i32, (i32, i32))> = self
             .dirty
             .iter()
-            .filter(|k| has_all(k) && !self.mesher.busy(**k))
+            .filter(|k| has_all(k) && !self.mesher.busy(**k) && !agite(k))
             .map(|&(cx, cz)| ((cx - pcx).pow(2) + (cz - pcz).pow(2), (cx, cz)))
             .filter(|&(d, _)| d <= reach)
             .collect();
@@ -13351,6 +13448,12 @@ pub(crate) fn prepare_world<F: FnOnce() -> Vec<shared::mods::Pack> + Send + 'sta
 }
 
 pub(crate) fn found_marks(chunk: Chunk) -> Decoded {
+    let marks = marques(&chunk);
+    Decoded { chunk, marks }
+}
+
+/// Les cases a dessiner a part d'un chunk, par sorte (voir `Decoded`).
+fn marques(chunk: &Chunk) -> [Vec<u32>; 8] {
     let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
     let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
     let kind = |b: B| {
@@ -13383,7 +13486,7 @@ pub(crate) fn found_marks(chunk: Chunk) -> Decoded {
         }
         i += len as u32;
     });
-    Decoded { chunk, marks }
+    marks
 }
 
 /// Fait tourner la boucle d'evenements jusqu'a la fermeture du jeu.

@@ -124,6 +124,8 @@ mod yomi;
 mod recale;
 mod wagons;
 mod world;
+mod cubes;
+mod vue_cubique;
 mod ordres;
 mod executer;
 mod tableau;
@@ -136,7 +138,7 @@ mod geant;
 #[cfg(test)]
 mod temoin;
 #[cfg(test)]
-mod vieux_mondes;
+mod vieux_mondes_essais;
 mod admin;
 
 use glam::DVec3 as Vec3;
@@ -766,8 +768,16 @@ struct Client {
     sim: i32,
     ready: bool,
     moved: bool,
-    /// Les chunks qu'il a (un hachage rapide : lu a chaque pas de creature, `broadcast_near`).
+    /// Les chunks qu'il a (un hachage rapide : lu a chaque pas de creature, `broadcast_near`). Dans un monde cubique,
+    /// les colonnes dont il a au moins un cube.
     sent: rustc_hash::FxHashSet<(i32, i32)>,
+    /// Lot C3 : dans un monde cubique, les cubes qu'il a, et les colonnes dont il a le toit.
+    cubes: rustc_hash::FxHashSet<[i32; 3]>,
+    toits: rustc_hash::FxHashSet<(i32, i32)>,
+    /// La sphere de cubes qu'il veut, la plus proche d'abord, et d'ou elle a ete mesuree (refaite quand il bouge).
+    sphere: Option<([f64; 3], i32, Vec<[i32; 3]>)>,
+    /// Lot C5 : le bas de sa fenetre en hauteur (`shared::cube::fenetre`), fixe a chaque position annoncee.
+    fenetre: i32,
     inv: [Slot; 36],
     /// Equipement porte : tete, torse, jambes, pieds.
     armor: [Slot; 4],
@@ -1989,6 +1999,10 @@ impl Client {
                         ready: false,
                         moved: false,
                         sent: Default::default(),
+                        cubes: Default::default(),
+                        toits: Default::default(),
+                        sphere: None,
+                        fenetre: 0,
                         inv: [None; 36],
                         armor: [None; 4],
                         offhand: None,
@@ -3710,6 +3724,7 @@ impl Server {
         }
         let border = self.border_in(dim);
         let Some(c) = self.clients.get_mut(&id) else { return };
+        c.fenetre = shared::cube::fenetre(self.world.cubique && !shared::terre::planete(dim), c.pos[1]);
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim, gen: self.world.gen });
         c.send(ServerMsg::Seed64 { full: self.world.full as u64 });
         c.send(ServerMsg::WorldPays { pays: self.world.pays });
@@ -5346,7 +5361,7 @@ impl Server {
 
     /// Le dessus d'une colonne ou se poser : sa hauteur, et si c'est de l'eau (ou de la lave).
     fn dessus(&mut self, x: i32, z: i32) -> Option<(i32, bool)> {
-        (1..H as i32).rev().find_map(|y| {
+        (1..self.world.haut(x, z)).rev().find_map(|y| {
             let (b, m) = self.world.get([x, y, z])?;
             let fluide = blocks::shape(b) == blocks::Shape::Fluid;
             (fluide || blocks::solid(b, m)).then_some((y + 1, fluide))
@@ -5384,7 +5399,7 @@ impl Server {
             }
             return 64;
         }
-        (1..H as i32)
+        (1..self.world.haut(x, z))
             .rev()
             .find(|&y| self.world.get([x, y, z]).is_some_and(|(b, m)| blocks::solid(b, m)))
             .map(|y| y + 1)
@@ -5409,7 +5424,11 @@ impl Server {
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.sent.clear();
+        c.cubes.clear();
+        c.toits.clear();
+        c.sphere = None;
         c.forget_far();
+        c.fenetre = shared::cube::fenetre(self.world.cubique && !shared::terre::planete(dim), c.pos[1]);
         c.send(ServerMsg::Dimension { dim, pos: c.pos });
         for m in msgs {
             c.send(m);
@@ -5438,9 +5457,13 @@ impl Server {
         c.on_ground = true;
         c.air = 10.0;
         c.sent.clear();
+        c.cubes.clear();
+        c.toits.clear();
+        c.sphere = None;
         c.forget_far();
         c.moved = true;
         c.stats_dirty = true;
+        c.fenetre = shared::cube::fenetre(self.world.cubique && !shared::terre::planete(to), pos[1]);
         c.send(ServerMsg::Dimension { dim: to, pos });
         c.send(ServerMsg::Time { time: self.time, day: self.day });
         c.send(self.weather.msg());
@@ -7966,6 +7989,11 @@ impl Server {
                 Some(c) if c.ready && c.dim == dim => (c.chunk(), c.view, c.mode == shared::rules::SPECTATOR && !ghosts_explore),
                 _ => continue,
             };
+            // Lot C3 : un monde cubique se charge en sphere, cube par cube.
+            if self.world.cubique {
+                self.vue_cubique(id, view, ghost);
+                continue;
+            }
             let mut wanted: Vec<(i32, (i32, i32))> = Vec::new();
             if shared::terre::planete(dim) {
                 // La mini-planete se charge entiere : ses six faces sont loin l'une de l'autre dans le monde plat, mais
@@ -8079,7 +8107,7 @@ impl Server {
                 _ => c.send(ServerMsg::UnloadMany { list: gone.clone() }),
             }
             // n° 46 : l'anneau lointain, quand les vrais chunks ne pressent pas (rien parti ce tick, la file courte).
-            if shared::terre::jour(dim) && !shared::terre::planete(dim) {
+            if shared::terre::jour(dim) && !shared::terre::planete(dim) && !self.world.cubique {
                 // Un chunk sorti de la vue peut avoir change pendant que le joueur l'avait : il repart au loin.
                 for k in gone {
                     c.far_sent.remove(&k);
@@ -8090,11 +8118,16 @@ impl Server {
             }
         }
         self.world.far_changed.clear();
+        self.world.cubes.toits_changes.clear();
 
         if self.tick % TPS as u64 == 0 {
             let clients = &self.clients;
             let forced = &self.ordres.forced;
-            self.world.unload_unused(|key| forced.contains(&(dim, key.0, key.1)) || clients.values().any(|c| c.dim == dim && c.sent.contains(key)));
+            if self.world.cubique {
+                self.world.decharger_cubes(|k| forced.contains(&(dim, k[0], k[2])) || clients.values().any(|c| c.dim == dim && c.cubes.contains(k)));
+            } else {
+                self.world.unload_unused(|key| forced.contains(&(dim, key.0, key.1)) || clients.values().any(|c| c.dim == dim && c.sent.contains(key)));
+            }
         }
     }
 
@@ -8157,7 +8190,23 @@ impl Server {
             *per.entry((pos[0] >> 4, pos[2] >> 4)).or_default() += 1;
             self.world.encoded.remove(&(pos[0] >> 4, pos[2] >> 4));
         }
-        let bulk: HashSet<(i32, i32)> = per.into_iter().filter(|(k, n)| *n >= BULK_CHANGES && self.world.chunks.contains_key(k)).map(|(k, _)| k).collect();
+        // Lot C4 : dans un monde cubique, ce sont les cubes changes en masse qui partent entiers.
+        let bulk: HashSet<(i32, i32)> = per.into_iter().filter(|(k, n)| *n >= BULK_CHANGES && self.world.chunks.contains_key(k) && !self.world.cubique).map(|(k, _)| k).collect();
+        let mut par_cube: HashMap<[i32; 3], usize> = HashMap::new();
+        if self.world.cubique {
+            for (pos, ..) in &changes {
+                *par_cube.entry(crate::cubes::cle_de(*pos)).or_default() += 1;
+            }
+        }
+        let cubes_entiers: HashSet<[i32; 3]> = par_cube.into_iter().filter(|(k, n)| *n >= BULK_CHANGES && self.world.cube_charge(*k)).map(|(k, _)| k).collect();
+        for &k in &cubes_entiers {
+            let data = self.world.octets_cube(k);
+            for c in self.clients.values() {
+                if c.dim == self.dim && c.cubes.contains(&k) {
+                    c.send(ServerMsg::Cube { cx: k[0], cy: k[1], cz: k[2], data: Vec::clone(&data) });
+                }
+            }
+        }
         for &key in &bulk {
             let data = self.world.encoded(key);
             for c in self.clients.values() {
@@ -8168,7 +8217,7 @@ impl Server {
         }
         for (pos, b, m) in changes {
             let key = (pos[0] >> 4, pos[2] >> 4);
-            if bulk.contains(&key) {
+            if bulk.contains(&key) || cubes_entiers.contains(&crate::cubes::cle_de(pos)) {
                 continue;
             }
             for c in self.clients.values() {

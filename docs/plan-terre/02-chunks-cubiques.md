@@ -61,3 +61,26 @@
 | **C8** | Mesures : mémoire, temps de génération, débit réseau, images par seconde, avant et après | C5, C6 | pas plus lent qu'avant sur la vue la plus chargée de chaque pays ; chiffres écrits dans cette fiche |
 
 **À la fin de C8**, le joueur des pays ne voit aucune différence, et le moteur sait gérer un monde sans plafond ni plancher. La mini-planète de [la fiche 01](01-mini-planete.md) passe alors aux cubes à son tour (une ligne dans sa fiche de monde).
+
+## 5. Où on en est (21 décembre 2026)
+
+**Ce qu'on a choisi en route.**
+- **Des colonnes de cubes clairsemées.** Un `Chunk` reste une colonne (clé `(cx, cz)`), mais il ne garde que ses cubes chargés : `bas` (le rang du premier) et `presents` (lesquels sont là). Une colonne de pays commence au cube 0 et les a tous les 24 : pour elle, rien ne change. Les cubes d'un monde sans bornes s'y rangent à n'importe quelle hauteur. Limite connue : entre deux cubes chargés, la colonne garde un rang (vide) par cube manquant. Un joueur ne charge que les cubes autour de lui, donc c'est sans effet en jeu, mais il faudra le mesurer en C8 avec plusieurs joueurs à des hauteurs très différentes.
+- **La face de la planète reste dans `cx`.** Les six faces sont déjà côte à côte en X (`mini`). La clé d'un cube est donc `(monde, cx, cy, cz)`.
+- **Le cube** (`shared/src/cube.rs`) : uniforme (16 octets en mémoire, 6 sur le disque) ou plein. Il voyage dégonflé (deflate) au-delà de 64 octets.
+- **Une fenêtre de 384 blocs.** Le client garde toute sa mécanique de colonnes de 24 cubes (maillage, lumière, physique). Dans un monde sans bornes, il la place autour du joueur (`cube::fenetre`), comme l'origine flottante en X et Z, et redemande tout quand il en sort. Sur la mini-planète et dans les pays, la fenêtre va de 0 à 384.
+- **Le toit** de chaque colonne est envoyé avant ses cubes (`ServerMsg::Toit`). Au-dessus, c'est le plein ciel. Le maillage du client (`mesh.rs`) et sa lumière bloc par bloc (`relight.rs`) ne le font pas descendre plus bas, même au-dessus d'un cube absent.
+- **La sauvegarde** d'un monde cubique est une base clé → valeur en journal (`<monde>cubes.base`, `server/src/cubes.rs`). Chaque cube y garde sa différence avec le générateur : une courte liste de blocs, ou le cube entier au-delà de 600. Un cube redevenu identique au générateur est effacé.
+
+| Lot | État |
+|---|---|
+| C1 | Fait. Empreinte de la Suisse ; un vieux monde de chaque pays dans `server/tests/vieux-mondes/` (`vieux_mondes_essais.rs`). |
+| C2 | Fait. Le cube et l'adaptateur colonne → 24 cubes. |
+| C3 | Fait pour les mondes cubiques. Le serveur charge, génère (par lots dans le pool) et sauve par cube. La vue est une sphère, mesurée de nouveau quand le joueur bouge de plus de quatre blocs. Les pays restent en colonnes entières. |
+| C4 | Fait. Protocole 63 : `Cube`, `CubesOublies`, `Toit`. |
+| C5 | Fait, sauf l'origine en Y, écrite mais pas encore essayée dans un monde sans bornes. Les photos de la mini-planète en cubes sont identiques à celles en colonnes (4 vues). |
+| C6 | La base est faite. Les vieux mondes plats ne sont pas convertis : ils restent dans leur format, toujours lisible. |
+| C7 | En partie. Le cœur du monde serveur (blocs, parures, eau gardée, écrits, sauvegarde) n'a plus de bornes dans un monde cubique : un essai pose et relit à −100 000, à 150 et à +100 000 (`un_monde_sans_bornes_va_de_moins_a_plus_cent_mille`). Ce qui cherche le dessus d'une colonne part du haut de ses cubes chargés (`World::haut`). Le critère d'origine (« plus de `H` hors de l'adaptateur ») ne tient plus avec la fenêtre : `H` y reste la hauteur de la fenêtre du client et de la colonne des pays. Restent des bornes de jeu liées aux 384 blocs (exploits de hauteur, plafond des croisées, arbres et lianes qui poussent), justes tant que la planète tient dans la fenêtre. |
+| C8 | Première mesure : à l'entrée sur la mini-planète, de 38 à 85–100 images/s pendant l'arrivée des 41 616 cubes, une fois les colonnes maillées seulement au calme. Contre 120 en colonnes. Après une téléportation, aucune différence. |
+
+**La mini-planète est passée aux cubes** (`terre::CUBIQUE_PLANETE`), avant C7 : ses photos ne bougent pas, et elle tient dans la fenêtre de 0 à 384.

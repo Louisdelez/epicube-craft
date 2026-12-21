@@ -105,7 +105,7 @@ fn un_seul_bloc_change_se_voit_dans_chaque_pays() {
 
 /// Ecrit les vieux mondes et leurs empreintes, avec le moteur des colonnes. Deja fait le 21 decembre 2026 ; a ne
 /// jamais relancer apres le passage aux cubes (le but est justement d'avoir l'ancien format) :
-/// `EPICUBE_VIEUX_MONDES=ecrire cargo test -p server --lib -- --ignored ecrire_les_vieux_mondes`.
+/// `EPICUBE_VIEUX_MONDES=ecrire cargo test -p server --lib -- --ignored ecrire_les_vieux_mondes (dans vieux_mondes_essais)`.
 #[test]
 #[ignore = "deja ecrit : le vieux format ne se refait pas"]
 fn ecrire_les_vieux_mondes() {

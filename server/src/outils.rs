@@ -805,7 +805,7 @@ impl Server {
                     }
                     self.world.ensure((bx.div_euclid(16), bz.div_euclid(16)));
                     let top = match below {
-                        Some(y) => (1..y.min(H as i32)).rev().find(|&yy| self.world.get([bx, yy, bz]).is_some_and(|(b, m)| blocks::solid(b, m)) && self.world.get([bx, yy + 1, bz]).is_some_and(|x| x.0 == AIR) && self.world.get([bx, yy + 2, bz]).is_some_and(|x| x.0 == AIR)),
+                        Some(y) => (1..y.min(self.world.haut(bx, bz))).rev().find(|&yy| self.world.get([bx, yy, bz]).is_some_and(|(b, m)| blocks::solid(b, m)) && self.world.get([bx, yy + 1, bz]).is_some_and(|x| x.0 == AIR) && self.world.get([bx, yy + 2, bz]).is_some_and(|x| x.0 == AIR)),
                         None => self.top_solid(bx, bz),
                     };
                     let Some(y) = top else { continue };

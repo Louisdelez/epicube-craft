@@ -89,12 +89,12 @@ pub struct SChunk {
     pub c: Chunk,
     pub modified: bool,
     /// Au moins aussi haut que le plus haut bloc non vide (pour les cartes ezu, voir `map_column`).
-    pub top: u16,
+    pub top: i32,
 }
 
 /// La plus haute couche non vide d'un chunk.
-fn top_of(c: &Chunk) -> u16 {
-    (0..H).rev().find(|y| c.b.any_in(y * 256..y * 256 + 256, |b| b != blocks::AIR)).unwrap_or(0) as u16
+fn top_of(c: &Chunk) -> i32 {
+    (0..H).rev().find(|y| c.b.any_in(y * 256..y * 256 + 256, |b| b != blocks::AIR)).unwrap_or(0) as i32
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -614,6 +614,12 @@ pub struct World {
     pub dir: Option<PathBuf>,
     /// Les chunks charges : un hachage rapide (FxHash), la table etant lue a chaque acces a un bloc.
     pub chunks: rustc_hash::FxHashMap<(i32, i32), SChunk>,
+    /// Lot C3 du plan de la Terre : un monde cubique (`shared::terre::cubique`) charge ses colonnes cube par cube, sans
+    /// plafond ni plancher (voir `cubes`). Les pays gardent leurs colonnes entieres de 384 blocs.
+    pub cubique: bool,
+    /// Ce qui va avec, dans un monde cubique : les cubes changes depuis leur derniere sauvegarde, leurs octets pour
+    /// le reseau, la base ou ils dorment, les cubes demandes a la reserve (voir `cubes`).
+    pub cubes: crate::cubes::Etat,
     /// Chunks generes d'avance, en attente d'etre charges par `ensure`.
     pub pregen: rustc_hash::FxHashMap<(i32, i32), Prepared>,
     /// Les chunks generes en fond, par la reserve de fils (`ask`, `take_generated`).
@@ -766,6 +772,8 @@ impl World {
             time: 0.05,
             dir,
             chunks: Default::default(),
+            cubique: shared::terre::cubique(dim),
+            cubes: Default::default(),
             pregen: Default::default(),
             generation: Generation::default(),
             furnaces: HashMap::new(),
@@ -1071,6 +1079,14 @@ impl World {
     }
 
     pub fn ensure(&mut self, key: (i32, i32)) -> &SChunk {
+        // Lot C3 : dans un monde cubique, la colonne est la hauteur generee (0 a 384), cube par cube, avec ce que la
+        // base en garde.
+        if self.cubique {
+            for cy in 0..shared::cube::CUBES_PAYS {
+                self.charger_cube([key.0, cy, key.1]);
+            }
+            return &self.chunks[&key];
+        }
         if !self.chunks.contains_key(&key) {
             // Prepare d'avance par la reserve (lu du disque ou genere, et parcouru) : rien a lire ni a parcourir ici.
             // Ce qui arrivera encore pour lui ne vaut plus (il peut changer, puis etre sauve).
@@ -1281,7 +1297,7 @@ impl World {
     pub fn map_column(&self, x: i32, z: i32) -> Option<(blocks::B, i32, i32)> {
         let c = self.chunks.get(&key_of([x, 0, z]))?;
         let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
-        Some(shared::ezu::column(|y| c.c.b[idx(lx, y as usize, lz)], c.top as i32))
+        Some(shared::ezu::column(|y| c.c.at(lx, y, lz).map_or(blocks::AIR, |b| b.0), c.top))
     }
 
     /// Le bloc seul ; l'air si la zone n'est pas chargee.
@@ -1291,13 +1307,11 @@ impl World {
 
     /// (bloc, metadonnee), ou None si la zone n'est pas chargee.
     pub fn get(&self, p: [i32; 3]) -> Option<(blocks::B, u8)> {
-        if p[1] < 0 || p[1] >= H as i32 {
-            return None;
-        }
         // La mini-planete : juste au-dela d'une arete, on lit la face voisine.
         let p = if shared::terre::planete(self.dim) && !shared::planete::mini::sur_face(p[0], p[2]) { shared::planete::mini::bloc(p)? } else { p };
         let c = self.chunks.get(&key_of(p))?;
-        let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+        // Lot C3 : la colonne sait ses bornes (0 a 384 pour un pays, ses cubes charges pour un monde cubique).
+        let i = c.c.i((p[0] & 15) as usize, p[1], (p[2] & 15) as usize)?;
         Some((c.c.b[i], c.c.m[i]))
     }
 
@@ -1305,19 +1319,16 @@ impl World {
     /// `b` n'est pas lue.
     pub fn box_has(&self, lo: [i32; 3], hi: [i32; 3], b: blocks::B) -> bool {
         debug_assert!(b != blocks::AIR, "l'air hors du monde n'est pas compte");
-        let (y0, y1) = (lo[1].max(0), hi[1].min(H as i32 - 1));
-        if y0 > y1 {
-            return false;
-        }
         for x in lo[0]..=hi[0] {
             for z in lo[2]..=hi[2] {
                 let Some(c) = self.chunks.get(&key_of([x, 0, z])) else { continue };
-                for s in y0 as usize / 16..=y1 as usize / 16 {
-                    if !c.c.b.may_hold(s, |k| k == b) {
+                let (y0, y1) = (lo[1].max(c.c.y0()), hi[1].min(c.c.y1() - 1));
+                for cy in y0.div_euclid(16)..=y1.div_euclid(16) {
+                    if !c.c.a_le_cube(cy) || !c.c.b.may_hold((cy - c.c.bas) as usize, |k| k == b) {
                         continue;
                     }
-                    for y in (s * 16).max(y0 as usize)..=(s * 16 + 15).min(y1 as usize) {
-                        if c.c.b[idx((x & 15) as usize, y, (z & 15) as usize)] == b {
+                    for y in (cy * 16).max(y0)..=(cy * 16 + 15).min(y1) {
+                        if c.c.at((x & 15) as usize, y, (z & 15) as usize).is_some_and(|k| k.0 == b) {
                             return true;
                         }
                     }
@@ -1332,20 +1343,20 @@ impl World {
     pub fn column_find(&self, x: i32, z: i32, f: impl Fn(blocks::B, u8) -> bool) -> Option<i32> {
         let c = self.chunks.get(&key_of([x, 0, z]))?;
         let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
-        (1..H).rev().find(|&y| {
-            let i = idx(lx, y, lz);
-            f(c.c.b[i], c.c.m[i])
-        }).map(|y| y as i32)
+        // Un pays s'arrete au-dessus de sa roche-mere (y = 0) ; un monde cubique va jusqu'au bas de ses cubes.
+        let bas = if self.cubique { c.c.y0() } else { 1 };
+        (bas..c.c.y1()).rev().find(|&y| c.c.at(lx, y, lz).is_some_and(|(b, m)| f(b, m)))
     }
 
     pub fn set(&mut self, p: [i32; 3], b: blocks::B, m: u8) -> bool {
-        if p[1] < 1 || p[1] >= H as i32 {
+        // La roche-mere d'un pays (y = 0) ne se change pas ; un monde cubique n'a pas de fond.
+        if p[1] < 1 && !self.cubique {
             return false;
         }
         let Some(p) = (if shared::terre::planete(self.dim) && !shared::planete::mini::sur_face(p[0], p[2]) { shared::planete::mini::bloc(p) } else { Some(p) }) else { return false };
         self.encoded.remove(&key_of(p));
         let Some(c) = self.chunks.get_mut(&key_of(p)) else { return false };
-        let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+        let Some(i) = c.c.i((p[0] & 15) as usize, p[1], (p[2] & 15) as usize) else { return false };
         // Un bloc gorge d'eau qui s'en va laisse sa source (Level.removeBlock) ; celui qui le remplace et ne garde pas
         // l'eau la chasse (voir `shared::mizu`).
         let dried = c.c.wet_i(i) && !shared::mizu::holds(b, m);
@@ -1354,12 +1365,15 @@ impl World {
             return true;
         }
         let old = c.c.b[i];
-        if b != blocks::AIR && p[1] as u16 > c.top {
-            c.top = p[1] as u16;
+        if b != blocks::AIR && p[1] > c.top {
+            c.top = p[1];
         }
         c.c.b[i] = b;
         c.c.m[i] = m;
         c.modified = true;
+        if self.cubique {
+            self.cubes.change([p[0] >> 4, p[1].div_euclid(16), p[2] >> 4]);
+        }
         // G105 : un ancien bloc accroche pose (une commande, un hinagata) deviendra une entite (voir `kakeru`).
         if (shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b) {
             self.old_hangings.push((p, b, m, None));
@@ -1397,55 +1411,84 @@ impl World {
             self.observed.push(p);
         }
         self.updates.push_back(p);
+        if self.cubique {
+            self.toit_suit(p, b);
+        }
         true
+    }
+
+    /// Lot C7 : la couche juste au-dessus de la plus haute qu'on puisse lire dans la colonne (x, z) : H dans un pays, le
+    /// haut de ses cubes charges dans un monde cubique (0 s'il n'y en a aucun). Ce qui cherche le dessus d'une colonne
+    /// part de la, en descendant.
+    pub fn haut(&self, x: i32, z: i32) -> i32 {
+        if !self.cubique {
+            return H as i32;
+        }
+        self.chunks.get(&(x >> 4, z >> 4)).filter(|c| !c.c.presents.is_empty()).map_or(0, |c| c.c.y1())
+    }
+
+    /// Lot C7 : la couche `y` est-elle dans la hauteur du monde ? Toujours dans un monde cubique.
+    pub fn dans_la_hauteur(&self, y: i32) -> bool {
+        self.cubique || (0..H as i32).contains(&y)
+    }
+
+    /// L'indice de la case `p` dans sa colonne chargee (lot C7 : a n'importe quelle hauteur dans un monde cubique ; de 0 a
+    /// H dans un pays), si son cube est la.
+    fn case(&self, p: [i32; 3]) -> Option<(&SChunk, usize)> {
+        let c = self.chunks.get(&key_of(p))?;
+        Some((c, c.c.i((p[0] & 15) as usize, p[1], (p[2] & 15) as usize)?))
+    }
+
+    /// Une parure, une eau gardee ou un ecrit a change dans la case `p` : sa colonne est a sauver (son cube, dans un monde
+    /// cubique) et a renvoyer.
+    fn case_changee(&mut self, p: [i32; 3]) {
+        self.encoded.remove(&key_of(p));
+        if let Some(c) = self.chunks.get_mut(&key_of(p)) {
+            c.modified = true;
+        }
+        if self.cubique {
+            self.cubes.change([p[0] >> 4, p[1].div_euclid(16), p[2] >> 4]);
+        }
     }
 
     /// La parure du bloc pose en `p` (les motifs d'une banniere nobori ; 0 : aucune).
     pub fn art(&self, p: [i32; 3]) -> u64 {
-        if p[1] < 0 || p[1] >= H as i32 {
-            return 0;
-        }
-        self.chunks.get(&key_of(p)).map_or(0, |c| c.c.art_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize))
+        self.case(p).map_or(0, |(c, i)| c.c.raw_art(i) & !shared::mizu::WET)
     }
 
     /// Donne sa parure au bloc pose en `p`, ou la lui retire (0).
     pub fn set_art(&mut self, p: [i32; 3], art: u64) {
-        if p[1] < 0 || p[1] >= H as i32 {
-            return;
-        }
-        self.encoded.remove(&key_of(p));
-        let Some(c) = self.chunks.get_mut(&key_of(p)) else { return };
-        if c.c.set_art((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, art) {
-            c.modified = true;
-            self.art_changes.push((p, c.c.raw_art(idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize))));
+        let Some((_, i)) = self.case(p) else { return };
+        let c = self.chunks.get_mut(&key_of(p)).unwrap();
+        let raw = (art & !shared::mizu::WET) | (c.c.raw_art(i) & shared::mizu::WET);
+        if c.c.put_raw(i, raw) {
+            self.case_changee(p);
+            self.art_changes.push((p, raw));
         }
     }
 
     /// Le bloc pose en `p` garde de l'eau dans sa case (voir `shared::mizu`).
     pub fn wet(&self, p: [i32; 3]) -> bool {
-        if p[1] < 0 || p[1] >= H as i32 {
-            return false;
-        }
-        self.chunks.get(&key_of(p)).is_some_and(|c| c.c.wet_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize))
+        self.case(p).is_some_and(|(c, i)| c.c.wet_i(i))
     }
 
     /// Gorge d'eau le bloc pose en `p`, s'il peut la garder, ou l'en vide. Ses voisins l'apprennent comme d'un bloc
     /// change. Vrai si quelque chose a change.
     pub fn set_wet(&mut self, p: [i32; 3], wet: bool) -> bool {
-        if p[1] < 1 || p[1] >= H as i32 {
+        if p[1] < 1 && !self.cubique {
             return false;
         }
-        self.encoded.remove(&key_of(p));
-        let Some(c) = self.chunks.get_mut(&key_of(p)) else { return false };
-        let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+        let Some((_, i)) = self.case(p) else { return false };
+        let c = self.chunks.get_mut(&key_of(p)).unwrap();
         if wet && !shared::mizu::holds(c.c.b[i], c.c.m[i]) {
             return false;
         }
         if !c.c.set_wet_i(i, wet) {
             return false;
         }
-        c.modified = true;
-        self.art_changes.push((p, c.c.raw_art(i)));
+        let raw = c.c.raw_art(i);
+        self.case_changee(p);
+        self.art_changes.push((p, raw));
         if self.observed.len() < 8192 {
             self.observed.push(p);
         }
@@ -1469,21 +1512,24 @@ impl World {
 
     /// L'ecrit du bloc pose en `p` (le texte d'un panneau, voir `shared::kanban`), s'il en porte un.
     pub fn text(&self, p: [i32; 3]) -> Option<&str> {
-        if p[1] < 0 || p[1] >= H as i32 {
-            return None;
-        }
-        self.chunks.get(&key_of(p)).and_then(|c| c.c.text_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize))
+        self.case(p).and_then(|(c, i)| c.c.text.get(&(i as u32)).map(String::as_str))
     }
 
     /// Donne son ecrit au bloc pose en `p`, ou le lui retire (vide).
     pub fn set_text(&mut self, p: [i32; 3], text: &str) {
-        if p[1] < 0 || p[1] >= H as i32 {
-            return;
-        }
-        self.encoded.remove(&key_of(p));
-        let Some(c) = self.chunks.get_mut(&key_of(p)) else { return };
-        if c.c.set_text((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, text) {
-            c.modified = true;
+        let Some((_, i)) = self.case(p) else { return };
+        let c = self.chunks.get_mut(&key_of(p)).unwrap();
+        let i = i as u32;
+        let change = if text.is_empty() {
+            c.c.text.remove(&i).is_some()
+        } else if c.c.text.get(&i).is_some_and(|t| t == text) {
+            false
+        } else {
+            c.c.text.insert(i, text.to_string());
+            true
+        };
+        if change {
+            self.case_changee(p);
             self.text_changes.push((p, text.to_string()));
         }
     }
@@ -1511,6 +1557,10 @@ impl World {
 
     /// Libere les chunks que personne ne regarde, en sauvant ceux qui ont change.
     pub fn unload_unused(&mut self, mut used: impl FnMut(&(i32, i32)) -> bool) {
+        // Un monde cubique se decharge cube par cube (`decharger_cubes`).
+        if self.cubique {
+            return;
+        }
         let drop: Vec<(i32, i32)> = self.chunks.keys().filter(|k| !used(k)).copied().collect();
         // Les chunks generes d'avance que plus personne n'attend s'en vont aussi.
         self.pregen.retain(|k, _| used(k));
@@ -1535,7 +1585,11 @@ impl World {
     /// Ecrit tout ce qui a change depuis la derniere sauvegarde.
     pub fn save(&mut self, mobs: Vec<MobSave>) {
         let Some(dir) = self.dir.clone() else { return };
-        let keys: Vec<(i32, i32)> = self.chunks.iter().filter(|(_, c)| c.modified).map(|(k, _)| *k).collect();
+        // Lot C6 : un monde cubique sauve ses cubes changes dans sa base, pas ses colonnes.
+        if self.cubique {
+            self.sauver_cubes();
+        }
+        let keys: Vec<(i32, i32)> = self.chunks.iter().filter(|(_, c)| c.modified && !self.cubique).map(|(k, _)| *k).collect();
         for key in keys {
             if let Some(c) = self.chunks.get_mut(&key) {
                 // Ce qui a ete deplie par les changements et redevenu uniforme se replie.
@@ -1587,7 +1641,7 @@ impl World {
 
 impl BlockSource for World {
     fn cell(&self, x: i32, y: i32, z: i32) -> Option<(blocks::B, u8)> {
-        if y < 0 || y >= H as i32 {
+        if !self.cubique && (y < 0 || y >= H as i32) {
             return Some((blocks::AIR, 0));
         }
         self.get([x, y, z])

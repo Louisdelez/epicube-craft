@@ -754,7 +754,7 @@ fn calls(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                 let p = cell(&[Val::Num(x), Val::Num(0.0), Val::Num(z)])?;
                 srv(|s| {
                     s.world.ensure((p[0] >> 4, p[2] >> 4));
-                    let top = (1..shared::chunk::H as i32).rev().find(|&y| s.world.get([p[0], y, p[2]]).is_some_and(|(b, m)| blocks::solid(b, m)));
+                    let top = (1..s.world.haut(p[0], p[2])).rev().find(|&y| s.world.get([p[0], y, p[2]]).is_some_and(|(b, m)| blocks::solid(b, m)));
                     Ok(top.map(|y| Val::Num(y as f64)).into_iter().collect())
                 })
             }

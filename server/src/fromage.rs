@@ -77,7 +77,7 @@ impl Server {
     /// etagere, avec au moins deux faces de pierre autour).
     pub(crate) fn en_cave(&self, p: [i32; 3]) -> bool {
         let get = |q: [i32; 3]| self.world.get(q).unwrap_or((blocks::AIR, 0));
-        let toit = (p[1] + 1..shared::chunk::H as i32).any(|y| {
+        let toit = (p[1] + 1..self.world.haut(p[0], p[2])).any(|y| {
             let (b, m) = get([p[0], y, p[2]]);
             blocks::solid(b, m) && blocks::opaque(b)
         });

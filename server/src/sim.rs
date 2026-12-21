@@ -763,16 +763,15 @@ impl Server {
             // n° 120 et 123, comme Minecraft (LevelChunkSection.isRandomlyTicking) : les tranches sans aucun bloc qui
             // reagisse au hasard (`ticks_randomly`, ou de l'eau qui porte du kombu) sont sautees ; leur palette suffit.
             let lively = |s: usize| sc.c.b.may_hold(s, ticks_randomly) || (sc.c.b.may_hold(s, |b| b == WATER) && sc.c.m.may_hold(s, |m| (blocks::KELP..=blocks::KELP + 25).contains(&m)));
-            let inert = (0..H / 16).filter(|&s| !lively(s)).fold(0u32, |a, s| a | 1 << s);
+            // Les cubes de la colonne qui vivent (lot C3 : une colonne de monde cubique n'a que ceux qu'on a charges).
+            let vivants: Vec<i32> = sc.c.cubes().filter(|&cy| lively((cy - sc.c.bas) as usize)).collect();
+            let borne = !self.world.cubique;
             // Comme Minecraft : trois blocs tires au hasard par cube de 16 x 16 x 16 et par tick (24 cubes).
             // La regle vitesse_des_ticks_au_hasard (3) : tant de blocs au hasard par section et par tick.
-            for s in 0..H / 16 {
-                if inert >> s & 1 == 1 {
-                    continue;
-                }
+            for cy in vivants {
                 for _ in 0..speed {
-                    let p = [key.0 * 16 + self.rng.range(0, 16), (s * 16) as i32 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16)];
-                    if (1..H as i32 - 1).contains(&p[1]) {
+                    let p = [key.0 * 16 + self.rng.range(0, 16), cy * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16)];
+                    if !borne || (1..H as i32 - 1).contains(&p[1]) {
                         self.random_tick(p);
                     }
                 }

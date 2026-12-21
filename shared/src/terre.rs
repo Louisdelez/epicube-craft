@@ -258,6 +258,22 @@ pub fn planete(d: Terre) -> bool {
     d == PLANETE
 }
 
+/// Lot C3 du plan de la Terre : ce monde se charge-t-il cube par cube, sans plafond ni plancher (voir `cube`) ? Les
+/// pays, Yomi, Takamagahara et les mondes des mods gardent leurs colonnes de 384 blocs. La mini-planete y passe a la fin
+/// de l'etape 2 (`CUBIQUE_PLANETE`).
+#[inline]
+pub fn cubique(d: Terre) -> bool {
+    d == PLANETE && CUBIQUE_PLANETE
+}
+
+/// La mini-planete charge-t-elle ses cubes un par un ?
+pub const CUBIQUE_PLANETE: bool = true;
+
+/// Les bornes en hauteur d'un monde (la plus basse couche, la couche juste au-dessus de la plus haute) ; None : aucune.
+pub fn bornes(d: Terre) -> Option<(i32, i32)> {
+    (!cubique(d)).then_some((0, crate::chunk::H as i32))
+}
+
 /// Le pays dont ce monde a le ciel : son heure et sa meteo. Chaque pays a les siennes ; Yomi, Takamagahara et les
 /// mondes des mods suivent le Japon.
 pub fn ciel(d: Terre) -> Terre {

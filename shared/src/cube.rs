@@ -184,7 +184,7 @@ fn plages<T: Copy + PartialEq>(s: &Sections<T>, out: &mut Vec<u8>, put: impl Fn(
 impl Chunk {
     /// Une colonne sans aucun cube : celle d'un monde cubique, avant qu'on y pose les siens.
     pub fn vide() -> Chunk {
-        Chunk { b: Sections::filled(0, AIR), m: Sections::filled(0, 0), art: BTreeMap::new(), text: BTreeMap::new(), bas: 0, presents: Vec::new() }
+        Chunk { b: Sections::filled(0, AIR), m: Sections::filled(0, 0), art: BTreeMap::new(), text: BTreeMap::new(), bas: 0, presents: Vec::new(), toit: None }
     }
 
     /// La plus basse couche de la colonne (en blocs).
@@ -315,6 +315,105 @@ impl Chunk {
     }
 }
 
+/// Un cube emballe pour le voyage : ses octets (`encode`), comprimes s'ils sont plus longs qu'un cube uniforme.
+pub fn emballer(c: &Cube) -> Vec<u8> {
+    let brut = c.encode();
+    if brut.len() <= 64 {
+        return brut;
+    }
+    let mut out = vec![2u8];
+    out.extend(miniz_oxide::deflate::compress_to_vec(&brut, 1));
+    out
+}
+
+/// Et le deballe.
+pub fn deballer(data: &[u8]) -> Option<Cube> {
+    match data.first()? {
+        2 => Cube::decode(&miniz_oxide::inflate::decompress_to_vec_with_limit(&data[1..], 1 << 20).ok()?),
+        _ => Cube::decode(data),
+    }
+}
+
+thread_local! {
+    /// Les dernieres colonnes generees par ce fil, pour en tirer plusieurs cubes sans les refaire.
+    static COLONNES: std::cell::RefCell<Vec<((crate::terre::Terre, crate::gen::Seed, i32, i32), std::sync::Arc<Chunk>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// La colonne generee (x, z) d'un monde, gardee un moment par le fil qui la demande.
+pub fn colonne_generee(dim: crate::terre::Terre, seed: crate::gen::Seed, cx: i32, cz: i32) -> std::sync::Arc<Chunk> {
+    let cle = (dim, seed, cx, cz);
+    COLONNES.with(|l| {
+        let mut l = l.borrow_mut();
+        if let Some(k) = l.iter().position(|(c, _)| *c == cle) {
+            let e = l.remove(k);
+            let c = e.1.clone();
+            l.push(e);
+            return c;
+        }
+        let c = std::sync::Arc::new(crate::gen::generate(dim, seed, cx, cz));
+        if l.len() >= 48 {
+            l.remove(0);
+        }
+        l.push((cle, c.clone()));
+        c
+    })
+}
+
+/// Lot C3 : le cube (cx, cy, cz) tel que la generation le donne. Un monde fait de colonnes de 384 blocs (les pays,
+/// la mini-planete) le coupe dans sa colonne ; au-dessus et au-dessous, l'air.
+pub fn generer(dim: crate::terre::Terre, seed: crate::gen::Seed, cx: i32, cy: i32, cz: i32) -> Cube {
+    if !(0..CUBES_PAYS).contains(&cy) {
+        return Cube::AIR;
+    }
+    colonne_generee(dim, seed, cx, cz).cube(cy).unwrap_or(Cube::AIR)
+}
+
+/// Le toit genere de la colonne (x, z) : pour chaque case (indice z * 16 + x), la plus haute qui n'est pas de l'air
+/// (au-dessus, le plein ciel) ; `i32::MIN` si toute la colonne est vide.
+pub fn toit_genere(dim: crate::terre::Terre, seed: crate::gen::Seed, cx: i32, cz: i32) -> [i32; 256] {
+    let c = colonne_generee(dim, seed, cx, cz);
+    let mut t = [i32::MIN; 256];
+    for (k, h) in t.iter_mut().enumerate() {
+        let (x, z) = (k % 16, k / 16);
+        if let Some(y) = c.top(x, z) {
+            *h = y as i32;
+        }
+    }
+    t
+}
+
+/// Lot C5 : le bas de la fenetre d'un joueur dans un monde sans bornes (`sans_bornes`) : 384 blocs (24 cubes) autour
+/// de lui, a partir d'un multiple de 16. Le client y garde toute sa mecanique de colonnes de 384 blocs (maillage,
+/// lumiere, physique) en coordonnees locales ; il la recentre quand le joueur s'en eloigne (comme l'origine en X et Z).
+/// Les pays et la mini-planete tiennent dans la fenetre de 0 a 384.
+pub fn fenetre(sans_bornes: bool, y: f64) -> i32 {
+    if !sans_bornes {
+        return 0;
+    }
+    ((y.floor() as i32) - (H as i32) / 2).div_euclid(16) * 16
+}
+
+impl Chunk {
+    /// Vide le cube `cy` sans resserrer la colonne (celle du client garde ses 24 cubes de 0 a 384) : de l'air, absent.
+    pub fn vider_cube(&mut self, cy: i32) -> bool {
+        let Some(s) = usize::try_from(cy - self.bas).ok().filter(|s| *s < self.presents.len()) else { return false };
+        let lo = (s * SECTION) as u32;
+        let hi = lo + SECTION as u32;
+        self.art.retain(|i, _| !(lo..hi).contains(i));
+        self.text.retain(|i, _| !(lo..hi).contains(i));
+        self.b.fill(s * SECTION..(s + 1) * SECTION, AIR);
+        self.m.fill(s * SECTION..(s + 1) * SECTION, 0);
+        std::mem::replace(&mut self.presents[s], false)
+    }
+
+    /// Une colonne de client pour un monde cubique : ses 24 cubes de 0 a 384, tous absents (de l'air).
+    pub fn fenetre_vide() -> Chunk {
+        let mut c = Chunk::new();
+        c.presents.fill(false);
+        c
+    }
+}
+
 /// L'adaptateur des pays : une colonne de 384 blocs (generee comme toujours) en ses 24 cubes, de cy = 0 a 23.
 pub fn decouper(c: &Chunk) -> Vec<(i32, Cube)> {
     c.cubes().filter_map(|cy| Some((cy, c.cube(cy)?))).collect()
@@ -358,6 +457,22 @@ mod tests {
                 assert_eq!(&Cube::decode(&k.encode()).expect("se relit"), k, "cube {cy}");
             }
         }
+    }
+
+    /// Un cube emballe se deballe tel quel ; un cube genere sort de la colonne generee.
+    #[test]
+    fn un_cube_voyage_et_se_genere() {
+        let base = Seed::current(7);
+        let col = generate(JAPON, base, 3, -2);
+        for cy in [-3, 0, 5, 7, 23, 24, 400] {
+            let k = generer(JAPON, base, 3, cy, -2);
+            assert_eq!(k, col.cube(cy).unwrap_or(Cube::AIR), "cube {cy}");
+            let e = emballer(&k);
+            assert_eq!(deballer(&e), Some(k.clone()));
+            assert!(e.len() < 4096, "{} octets", e.len());
+        }
+        let t = toit_genere(JAPON, base, 3, -2);
+        assert_eq!(t[9 * 16 + 4], col.top(4, 9).unwrap() as i32);
     }
 
     /// Un cube uniforme tient en 16 octets en memoire, et en 6 sur le disque.

@@ -233,7 +233,7 @@ impl Server {
         let refs: Vec<&str> = w.iter().map(|s| s.as_str()).collect();
         let p = self.pos3(&src, &refs)?;
         let p = [p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32];
-        if !(0..H as i32).contains(&p[1]) {
+        if !self.world.dans_la_hauteur(p[1]) {
             return Err("Hors de la hauteur du monde".into());
         }
         Ok(p)

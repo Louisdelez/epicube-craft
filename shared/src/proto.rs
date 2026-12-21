@@ -13,7 +13,9 @@ use std::io::{self, Read, Write};
 pub const PLANTED: u32 = 1 << 31;
 
 /// 60 : les bisons, les cordes et l'atlas des USA (`ServerMsg::Corde`, `ServerMsg::Page`, `ServerMsg::Bearings`).
-pub const PROTOCOL_VERSION: u32 = 62;
+/// 63 : lot C4 du plan de la Terre, les mondes cubiques (`ServerMsg::Cube`, `ServerMsg::CubesOublies`,
+/// `ServerMsg::Toit`).
+pub const PROTOCOL_VERSION: u32 = 63;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -988,6 +990,13 @@ pub enum ServerMsg {
     Carnet { lignes: Vec<u16> },
     /// Une tornade prise au lasso de Pecos Bill (`usa::ciel::Tornade::grain`) : elle n'existe plus.
     TornadeDomptee { grain: u32 },
+    /// Lot C4 du plan de la Terre : un cube d'un monde cubique (`cube::emballer`), en coordonnees de cubes.
+    Cube { cx: i32, cy: i32, cz: i32, data: Vec<u8> },
+    /// Des cubes a oublier, tous ceux d'un tick.
+    CubesOublies { list: Vec<(i32, i32, i32)> },
+    /// Le toit d'une colonne d'un monde cubique : pour chaque case (z * 16 + x), la plus haute qui n'est pas de l'air ;
+    /// au-dessus, le plein ciel. Il arrive avant les cubes de la colonne, et de nouveau quand il change.
+    Toit { cx: i32, cz: i32, toit: Vec<i32> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

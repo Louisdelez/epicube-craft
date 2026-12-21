@@ -33,6 +33,10 @@ pub struct Chunk {
     pub bas: i32,
     /// Les cubes charges, par rang depuis `bas` (un par tranche) : tous pour une colonne de pays.
     pub presents: Vec<bool>,
+    /// Lot C5 : le toit de la colonne d'un monde cubique (voir `cube`), dans les coordonnees de qui la garde : pour
+    /// chaque case (z * 16 + x), la plus haute qui n'est pas de l'air ; au-dessus, le plein ciel. None : la colonne est
+    /// entiere (un pays), son ciel se lit en la parcourant.
+    pub toit: Option<std::sync::Arc<[i32; 256]>>,
 }
 
 impl Default for Chunk {
@@ -43,7 +47,7 @@ impl Default for Chunk {
 
 impl Chunk {
     pub fn new() -> Self {
-        Chunk { b: Sections::filled(VOL, 0), m: Sections::filled(VOL, 0), art: Default::default(), text: Default::default(), bas: 0, presents: vec![true; H / 16] }
+        Chunk { b: Sections::filled(VOL, 0), m: Sections::filled(VOL, 0), art: Default::default(), text: Default::default(), bas: 0, presents: vec![true; H / 16], toit: None }
     }
 
     /// n° 109 : la memoire qu'il occupe, a peu pres.

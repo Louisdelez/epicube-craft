@@ -14,7 +14,7 @@ impl Server {
 
     /// Son faisceau monte-t-il jusqu'en haut du monde ?
     fn toro_beam(&self, p: [i32; 3]) -> bool {
-        !toro::beam(|q| self.world.get(q).map(|x| x.0), p, shared::chunk::H as i32).is_empty()
+        !toro::beam(|q| self.world.get(q).map(|x| x.0), p, self.world.haut(p[0], p[2])).is_empty()
     }
 
     /// Les phares des chunks charges : toutes les quatre secondes, chacun relit sa pyramide et son faisceau, s'allume
