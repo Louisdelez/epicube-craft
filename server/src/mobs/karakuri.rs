@@ -153,7 +153,7 @@ impl Server {
     fn karakuri_find(&self, m: &Mob) -> Option<[i32; 3]> {
         let c = cell(m.pos);
         let carrying = m.hand.is_some();
-        let (y0, y1) = ((c[1] - SEARCH_V).max(0), (c[1] + SEARCH_V).min(shared::chunk::H as i32 - 1));
+        let (y0, y1) = ((c[1] - SEARCH_V).max(self.world.plancher()), (c[1] + SEARCH_V).min(self.world.plafond() - 1));
         let mut best: Option<([i32; 3], f64)> = None;
         for cx in (c[0] - SEARCH_H) >> 4..=(c[0] + SEARCH_H) >> 4 {
             for cz in (c[2] - SEARCH_H) >> 4..=(c[2] + SEARCH_H) >> 4 {
@@ -169,7 +169,7 @@ impl Server {
                             if (x - c[0]).abs() > SEARCH_H {
                                 continue;
                             }
-                            let b = ch.c.b[shared::chunk::idx(lx as usize, y as usize, lz as usize)];
+                            let Some((b, _)) = ch.c.at(lx as usize, y, lz as usize) else { continue };
                             if !wanted(b, carrying) {
                                 continue;
                             }

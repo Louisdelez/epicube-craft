@@ -2,7 +2,7 @@
 use crate::disque;
 use serde::{Deserialize, Serialize};
 use shared::blocks;
-use shared::chunk::{idx, Chunk, H};
+use shared::chunk::{Chunk, H};
 use shared::gen;
 use shared::items::Slot;
 use shared::physics::BlockSource;
@@ -1425,6 +1425,25 @@ impl World {
             return H as i32;
         }
         self.chunks.get(&(x >> 4, z >> 4)).filter(|c| !c.c.presents.is_empty()).map_or(0, |c| c.c.y1())
+    }
+
+    /// Lot C7 : la couche juste au-dessus de la plus haute ou une plante peut pousser : H dans un pays ; sans fin dans
+    /// un monde cubique, ou c'est un cube non charge (illisible, compte pour plein) qui l'arrete.
+    pub fn plafond(&self) -> i32 {
+        if self.cubique {
+            1 << 30
+        } else {
+            H as i32
+        }
+    }
+
+    /// Lot C7 : la plus basse couche du monde : 0 dans un pays, sans fin dans un monde cubique.
+    pub fn plancher(&self) -> i32 {
+        if self.cubique {
+            -(1 << 30)
+        } else {
+            0
+        }
     }
 
     /// Lot C7 : la couche `y` est-elle dans la hauteur du monde ? Toujours dans un monde cubique.

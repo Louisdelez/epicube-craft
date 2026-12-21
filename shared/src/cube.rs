@@ -327,6 +327,68 @@ pub fn emballer(c: &Cube) -> Vec<u8> {
 }
 
 /// Et le deballe.
+/// Lot C8 : le toit d'une colonne emballe pour le voyage. Chaque hauteur est ecrite comme son ecart a la precedente
+/// (zigzag, puis 7 bits par octet), et le tout est degonfle s'il y gagne : une surface varie peu, et 1 Ko d'entiers
+/// bruts ne pese plus que quelques dizaines d'octets.
+pub fn toit_emballer(t: &[i32; 256]) -> Vec<u8> {
+    let mut brut = vec![0u8];
+    let mut avant = 0i64;
+    for &h in t {
+        let d = h as i64 - avant;
+        avant = h as i64;
+        let mut z = ((d << 1) ^ (d >> 63)) as u64;
+        loop {
+            let o = (z & 0x7F) as u8;
+            z >>= 7;
+            if z == 0 {
+                brut.push(o);
+                break;
+            }
+            brut.push(o | 0x80);
+        }
+    }
+    let mut degonfle = vec![1u8];
+    degonfle.extend(miniz_oxide::deflate::compress_to_vec(&brut[1..], 6));
+    if degonfle.len() < brut.len() {
+        degonfle
+    } else {
+        brut
+    }
+}
+
+/// Le toit d'une colonne, tel que `toit_emballer` l'a ecrit.
+pub fn toit_deballer(data: &[u8]) -> Option<[i32; 256]> {
+    let gonfle;
+    let octets = match data.first()? {
+        0 => &data[1..],
+        1 => {
+            gonfle = miniz_oxide::inflate::decompress_to_vec_with_limit(&data[1..], 4096).ok()?;
+            &gonfle[..]
+        }
+        _ => return None,
+    };
+    let mut t = [0i32; 256];
+    let (mut i, mut avant) = (0usize, 0i64);
+    for h in t.iter_mut() {
+        let (mut z, mut decal) = (0u64, 0);
+        loop {
+            let o = *octets.get(i)?;
+            i += 1;
+            z |= ((o & 0x7F) as u64) << decal;
+            decal += 7;
+            if o & 0x80 == 0 {
+                break;
+            }
+            if decal > 63 {
+                return None;
+            }
+        }
+        avant += ((z >> 1) as i64) ^ -((z & 1) as i64);
+        *h = i32::try_from(avant).ok()?;
+    }
+    (i == octets.len()).then_some(t)
+}
+
 pub fn deballer(data: &[u8]) -> Option<Cube> {
     match data.first()? {
         2 => Cube::decode(&miniz_oxide::inflate::decompress_to_vec_with_limit(&data[1..], 1 << 20).ok()?),
@@ -517,5 +579,68 @@ mod tests {
         assert!(c.retirer_cube(400_003).is_some());
         assert!(c.presents.is_empty() && c.art.is_empty() && c.text.is_empty());
         assert_eq!(c.at(0, -70, 0), None);
+    }
+
+    /// Lot C8 : ce que coute la mini-planete en cubes plutot qu'en colonnes (octets envoyes, temps de preparation,
+    /// memoire d'un cube). `cargo test --profile verif -p shared --lib mesures_c8 -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn mesures_c8() {
+        use std::time::Instant;
+        let seed = crate::gen::Seed::current(7);
+        let dim = crate::terre::PLANETE;
+        let cols = crate::planete::mini::chunks();
+        // Les colonnes, generees une fois (le meme generateur sert aux deux).
+        let t = Instant::now();
+        let colonnes: Vec<std::sync::Arc<Chunk>> = cols.iter().map(|&(cx, cz)| colonne_generee(dim, seed, cx, cz)).collect();
+        let generation = t.elapsed();
+        let t = Instant::now();
+        let octets_colonnes: usize = colonnes.iter().map(|c| crate::chunk::wire(&c.encode()).len()).sum();
+        let temps_colonnes = t.elapsed();
+        let t = Instant::now();
+        let (mut octets_cubes, mut cubes, mut uniformes, mut plein_brut) = (0usize, 0usize, 0usize, 0usize);
+        for c in &colonnes {
+            for (_, k) in decouper(c) {
+                let e = emballer(&k);
+                octets_cubes += e.len() + 12;
+                cubes += 1;
+                match k.uniforme() {
+                    Some(_) => uniformes += 1,
+                    None => plein_brut += k.encode().len(),
+                }
+            }
+        }
+        let temps_cubes = t.elapsed();
+        let toits: usize = cols.iter().map(|&(cx, cz)| toit_emballer(&toit_genere(dim, seed, cx, cz)).len() + 12).sum();
+        // Ce qui part vraiment : pas les cubes d'air au-dessus du toit (le client y voit deja le plein ciel).
+        let mut sautes = 0usize;
+        let mut octets_envoyes = 0usize;
+        for (c, &(cx, cz)) in colonnes.iter().zip(&cols) {
+            let haut = toit_genere(dim, seed, cx, cz).into_iter().max().unwrap_or(0);
+            for (cy, k) in decouper(c) {
+                if cy * 16 > haut {
+                    sautes += 1;
+                } else {
+                    octets_envoyes += emballer(&k).len() + 12;
+                }
+            }
+        }
+        println!("cubes d'air au-dessus du toit, pas envoyes : {sautes} ; cubes envoyes : {:.2} Mo", octets_envoyes as f64 / 1e6);
+        println!("mini-planete : {} colonnes, {cubes} cubes dont {uniformes} uniformes ({:.0} %)", colonnes.len(), 100.0 * uniformes as f64 / cubes as f64);
+        println!("generation des colonnes : {:.0} ms ({:.2} ms par colonne)", generation.as_secs_f64() * 1e3, generation.as_secs_f64() * 1e3 / colonnes.len() as f64);
+        println!("envoi en colonnes : {:.2} Mo, prepares en {:.0} ms", octets_colonnes as f64 / 1e6, temps_colonnes.as_secs_f64() * 1e3);
+        println!(
+            "tous les cubes : {:.2} Mo (+ toits emballes {:.2} Mo), prepares en {:.0} ms ; un cube plein : {:.0} octets bruts en moyenne",
+            octets_cubes as f64 / 1e6,
+            toits as f64 / 1e6,
+            temps_cubes.as_secs_f64() * 1e3,
+            plein_brut as f64 / (cubes - uniformes).max(1) as f64
+        );
+        println!("memoire d'un cube (Cube) : {} octets ; une colonne garde en plus `presents` ({} octets) et son toit (1 Ko, client)", std::mem::size_of::<Cube>(), crate::chunk::H / 16);
+        assert!(std::mem::size_of::<Cube>() <= 16);
+        for &(cx, cz) in cols.iter().step_by(97) {
+            let t = toit_genere(dim, seed, cx, cz);
+            assert_eq!(toit_deballer(&toit_emballer(&t)), Some(t));
+        }
     }
 }

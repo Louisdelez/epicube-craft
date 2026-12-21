@@ -217,7 +217,7 @@ impl Server {
     /// il prend la place de l'air, de l'eau et du fuki, et raccourcit sous un plafond.
     pub(crate) fn grow_akitabuki(&mut self, base: [i32; 3], dir: u8) {
         let world = &self.world;
-        let h = shared::fuki::grown_height(&mut self.rng, |k| base[1] + k < H as i32 && world.get(up(base, k)).is_some_and(|x| shared::fuki::room(x.0)));
+        let h = shared::fuki::grown_height(&mut self.rng, |k| base[1] + k < world.plafond() && world.get(up(base, k)).is_some_and(|x| shared::fuki::room(x.0)));
         for k in 0..h {
             self.world.set(up(base, k), if k + 1 < h { AKITABUKI_E } else { AKITABUKI }, dir);
         }
@@ -378,7 +378,7 @@ impl Server {
         }
         let world = &self.world;
         let get = |q: [i32; 3]| world.get(q).unwrap_or((AIR, 0));
-        if let Some((q, n)) = shared::tsuta::spread(&get, p, m, &mut self.rng, 0, H as i32) {
+        if let Some((q, n)) = shared::tsuta::spread(&get, p, m, &mut self.rng, self.world.plancher().max(-(1 << 20)), self.world.plafond()) {
             if self.world.get(q).is_some() {
                 self.world.set(q, TSUTA, n);
             }

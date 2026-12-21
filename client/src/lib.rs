@@ -3378,9 +3378,9 @@ impl App {
                 // Lot C5 : un monde cubique. Le toit d'une colonne vient avant son premier cube (et a chaque changement).
                 ServerMsg::Toit { cx, cz, toit } => {
                     let key = self.loc_chunk(cx, cz);
-                    let mut t = [0i32; 256];
-                    for (d, s) in t.iter_mut().zip(toit) {
-                        *d = s.saturating_sub(self.fenetre);
+                    let Some(mut t) = shared::cube::toit_deballer(&toit) else { continue };
+                    for d in t.iter_mut() {
+                        *d = d.saturating_sub(self.fenetre);
                     }
                     let t = Arc::new(t);
                     self.toits.insert(key, t.clone());

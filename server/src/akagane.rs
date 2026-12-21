@@ -116,7 +116,8 @@ impl Server {
                     continue;
                 }
                 let (x, z, y) = (i % 16, (i / 16) % 16, i / 256);
-                let p = [cx * 16 + x as i32, y as i32, cz * 16 + z as i32];
+                // Lot C7 : la colonne d'un monde cubique commence a son premier cube charge.
+                let p = [cx * 16 + x as i32, ch.c.y0() + y as i32, cz * 16 + z as i32];
                 let d = ((p[0] - center[0]) as i64).pow(2) + ((p[2] - center[2]) as i64).pow(2);
                 let libre = (1..6).all(|k| self.world.get([p[0], p[1] + k, p[2]]).is_none_or(|(b, m)| !blocks::solid(b, m)));
                 if d <= PORTEE * PORTEE && libre && mieux.is_none_or(|(b, _)| d < b) {

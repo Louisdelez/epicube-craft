@@ -81,6 +81,21 @@
 | C5 | Fait, sauf l'origine en Y, écrite mais pas encore essayée dans un monde sans bornes. Les photos de la mini-planète en cubes sont identiques à celles en colonnes (4 vues). |
 | C6 | La base est faite. Les vieux mondes plats ne sont pas convertis : ils restent dans leur format, toujours lisible. |
 | C7 | En partie. Le cœur du monde serveur (blocs, parures, eau gardée, écrits, sauvegarde) n'a plus de bornes dans un monde cubique : un essai pose et relit à −100 000, à 150 et à +100 000 (`un_monde_sans_bornes_va_de_moins_a_plus_cent_mille`). Ce qui cherche le dessus d'une colonne part du haut de ses cubes chargés (`World::haut`). Le critère d'origine (« plus de `H` hors de l'adaptateur ») ne tient plus avec la fenêtre : `H` y reste la hauteur de la fenêtre du client et de la colonne des pays. Restent des bornes de jeu liées aux 384 blocs (exploits de hauteur, plafond des croisées, arbres et lianes qui poussent), justes tant que la planète tient dans la fenêtre. |
-| C8 | Première mesure : à l'entrée sur la mini-planète, de 38 à 85–100 images/s pendant l'arrivée des 41 616 cubes, une fois les colonnes maillées seulement au calme. Contre 120 en colonnes. Après une téléportation, aucune différence. |
+| C8 | Mesuré sur la mini-planète (`cube::tests::mesures_c8`, et en jeu), voir le tableau ci-dessous. |
 
 **La mini-planète est passée aux cubes** (`terre::CUBIQUE_PLANETE`), avant C7 : ses photos ne bougent pas, et elle tient dans la fenêtre de 0 à 384.
+
+**Mesures de C8** (mini-planète, graine 7, 1 734 colonnes, 41 616 cubes, dont 96 % uniformes) :
+
+| | En colonnes | En cubes |
+|---|---|---|
+| Envoyé au joueur pour toute la planète | 0,50 Mo | 0,88 Mo : 0,77 Mo de cubes et 0,11 Mo de toits emballés. Les 27 982 cubes d'air au-dessus du toit ne partent pas. |
+| Préparation de l'envoi | 57 ms | 127 ms |
+| Génération | 0,41 ms par colonne | la même : les cubes sont découpés dans la colonne générée, gardée en cache |
+| Mémoire d'un cube uniforme | — | 16 octets (`Cube`) ; une colonne garde en plus 24 octets de `presents` et, chez le client, son toit (1 Ko) |
+| Images par seconde à l'entrée, pendant l'arrivée | 120 | 85 à 100 |
+| Vue complète à l'entrée / après une téléportation | 2 s / aussitôt | 2 s / aussitôt |
+| Photos (4 vues) | référence | moins de 0,3 % de pixels différents, autant qu'entre deux photos des colonnes : la case visée et sa bulle |
+
+Avant ces deux retouches (toit emballé, ciel pas envoyé), l'envoi pesait 3,05 Mo, dont 1,78 Mo de toits bruts. Ce qui reste en plus vient surtout des 13 600 messages de cubes, chacun avec ses coordonnées. On pourra les grouper par colonne si le débit compte à taille réelle.
+

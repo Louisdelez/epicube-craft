@@ -68,7 +68,7 @@ impl Server {
             }
             world.get(w).map_or(Cell::Hard, |(b, m)| cell(b, m))
         };
-        let Some(tree) = trees::build(kind, &mut self.rng, origin[1], H as i32, &at) else { return false };
+        let Some(tree) = trees::build(kind, &mut self.rng, origin[1], self.world.plafond(), &at) else { return false };
         for q in own {
             self.world.set(*q, AIR, 0);
         }
@@ -143,7 +143,7 @@ impl Server {
         let world = &self.world;
         let place = |q: [i32; 3]| [p[0] + q[0], p[1] + q[1], p[2] + q[2]];
         let at = |q: [i32; 3]| if q == [0, 0, 0] { Cell::Air } else { world.get(place(q)).map_or(Cell::Hard, |(b, m)| cell(b, m)) };
-        let Some(blocks) = shared::kinoko::huge(red, &mut self.rng, p[1], H as i32, &at) else { return false };
+        let Some(blocks) = shared::kinoko::huge(red, &mut self.rng, p[1], self.world.plafond(), &at) else { return false };
         self.world.set(p, AIR, 0);
         for (q, nb, m) in blocks {
             self.set_tree_block(place(q), nb, m);
@@ -157,7 +157,7 @@ impl Server {
         let world = &self.world;
         let place = |q: [i32; 3]| [p[0] + q[0], p[1] + q[1], p[2] + q[2]];
         let at = |q: [i32; 3]| if q == [0, 0, 0] { Cell::Air } else { world.get(place(q)).map_or(Cell::Hard, |(b, m)| cell(b, m)) };
-        let Some(tree) = trees::build(trees::SATSUKI, &mut self.rng, p[1], H as i32, &at) else { return false };
+        let Some(tree) = trees::build(trees::SATSUKI, &mut self.rng, p[1], self.world.plafond(), &at) else { return false };
         self.world.set(p, AIR, 0);
         for s in &tree.soil {
             let w = place(*s);
@@ -282,7 +282,7 @@ impl Server {
                     let foot = [o[0] + 6 + (2 * i as i32 + 1 - kinds.len() as i32) * 6, o[1], o[2] + 28];
                     let world = &self.world;
                     let at = |q: [i32; 3]| world.get([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]]).map_or(Cell::Hard, |(b, m)| cell(b, m));
-                    let Some(tree) = trees::build(kind, &mut self.rng, foot[1], H as i32, &at) else { continue };
+                    let Some(tree) = trees::build(kind, &mut self.rng, foot[1], self.world.plafond(), &at) else { continue };
                     for q in &tree.leaves {
                         self.world.set([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]], tree.leaf_at([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]]), woods::LEAF_WILD);
                     }
@@ -771,7 +771,7 @@ impl Server {
                         for z in 5..8 {
                             let p = [o[0] + x, o[1] + y, o[2] + z];
                             if let (TSUTA, m) = get(p) {
-                                changes.extend(shared::tsuta::spread(&get, p, m, &mut self.rng, 0, H as i32));
+                                changes.extend(shared::tsuta::spread(&get, p, m, &mut self.rng, 0, shared::chunk::H as i32));
                             }
                         }
                     }

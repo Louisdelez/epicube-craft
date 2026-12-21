@@ -26,7 +26,7 @@ impl Server {
         let changes: Vec<(i32, i32)> = self.world.cubes.toits_changes.iter().filter(|k| c.toits.contains(k)).copied().collect();
         for k in changes {
             let t = self.world.toit(k.0, k.1);
-            self.clients[&id].send(ServerMsg::Toit { cx: k.0, cz: k.1, toit: t.to_vec() });
+            self.clients[&id].send(ServerMsg::Toit { cx: k.0, cz: k.1, toit: shared::cube::toit_emballer(&t) });
         }
         // La sphere voulue, du plus proche au plus loin : mesuree de nouveau quand il a bouge de plus de quatre blocs.
         let refaire = match &c.sphere {
@@ -121,17 +121,27 @@ impl Server {
         let lot = prets.len() as u16;
         for k in prets {
             let col = (k[0], k[2]);
+            let t = self.world.toit(col.0, col.1);
             if !self.clients[&id].toits.contains(&col) {
-                let t = self.world.toit(col.0, col.1);
                 let c = self.clients.get_mut(&id).unwrap();
                 c.toits.insert(col);
-                c.send(ServerMsg::Toit { cx: col.0, cz: col.1, toit: t.to_vec() });
+                c.send(ServerMsg::Toit { cx: col.0, cz: col.1, toit: shared::cube::toit_emballer(&t) });
             }
-            let data = Vec::clone(&self.world.octets_cube(k));
+            // Lot C8 : un cube tout entier au-dessus du toit n'est que de l'air, ou le client voit deja le plein ciel : il
+            // est charge ici (les corps s'y meuvent), compte comme envoye, mais ne part pas.
+            let au_ciel = k[1] * 16 > t.iter().copied().max().unwrap_or(i32::MIN);
+            let data = if au_ciel {
+                self.world.charger_cube(k);
+                None
+            } else {
+                Some(Vec::clone(&self.world.octets_cube(k)))
+            };
             let c = self.clients.get_mut(&id).unwrap();
             c.cubes.insert(k);
             let neuve = c.sent.insert(col);
-            c.send(ServerMsg::Cube { cx: k[0], cy: k[1], cz: k[2], data });
+            if let Some(data) = data {
+                c.send(ServerMsg::Cube { cx: k[0], cy: k[1], cz: k[2], data });
+            }
             // Ses creatures a leur place du moment, quand la colonne arrive.
             if neuve {
                 let c = &self.clients[&id];
@@ -177,7 +187,8 @@ mod tests {
                     cubes.push([cx, cy, cz]);
                 }
                 ServerMsg::Toit { cx, cz, toit } => {
-                    assert_eq!(toit.len(), 256);
+                    assert!(shared::cube::toit_deballer(&toit).is_some());
+                    assert!(toit.len() < 300, "le toit voyage emballe : {} octets", toit.len());
                     toits.push((cx, cz));
                 }
                 ServerMsg::CubesOublies { list } => oublis.extend(list),
@@ -215,18 +226,25 @@ mod tests {
             fini
         });
         let ici = [0, 130 / 16, 0];
-        assert_eq!(cubes[0], ici, "le cube du joueur d'abord");
+        // Le plus proche qui parte : son cube a lui est au ciel (de l'air au-dessus du toit), compte comme vu sans partir.
+        assert!(srv.clients[&1].cubes.contains(&ici));
+        assert!((cubes[0][1] - ici[1]).abs() <= 1 && cubes[0][0] == 0 && cubes[0][2] == 0, "le plus proche d'abord : {:?}", cubes[0]);
         let d = |k: &[i32; 3]| (0..3).map(|i| (k[i] - ici[i]).pow(2)).sum::<i32>();
         assert!(cubes.iter().all(|k| d(k) <= 4 * 4), "rien hors de la sphere");
-        assert!(cubes.contains(&[0, ici[1] + 2, 0]) && cubes.contains(&[0, ici[1] - 2, 0]), "au-dessus et au-dessous");
+        let vus = &srv.clients[&1].cubes;
+        assert!(vus.contains(&[0, ici[1] + 2, 0]) && vus.contains(&[0, ici[1] - 2, 0]), "au-dessus et au-dessous");
+        assert!(cubes.iter().all(|k| vus.contains(k)));
+        // Les cubes d'air au-dessus du toit comptent comme vus, mais ne partent pas.
+        let n_vus = vus.len();
+        assert!(n_vus >= cubes.len());
         assert!(!cubes.contains(&[3, ici[1] + 3, 3]), "pas les coins du cube : une sphere");
         let n = cubes.len();
         assert_eq!(n, cubes.iter().collect::<std::collections::HashSet<_>>().len(), "chaque cube une fois");
         assert!(srv.world.get([8, 130, 8]).is_some() && srv.world.get([8, 130 + 80, 8]).is_none(), "le monde ne tient que ce qui est vu");
         // Il s'en va : tout ce qu'il avait s'oublie.
         srv.clients.get_mut(&1).unwrap().pos = [8.5, 130.0 + 400.0, 8.5];
-        let (_, oublis) = tourner(&mut srv, &rx, &mut toits, |_, o| o.len() >= n);
-        assert_eq!(oublis.len(), n);
+        let (_, oublis) = tourner(&mut srv, &rx, &mut toits, |_, o| o.len() >= n_vus);
+        assert_eq!(oublis.len(), n_vus);
     }
 
     /// La mini-planete en cubes : tous ses cubes arrivent, chacun une fois, celui du joueur d'abord.
@@ -234,10 +252,25 @@ mod tests {
     fn la_mini_planete_part_en_cubes() {
         let (mut srv, rx) = serveur(shared::terre::PLANETE, [1080.5, 165.0, 120.5], 64);
         let tous = shared::planete::mini::chunks().len() * CUBES_PAYS as usize;
+        // Ceux qui partent : pas les cubes d'air au-dessus du toit de leur colonne.
+        let mut hauts = std::collections::HashMap::new();
+        for (cx, cz) in shared::planete::mini::chunks() {
+            hauts.insert((cx, cz), srv.world.toit(cx, cz).iter().copied().max().unwrap());
+        }
+        let envoyes: usize = hauts.values().map(|&h| (0..CUBES_PAYS).filter(|cy| cy * 16 <= h).count()).sum();
+        assert!(envoyes < tous * 3 / 4, "{envoyes} cubes sur {tous} : le ciel ne part pas");
         let mut toits = Vec::new();
-        let (cubes, _) = tourner(&mut srv, &rx, &mut toits, |c, _| c.len() >= tous);
+        let (cubes, _) = tourner(&mut srv, &rx, &mut toits, |c, _| c.len() >= envoyes);
         assert_eq!(cubes[0], [1080 >> 4, 165 / 16, 120 >> 4]);
-        assert_eq!(cubes.len(), tous);
+        assert_eq!(cubes.len(), envoyes);
+        assert!(cubes.iter().all(|k| k[1] * 16 <= hauts[&(k[0], k[2])]));
+        let t = std::time::Instant::now();
+        while srv.clients[&1].cubes.len() < tous && t.elapsed().as_secs() < 30 {
+            srv.tick_presence();
+            srv.clients.get_mut(&1).unwrap().batches_out = 0;
+            assert!(recu(&rx, &mut toits).0.is_empty(), "rien de plus ne part");
+        }
+        assert_eq!(srv.clients[&1].cubes.len(), tous, "tous comptent comme vus");
         assert_eq!(toits.len(), shared::planete::mini::chunks().len());
     }
 }

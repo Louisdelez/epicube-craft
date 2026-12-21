@@ -437,7 +437,7 @@ impl Server {
                 }
                 let Some((AKITABUKI, hm)) = self.world.get(head) else { return false };
                 let above = add(head, [0, 1, 0]);
-                if above[1] >= H as i32 || !self.world.get(above).is_some_and(|x| shared::fuki::room(x.0) && x.0 != FUKI) {
+                if above[1] >= self.world.plafond() || !self.world.get(above).is_some_and(|x| shared::fuki::room(x.0) && x.0 != FUKI) {
                     return false;
                 }
                 let d = shared::fuki::dir(hm);

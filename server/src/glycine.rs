@@ -46,7 +46,7 @@ impl Server {
         let world = &self.world;
         let rng = &mut self.rng;
         let get = |q: [i32; 3]| world.get(q).map_or(blocks::STONE, |x| x.0);
-        let plan = glycine::grow(get, p, age, shared::chunk::H as i32 - 1, &mut |n| rng.range(0, n.max(1) as i32) as u32);
+        let plan = glycine::grow(get, p, age, world.plafond() - 1, &mut |n| rng.range(0, n.max(1) as i32) as u32);
         if plan.is_empty() {
             return;
         }
@@ -88,7 +88,7 @@ impl Server {
                 ((s >> 33) as u32) % n.max(1)
             };
             let world = &self.world;
-            let plan = glycine::tree(|q| world.get(q).map_or(AIR, |x| x.0), root, 5, shared::chunk::H as i32 - 1, &mut rng);
+            let plan = glycine::tree(|q| world.get(q).map_or(AIR, |x| x.0), root, 5, world.plafond() - 1, &mut rng);
             for (q, b, m) in plan {
                 self.world.set(q, b, m);
             }

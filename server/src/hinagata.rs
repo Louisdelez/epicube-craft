@@ -249,7 +249,7 @@ impl Server {
             }
             for (&i, text) in &ch.c.text {
                 let i = i as usize;
-                let p = [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
+                let p = [cx * 16 + (i % 16) as i32, ch.c.y0() + (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
                 if p == pos || (0..3).any(|a| (p[a] - pos[a]).abs() > r) {
                     continue;
                 }
