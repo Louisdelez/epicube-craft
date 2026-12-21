@@ -79,12 +79,12 @@ On peut s'arrêter après chaque étape : le jeu reste entier. Les étapes 5 et 
 | Quoi | Où | Taille estimée |
 |---|---|---|
 | Le code | le dépôt, sur le disque Dev | — |
-| Les données brutes | `/Volumes/Gdisk 500to/planete/brut/` | 150 à 200 Go |
+| Les données brutes | `/Volumes/Gdisk 500to/planete/brut/` ou `/Volumes/Dev/PlaneteArchive/brut/` (à trancher, fiche 03 section 6) | **625 Go** mesurés, dont 432 Go pour le relief GEDTM30 |
 | La recette convertie | `/Volumes/Gdisk 500to/planete/recette/v1/` | 80 à 150 Go |
 | L'horizon grossier | `/Volumes/Gdisk 500to/planete/horizon/v1/` | quelques Go |
-| La copie de sécurité du brut | `/Volumes/Dev/PlaneteArchive/brut/` | 150 à 200 Go |
+| La copie de sécurité du brut | `/Volumes/Dev/PlaneteArchive/brut/` | 625 Go, ou rien si le brut y est déjà |
 
-Sur le SSD de 466 Go, il faut compter 250 à 350 Go. Aucune donnée n'entre dans git. Le détail est dans [la fiche 03](plan-terre/03-recette.md).
+L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne tient pas sur le SSD de 466 Go** avec la recette. Le conseil : le brut une seule fois sur Dev (2,7 To libres), le SSD pour la recette et l'horizon (100 à 150 Go). Aucune donnée n'entre dans git. Le détail est dans [la fiche 03](plan-terre/03-recette.md).
 
 ## Ce qui peut mal tourner
 
@@ -98,7 +98,7 @@ Sur le SSD de 466 Go, il faut compter 250 à 350 Go. Aucune donnée n'entre dans
 | **Le relief GEDTM30 déçoit** : c'est une version récente, dite « pour essai » | Cent points de contrôle (D10) ; sinon, décision 1 |
 | **Une source disparaît ou change de version** | Copie de sécurité du brut sur Dev, manifeste avec sommes de contrôle |
 | **Une licence pose problème** : Köppen-Geiger et CRUST1.0 sont incertaines, HydroRIVERS ne se distribue qu'intégrée | On écrit aux auteurs (D2) ; en attendant, des règles simples à leur place |
-| **Le SSD se remplit ou se débranche** | 250 à 350 Go sur 466 ; le jeu refuse proprement d'ouvrir la Terre si la recette manque ou ne correspond pas au manifeste |
+| **Le SSD se remplit ou se débranche** | la recette seule, 80 à 150 Go sur 466, si le brut va sur Dev ; le jeu refuse proprement d'ouvrir la Terre si la recette manque ou ne correspond pas au manifeste |
 | **Une Terre immense et vide** | Bêtes de chaque région (J1), puis le calque contenu ; trains et bateaux existants, portails vers les pays |
 | **Le service coûte cher** quand les joueurs sont nombreux | Horizon en cache web, cubes populaires en cache, essais de charge avant toute mise en ligne (J7) |
 

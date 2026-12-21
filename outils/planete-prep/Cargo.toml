@@ -1,0 +1,24 @@
+[package]
+name = "planete-prep"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# La preparation de la recette de la Terre (fiche docs/plan-terre/03-recette.md, lots D).
+# Un programme a part, hors du jeu : il ne fait pas partie de l'espace de travail du depot.
+# Les donnees vont dans EPICUBE_PLANETE (par defaut "/Volumes/Gdisk 500to/planete"), jamais dans git.
+
+# Un espace de travail a lui seul : le Cargo.toml de la racine du depot ne le connait pas.
+[workspace]
+
+[[bin]]
+name = "planete-prep"
+path = "src/main.rs"
+
+[dependencies]
+ureq = "2"
+serde_json = "1"
+libc = "0.2"
+
+[profile.release]
+opt-level = 2

@@ -10,12 +10,12 @@ Données **standard** uniquement : pas de lidar.
 
 | Calque | Source | Précision | Taille | Licence | Jeu vendu ? |
 |---|---|---|---|---|---|
-| **Relief nu des terres** | GEDTM30 v1.2 (OpenGeoHub, 2026) : arbres et bâtiments retirés | 30 m, de 65° S à 85° N | 15 à 40 Go (estimée), un seul fichier | CC BY 4.0 | oui |
-| Relief de l'Antarctique | Copernicus DEM GLO-30 (2024_1) : un modèle de surface, mais il n'y a ni forêt ni ville sur la glace | 30 m | une partie des 100 à 400 Go du total (estimée) | licence Copernicus libre | oui, avec mention |
+| **Relief nu des terres** | GEDTM30 v1.2 (OpenGeoHub, 2026) : arbres et bâtiments retirés | 30 m, de 65° S à 85° N | **432 Go** (mesurée, section 6), un seul fichier | CC BY 4.0 | oui |
+| Relief de l'Antarctique | Copernicus DEM GLO-30 (version 2021, celle du seau public ; section 6) : un modèle de surface, mais il n'y a ni forêt ni ville sur la glace | 30 m | 59 Go pour le sud de 60° S (mesurée) | licence Copernicus libre | oui, avec mention |
 | **Fonds marins** | GEBCO 2026 | 15″ (environ 450 m) | 4 Go (7 Go décompressés) | domaine public, avec conditions | oui |
 | Roche sous les glaces | BedMachine Antarctica v4, BedMachine Greenland v7 | 500 m / 150 m | 1 à 4 Go et environ 2,5 Go (estimées) | NASA, citation | oui |
 | **Niveau de la mer** | Géoïde EGM2008, grille 2,5′ (version 16 bits de GeographicLib) | environ 4,6 km, interpolation au mm | 75 Mo | gouvernement des USA | oui |
-| **Couverture du sol** | ESA WorldCover 2021 v200, 11 classes | 10 m | **117 Go**, le plus gros calque | CC BY 4.0 | oui |
+| **Couverture du sol** | ESA WorldCover 2021 v200, 11 classes | 10 m | **124 Go** (mesurée), le plus gros calque après le relief | CC BY 4.0 | oui |
 | Lacs | HydroLAKES v1.0, 1,4 million de lacs | vectoriel | 820 Mo | CC BY 4.0 | oui |
 | Rivières | HydroRIVERS v1 | vectoriel | 544 Mo | licence HydroSHEDS : seulement **dans** un produit, jamais seule | oui, intégrée au jeu |
 | Climats | Köppen-Geiger V3 (Beck et al.) | 1 km | 131 Mo | **incertaine** (CC BY ou BY-NC selon la page) | à confirmer |
@@ -37,16 +37,16 @@ Données **standard** uniquement : pas de lidar.
 
 ## 2. Combien ça pèse, et où
 
-**Moins lourd qu'annoncé dans la discussion** (on parlait de 300 Go) : le relief nu tient en un seul fichier compact.
+**Plus lourd qu'estimé.** Mesuré le 21 décembre 2026 ([section 6](#6-linventaire)) : le brut requis fait **625 Go**, dont 432 Go pour le seul fichier de GEDTM30, écrit en nombres à virgule de 4 octets. **Il ne tient pas sur le SSD** avec la recette : Louis choisit où le mettre avant D3.
 
-| Dossier | Contenu | Taille estimée |
+| Dossier | Contenu | Taille |
 |---|---|---|
-| `/Volumes/Gdisk 500to/planete/brut/` | les fichiers téléchargés, rangés par source et par version | **150 à 200 Go** |
-| `/Volumes/Gdisk 500to/planete/recette/v1/` | la recette convertie, que le jeu lit | **80 à 150 Go** |
-| `/Volumes/Gdisk 500to/planete/horizon/v1/` | les niveaux grossiers de l'horizon | quelques Go |
+| `/Volumes/Gdisk 500to/planete/brut/` | les fichiers téléchargés, rangés par source et par version | **625 Go, mesurés** (150 à 200 Go estimés avant) |
+| `/Volumes/Gdisk 500to/planete/recette/v1/` | la recette convertie, que le jeu lit | **80 à 150 Go** (estimée) |
+| `/Volumes/Gdisk 500to/planete/horizon/v1/` | les niveaux grossiers de l'horizon | quelques Go (estimée) |
 | `/Volumes/Gdisk 500to/planete/travail/` | fichiers provisoires de conversion | vidé après chaque étape |
-| `/Volumes/Dev/PlaneteArchive/brut/` | une copie de sécurité du brut | 150 à 200 Go |
-| **Total sur le SSD** (466 Go) | | **environ 250 à 350 Go** |
+| `/Volumes/Dev/PlaneteArchive/brut/` | une copie de sécurité du brut | 625 Go ; 2,70 To libres sur Dev |
+| **Total sur le SSD** (500 Go, soit 466 Gio) | | **705 à 775 Go : ne tient pas** |
 
 - **Le code reste dans le dépôt**, sur le disque Dev. **Aucune donnée n'entre dans git.**
 - **Pourquoi une copie du brut sur Dev** : les sources changent de version et les anciennes disparaissent. Sans elle, on ne pourrait plus refaire la recette v1 à l'identique.
@@ -77,8 +77,8 @@ Données **standard** uniquement : pas de lidar.
 
 | Lot | Ce qu'on fait | Dépend de | C'est fini quand |
 |---|---|---|---|
-| **D1** | Les dossiers du SSD et de l'archive, la variable `EPICUBE_PLANETE`, le programme `outils/planete-prep` vide | — | `planete-prep verifie` dit ce qui manque, sans rien écrire hors de ses dossiers |
-| **D2** | L'inventaire exact : la liste de chaque fichier, sa taille et sa somme de contrôle, lue sur les serveurs **sans rien télécharger** ; écrire aux auteurs de Köppen-Geiger et de CRUST1.0 pour la licence | D1 | le total exact est écrit dans cette fiche ; Louis a de quoi dire oui ou non |
+| **D1** (fait le 21 décembre 2026) | Les dossiers du SSD et de l'archive, la variable `EPICUBE_PLANETE`, le programme `outils/planete-prep` vide | — | `planete-prep verifie` dit ce qui manque, sans rien écrire hors de ses dossiers |
+| **D2** (fait le 21 décembre 2026 ; courriers prêts, pas envoyés) | L'inventaire exact : la liste de chaque fichier, sa taille et sa somme de contrôle, lue sur les serveurs **sans rien télécharger** ; écrire aux auteurs de Köppen-Geiger et de CRUST1.0 pour la licence | D1 | le total exact est écrit dans cette fiche ; Louis a de quoi dire oui ou non |
 | **D3** | **Après le feu vert de Louis** : le téléchargement, qu'on peut reprendre, vérifié, puis copié dans l'archive ; les lecteurs (GeoTIFF, shapefile, GDAL pour le reste) | D2 | chaque fichier a la bonne somme de contrôle ; un téléchargement coupé reprend où il s'était arrêté |
 | **D4** | Le masque terre-mer de toute la planète | D3 | une image du monde où les côtes sont justes, comparée à une carte connue |
 | **D5** | Le géoïde : le niveau de la mer à toute latitude et longitude | D3 | 10 points connus à quelques centimètres près |
@@ -88,3 +88,101 @@ Données **standard** uniquement : pas de lidar.
 | **D9** | Les petits calques (climats, roches, croûte, PREM, sommets), le manifeste et les crédits : **la recette v1 est complète** | D6, D7, D8 | le manifeste vérifie tous les fichiers ; la recette est en lecture seule |
 | **D10** | Les points de contrôle : cent lieux connus (sommets, lacs, côtes, mer Morte, fosse des Mariannes, pôles) ; des cartes du monde en images | D9 | chaque point est dans sa tolérance (sommets : exacts une fois épinglés ; relief : ±15 m ; fonds marins : ±200 m) |
 | **D11** | La pyramide de l'horizon : les niveaux grossiers du quadtree, calculés d'avance | D9, S1 | une photo de la Terre entière depuis l'espace, faite à partir de ces seules tuiles |
+
+**Les choix faits en programmant (D1 et D2) :**
+
+- `outils/planete-prep` a son propre `[workspace]` : le dépôt ne le compile pas, et le `Cargo.toml` de la racine ne change pas. Trois bibliothèques seulement : `ureq`, `serde_json`, `libc`.
+- Deux variables : `EPICUBE_PLANETE` (par défaut `/Volumes/Gdisk 500to/planete`) et `EPICUBE_PLANETE_ARCHIVE` (par défaut `/Volumes/Dev/PlaneteArchive`).
+- `planete-prep verifie` n'écrit rien. `planete-prep inventaire` n'écrit que `inventaire-v1.json` et `inventaire-v1.txt` à la racine, en passant par `travail/`.
+- Le programme refuse de lire une page de plus de 16 Mo : il ne peut pas télécharger un jeu de données par erreur.
+- Le brut se range par source et par version : `brut/gedtm30/v1.2/`, `brut/worldcover/v200-2021/`, etc. Le dossier de chaque jeu est écrit dans l'inventaire.
+- Les rangées S60 à S65 de Copernicus s'ajoutent à l'Antarctique : la bande de raccord se fait au nord de 65° S, et la péninsule Antarctique monte jusqu'à 63° S.
+
+## 6. L'inventaire
+
+> Mesuré le 21 décembre 2026 par `planete-prep inventaire`, **sans rien télécharger** : requêtes HEAD, listes des seaux S3, API publiques. La liste complète, fichier par fichier, avec taille, ETag et somme MD5 quand le serveur la donne, est dans `/Volumes/Gdisk 500to/planete/inventaire-v1.json` (résumé : `inventaire-v1.txt`). 1 Go = 10⁹ octets. Ces chiffres remplacent les estimations de la section 1.
+
+### Le total
+
+| | Octets | Go |
+|---|---|---|
+| **Requis** | **625 474 811 026** | **625,47** |
+| dont GEDTM30 seul | 432 407 644 715 | 432,41 |
+| dont tout le reste | 193 067 166 311 | 193,07 |
+| Facultatifs, en plus | 599 252 267 407 | 599,25 |
+
+Plus les sommets de Wikidata : une requête, pas un fichier ; quelques Mo. À 100 Mbit/s, le requis se télécharge en environ 14 heures.
+
+### Jeu par jeu
+
+| Jeu | Fichiers | Taille exacte (octets) | Source | Remarque |
+|---|---|---|---|---|
+| GEDTM30 v1.2, relief nu | 1 | 432 407 644 715 | [s3.opengeohub.org](https://s3.opengeohub.org/global/dtm/v1.2/gedtm_rf_m_30m_s_20060101_20151231_go_epsg.4326.3855_v1.2.tif) | COG en `Float32` ; ETag en plusieurs parties, aucune MD5 publiée ; fichier daté du 23 septembre 2026 |
+| Copernicus GLO-30, S66 à S90 | 6 996 | 58 972 231 785 | seau public [`copernicus-dem-30m`](https://registry.opendata.aws/copernicus-dem/) | version **2021** ; une MD5 par tuile |
+| Copernicus GLO-30, S60 à S65 | 48 | 124 614 902 | même seau | bande de raccord et péninsule ; une MD5 par tuile |
+| GEBCO 2026, surface des glaces | 1 | 4 241 629 269 | [dap.ceda.ac.uk](https://dap.ceda.ac.uk/bodc/gebco/global/gebco_2026/ice_surface_elevation/geotiff/gebco_2026_geotiff.zip?download=1) | MD5 publiée par le CEDA |
+| BedMachine Antarctica v4 | 1 | 1 198 815 840 | [NSIDC](https://nsidc.org/data/nsidc-0756/versions/4) | **compte NASA Earthdata** ; fichier V04.1 en netCDF-4 ; taille lue au catalogue public CMR, sans MD5 |
+| BedMachine Greenland v7 | 1 | 2 970 513 773 | [NSIDC](https://nsidc.org/data/idbmg4/versions/7) | **compte NASA Earthdata** ; netCDF-4, tous les calques ; sans MD5 |
+| Géoïde EGM2008, 2,5′ | 1 | 34 927 299 | [SourceForge](https://sourceforge.net/projects/geographiclib/files/geoids-distrib/egm2008-2_5.tar.bz2/download) | MD5 du fil RSS ; 75 Mo une fois décompressé |
+| ESA WorldCover 2021 v200 | 2 651 | 124 027 923 380 | seau public `esa-worldcover`, `v200/2021/map/` | MD5 pour 675 tuiles, ETag en plusieurs parties pour les autres ; 124 Go et non 117 |
+| HydroLAKES v1.0 | 1 | 820 295 132 | [data.hydrosheds.org](https://data.hydrosheds.org/file/hydrolakes/HydroLAKES_polys_v10_shp.zip) | aucune somme publiée |
+| HydroRIVERS v1.0 | 1 | 544 388 154 | [data.hydrosheds.org](https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_shp.zip) | aucune somme publiée |
+| Köppen-Geiger V3 | 1 | 130 618 411 | [figshare](https://ndownloader.figshare.com/files/61012822) | `koppen_geiger_tif.zip`, version corrigée de janvier 2026 ; MD5 |
+| GLiM v1.0, 0,5° | 1 | 38 670 | [epic.awi.de](https://epic.awi.de/31092/1/hartmann-moosdorf_2012.zip), lien de PANGAEA | ETag seule |
+| CRUST1.0 | 1 | 1 155 392 | [igppweb.ucsd.edu](https://igppweb.ucsd.edu/~gabi/crust1/crust1.0.tar.gz) | ETag seule |
+| PREM, table à 1 s | 1 | 14 304 | [data.earthscope.org](https://data.earthscope.org/archive/seismology/products/emc/data/PREM/PREM_1s.csv) | `PREM_1s.csv` |
+| Sommets | — | inconnue avant la requête | [query.wikidata.org](https://query.wikidata.org/) | une requête, voir plus bas |
+| **Total requis** | **9 706** | **625 474 811 026** | | |
+
+**Les facultatifs**, hors total : utiles peut-être, pas indispensables.
+
+| Jeu | Taille exacte (octets) | À quoi il servirait |
+|---|---|---|
+| GEDTM30, écart type | 566 076 302 917 | l'incertitude du relief : inutile au jeu |
+| GEDTM30, masque | 27 838 034 916 | la classe 2 marque l'eau libre |
+| GEBCO 2026, roche sous les glaces | 4 394 854 287 | BedMachine fait mieux |
+| BedMachine Greenland, roche en GeoTIFF | 846 911 424 | déjà dans le netCDF |
+| GEBCO 2026, grille des sources (TID) | 96 150 976 | quelles cases sont mesurées |
+| CRUST1.0, types de croûte | 12 887 | le type de chaque case |
+
+**Les sommets.** La requête SPARQL, écrite dans `outils/planete-prep/src/jeux.rs` :
+
+```sparql
+SELECT ?s ?nom ?coord ?alt WHERE {
+  VALUES ?classe { wd:Q8502 wd:Q207326 wd:Q8072 }   # montagne, sommet, volcan
+  ?s wdt:P31 ?classe ; wdt:P625 ?coord ; p:P2044/psv:P2044 ?v .
+  ?v wikibase:quantityAmount ?alt ; wikibase:quantityUnit wd:Q11573 .   # altitude en mètres
+  OPTIONAL { ?s rdfs:label ?nom . FILTER(LANG(?nom) = "fr") }
+}
+```
+
+- 94 126 montagnes (`Q8502`) ont des coordonnées et une altitude : un comptage, seul essai lancé.
+- Le service public coupe à 60 secondes. La recherche par sous-classes (`wdt:P279*`) n'y tient pas, et un comptage de plusieurs classes ensemble non plus. Au lot D3, on lance une classe à la fois.
+
+### Ce qui change depuis la section 1
+
+| Sujet | Ce qu'on croyait | Ce qu'on a lu |
+|---|---|---|
+| **GEDTM30** | 15 à 40 Go | **432 Go** : la v1.2 est en nombres à virgule de 4 octets (la v1.1 faisait 333 Go en entiers au décimètre). La page Zenodo dit toujours « première version, pour essai » |
+| Copernicus | version 2024_1 | le seau public porte la version **2021**. La 2024_1 n'est que sur le Copernicus Data Space, **avec un compte**. Selon la table de l'ESA, les versions suivantes ne touchent que la Norvège, les Pyrénées, l'Espagne, l'Arménie, l'Azerbaïdjan et la Moldavie : rien en Antarctique |
+| La péninsule Antarctique | couverte par GEDTM30 | GEDTM30 dit ne pas couvrir l'Antarctique et s'arrête à 65° S. Les rangées S60 à S65 de Copernicus sont ajoutées : 124 Mo |
+| GEBCO | domaine public, avec conditions | le CEDA, qui sert les fichiers, le met sous Open Government Licence v3, citation obligatoire. L'usage commercial reste permis |
+| **Köppen-Geiger** | licence incertaine | la page GloH2O dit maintenant **CC BY 4.0, usage commercial compris**. Le champ licence de figshare est vide. Courrier prêt pour le confirmer |
+| CRUST1.0 | licence non précisée | toujours rien sur la page. Courrier prêt |
+| PREM | IRIS | IRIS est devenu EarthScope ; l'ancienne adresse répond 403 |
+| WorldCover | 117 Go | 124,03 Go |
+| BedMachine | 1 à 4 Go et 2,5 Go | 1,20 Go et 2,97 Go. Le téléchargement demande un compte NASA Earthdata gratuit ; la taille se lit sans compte |
+
+Les deux courriers sont dans [courriers-licences.md](courriers-licences.md). **Ils ne sont pas envoyés.**
+
+### Ce que Louis tranche avant D3
+
+**Le brut ne tient pas sur le SSD.** 625 Go de brut, plus 80 à 150 Go de recette, pour un SSD de 500 Go. Trois façons de faire :
+
+| Choix | Ce qu'on fait | Ce qu'on perd |
+|---|---|---|
+| **1. Le brut sur Dev** | le brut va une seule fois dans `/Volumes/Dev/PlaneteArchive/brut/` (2,70 To libres) ; il sert d'archive et de source ; le SSD ne garde que la recette et l'horizon | une seule copie du brut au lieu de deux |
+| 2. GEDTM30 lu à distance | le fichier est un COG : le convertisseur n'en lit que les morceaux utiles, par requêtes de plage, et écrit la recette directement ; le reste du brut (193 Go) tient sur le SSD | sans copie de GEDTM30, refaire la recette v1 dépend du serveur d'OpenGeoHub |
+| 3. Un SSD plus grand | 2 To : tout tient, comme prévu | l'achat |
+
+**Conseil : le choix 1.** Le but de l'archive est de garder des sources qui disparaissent ; une seule copie sur Dev le remplit. La recette, seule à être lue par le jeu, reste sur le SSD rapide.
