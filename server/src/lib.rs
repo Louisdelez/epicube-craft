@@ -135,6 +135,8 @@ mod fonctions;
 mod geant;
 #[cfg(test)]
 mod temoin;
+#[cfg(test)]
+mod vieux_mondes;
 mod admin;
 
 use glam::DVec3 as Vec3;
