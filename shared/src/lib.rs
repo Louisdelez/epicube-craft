@@ -13,6 +13,7 @@ pub mod blocks;
 pub mod nettaigyo;
 pub mod panda;
 pub mod chunk;
+pub mod cube;
 pub mod commands;
 pub mod copper;
 pub mod craft;

@@ -27,6 +27,12 @@ pub struct Chunk {
     pub art: std::collections::BTreeMap<u32, u64>,
     /// L'ecrit des blocs qui en portent un (le texte d'un panneau kanban, voir `kanban`), range de meme.
     pub text: std::collections::BTreeMap<u32, String>,
+    /// Lot C2 du plan de la Terre : le rang du premier cube de la colonne (la case y = 16 * bas est la couche 0 des
+    /// indices). 0 pour une colonne de pays, generee entiere ; une colonne de monde cubique (voir `cube`) commence
+    /// ou elle veut, et ne garde que les cubes charges.
+    pub bas: i32,
+    /// Les cubes charges, par rang depuis `bas` (un par tranche) : tous pour une colonne de pays.
+    pub presents: Vec<bool>,
 }
 
 impl Default for Chunk {
@@ -37,7 +43,7 @@ impl Default for Chunk {
 
 impl Chunk {
     pub fn new() -> Self {
-        Chunk { b: Sections::filled(VOL, 0), m: Sections::filled(VOL, 0), art: Default::default(), text: Default::default() }
+        Chunk { b: Sections::filled(VOL, 0), m: Sections::filled(VOL, 0), art: Default::default(), text: Default::default(), bas: 0, presents: vec![true; H / 16] }
     }
 
     /// n° 109 : la memoire qu'il occupe, a peu pres.

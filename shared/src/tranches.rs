@@ -139,6 +139,39 @@ impl<T: Copy + PartialEq> Sections<T> {
         self.parts.len()
     }
 
+    /// Lot C2 du plan de la Terre : la tranche `s` seule, telle qu'elle est rangee (partagee, sans copie) : un cube
+    /// sorti de sa colonne.
+    pub fn tranche(&self, s: usize) -> Sections<T> {
+        Sections { parts: vec![self.parts[s].clone()] }
+    }
+
+    /// Remplace la tranche `s` par l'unique tranche de `t` (partagee, sans copie).
+    pub fn poser_tranche(&mut self, s: usize, t: &Sections<T>) {
+        assert_eq!(t.parts.len(), 1, "une seule tranche");
+        self.parts[s] = t.parts[0].clone();
+    }
+
+    /// `n` tranches uniformes a `v`, ajoutees devant (sous la colonne) : les indices des cases existantes avancent
+    /// de `n * SECTION`.
+    pub fn ajouter_devant(&mut self, n: usize, v: T) {
+        self.parts.splice(0..0, std::iter::repeat_n(Part::Uniform([v; 16]), n));
+    }
+
+    /// `n` tranches uniformes a `v`, ajoutees derriere (au-dessus de la colonne).
+    pub fn ajouter_derriere(&mut self, n: usize, v: T) {
+        self.parts.extend(std::iter::repeat_n(Part::Uniform([v; 16]), n));
+    }
+
+    /// Retire les `n` premieres tranches (le bas de la colonne).
+    pub fn retirer_devant(&mut self, n: usize) {
+        self.parts.drain(..n);
+    }
+
+    /// Retire les `n` dernieres tranches (le haut de la colonne).
+    pub fn retirer_derriere(&mut self, n: usize) {
+        self.parts.truncate(self.parts.len() - n);
+    }
+
     /// Les plages de valeurs egales, dans l'ordre des cases : `f(valeur, longueur)`. Une tranche uniforme est une
     /// seule plage (deux plages voisines peuvent avoir la meme valeur : a l'appelant de les joindre).
     pub fn runs(&self, mut f: impl FnMut(T, usize)) {
