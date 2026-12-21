@@ -184,7 +184,7 @@ La numérotation suit celle des USA (X1 à X30).
 
 **Les choix faits en programmant (étape 2 : M1, M2, M5, M6, M8, M14) :**
 
-- **M1.** La palette est écrite en tête de `client/src/pixel_suisse_terre.rs`. Les dix textures témoins sont le calcaire jaune, la molasse taillée, le gneiss, le marbre blanc poli, l'ardoise noire, la tuile plate, le toit de cuivre vert, le sgraffito, le madrier noirci et les tavillons. **Louis ne les a pas encore jugées.**
+- **M1.** La palette est écrite en tête de `client/src/pixel_suisse_terre.rs`. Les dix textures témoins sont le calcaire jaune, la molasse taillée, le gneiss, le marbre blanc poli, l'ardoise noire, la tuile plate, le toit de cuivre vert, le sgraffito, le madrier noirci et les tavillons. **Louis les a approuvées le 21 décembre 2026** : le reste des textures suisses se dessine dans ce style.
 - **M2.** Dix-neuf familles de pierre et de bois pour bâtir. Chacune a sa recette à l'établi : le crépi se fait à la chaux, la tuile plate avec des briques, le cuivre vert avec des lingots de cuivre. Les pierres taillées passent aussi chez le tailleur.
 - **M5.** Le lait reçoit la présure à l'établi. Le chaudron de cuivre en fait du caillé, et la presse une meule fraîche. La cave affine la meule suivant l'horloge du monde, même quand personne n'est là : jeune à 1 jour, mi-vieille à 4, vieille à 12. Le sel ajoute 4 jours. Une meule oubliée durcit, mais ne se perd pas.
 - **M6.** Les montres se montent pièce par pièce sur l'établi d'horloger : ressort, rouage, échappement, cadran, boîtier, verre de cristal, puis le mouvement. Il y en a trois : de poche, à lune, à répétition. Chacune porte le nom de celui qui l'a faite. L'horloge de clocher donne le signal à l'heure choisie, et l'automate refait son geste.

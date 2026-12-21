@@ -69,7 +69,7 @@ On peut s'arrêter après chaque étape : le jeu reste entier.
 1. ~~**F1** : figer l'empreinte des USA.~~ Fait.
 2. ~~**F2 à F6** : rendre commun ce qui ne l'était pas, et ouvrir une Suisse nue.~~ Fait.
 3. ~~**A1 à A3** : le relief et les contrées.~~ Fait. **Premier moment pour juger l'idée en jeu** : est-ce qu'on a le vertige ? Les photos de l'étape 2 attendent l'avis de Louis.
-4. ~~**M1** : dix textures témoins.~~ Faites ; elles attendent d'être jugées avant qu'on dessine le reste (étape 3).
+4. ~~**M1** : dix textures témoins.~~ Faites, et approuvées par Louis le 21 décembre 2026.
 5. **Étape 3** : la montagne entière.
 
 ## Ce qui peut mal tourner
