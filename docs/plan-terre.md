@@ -79,12 +79,11 @@ On peut s'arrêter après chaque étape : le jeu reste entier. Les étapes 5 et 
 | Quoi | Où | Taille estimée |
 |---|---|---|
 | Le code | le dépôt, sur le disque Dev | — |
-| Les données brutes | `/Volumes/Gdisk 500to/planete/brut/` ou `/Volumes/Dev/PlaneteArchive/brut/` (à trancher, fiche 03 section 6) | **625 Go** mesurés, dont 432 Go pour le relief GEDTM30 |
+| Les données brutes | `/Volumes/Dev/PlaneteArchive/brut/` (tranché le 21 décembre 2026 : une seule copie, sur Dev) | **625 Go** mesurés, dont 432 Go pour le relief GEDTM30 |
 | La recette convertie | `/Volumes/Gdisk 500to/planete/recette/v1/` | 80 à 150 Go |
 | L'horizon grossier | `/Volumes/Gdisk 500to/planete/horizon/v1/` | quelques Go |
-| La copie de sécurité du brut | `/Volumes/Dev/PlaneteArchive/brut/` | 625 Go, ou rien si le brut y est déjà |
 
-L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne tient pas sur le SSD de 466 Go** avec la recette. Le conseil : le brut une seule fois sur Dev (2,7 To libres), le SSD pour la recette et l'horizon (100 à 150 Go). Aucune donnée n'entre dans git. Le détail est dans [la fiche 03](plan-terre/03-recette.md).
+L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne tient pas sur le SSD de 466 Go** avec la recette. Tranché le 21 décembre 2026 : le brut une seule fois sur Dev (2,7 To libres), le SSD pour la recette, l'horizon et les fichiers de travail. Aucune donnée n'entre dans git. Le détail est dans [la fiche 03](plan-terre/03-recette.md).
 
 ## Ce qui peut mal tourner
 

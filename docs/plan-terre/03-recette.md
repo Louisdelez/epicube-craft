@@ -186,3 +186,14 @@ Les deux courriers sont dans [courriers-licences.md](courriers-licences.md). **I
 | 3. Un SSD plus grand | 2 To : tout tient, comme prévu | l'achat |
 
 **Conseil : le choix 1.** Le but de l'archive est de garder des sources qui disparaissent ; une seule copie sur Dev le remplit. La recette, seule à être lue par le jeu, reste sur le SSD rapide.
+
+**Tranché le 21 décembre 2026 : le choix 1.** Louis laisse les deux disques à la répartition du projet. Le disque Dev a 2,5 Tio libres, le SSD 466 Gio.
+
+| Disque | Ce qu'il garde | Taille |
+|---|---|---|
+| Dev, `/Volumes/Dev/PlaneteArchive/brut/` | le brut, une seule copie : archive et source de la conversion | 625 Go |
+| SSD, `/Volumes/Gdisk 500to/planete/recette/v1/` | la recette convertie, la seule que lit le jeu | 80 à 150 Go |
+| SSD, `/Volumes/Gdisk 500to/planete/horizon/v1/` | l'horizon grossier | quelques Go |
+| SSD, `/Volumes/Gdisk 500to/planete/travail/` | les fichiers intermédiaires de la conversion, effacés à la fin | jusqu'à 200 Go |
+
+Le dossier `/Volumes/Gdisk 500to/planete/brut/` reste vide. Le téléchargement (D3) attend toujours le feu vert de Louis sur le chiffre : 625,47 Go.
