@@ -2156,6 +2156,9 @@ pub struct App {
     pub(crate) place: String,
     world: World,
     dirty: HashSet<(i32, i32)>,
+    /// Sur la planete, les chunks de la bande d'air au bord des faces a remplir de nouveau du reflet de la face voisine
+    /// (`shared::planete::mini::reflet`) : le bord d'une face se dessine et s'eclaire alors sans couture.
+    miroirs: HashSet<(i32, i32)>,
     /// Chunks a reconstruire tout de suite (un bloc y a change).
     urgent: HashSet<(i32, i32)>,
     /// Fils de travail du maillage, et numero du monde en cours (les resultats d'un autre monde sont ignores).
@@ -2751,6 +2754,7 @@ impl App {
             place: String::new(),
             world: World { chunks: HashMap::new(), planete: false },
             dirty: HashSet::new(),
+            miroirs: HashSet::new(),
             urgent: HashSet::new(),
             sections: HashMap::new(),
             since: HashMap::new(),
@@ -3359,6 +3363,7 @@ impl App {
                             }
                         }
                         self.world.chunks.insert((cx, cz), Arc::new(c));
+                        self.a_refleter(cx, cz);
                         // La lumiere deborde sur les voisins : on les reconstruit aussi, leur lumiere recalculee.
                         for dz in -1..=1 {
                             for dx in -1..=1 {
@@ -4546,10 +4551,65 @@ impl App {
         }
     }
 
+    /// Sur la planete, le chunk (cx, cz) vient d'arriver ou de changer : les reflets qui en dependent sont a refaire.
+    fn a_refleter(&mut self, cx: i32, cz: i32) {
+        use shared::planete::mini;
+        if !self.world.planete {
+            return;
+        }
+        if mini::chunk_sur_face(cx, cz) {
+            if let Some(v) = mini::refletes_par().get(&(cx, cz)) {
+                self.miroirs.extend(v.iter().copied());
+            }
+        } else {
+            self.miroirs.insert((cx, cz));
+        }
+    }
+
+    /// Remplit les chunks de la bande d'air au bord des faces de ce qu'ils refletent de la face voisine (4 ms au plus
+    /// par image), puis fait refaire les chunks d'a cote, leur lumiere comprise.
+    fn refleter(&mut self) {
+        use shared::planete::mini;
+        if !self.world.planete || self.miroirs.is_empty() {
+            return;
+        }
+        let t = Instant::now();
+        let keys: Vec<(i32, i32)> = self.miroirs.iter().copied().collect();
+        for key in keys {
+            if t.elapsed() > Duration::from_millis(4) {
+                break;
+            }
+            self.miroirs.remove(&key);
+            let mut c = Chunk::new();
+            for (k, src) in mini::reflet(key.0, key.1).into_iter().enumerate() {
+                let Some((sx, sz)) = src else { continue };
+                let Some(s) = self.world.chunks.get(&(sx >> 4, sz >> 4)) else { continue };
+                let (lx, lz) = (k % 16, k / 16);
+                let (fx, fz) = ((sx & 15) as usize, (sz & 15) as usize);
+                for y in 0..H {
+                    let (si, di) = (idx(fx, y, fz), idx(lx, y, lz));
+                    let b = s.b[si];
+                    if b != AIR {
+                        c.b[di] = b;
+                        c.m[di] = s.m[si];
+                    }
+                }
+            }
+            self.world.chunks.insert(key, Arc::new(c));
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    self.dirty.insert((key.0 + dx, key.1 + dz));
+                    self.light.remove(&(key.0 + dx, key.1 + dz));
+                }
+            }
+        }
+    }
+
     fn block_change(&mut self, pos: [i32; 3], b: B, m: u8) {
         // Ce qui arrive dans la case d'un bloc qui y glissait le remplace.
         self.slides.remove(&pos);
         let key = (pos[0] >> 4, pos[2] >> 4);
+        self.a_refleter(key.0, key.1);
         let Some(c) = self.world.chunks.get_mut(&key) else { return };
         let c = Arc::make_mut(c);
         if !(0..H as i32).contains(&pos[1]) {
@@ -7274,6 +7334,7 @@ impl App {
             }
         }
 
+        self.refleter();
         let start = Instant::now();
         // n° 30 : l'envoi a la carte prend au plus un quart de l'image (entre 0,25 et 2 ms) ; 6 ms quand beaucoup de
         // chunks attendent (arrivee dans le monde, teleportation).
@@ -7282,7 +7343,10 @@ impl App {
             // Resultat d'un autre monde, ou d'un chunk decharge entre-temps : il ne sert plus.
             if done.epoch == self.epoch && self.world.chunks.contains_key(&done.key) {
                 if let Some(m) = done.mesh {
-                    gfx.upload(done.key, &m);
+                    // Sur la planete, la bande d'air au bord des faces ne se dessine pas : elle ne fait que refleter.
+                    if !self.world.planete || shared::planete::mini::chunk_sur_face(done.key.0, done.key.1) {
+                        gfx.upload(done.key, &m);
+                    }
                     // Des tranches ont change ici pendant ce maillage : on les refait, avec la lumiere d'ici.
                     let redo = self.since.remove(&done.key).unwrap_or(0);
                     if !m.light.is_empty() && (redo == 0 || !self.light.contains_key(&done.key)) {
@@ -7328,7 +7392,8 @@ impl App {
                 if let Some(mut m) = mesh::mesh_sections(&chunks, key.0, key.1, tints.as_ref(), Some(lights), mask) {
                     m.packed = Some(gfx::pack(&m, key.0 as f32 * 16.0, key.1 as f32 * 16.0));
                     // n° 2 : refait plusieurs fois par tranches, le chunk repart en entier (ses sommets en trop s'en vont).
-                    if gfx.upload_sections(key, &m, mask) {
+                    let dessine = !self.world.planete || shared::planete::mini::chunk_sur_face(key.0, key.1);
+                    if dessine && gfx.upload_sections(key, &m, mask) {
                         self.urgent.insert(key);
                     }
                     if self.mesher.busy(key) {

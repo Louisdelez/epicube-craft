@@ -43,13 +43,81 @@ pub enum Projection {
     Nowell,
     /// La projection quadratique de Google S2.
     Quadratique,
+    /// L'equiangulaire, pliee pres des aretes (`plier`) : les rangees de blocs y arrivent a angle droit, et passent
+    /// d'une face a l'autre tout droit, sans cassure.
+    Raccordee,
+}
+
+/// La largeur de la bande ou `plier` courbe les rangees, en parametre de face (la face va de -1 a 1).
+pub const BANDE: f64 = 0.5;
+/// L'exposant qui eteint le pli aux huit coins du cube, ou trois faces se rejoignent et ou aucune rangee ne peut
+/// arriver a angle droit sur les deux aretes a la fois.
+pub const COINS: i32 = 16;
+
+/// La forme du pli en travers de la bande : `t` va de 0 (sur l'arete) a 1 (le bord interieur de la bande). Pente 1 sur
+/// l'arete, nulle au bord interieur ; au-dela de l'arete (`t < 0`), une droite, pour lire la face voisine sans cassure.
+fn bosse(t: f64) -> f64 {
+    if t < 0.0 {
+        t
+    } else if t < 1.0 {
+        t * (1.0 - t) * (1.0 - t)
+    } else {
+        0.0
+    }
+}
+
+/// De combien la rangee `s` doit pencher en arrivant sur une arete pour la couper a angle droit (le biais de
+/// l'equiangulaire la : sin(pi s / 2) / 2), eteint vers les coins.
+///
+/// Pres d'un coin, l'autre pli etire deja la rangee en travers de l'arete (de `etirement`) : la pente l'est d'autant,
+/// pour que l'angle droit tienne jusqu'aux abords du coin.
+fn pente(s: f64) -> f64 {
+    (s * std::f64::consts::FRAC_PI_2).sin() * 0.5 * (1.0 - s.abs().min(1.0).powi(COINS)) * etirement(s)
+}
+
+/// De combien le pli de l'arete voisine etire, sur l'arete, la rangee qui la traverse au parametre `s`.
+fn etirement(s: f64) -> f64 {
+    1.0 + COINS as f64 * 0.5 * BANDE * bosse((1.0 - s.abs()) / BANDE)
+}
+
+/// Le pli de la projection raccordee : les parametres (a, b) d'une case, en parametres de l'equiangulaire. Les aretes
+/// restent en place, point par point ; pres d'elles, chaque rangee qui les traverse se courbe un peu pour arriver a
+/// angle droit. Hors de la bande, rien ne bouge.
+pub fn plier(a: f64, b: f64) -> (f64, f64) {
+    let ta = (1.0 - a.abs()) / BANDE;
+    let tb = (1.0 - b.abs()) / BANDE;
+    (a - pente(a) * BANDE * bosse(tb), b - pente(b) * BANDE * bosse(ta))
+}
+
+/// L'inverse de `plier`, par la methode de Newton (le pli est petit : trois ou quatre pas suffisent).
+pub fn deplier(a2: f64, b2: f64) -> (f64, f64) {
+    let (mut a, mut b) = (a2, b2);
+    for _ in 0..30 {
+        let (fa, fb) = plier(a, b);
+        let (ra, rb) = (fa - a2, fb - b2);
+        if ra * ra + rb * rb < 1e-30 {
+            break;
+        }
+        let h = 1e-7;
+        let (pa, pb) = (plier(a + h, b), plier(a - h, b));
+        let (qa, qb) = (plier(a, b + h), plier(a, b - h));
+        let (j11, j21) = ((pa.0 - pb.0) / (2.0 * h), (pa.1 - pb.1) / (2.0 * h));
+        let (j12, j22) = ((qa.0 - qb.0) / (2.0 * h), (qa.1 - qb.1) / (2.0 * h));
+        let det = j11 * j22 - j12 * j21;
+        if det.abs() < 1e-300 {
+            break;
+        }
+        a -= (j22 * ra - j12 * rb) / det;
+        b -= (j11 * rb - j21 * ra) / det;
+    }
+    (a, b)
 }
 
 /// La projection de la planete, choisie par les mesures du lot P1 : les blocs les plus carres (voir la fiche 01).
-pub const PROJECTION: Projection = Projection::Equiangulaire;
+pub const PROJECTION: Projection = Projection::Raccordee;
 
 impl Projection {
-    pub const TOUTES: [Projection; 4] = [Projection::Gnomonique, Projection::Equiangulaire, Projection::Nowell, Projection::Quadratique];
+    pub const TOUTES: [Projection; 5] = [Projection::Gnomonique, Projection::Equiangulaire, Projection::Nowell, Projection::Quadratique, Projection::Raccordee];
 
     pub fn nom(self) -> &'static str {
         match self {
@@ -57,6 +125,7 @@ impl Projection {
             Projection::Equiangulaire => "équiangulaire",
             Projection::Nowell => "Nowell",
             Projection::Quadratique => "quadratique (S2)",
+            Projection::Raccordee => "équiangulaire raccordée",
         }
     }
 
@@ -65,7 +134,7 @@ impl Projection {
     fn axe(self, t: f64) -> f64 {
         match self {
             Projection::Gnomonique | Projection::Nowell => t,
-            Projection::Equiangulaire => (t * std::f64::consts::FRAC_PI_4).tan(),
+            Projection::Equiangulaire | Projection::Raccordee => (t * std::f64::consts::FRAC_PI_4).tan(),
             Projection::Quadratique => {
                 // S2 : s de 0 a 1, u = (4s² - 1) / 3 au-dela de la moitie, en miroir en deca.
                 let s = (t + 1.0) * 0.5;
@@ -88,6 +157,10 @@ impl Projection {
                 )
                 .normalize()
             }
+            Projection::Raccordee => {
+                let (a, b) = plier(a, b);
+                (fc.c + fc.u * self.axe(a) + fc.v * self.axe(b)).normalize()
+            }
             _ => (fc.c + fc.u * self.axe(a) + fc.v * self.axe(b)).normalize(),
         }
     }
@@ -103,6 +176,10 @@ impl Projection {
         match self {
             Projection::Gnomonique => (f, gu, gv),
             Projection::Equiangulaire => (f, gu.atan() / std::f64::consts::FRAC_PI_4, gv.atan() / std::f64::consts::FRAC_PI_4),
+            Projection::Raccordee => {
+                let (a, b) = deplier(gu.atan() / std::f64::consts::FRAC_PI_4, gv.atan() / std::f64::consts::FRAC_PI_4);
+                (f, a, b)
+            }
             Projection::Quadratique => (f, inverse_quadratique(gu), inverse_quadratique(gv)),
             Projection::Nowell => {
                 let d = d.normalize();
@@ -198,6 +275,40 @@ pub fn mesurer(p: Projection, n: usize) -> Mesure {
     m
 }
 
+/// La pire cassure des rangees de blocs en passant une arete, en degres : sur chacune des 12 aretes, en `n` points, on
+/// compare la direction d'une rangee qui arrive sur l'arete et celle de la rangee qui en repart sur la face voisine.
+/// `hors_coins` : on laisse de cote cette part de chaque arete, a ses deux bouts (0 : l'arete entiere).
+pub fn cassure(p: Projection, n: usize, hors_coins: f64) -> f64 {
+    let h = 1e-6;
+    let mut pire = 0.0f64;
+    for f in 0..6 {
+        for k in 0..n {
+            let s = -1.0 + (k as f64 + 0.5) / n as f64 * 2.0;
+            if s.abs() > 1.0 - hors_coins {
+                continue;
+            }
+            for (sa, sb, ab) in [(1.0, s, true), (-1.0, s, true), (s, 1.0, false), (s, -1.0, false)] {
+                let d0 = p.direction(f, sa, sb);
+                // La rangee qui arrive, prise juste avant l'arete, vers dehors.
+                let dedans = if ab { p.direction(f, sa - sa.signum() * h, sb) } else { p.direction(f, sa, sb - sb.signum() * h) };
+                let ta = (d0 - dedans).normalize();
+                // La face voisine : la ou l'on tombe un rien plus loin.
+                let (g, a2, b2) = p.case((d0 + ta * 1e-9).normalize());
+                if g == f {
+                    continue;
+                }
+                let sur_a = (a2.abs() - 1.0).abs() < (b2.abs() - 1.0).abs();
+                let (a2, b2) = if sur_a { (a2.signum(), b2) } else { (a2, b2.signum()) };
+                let depart = p.direction(g, a2, b2);
+                let suite = if sur_a { p.direction(g, a2 - a2.signum() * h, b2) } else { p.direction(g, a2, b2 - b2.signum() * h) };
+                let tb = (suite - depart).normalize();
+                pire = pire.max(ta.dot(tb).clamp(-1.0, 1.0).acos().to_degrees());
+            }
+        }
+    }
+    pire
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,23 +368,54 @@ mod tests {
     #[test]
     #[ignore]
     fn mesures_des_grilles() {
-        println!("| Projection | Taille | Côtés (pire rapport) | Angle (pire écart) | Angle hors des 8 coins | Surfaces (plus grande / plus petite) |");
-        println!("|---|---|---|---|---|---|");
+        println!("| Projection | Taille | Côtés (pire rapport) | Angle (pire écart) | Angle hors des 8 coins | Surfaces (plus grande / plus petite) | Cassure aux arêtes | Cassure hors des 10 % des bouts |");
+        println!("|---|---|---|---|---|---|---|---|");
         for p in Projection::TOUTES {
             for (nom, n) in [("mini-planète (240)", 240), ("Terre (limite, 4 000)", 4000)] {
                 let m = mesurer(p, n);
-                println!("| {} | {nom} | {:.3} | {:.1}° | {:.1}° | {:.3} |", p.nom(), m.cotes, m.angle_deg, m.angle_hors_coins_deg, m.surfaces);
+                println!("| {} | {nom} | {:.3} | {:.1}° | {:.1}° | {:.3} | {:.1}° | {:.1}° |", p.nom(), m.cotes, m.angle_deg, m.angle_hors_coins_deg, m.surfaces, cassure(p, 400, 0.0), cassure(p, 400, 0.1));
             }
         }
     }
 
-    /// La projection choisie est celle dont les cases sont les plus carrees, d'abord par leurs cotes.
+    /// La projection choisie fait passer les rangees de blocs d'une face a l'autre sans cassure : moins d'un degre et demi sur
+    /// les 80 % du milieu de chaque arete (au lieu de 49° pour l'equiangulaire), tandis que ses cases restent proches
+    /// de celles de l'equiangulaire.
     #[test]
-    fn la_projection_choisie_a_les_cases_les_plus_carrees() {
-        let choisie = mesurer(PROJECTION, 240);
-        for p in Projection::TOUTES {
-            let m = mesurer(p, 240);
-            assert!(choisie.cotes <= m.cotes + 1e-9, "{p:?} a des cases plus carrees : {m:?} contre {choisie:?}");
+    fn la_projection_choisie_passe_les_aretes_sans_cassure() {
+        assert!(cassure(Projection::Equiangulaire, 200, 0.2) > 40.0);
+        let c = cassure(PROJECTION, 200, 0.2);
+        assert!(c < 1.5, "cassure de {c}°");
+        let m = mesurer(PROJECTION, 240);
+        assert!(m.cotes < 1.8 && m.surfaces < 2.0, "{m:?}");
+    }
+
+    /// Le pli garde les aretes en place, point par point, et reste dans la face.
+    #[test]
+    fn le_pli_garde_les_aretes() {
+        for k in 0..=200 {
+            let s = -1.0 + k as f64 * 0.01;
+            for (a, b) in [(1.0, s), (-1.0, s), (s, 1.0), (s, -1.0)] {
+                let (a2, b2) = plier(a, b);
+                assert!((a2 - a).abs() < 1e-12 && (b2 - b).abs() < 1e-12, "{a} {b} -> {a2} {b2}");
+            }
+            for t in 0..=200 {
+                let (a2, b2) = plier(s, -1.0 + t as f64 * 0.01);
+                assert!(a2.abs() <= 1.0 + 1e-12 && b2.abs() <= 1.0 + 1e-12);
+            }
         }
+    }
+}
+
+
+#[cfg(test)]
+mod meme_pli_dans_le_shader {
+    /// Le shader du jeu courbe la planete avec le meme pli : memes nombres des deux cotes.
+    #[test]
+    fn le_shader_plie_pareil() {
+        let wgsl = include_str!("../../../client/src/shader.wgsl");
+        assert!(wgsl.contains(&format!("const BANDE: f32 = {:?};", super::BANDE)), "BANDE du shader");
+        assert!(wgsl.contains(&format!("let etirement = 1.0 + {:.1} * 0.5 * BANDE", super::COINS as f64)), "COINS du shader");
+        assert_eq!(super::COINS, 16, "le shader eteint le pli par x^16 (x8 * x8)");
     }
 }

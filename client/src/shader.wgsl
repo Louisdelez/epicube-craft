@@ -50,13 +50,35 @@ var<private> sans_courbe: bool = false;
 
 // Un point du monde plat de la planete a sa place sur la boule (comme `shared::planete::mini::monde`) : sa face, ses
 // deux parametres d'angles egaux, et la distance au centre en `y`.
+// Le pli de la grille pres des aretes (`shared::planete::grille::plier`, memes nombres) : les rangees de blocs y
+// arrivent a angle droit et passent d'une face a l'autre sans cassure.
+const BANDE: f32 = 0.5;
+fn bosse(t: f32) -> f32 {
+    if (t < 0.0) {
+        return t;
+    }
+    if (t < 1.0) {
+        return t * (1.0 - t) * (1.0 - t);
+    }
+    return 0.0;
+}
+fn pente(s: f32) -> f32 {
+    let x2 = min(abs(s), 1.0) * min(abs(s), 1.0);
+    let x4 = x2 * x2;
+    let x8 = x4 * x4;
+    let etirement = 1.0 + 16.0 * 0.5 * BANDE * bosse((1.0 - abs(s)) / BANDE);
+    return sin(s * 1.57079633) * 0.5 * (1.0 - x8 * x8) * etirement;
+}
+
 fn courbe(p: vec3<f32>) -> vec3<f32> {
     let n = u.planete.y;
     let s = u.planete.z;
     let f = clamp(round((p.x - n * 0.5) / s), 0.0, 5.0);
     let q = 0.78539816;
-    let a = tan(((p.x - f * s) / n * 2.0 - 1.0) * q);
-    let b = tan((p.z / n * 2.0 - 1.0) * q);
+    let a0 = (p.x - f * s) / n * 2.0 - 1.0;
+    let b0 = p.z / n * 2.0 - 1.0;
+    let a = tan((a0 - pente(a0) * BANDE * bosse((1.0 - abs(b0)) / BANDE)) * q);
+    let b = tan((b0 - pente(b0) * BANDE * bosse((1.0 - abs(a0)) / BANDE)) * q);
     var d: vec3<f32>;
     switch (i32(f)) {
         case 0: { d = vec3<f32>(1.0, b, a); }

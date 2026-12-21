@@ -90,26 +90,29 @@ On y va avec `EPICUBE_DEMO=planete`, ou en jeu avec `/executer dans planete run 
 
 ### Les mesures de P1
 
-Quatre façons de gonfler le cube, mesurées sur une face (toutes les faces sont pareilles), avec `cargo test -p shared mesures_des_grilles -- --ignored --nocapture`. La « Terre » est la limite continue (4 000 cases par côté suffisent : les chiffres ne bougent plus).
+Cinq façons de gonfler le cube, mesurées sur une face (toutes les faces sont pareilles), avec `cargo test -p shared mesures_des_grilles -- --ignored --nocapture`. La « Terre » est la limite continue (4 000 cases par côté suffisent : les chiffres ne bougent plus). La **cassure** est l'angle dont tourne une rangée de blocs en passant d'une face à l'autre.
 
-| Projection | Taille | Côtés (pire rapport) | Angle (pire écart à 90°) | Surfaces (plus grande / plus petite) |
-|---|---|---|---|---|
-| gnomonique | mini-planète (240) | 1,411 | 30,0° | 5,153 |
-| gnomonique | Terre | 1,414 | 30,0° | 5,194 |
-| **équiangulaire** | **mini-planète (240)** | **1,410** | **30,0°** | **1,410** |
-| **équiangulaire** | **Terre** | **1,414** | **30,0°** | **1,414** |
-| Nowell | mini-planète (240) | 1,721 | 30,0° | 1,320 |
-| Nowell | Terre | 1,731 | 30,0° | 1,333 |
-| quadratique (S2) | mini-planète (240) | 1,437 | 30,0° | 2,075 |
-| quadratique (S2) | Terre | 1,442 | 30,0° | 2,095 |
+| Projection | Taille | Côtés (pire rapport) | Angle (pire écart à 90°) | Surfaces (plus grande / plus petite) | Cassure aux arêtes, hors des 10 % des bouts |
+|---|---|---|---|---|---|
+| gnomonique | Terre | 1,414 | 30,0° | 5,194 | 56,4° |
+| équiangulaire | mini-planète (240) | 1,410 | 30,0° | 1,410 | 54,5° |
+| équiangulaire | Terre | 1,414 | 30,0° | 1,414 | 54,5° |
+| Nowell | Terre | 1,731 | 30,0° | 1,333 | 46,9° |
+| quadratique (S2) | Terre | 1,442 | 30,0° | 2,095 | 55,2° |
+| **équiangulaire raccordée** | **mini-planète (240)** | **1,639** | **37,4°** | **1,845** | **10,4°** |
+| **équiangulaire raccordée** | **Terre** | **1,642** | **37,0°** | **1,846** | **10,4°** |
 
-**Choix : l'équiangulaire.** Ses blocs sont les plus carrés (côtés au pire 1,41 pour 1), et leurs surfaces varient peu (1,41 au pire). Nowell a des surfaces un peu plus égales, mais des blocs bien plus allongés (1,73). L'angle de 30° est le même partout : aux 8 coins du cube, trois faces se rejoignent, donc les coins des cases y font 120° au lieu de 90°. Aucune grille faite d'un cube n'y échappe. Sur la Terre, ces 8 coins seront posés en mer (fiche 04).
+**Premier choix, puis révision après l'essai en jeu.** L'équiangulaire avait les blocs les plus carrés. Mais en marchant, Louis a vu les arêtes : toutes ces grilles cassent les rangées de blocs en passant d'une face à l'autre, de 0° au milieu de l'arête jusqu'à 60° au coin. Les blocs penchent d'un côté sur une face, de l'autre sur la voisine. **Cette cassure ne dépend pas de la taille** : elle serait la même sur la Terre.
+
+**Choix : l'équiangulaire raccordée** (`grille::plier`). C'est l'équiangulaire, pliée doucement dans une bande près de chaque arête (la moitié extérieure de la face) : chaque rangée qui traverse une arête y arrive à angle droit, et repart tout droit sur la face voisine. Cassure : 0° sur les 70 % du milieu de chaque arête, 1,3° à 80 %, 10° à 90 %. Le reste de la déformation est poussé vers les 8 coins du cube, là où trois faces se rejoignent et où aucune grille ne peut l'éviter. Sur la Terre, ces coins seront posés en mer (fiche 04). Sur la mini-planète, le pli se fait sur 60 blocs ; sur la Terre, sur 2 500 km : il y est imperceptible.
+
+**Le bord de chaque face lit la voisine.** Le jeu remplit la bande d'air autour de chaque face avec les colonnes de la face voisine (`mini::reflet`) : le bord d'une face se dessine, s'éclaire et cache ses faces de bloc comme si la voisine continuait sans couture.
 
 ### L'état des lots
 
 | Lot | État | Où |
 |---|---|---|
-| **P1** | Fait. Aller-retour à moins d'un millimètre sur un million de points pour chaque projection ; les 8 coins où trois faces se rejoignent ; un essai vérifie que la projection choisie a les cases les plus carrées. | `shared/src/planete/grille.rs` |
+| **P1** | Fait. Aller-retour à moins d'un millimètre sur un million de points pour chaque projection ; les 8 coins où trois faces se rejoignent ; un essai vérifie que la projection choisie passe les arêtes sans cassure, et que le shader plie la grille avec les mêmes nombres. | `shared/src/planete/grille.rs` |
 | **P2** | Fait. Un corps qui avance tout droit passe quatre arêtes et revient à moins d'un mètre de son départ. Passer une arête ne tourne pas le regard (écart sous un millionième de radian). Au-delà d'une arête, on lit la case voisine sur la boule. | `shared/src/planete/mini.rs` (`traverser`, `bloc`) |
 | **P3** | Fait. Monde n° 6, `planete`, hors du tirage des pays : roche, terre, herbe, sable, mer, et un cœur de bedrock sous 48 m. Le serveur envoie la planète entière (six faces et leur anneau d'air). Les empreintes du Japon, des USA et de la Suisse sont inchangées. | `shared/src/terre.rs`, `server/src/lib.rs` |
 | **P4** | Fait. La caméra est posée à sa place sur la boule ; le haut est celui du lieu. Le regard garde sa pente, même en altitude, où un pas de côté couvre plus d'espace qu'un pas vers le haut. Passer une arête n'a aucun à-coup (photo 4). | `client/src/lib.rs` (rendu, `update_player`) |
@@ -124,4 +127,4 @@ Les photos sont dans `/Volumes/Dev/atelier-epicube/planete/`.
 - **La visée** suit une ligne droite du monde plat. Au sol, à 5 blocs, l'écart est invisible ; de très haut, le bloc visé n'est plus tout à fait sous la croix.
 - **Les lampes portées** n'éclairent pas sur la planète, et l'ordre de l'eau translucide est approximatif.
 - **Les dessins 3D des extensions** sont dans le monde plat et se courbent comme les blocs. Par exemple, le faisceau de la mini-carte sur le lieu d'une mort part maintenant du centre de la boule.
-- **Les arêtes vues de près** : là où deux faces se touchent, les colonnes se rejoignent en biais, jusqu'à 30° aux 8 coins (la mesure de P1).
+- **Les 8 coins du cube** : à moins d'un dixième d'arête d'un coin, les rangées cassent encore (jusqu'à 10°, puis 60° sur le coin même), et les blocs y sont en losange. C'est inévitable avec un cube ; sur la Terre, ces coins seront en mer.

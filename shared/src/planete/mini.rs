@@ -78,6 +78,43 @@ pub fn bloc(p: [i32; 3]) -> Option<[i32; 3]> {
     Some([g * PAS + i, p[1], j])
 }
 
+/// Ce chunk du monde plat est-il sur une face (et non dans la bande d'air qui l'entoure) ?
+pub fn chunk_sur_face(cx: i32, cz: i32) -> bool {
+    sur_face(cx * 16, cz * 16)
+}
+
+/// Un chunk de la bande d'air au bord d'une face reflete la face voisine : pour chacune de ses 256 colonnes (dans
+/// l'ordre z * 16 + x), la colonne de face qu'on y lit vraiment, s'il y en a une. Le jeu le remplit de ces colonnes pour
+/// dessiner et eclairer le bord d'une face comme si la voisine continuait sans couture.
+pub fn reflet(cx: i32, cz: i32) -> Vec<Option<(i32, i32)>> {
+    (0..256)
+        .map(|k| {
+            let (x, z) = (cx * 16 + k % 16, cz * 16 + k / 16);
+            bloc([x, 0, z]).filter(|q| sur_face(q[0], q[2])).map(|q| (q[0], q[2]))
+        })
+        .collect()
+}
+
+/// Pour chaque chunk de face, les chunks de la bande d'air qui en refletent des colonnes : a refaire quand il change.
+pub fn refletes_par() -> &'static std::collections::HashMap<(i32, i32), Vec<(i32, i32)>> {
+    static T: std::sync::OnceLock<std::collections::HashMap<(i32, i32), Vec<(i32, i32)>>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let mut t: std::collections::HashMap<(i32, i32), Vec<(i32, i32)>> = std::collections::HashMap::new();
+        for (cx, cz) in chunks() {
+            if chunk_sur_face(cx, cz) {
+                continue;
+            }
+            let mut sources: Vec<(i32, i32)> = reflet(cx, cz).into_iter().flatten().map(|(x, z)| (x >> 4, z >> 4)).collect();
+            sources.sort_unstable();
+            sources.dedup();
+            for s in sources {
+                t.entry(s).or_default().push((cx, cz));
+            }
+        }
+        t
+    })
+}
+
 /// Le passage d'une face a l'autre d'un corps (joueur, bete, objet) sorti de la sienne.
 #[derive(Clone, Copy, Debug)]
 pub struct Passage {
@@ -252,6 +289,26 @@ mod tests {
                 let y1 = t.lacet(yaw);
                 let d1 = repere(t.pos) * DVec3::new(y1.sin(), 0.0, y1.cos());
                 assert!(d0.normalize().angle_between(d1.normalize()) < 1e-6, "face {f} ({i}, {j})");
+            }
+        }
+    }
+
+    /// La bande d'air au bord d'une face reflete la voisine : sa premiere rangee est la rangee du bord de la face
+    /// voisine, et chaque chunk de face au bord a des reflets.
+    #[test]
+    fn la_bande_reflete_la_face_voisine() {
+        // Face 2 (le haut), juste au-dela de son bord a = +1 : la face 0, sur son bord.
+        let r = reflet(2 * PAS / 16 + COTE / 16, 7);
+        let (x, _) = r[0].expect("un reflet");
+        assert_eq!(face_de_x(x as f64), 0);
+        assert!(x == 0 || x == COTE - 1 || r[0].unwrap().1 == 0 || r[0].unwrap().1 == COTE - 1, "{:?}", r[0]);
+        let t = refletes_par();
+        for f in 0..6 {
+            let x0 = f * PAS / 16;
+            for k in 0..COTE / 16 {
+                for c in [(x0, k), (x0 + COTE / 16 - 1, k), (x0 + k, 0), (x0 + k, COTE / 16 - 1)] {
+                    assert!(t.get(&c).is_some_and(|v| !v.is_empty()), "{c:?}");
+                }
             }
         }
     }
