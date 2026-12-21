@@ -12828,6 +12828,8 @@ pub fn run() {
             shell.shelf = Some(skinlib::Shelf::open(shell.account.as_ref().map(|a| a.token.clone())));
             shell.field = 1;
         }
+        // La mini-planete se joue pour de vrai : la souris est capturee et le jeu se met en pause comme d'habitude.
+        Some("planete") => {}
         Some(_) => shell.showcase = true,
         None => {}
     }
