@@ -1294,6 +1294,8 @@ impl World {
         if p[1] < 0 || p[1] >= H as i32 {
             return None;
         }
+        // La mini-planete : juste au-dela d'une arete, on lit la face voisine.
+        let p = if shared::terre::planete(self.dim) && !shared::planete::mini::sur_face(p[0], p[2]) { shared::planete::mini::bloc(p)? } else { p };
         let c = self.chunks.get(&key_of(p))?;
         let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
         Some((c.c.b[i], c.c.m[i]))
@@ -1340,6 +1342,7 @@ impl World {
         if p[1] < 1 || p[1] >= H as i32 {
             return false;
         }
+        let Some(p) = (if shared::terre::planete(self.dim) && !shared::planete::mini::sur_face(p[0], p[2]) { shared::planete::mini::bloc(p) } else { Some(p) }) else { return false };
         self.encoded.remove(&key_of(p));
         let Some(c) = self.chunks.get_mut(&key_of(p)) else { return false };
         let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);

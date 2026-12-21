@@ -19,6 +19,14 @@ struct U {
     right: vec4<f32>,  // xyz = la droite de la camera, w = la portee des nuages
     up: vec4<f32>,     // xyz = le haut de la camera
     lampes: array<vec4<f32>, 4>, // les lampes-tempete portees : xyz = leur place, w = leur force (0 : aucune)
+    // La planete ronde (`shared::planete`) : x = 1 sur la boule, y = le cote d'une face en blocs, z = d'une face a
+    // la suivante dans le monde plat.
+    planete: vec4<f32>,
+    plan_sun: vec4<f32>, // xyz = la direction du soleil dans l'espace (le jour de chaque point de la boule)
+    // Le repere du joueur sur la boule (l'est, le haut, le nord) : la voute du ciel y est tournee.
+    plan_x: vec4<f32>,
+    plan_y: vec4<f32>,
+    plan_z: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -36,6 +44,39 @@ struct U {
 // La profondeur des blocs opaques, pour l'eau (groupe 1, ordinateur seulement).
 @group(1) @binding(0) var scene_depth: texture_2d<f32>;
 @group(1) @binding(1) var near_samp: sampler;
+
+// Le ciel est deja autour de la camera, dans l'espace : `vertex` ne le courbe pas.
+var<private> sans_courbe: bool = false;
+
+// Un point du monde plat de la planete a sa place sur la boule (comme `shared::planete::mini::monde`) : sa face, ses
+// deux parametres d'angles egaux, et la distance au centre en `y`.
+fn courbe(p: vec3<f32>) -> vec3<f32> {
+    let n = u.planete.y;
+    let s = u.planete.z;
+    let f = clamp(round((p.x - n * 0.5) / s), 0.0, 5.0);
+    let q = 0.78539816;
+    let a = tan(((p.x - f * s) / n * 2.0 - 1.0) * q);
+    let b = tan((p.z / n * 2.0 - 1.0) * q);
+    var d: vec3<f32>;
+    switch (i32(f)) {
+        case 0: { d = vec3<f32>(1.0, b, a); }
+        case 1: { d = vec3<f32>(-1.0, b, -a); }
+        case 2: { d = vec3<f32>(a, 1.0, b); }
+        case 3: { d = vec3<f32>(a, -1.0, -b); }
+        case 4: { d = vec3<f32>(-a, b, 1.0); }
+        default: { d = vec3<f32>(a, b, -1.0); }
+    }
+    return normalize(d) * p.y;
+}
+
+// La lumiere du jour en ce point : la meme partout, sauf sur la planete, ou chaque point a son heure.
+fn jour_ici(wpos: vec3<f32>) -> f32 {
+    if (u.planete.x < 0.5) {
+        return u.params.x;
+    }
+    let sn = dot(normalize(wpos), u.plan_sun.xyz);
+    return 0.3 + 0.7 * clamp(sn * 3.0 + 0.5, 0.0, 1.0);
+}
 
 const NEAR: f32 = 0.08;
 const FAR: f32 = 100000000.0;
@@ -269,13 +310,17 @@ fn vs_sky(
     @location(4) tint: vec4<f32>,
 ) -> VO {
     let code = anim_code(light);
+    sans_courbe = true;
+    let boule = u.planete.x > 0.5;
     var p = pos;
     var c = color;
     var t = tint;
-    if (code == DOME_LOW) {
-        c = vec4<f32>(u.horizon.rgb, 1.0);
-    } else if (code == DOME_HIGH) {
-        c = vec4<f32>(u.zenith.rgb, 1.0);
+    if (code == DOME_LOW || code == DOME_HIGH) {
+        c = vec4<f32>(select(u.zenith.rgb, u.horizon.rgb, code == DOME_LOW), 1.0);
+        // Sur la planete, la voute suit le haut du joueur.
+        if (boule) {
+            p = u.plan_x.xyz * pos.x + u.plan_y.xyz * pos.y + u.plan_z.xyz * pos.z;
+        }
     } else if (code == STAR || code == ORB) {
         p = vec3<f32>(pos.x * u.sky.x - pos.y * u.sky.y, pos.x * u.sky.y + pos.y * u.sky.x, pos.z);
         if (code == STAR) {
@@ -283,7 +328,7 @@ fn vs_sky(
             let tw = 0.75 + 0.25 * sin(u.cam.w * 2.0 + i);
             c.a = c.a * u.sky.z * tw;
             // Sous l'horizon, l'etoile ne se voit pas.
-            if (p.y < -0.05 * 95.0) {
+            if (select(p.y, dot(p, u.plan_y.xyz), boule) < -0.05 * 95.0) {
                 c.a = 0.0;
             }
         } else {
@@ -348,6 +393,15 @@ fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, 
     } else if (light.w > 0.3) {
         p.x += sin(t * 1.6 + pos.x * 1.3 + pos.z * 1.7 + pos.y) * 0.05;
         p.z += sin(t * 1.3 + pos.x * 1.1 - pos.z * 1.5) * 0.05;
+    }
+    // Sur la planete, tout ce qui est dans le monde plat se courbe ici ; les nuages, a plat, ne s'y montrent pas.
+    if (u.planete.x > 0.5 && !sans_courbe) {
+        if (code == CLOUD) {
+            var o: VO;
+            o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+            return o;
+        }
+        p = courbe(p);
     }
     var o: VO;
     o.pos = u.view_proj * vec4<f32>(p, 1.0);
@@ -588,7 +642,7 @@ fn tex_raw(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 
 // G21 : le fondu du chunk ou tombe ce point (1 hors des chunks : le ciel, les entites sans eclairage).
 fn fade(i: VO) -> f32 {
-    if (i.light.z > 0.5) {
+    if (i.light.z > 0.5 || u.planete.x > 0.5) {
         return 1.0;
     }
     let c = vec2<i32>(floor(i.wpos.xz / 16.0)) & vec2<i32>(511);
@@ -661,7 +715,7 @@ fn shade(i: VO, t: vec4<f32>, sunlit: f32) -> vec3<f32> {
         return base;
     }
     // Le ciel eclaire avec sa propre teinte (bleutee la nuit), les torches en orange chaud.
-    var sky = gamma(pow(0.8, 15.0 * (1.0 - i.light.x * u.params.x))) * u.sun.rgb;
+    var sky = gamma(pow(0.8, 15.0 * (1.0 - i.light.x * jour_ici(i.wpos)))) * u.sun.rgb;
     // Les ombres du soleil n'otent que sa part directe : le ciel eclaire encore l'ombre.
     sky *= 1.0 - u.fx.z * 0.5 * (1.0 - sunlit);
     let blk = gamma(pow(0.8, 15.0 * (1.0 - max(i.light.y, portee(i.wpos))))) * vec3<f32>(1.0, 0.85, 0.62);
@@ -1048,7 +1102,7 @@ fn fs_trans(i: VO) -> @location(0) vec4<f32> {
             a = clamp(mix(0.3, 0.96, k), a * 0.6, 1.0);
             // L'ecume : la ou l'eau est a peine profonde, des bulles qui vont et viennent.
             let foam = (1.0 - smoothstep(0.0, 0.3, deep)) * (0.55 + 0.45 * sin(u.cam.w * 2.0 + i.wpos.x * 3.0 + i.wpos.z * 2.3));
-            col = mix(col, vec3<f32>(0.92, 0.95, 0.97) * max(u.params.x, 0.25), foam * 0.45 * (1.0 - fg));
+            col = mix(col, vec3<f32>(0.92, 0.95, 0.97) * max(jour_ici(i.wpos), 0.25), foam * 0.45 * (1.0 - fg));
             a = max(a, foam * 0.7);
         }
     }

@@ -163,6 +163,7 @@ pub mod recueil;
 pub mod registre;
 pub mod portail;
 pub mod terre;
+pub mod planete;
 pub mod betes;
 pub mod metiers;
 pub mod villages;

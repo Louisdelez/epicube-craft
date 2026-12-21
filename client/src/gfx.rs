@@ -393,6 +393,14 @@ pub struct Uniforms {
     pub up: [f32; 4],
     /// Les lampes-tempete portees les plus proches : leur place, leur force (0 a 1 ; 0 : aucune).
     pub lampes: [[f32; 4]; 4],
+    /// La planete ronde : 1 sur la boule, le cote d'une face, d'une face a la suivante (`shared::planete::mini`).
+    pub planete: [f32; 4],
+    /// La direction du soleil dans l'espace, sur la planete.
+    pub plan_sun: [f32; 4],
+    /// Le repere du joueur sur la boule : l'est, le haut, le nord (la voute du ciel y est tournee).
+    pub plan_x: [f32; 4],
+    pub plan_y: [f32; 4],
+    pub plan_z: [f32; 4],
 }
 
 impl Default for Uniforms {
@@ -416,6 +424,11 @@ impl Default for Uniforms {
             right: [1.0, 0.0, 0.0, 0.0],
             up: [0.0, 1.0, 0.0, 0.0],
             lampes: [[0.0; 4]; 4],
+            planete: [0.0; 4],
+            plan_sun: [0.0, 1.0, 0.0, 0.0],
+            plan_x: [1.0, 0.0, 0.0, 0.0],
+            plan_y: [0.0, 1.0, 0.0, 0.0],
+            plan_z: [0.0, 0.0, 1.0, 0.0],
         }
     }
 }
@@ -1141,6 +1154,11 @@ impl Sight {
         // Plans normalises : la distance d'un point au plan se compare alors a un rayon.
         let planes = frustum(view_proj).map(|p| p / p.truncate().length().max(1e-6));
         Sight { planes, margin }
+    }
+
+    /// Tout se voit (la planete : le monde plat y est courbe par le shader).
+    pub fn tout() -> Sight {
+        Sight { planes: [glam::Vec4::W; 6], margin: 0.0 }
     }
 
     /// La boule de centre `c` et de rayon `r` touche-t-elle le champ ?
@@ -4530,14 +4548,17 @@ impl Gfx {
             }
         }
         // Chunks visibles : seuls ceux qui coupent la pyramide de vue sont dessines, du plus proche au plus lointain.
-        let planes = frustum(&Mat4::from_cols_array_2d(&u.view_proj));
+        // Sur la planete, le monde plat est courbe par le shader : sa pyramide de vue ne dit rien des chunks, tout se
+        // dessine (la mini-planete est petite).
+        let boule = u.planete[0] > 0.5;
+        let planes = if boule { [glam::Vec4::W; 6] } else { frustum(&Mat4::from_cols_array_2d(&u.view_proj)) };
         let _ = fwd;
         // Les tranches qu'on peut voir a travers les grottes, depuis celle de la camera : refaites quand la camera
         // change de tranche ou qu'un maillage arrive. Hors du monde (au-dessus, en dessous, dans un chunk pas
         // encore maille), tout se voit.
         crate::prof::mark("gpu:grottes");
         let start = ((cam.x / 16.0).floor() as i32, (cam.y / 16.0).floor() as i32, (cam.z / 16.0).floor() as i32);
-        let cull = self.cave_culling && (0..SECTIONS as i32).contains(&start.1) && self.meshes.contains_key(&(start.0, start.2));
+        let cull = self.cave_culling && !boule && (0..SECTIONS as i32).contains(&start.1) && self.meshes.contains_key(&(start.0, start.2));
         // n° 13 : la camera change de tranche : refaite tout de suite. Seuls des maillages sont arrives : refaite par
         // le fil des grottes, l'image garde la precedente (les chunks arrives depuis s'y voient en entier).
         if let Some(w) = self.cave_worker.as_mut() {
@@ -4737,7 +4758,7 @@ impl Gfx {
                 occ.prev = None;
             }
         }
-        let hiz = self.pano.is_none() && self.occ.as_ref().is_some_and(|o| o.wanted);
+        let hiz = self.pano.is_none() && !boule && self.occ.as_ref().is_some_and(|o| o.wanted);
         if let Some(occ) = self.occ.as_mut().filter(|_| hiz) {
             occ.fit(&self.device, &self.targets.depth_tex, &self.targets.depth);
             let ready = occ.prev.filter(|p| p.1.distance(cam) < 8.0 && !occ_range.is_empty() && boxes.len() == occ_range.len());

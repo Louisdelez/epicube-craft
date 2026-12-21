@@ -2,7 +2,7 @@
 
 > Avant de toucher à la vraie Terre, on prouve l'idée sur une planète de 150 m de rayon : on en fait le tour à pied, on ne marche jamais la tête en bas, on passe les arêtes du cube sans rien sentir. Tout ce qui est risqué pour le joueur se voit ici en quelques minutes.
 >
-> Constats relevés dans le code au commit `da81a319`, le 21 décembre 2026. Rien n'est programmé.
+> Constats relevés dans le code au commit `da81a319`, le 21 décembre 2026. Les lots P1 à P7 sont programmés le même jour : voir la section 6.
 
 ## 1. L'idée qui rend tout possible : une grille locale « Y en haut », cousue
 
@@ -83,3 +83,45 @@ Le lot P1 les mesure toutes à la taille de la mini-planète **et** à celle de 
 | **P7** | Le soleil vu d'une boule : une moitié de jour, une moitié de nuit, et l'ombre des colonnes dans le repère local | P5 | photo : la ligne jour-nuit traverse la planète ; à minuit sous ses pieds, le joueur voit le ciel de nuit |
 
 **À la fin de P7, premier moment pour juger l'idée en jeu.** Faire le tour de la planète en deux minutes, passer les coins, creuser, construire une maison sur une arête. Si quelque chose gêne, c'est ici qu'on le corrige, avant les 6 371 km.
+
+## 6. Ce qui est fait (21 décembre 2026)
+
+On y va avec `EPICUBE_DEMO=planete`, ou en jeu avec `/executer dans planete run tp @s 1080 175 120` (triche permise). On arrive au milieu de la face du haut.
+
+### Les mesures de P1
+
+Quatre façons de gonfler le cube, mesurées sur une face (toutes les faces sont pareilles), avec `cargo test -p shared mesures_des_grilles -- --ignored --nocapture`. La « Terre » est la limite continue (4 000 cases par côté suffisent : les chiffres ne bougent plus).
+
+| Projection | Taille | Côtés (pire rapport) | Angle (pire écart à 90°) | Surfaces (plus grande / plus petite) |
+|---|---|---|---|---|
+| gnomonique | mini-planète (240) | 1,411 | 30,0° | 5,153 |
+| gnomonique | Terre | 1,414 | 30,0° | 5,194 |
+| **équiangulaire** | **mini-planète (240)** | **1,410** | **30,0°** | **1,410** |
+| **équiangulaire** | **Terre** | **1,414** | **30,0°** | **1,414** |
+| Nowell | mini-planète (240) | 1,721 | 30,0° | 1,320 |
+| Nowell | Terre | 1,731 | 30,0° | 1,333 |
+| quadratique (S2) | mini-planète (240) | 1,437 | 30,0° | 2,075 |
+| quadratique (S2) | Terre | 1,442 | 30,0° | 2,095 |
+
+**Choix : l'équiangulaire.** Ses blocs sont les plus carrés (côtés au pire 1,41 pour 1), et leurs surfaces varient peu (1,41 au pire). Nowell a des surfaces un peu plus égales, mais des blocs bien plus allongés (1,73). L'angle de 30° est le même partout : aux 8 coins du cube, trois faces se rejoignent, donc les coins des cases y font 120° au lieu de 90°. Aucune grille faite d'un cube n'y échappe. Sur la Terre, ces 8 coins seront posés en mer (fiche 04).
+
+### L'état des lots
+
+| Lot | État | Où |
+|---|---|---|
+| **P1** | Fait. Aller-retour à moins d'un millimètre sur un million de points pour chaque projection ; les 8 coins où trois faces se rejoignent ; un essai vérifie que la projection choisie a les cases les plus carrées. | `shared/src/planete/grille.rs` |
+| **P2** | Fait. Un corps qui avance tout droit passe quatre arêtes et revient à moins d'un mètre de son départ. Passer une arête ne tourne pas le regard (écart sous un millionième de radian). Au-delà d'une arête, on lit la case voisine sur la boule. | `shared/src/planete/mini.rs` (`traverser`, `bloc`) |
+| **P3** | Fait. Monde n° 6, `planete`, hors du tirage des pays : roche, terre, herbe, sable, mer, et un cœur de bedrock sous 48 m. Le serveur envoie la planète entière (six faces et leur anneau d'air). Les empreintes du Japon, des USA et de la Suisse sont inchangées. | `shared/src/terre.rs`, `server/src/lib.rs` |
+| **P4** | Fait. La caméra est posée à sa place sur la boule ; le haut est celui du lieu. Le regard garde sa pente, même en altitude, où un pas de côté couvre plus d'espace qu'un pas vers le haut. Passer une arête n'a aucun à-coup (photo 4). | `client/src/lib.rs` (rendu, `update_player`) |
+| **P5** | Fait. Le shader courbe chaque sommet ; l'élagage (pyramide de vue, grottes, occlusion), le terrain lointain et les ombres du soleil sont coupés sur la planète, qui est petite. Vue du ciel, la boule est entière et sans fente (photo 2). | `client/src/shader.wgsl` (`courbe`), `client/src/gfx.rs` |
+| **P6** | En partie. Les bêtes et les objets lâchés passent les arêtes (le serveur les fait sauter sur la face voisine). Restent les flèches, les blocs qui tombent, les bateaux et les wagonnets. | `server/src/lib.rs` (`planete_tick`) |
+| **P7** | Fait. Chaque point de la boule a son heure : la ligne jour-nuit la traverse (photo 5), le soleil se lève à l'est de là où l'on est (photo 6). La voûte du ciel suit le haut du joueur. Ni nuages ni pluie : leur couche est plate. | `client/src/lib.rs`, `client/src/shader.wgsl` (`jour_ici`) |
+
+Les photos sont dans `/Volumes/Dev/atelier-epicube/planete/`.
+
+### Ce qui reste approché
+
+- **La visée** suit une ligne droite du monde plat. Au sol, à 5 blocs, l'écart est invisible ; de très haut, le bloc visé n'est plus tout à fait sous la croix.
+- **Les lampes portées** n'éclairent pas sur la planète, et l'ordre de l'eau translucide est approximatif.
+- **Les dessins 3D des extensions** sont dans le monde plat et se courbent comme les blocs. Par exemple, le faisceau de la mini-carte sur le lieu d'une mort part maintenant du centre de la boule.
+- **Les arêtes vues de près** : là où deux faces se touchent, les colonnes se rejoignent en biais, jusqu'à 30° aux 8 coins (la mesure de P1).

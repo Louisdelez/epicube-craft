@@ -3750,10 +3750,12 @@ impl Server {
         self.broadcast_all(ServerMsg::PlayerJoin { id, name, account, platform }, Some(id));
         self.count_players();
         self.mod_event("join", Some(id), &[]);
-        // Aide au developpement : EPICUBE_DEMO=abime ou zenith envoie le joueur dans la dimension.
+        // Aide au developpement : EPICUBE_DEMO=abime, zenith ou planete envoie le joueur dans ce monde.
         match std::env::var("EPICUBE_DEMO").as_deref() {
             Ok("abime") => self.travel(id, 1),
             Ok("zenith") => self.travel(id, 2),
+            // EPICUBE_DEMO=planete : la mini-planete du plan Terre.
+            Ok("planete") => self.travel(id, shared::terre::PLANETE),
             _ => {}
         }
     }
@@ -3762,6 +3764,17 @@ impl Server {
         // Un regard invalide (NaN, infini) serait renvoye a tous les joueurs : il est ignore comme une position invalide.
         if !pos.iter().all(|v| v.is_finite()) || !yaw.is_finite() || !pitch.is_finite() {
             return;
+        }
+        // La mini-planete : passer une arete fait sauter le joueur d'un carre a l'autre du monde plat, mais ce n'est
+        // qu'un pas sur la boule. Le pas est cru tel quel ; la garde reprend au suivant.
+        if let Some(c) = self.clients.get_mut(&id).filter(|c| shared::terre::planete(c.dim)) {
+            use shared::planete::mini;
+            let (a, b) = (Vec3::from(c.pos), Vec3::from(pos));
+            if mini::face_de_x(a.x) != mini::face_de_x(b.x) && (mini::monde(a) - mini::monde(b)).length() <= 10.0 {
+                (c.pos, c.prev, c.yaw, c.pitch, c.moved) = (pos, pos, yaw, pitch, true);
+                c.on_ground = on_ground;
+                return;
+            }
         }
         // La garde rejoue le deplacement : a travers un mur, trop vite ou en l'air trop longtemps, le joueur
         // est renvoye ; un sol annonce sans bloc dessous n'est pas cru.
@@ -5314,6 +5327,14 @@ impl Server {
             if let Some(c) = self.clients.get_mut(&id) {
                 c.veil_t = -1.0;
             }
+            return;
+        }
+        // La mini-planete : on arrive au milieu de la face du haut.
+        if shared::terre::planete(to) {
+            use shared::planete::mini;
+            let (x, z) = (2 * mini::PAS + mini::COTE / 2, mini::COTE / 2);
+            let y = self.dessus(x, z).map_or(mini::MER + 2, |d| d.0);
+            self.move_to_dim(id, to, [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5]);
             return;
         }
         let (x, z) = self.terre_ferme(x, z);
@@ -7680,6 +7701,25 @@ impl Server {
         crate::partage::apres_tick(start.elapsed().as_secs_f32() * 1000.0);
     }
 
+    /// La mini-planete (lot P6 du plan Terre) : les creatures et les objets sortis de leur face passent sur la
+    /// voisine, comme le joueur (voir `shared::planete::mini::traverser`).
+    fn planete_tick(&mut self) {
+        use shared::planete::mini;
+        if !shared::terre::planete(self.dim) {
+            return;
+        }
+        for m in &mut self.mobs {
+            if let Some(t) = mini::traverser(m.pos) {
+                (m.pos, m.vel, m.yaw) = (t.pos, t.m * m.vel, t.lacet(m.yaw));
+            }
+        }
+        for d in &mut self.drops {
+            if let Some(t) = mini::traverser(d.pos) {
+                (d.pos, d.vel) = (t.pos, t.m * d.vel);
+            }
+        }
+    }
+
     /// Un tick de la dimension active.
     fn tick_realm(&mut self) {
         if self.frozen {
@@ -7687,6 +7727,7 @@ impl Server {
         } else {
             self.tick_sim();
         }
+        self.planete_tick();
         self.tick_presence();
     }
 
@@ -7924,7 +7965,20 @@ impl Server {
                 _ => continue,
             };
             let mut wanted: Vec<(i32, (i32, i32))> = Vec::new();
-            {
+            if shared::terre::planete(dim) {
+                // La mini-planete se charge entiere : ses six faces sont loin l'une de l'autre dans le monde plat, mais
+                // voisines sur la boule. Les plus proches sur la boule d'abord (en chunks, au carre).
+                use shared::planete::mini;
+                let c = &self.clients[&id];
+                let ici = mini::monde(Vec3::from(c.pos));
+                for key in mini::chunks() {
+                    let centre = Vec3::new(key.0 as f64 * 16.0 + 8.0, ici.length(), key.1 as f64 * 16.0 + 8.0);
+                    let d = ((mini::monde(centre) - ici).length() / 16.0).powi(2) as i32;
+                    if !c.sent.contains(&key) {
+                        wanted.push((d, key));
+                    }
+                }
+            } else {
                 let c = &self.clients[&id];
                 for dz in -view..=view {
                     for dx in -view..=view {
@@ -8003,14 +8057,14 @@ impl Server {
             if batch > 0 {
                 c.send(ServerMsg::ChunkBatch { n: batch });
             }
-            let far = (view + 2) * (view + 2);
+            let far = if shared::terre::planete(dim) { i32::MAX } else { (view + 2) * (view + 2) };
             // Les chunks trop loin s'oublient. Comptes dans la file comme tout message (`Client::send`) : le fil
             // d'ecriture les en retire, et un message non compte faisait passer la file sous zero, donc a une taille
             // immense, et le joueur etait deconnecte (« Connexion au serveur perdue » en se deplacant).
             let mut gone = Vec::new();
             c.sent.retain(|&(cx, cz)| {
-                let (dx, dz) = (cx - center.0, cz - center.1);
-                let keep = dx * dx + dz * dz <= far;
+                let (dx, dz) = ((cx - center.0) as i64, (cz - center.1) as i64);
+                let keep = dx * dx + dz * dz <= far as i64;
                 if !keep {
                     gone.push((cx, cz));
                 }
@@ -8023,7 +8077,7 @@ impl Server {
                 _ => c.send(ServerMsg::UnloadMany { list: gone.clone() }),
             }
             // n° 46 : l'anneau lointain, quand les vrais chunks ne pressent pas (rien parti ce tick, la file courte).
-            if shared::terre::jour(dim) {
+            if shared::terre::jour(dim) && !shared::terre::planete(dim) {
                 // Un chunk sorti de la vue peut avoir change pendant que le joueur l'avait : il repart au loin.
                 for k in gone {
                     c.far_sent.remove(&k);
