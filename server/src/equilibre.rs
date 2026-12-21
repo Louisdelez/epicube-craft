@@ -109,9 +109,11 @@ fn une_partie_commencee_aux_usa_va_aussi_loin() {
     // Et chaque chose des USA qui n'est pas un objet des deux rives s'y fait, sans rien devoir au Japon.
     let croises: Vec<Id> = shared::usa::recettes::liste_croisee().iter().map(|x| x.0).collect();
     let email = (shared::apport::EMAIL as Id)..(shared::apport::EMAIL as Id + 16);
+    // Ce qui vient d'un autre pays (la Suisse...) se fait chez lui.
+    let d_amerique = |id: Id| shared::apport::pays_de(id).is_none_or(|p| p == "usa");
     let voulu: Vec<String> = shared::craft::recipes()
         .iter()
-        .filter(|r| r.out >= shared::registre::PAYS && !tout.contains(&r.out) && !croises.contains(&r.out) && !email.contains(&r.out))
+        .filter(|r| r.out >= shared::registre::PAYS && d_amerique(r.out) && !tout.contains(&r.out) && !croises.contains(&r.out) && !email.contains(&r.out))
         .map(|r| name(r.out))
         .collect();
     assert!(voulu.is_empty(), "une chose des USA demande le Japon : {}", voulu.join(", "));

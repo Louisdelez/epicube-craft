@@ -19,7 +19,7 @@ pub const TAKAMA: Terre = 2;
 pub const ASTRAL: Terre = 3;
 /// Les USA : le premier pays d'apres le Japon.
 pub const USA: Terre = 4;
-/// La Suisse, encore en chantier.
+/// La Suisse.
 pub const SUISSE: Terre = 5;
 /// Les mondes que numerote la partie elle-meme (mods, paquets) : a partir d'ici.
 pub const LIBRES: Terre = crate::registre::LIBRE;
@@ -168,6 +168,8 @@ pub struct Nation {
     pub lignes: bool,
     /// Le pont avec le Japon (H16) : l'arbre du Japon qu'on y plante, et la sorte de village ou vit Manzo.
     pub pont: Option<(crate::woods::Essence, &'static str)>,
+    /// Ce que ses betes de ferme donnent a la main : le lait, la laine (voir `ferme`).
+    pub ferme: Option<&'static crate::ferme::Ferme>,
 }
 
 impl Nation {
@@ -213,6 +215,7 @@ pub const VIERGE: Nation = Nation {
     nature: Nature { oeuf: crate::mobs::CHICKEN, poissons: &[], rivage: None },
     lignes: false,
     pont: None,
+    ferme: None,
 };
 
 /// Les pays du jeu.

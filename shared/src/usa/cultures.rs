@@ -68,7 +68,8 @@ fn plage(b: B) -> Option<Plage> {
         BAMBOO | TAKENOKO => p((0.7, 1.0, 0.8), (0.5, 1.0, 0.6), "Aime la chaleur et l'eau"),
         SATOKIBI => p((0.8, 2.0, 0.0), (0.5, 2.0, 0.0), "Aime la chaleur et l'eau"),
         KOKEMOMO => p((-0.5, 0.5, 0.5), (-0.5, 0.7, 0.4), "Aime le froid"),
-        _ => None,
+        // Celles des autres pays ont leur table.
+        _ => crate::suisse::cultures::plage(b).map(|(aime, survit, dit)| Plage { aime, survit, dit }),
     }
 }
 
@@ -119,12 +120,15 @@ pub fn plant(id: Id) -> Option<B> {
         GOMBO => PLANT_GOMBO,
         ARACHIDES => PLANT_ARACHIDE,
         PATATE_DOUCE => PLANT_PATATE,
-        _ => return super::plantes::plant(id),
+        _ => return super::plantes::plant(id).or_else(|| crate::suisse::cultures::plant(id)),
     })
 }
 
 /// La graine d'une culture d'Amerique.
 pub fn graine(b: B) -> Option<Id> {
+    if let Some(g) = crate::suisse::cultures::graine(b) {
+        return Some(g);
+    }
     [GRAINS_MAIS, HARICOTS, GRAINES_COURGE, GRAINS_BLE, GRAINES_COTON, GRAINES_TOURNESOL, TOPINAMBOUR_TUBERCULE, TOMATE, PIMENT, GOMBO, ARACHIDES, PATATE_DOUCE, MYRTILLES, BAIES_CANNEBERGE, MANOOMIN, GRAINES_KUZU].into_iter().find(|g| plant(*g) == Some(b))
 }
 
@@ -152,6 +156,9 @@ pub fn recolte(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Vec<Stack> {
     if m & DOOR_UPPER != 0 {
         return vec![];
     }
+    if let Some(v) = crate::suisse::cultures::recolte(b, m, rng, fortune) {
+        return v;
+    }
     let mure = crop_stage(m) == CROP_RIPE;
     let Some(graine) = graine(b) else { return vec![] };
     if !mure {
@@ -169,6 +176,9 @@ pub fn recolte(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Vec<Stack> {
 
 /// Le composteur : les graines et les plantes d'Amerique.
 pub fn compost(id: Id) -> Option<f64> {
+    if let Some(c) = crate::suisse::cultures::compost(id) {
+        return Some(c);
+    }
     if let Some(o) = objet_de(id) {
         return Some(match id {
             GRAINS_MAIS | GRAINES_COURGE | GRAINS_BLE | GRAINES_COTON | GRAINES_TOURNESOL | BAIES_CANNEBERGE | MYRTILLES | GRAINES_KUZU | MANOOMIN => 0.3,

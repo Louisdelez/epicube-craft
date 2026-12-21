@@ -140,7 +140,7 @@ impl Server {
         let porte = [0.1, 1.2].into_iter().any(|dy| {
             let p = [to[0].floor() as i32, (to[1] + dy).floor() as i32, to[2].floor() as i32];
             world.get(p).is_some_and(|(b, _)| matches!(b, WATER | LAVA) || blocks::climbable(b))
-        });
+        }) || shared::suisse::montagne::accroche(c.held(), to, |q| world.get(q).map_or(AIR, |x| x.0));
 
         // L'air : en vol, a l'eau, a l'echelle ou au sol, rien a dire ; sinon il faut redescendre.
         if sol || porte || c.fly || c.gliding {

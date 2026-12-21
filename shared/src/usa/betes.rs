@@ -74,6 +74,9 @@ pub const BALEINE_BLANCHE: Espece = PAYS + 59;
 pub const MARTEAU_VAPEUR: Espece = PAYS + 60;
 pub const PIRATE: Espece = PAYS + 61;
 
+/// La longhorn se trait (un seau de lait du jeu) ; la toison du mouton est de la laine teinte, comme au Japon.
+pub const FERME: crate::ferme::Ferme = crate::ferme::Ferme { traite: &[VACHE], lait: |_, _| None, toison: &[] };
+
 /// La table ne fait que s'allonger : le rang d'une ligne est son numero, a partir de `PAYS`.
 pub static BETES: &[Bete] = &[
     Bete { mot: "vache_longhorn", nom: "une vache longhorn", base: mk::COW, hp: 10.0, degats: 0.0, pas: 0.95, taille: (0.45, 1.4), butin: &[(BOEUF_CRU, 1, 3), (items::LEATHER, 0, 2)], mange: &[GERBE_BLE, EPI_MAIS] },

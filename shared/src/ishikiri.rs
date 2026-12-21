@@ -40,6 +40,11 @@ fn children(fam: usize) -> &'static [usize] {
         GRES_ROUGE => &[GRES_ROUGE_TAILLE],
         CALCAIRE => &[CALCAIRE_TAILLE],
         ARDOISE_BLEUE => &[TOIT_ARDOISE],
+        CALCAIRE_JAUNE => &[CALCAIRE_JAUNE_TAILLE],
+        MOLASSE => &[MOLASSE_TAILLEE],
+        GNEISS => &[DALLES_GNEISS],
+        MARBRE_BLANC => &[MARBRE_POLI],
+        ARDOISE_NOIRE => &[TOIT_ARDOISE_NOIRE],
         SEKIEI => &[SEKIEI_PILIER, SEKIEI_SCULPTE, SEKIEI_BRIQUES],
         _ => &[],
     }

@@ -184,3 +184,9 @@ Ces points viennent de connaissances générales ou n'ont pas été confirmés p
 | **G14** | Les conteurs, les quatre quêtes et celles qui relient les pays | G10, B7 | « Le chaudron » et « L'heure de Yokohama » se jouent du début à la fin |
 | **G15** | Le carnet, les sources, les pages noires, en trois langues | G14, M11 | chaque chose suisse a sa ligne ; les pages à relire restent éteintes |
 | **G16** | Les six donjons | G7, B11, A8 | butins réglés sur ceux du Japon et des USA |
+
+
+**Les choix faits en programmant (étape 2 : G1, G2) :**
+
+- **G1.** Le bourg à arcades se fonde sur six contrées du Plateau. On y trouve une grand-rue de maisons à arcades (crépi blanc, molasse, calcaire jaune ou sgraffito, tuiles plates), une place pavée avec sa fontaine peinte et deux tilleuls, une tour de l'horloge à passage voûté, une église en calcaire jaune, des vergers de cerisiers et de pommiers, et des champs. Chaque métier a sa boutique, avec une enseigne en français. Les autres langues attendent leurs lecteurs (G11). Les maisons de l'atelier des USA ont gagné une façade à arcades (`Avant::Arcades`).
+- **G2.** Treize métiers, payés en francs d'argent, après une place de 64 numéros laissée aux USA : vacher, vigneron, guide de montagne, cristallier, chocolatier, boulanger, sculpteur, brodeuse, forestier, postier, hôtelier, fromager, horloger. Le postier tient le change : un franc vaut un koban et un dollar. Le chocolatier vend des biscômes en attendant le chocolat (M11). Le vigneron vend des plants et des pressoirs, jamais de vin. L'essai des échanges en boucle passe entre les trois pays.

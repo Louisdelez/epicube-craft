@@ -212,6 +212,10 @@ fn ville(v: &mut Vec<Recipe>) {
     add(v, &["INI", "N N", "INI"], &[('I', IRON_INGOT), ('N', COAL)], FONTE_OUVRAGEE as Id, 8);
     add(v, &["OOO", "GGG"], &[('O', GOLD_NUGGET), ('G', b(GRANITE_NOIR))], FRISE_DECO as Id, 3);
     add_any(v, &[PETROLE, GRAVEL as Id, SAND as Id], BITUME as Id, 8);
+    // L'asphalte du Jura fait la meme route lisse que le petrole (A5) ; le cristal de roche se met en bloc.
+    add_any(v, &[ASPHALTE, GRAVEL as Id, SAND as Id], BITUME as Id, 8);
+    add(v, &["CC", "CC"], &[('C', CRISTAL_ROCHE)], BLOC_CRISTAL as Id, 1);
+    add_any(v, &[BLOC_CRISTAL as Id], CRISTAL_ROCHE, 4);
     for (e, c) in [(ENSEIGNE_ROUGE, crate::dyes::RED), (ENSEIGNE_BLEUE, crate::dyes::BLUE), (ENSEIGNE_DOREE, crate::dyes::YELLOW)] {
         add(v, &["GGG", "GDG", "VVV"], &[('G', GLASS as Id), ('D', crate::dyes::dye(c)), ('V', VOLT_DUST)], e as Id, 4);
     }
@@ -358,6 +362,7 @@ pub fn cuit(id: Id) -> Option<Id> {
         x if x == MINERAI_TURQUOISE as Id => TURQUOISE,
         x if x == MINERAI_BORAX as Id => BORAX,
         x if x == CUIVRE_NATIF as Id => COPPER_INGOT,
+        x if x == OR_FILON as Id => items::GOLD_INGOT,
         x if x == GYPSE as Id || x == SABLE_GYPSE as Id => ishi::block(PLATRE) as Id,
         x if x == TERRE_ROUGE as Id => ishi::block(BRIQUE_ROUGE) as Id,
         _ => return None,
@@ -407,14 +412,15 @@ mod tests {
         let four: std::collections::HashSet<Id> = all_blocks().chain(objets()).filter_map(smelt).collect();
         let betes: std::collections::HashSet<Id> = crate::usa::betes::BETES.iter().flat_map(|b| b.butin.iter().map(|x| x.0)).collect();
         // Ce que rendent les champs et les roches, et la monnaie des marchands.
-        let sol = [TURQUOISE, BORAX, SEL, PETROLE, DOLLAR, GRAINS_MAIS, EPI_MAIS, HARICOTS, GRAINES_COURGE, COURGE_FRUIT, GRAINS_BLE, GERBE_BLE, GRAINES_COTON, COTON_FIL, GRAINES_TOURNESOL, TOPINAMBOUR_TUBERCULE, BAIES_CANNEBERGE];
+        let sol = [TURQUOISE, BORAX, SEL, PETROLE, DOLLAR, FRANC, GRAINS_MAIS, EPI_MAIS, HARICOTS, GRAINES_COURGE, COURGE_FRUIT, GRAINS_BLE, GERBE_BLE, GRAINES_COTON, COTON_FIL, GRAINES_TOURNESOL, TOPINAMBOUR_TUBERCULE, BAIES_CANNEBERGE, CRISTAL_ROCHE, QUARTZ_FUME, FLUORITE, ASPHALTE];
         // Ce qu'on cueille, ce qu'on entaille, ce que donnent la chasse et la peche (lots V4 a V7, V10 a V12).
         let cueilli = [MARTEAU_HENRY, HACHE_BUNYAN, LASSO_PECOS, BESACE_JOHNNY, FER_BALEINE, PALOURDES, ECORCE_BOULEAU, PLAN_TELEGRAPHE, BILLET, FIGUE_BARBARIE, COEUR_AGAVE, NOIX_PECAN, AVOCAT, MYRTILLES, TOMATE, PIMENT, GOMBO, ARACHIDES, PATATE_DOUCE, MANOOMIN, SEAU_SEVE, MIKAN, GRAINES_KUZU];
         let machine: std::collections::HashSet<Id> = crate::usa::machines::RECETTES.iter().map(|r| r.sort).collect();
-        for id in OBJETS..OBJETS_END {
+        let d_amerique = |id: Id| crate::apport::pays_de(id).is_none_or(|p| p == "usa");
+        for id in (OBJETS..OBJETS_END).filter(|id| d_amerique(*id)) {
             assert!(machine.contains(&id) || fait(id) || four.contains(&id) || betes.contains(&id) || sol.contains(&id) || cueilli.contains(&id), "{} est introuvable", items::name(id));
         }
-        for b in (FAUTEUIL_BASCULE..BLOCS_END).filter(|b| *b != EMPREINTE) {
+        for b in (FAUTEUIL_BASCULE..BLOCS_END).filter(|b| *b != EMPREINTE && d_amerique(*b as Id)) {
             assert!(fait(b as Id), "{}", items::name(b as Id));
         }
         for k in GRANITE_GRIS_TAILLE..=TERRE_CUITE {

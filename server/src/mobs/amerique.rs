@@ -509,7 +509,7 @@ impl crate::tour::Tour<'_> {
 
 /// Ce que laisse une creature des USA : la table de sa fiche, plus Butin ; cuit si elle brulait ; un petit, rien ; un
 /// mouton, sa laine s'il l'a.
-pub(super) fn butin(m: &Mob, looting: i32, rng: &mut Rng) -> Option<Vec<Stack>> {
+pub(crate) fn butin(m: &Mob, looting: i32, rng: &mut Rng) -> Option<Vec<Stack>> {
     let f = shared::betes::fiche(m.skin)?;
     if m.age < 0.0 {
         return Some(Vec::new());
@@ -523,7 +523,7 @@ pub(super) fn butin(m: &Mob, looting: i32, rng: &mut Rng) -> Option<Vec<Stack>> 
             (n > 0).then(|| Stack::new(id, n as u8))
         })
         .collect();
-    if m.skin == MOUTON && m.shorn <= 0.0 {
+    if (m.skin == MOUTON || shared::ferme::toison(m.skin).is_some()) && m.shorn <= 0.0 {
         v.push(Stack::new(m.fleece() as shared::items::Id, 1));
     }
     Some(v)

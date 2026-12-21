@@ -180,3 +180,23 @@ La numérotation suit celle des USA (X1 à X30).
 | **M16** | La liste des sons et musiques, puis leur pose | B13, B14, G12 | aucun son ne manque à l'essai |
 | **M17** | Inventaire créatif, recettes, recherches, traductions | M15 | tout se trouve, dans les trois langues |
 | **M18** | L'équilibre à trois pays, et la colonne « Suisse » dans la méthode des pays suivants | M17, G16 | une partie commencée en Suisse va aussi loin que les deux autres, Yomi mis à part |
+
+
+**Les choix faits en programmant (étape 2 : M1, M2, M5, M6, M8, M14) :**
+
+- **M1.** La palette est écrite en tête de `client/src/pixel_suisse_terre.rs`. Les dix textures témoins sont le calcaire jaune, la molasse taillée, le gneiss, le marbre blanc poli, l'ardoise noire, la tuile plate, le toit de cuivre vert, le sgraffito, le madrier noirci et les tavillons. **Louis ne les a pas encore jugées.**
+- **M2.** Dix-neuf familles de pierre et de bois pour bâtir. Chacune a sa recette à l'établi : le crépi se fait à la chaux, la tuile plate avec des briques, le cuivre vert avec des lingots de cuivre. Les pierres taillées passent aussi chez le tailleur.
+- **M5.** Le lait reçoit la présure à l'établi. Le chaudron de cuivre en fait du caillé, et la presse une meule fraîche. La cave affine la meule suivant l'horloge du monde, même quand personne n'est là : jeune à 1 jour, mi-vieille à 4, vieille à 12. Le sel ajoute 4 jours. Une meule oubliée durcit, mais ne se perd pas.
+- **M6.** Les montres se montent pièce par pièce sur l'établi d'horloger : ressort, rouage, échappement, cadran, boîtier, verre de cristal, puis le mouvement. Il y en a trois : de poche, à lune, à répétition. Chacune porte le nom de celui qui l'a faite. L'horloge de clocher donne le signal à l'heure choisie, et l'automate refait son geste.
+- **M8.** Piolet, crampons, corde d'alpiniste, piton, cor des Alpes. Le cor appelle les bêtes de ferme.
+- **M14.** Les douze recettes croisées existent, et l'essai vérifie que chacune demande sa matière suisse et celle de son autre pays (six avec le Japon, six avec les USA). Ce qu'elles font aujourd'hui :
+  - la montre laquée dit l'heure des trois pays ;
+  - le piolet de l'arête s'use dix fois moins ;
+  - la clochette des cimes tinte une minute avant l'orage ;
+  - la lanterne éclaire comme une lampe ;
+  - l'horloge de gare sonne chaque heure pleine, en même temps que toutes les autres ;
+  - les lunettes se portent sur la tête ;
+  - la couverture se déplie comme le sac de couchage ;
+  - le riz gratiné et le burger se mangent.
+
+  **Ce qui reste à faire :** la clochette avant l'avalanche (A13), l'horaire des trains de la montre de cheminot (G9), le secret de la boîte, les dix-huit cases du sac de guide, l'effet des lunettes sur l'éblouissement et le brouillard (A12), et la couverture qui protège du gel (A11, quand le froid existera).

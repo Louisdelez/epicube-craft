@@ -36,7 +36,7 @@ pub fn art(tile: Tile) -> Option<Art> {
     Some(barque(w::PREMIERE + k as u32, malle == 1))
 }
 
-fn mix(a: u32, b: u32, k: f32) -> u32 {
+pub(crate) fn mix(a: u32, b: u32, k: f32) -> u32 {
     let ch = |s: u32| {
         let (x, y) = (((a >> s) & 0xFF) as f32, ((b >> s) & 0xFF) as f32);
         ((x + (y - x) * k).round().clamp(0.0, 255.0) as u32) << s
@@ -50,7 +50,7 @@ pub(crate) fn trois(t: [u32; 3]) -> Gamme {
 }
 
 /// Une gamme de pierre tiree d'une couleur : `j` le joint, `d`, `a`, `b`, `c`.
-fn pierre(base: u32) -> Gamme {
+pub(crate) fn pierre(base: u32) -> Gamme {
     vec![('j', shade(base, 0.62)), ('d', shade(base, 0.82)), ('a', shade(base, 0.9)), ('b', base), ('c', shade(base, 1.22))]
 }
 
@@ -200,11 +200,11 @@ fn pousse(e: w::Essence, n: &w::Neuve) -> Art {
 // ---------------------------------------------------------------- les murs et les toits
 
 /// Les appareils, en 16 : `j` le joint, `c` l'arete claire, `a` l'arete sombre, `b` la face.
-const MOELLONS: [&str; 16] = [
+pub(crate) const MOELLONS: [&str; 16] = [
     "jjjjjjjjjjjjjjjj", "jccccccjcccccccc", "jcbbbbbjcbbbbbbb", "jcbbbbbjcbbbbbbb", "jcbbbbbjcbbbbbbb", "jcbbbbbjcbbbbbbb", "jcbbbbbjcbbbbbbb", "jaaaaaajaaaaaaaa",
     "jjjjjjjjjjjjjjjj", "cccjccccccccjccc", "bbbjcbbbbbbbjcbb", "bbbjcbbbbbbbjcbb", "bbbjcbbbbbbbjcbb", "bbbjcbbbbbbbjcbb", "bbbjcbbbbbbbjcbb", "aaajaaaaaaaajaaa",
 ];
-const BRIQUES: [&str; 16] = [
+pub(crate) const BRIQUES: [&str; 16] = [
     "jjjjjjjjjjjjjjjj", "ccccccjcccccccjc", "bbbbbbjcbbbbbbjc", "aaaaaajaaaaaaaja", "jjjjjjjjjjjjjjjj", "ccjcccccccjccccc", "bbjcbbbbbbjcbbbb", "aajaaaaaaajaaaaa",
     "jjjjjjjjjjjjjjjj", "ccccccjcccccccjc", "bbbbbbjcbbbbbbjc", "aaaaaajaaaaaaaja", "jjjjjjjjjjjjjjjj", "ccjcccccccjccccc", "bbjcbbbbbbjcbbbb", "aajaaaaaaajaaaaa",
 ];
@@ -219,6 +219,9 @@ fn mur(fam: usize, f: Tile) -> Art {
     use shared::ishi::*;
     let graine = 6000 + fam as u32 * 8;
     if let Some(a) = crate::pixel_usa_gens::mur(fam, f) {
+        return a;
+    }
+    if let Some(a) = crate::pixel_suisse_terre::mur(fam, f) {
         return a;
     }
     match fam {
@@ -244,7 +247,7 @@ fn mur(fam: usize, f: Tile) -> Art {
 }
 
 /// Le granite : un grain serre de quartz clair et de mica noir.
-fn granite(base: u32, graine: u32) -> Art {
+pub(crate) fn granite(base: u32, graine: u32) -> Art {
     let fond = art::stone(&pierre(base), N, graine);
     let mut a = fond;
     for i in 0..N * N {
@@ -261,7 +264,7 @@ fn granite(base: u32, graine: u32) -> Art {
 }
 
 /// Un gres en bancs : des couches couchees, un peu ondulees.
-fn strates(tons: &'static [u32], graine: u32) -> Art {
+pub(crate) fn strates(tons: &'static [u32], graine: u32) -> Art {
     shape(N, graine, true, move |x, y| {
         let (u, v) = (x / 32.0, y / 32.0);
         let onde = (noise2(u, v, 3, 4, graine) - 0.5) * 4.0;
@@ -276,7 +279,7 @@ fn strates(tons: &'static [u32], graine: u32) -> Art {
 }
 
 /// L'ardoise en place : des feuillets minces, presque couches.
-fn feuillets(t: [u32; 3], graine: u32) -> Art {
+pub(crate) fn feuillets(t: [u32; 3], graine: u32) -> Art {
     shape(N, graine, true, move |x, y| {
         let (u, v) = (x / 32.0, y / 32.0);
         let n = 0.6 * noise2(u, v, 2, 12, graine) + 0.4 * noise2(u, v, 5, 16, graine + 1);
@@ -286,7 +289,7 @@ fn feuillets(t: [u32; 3], graine: u32) -> Art {
 }
 
 /// Un toit d'ardoises ou de bardeaux : des rangs en quinconce, chacun a l'ombre de celui du dessus.
-fn toit(t: [u32; 3], large: f32, haut: f32, g: G, graine: u32) -> Art {
+pub(crate) fn toit(t: [u32; 3], large: f32, haut: f32, g: G, graine: u32) -> Art {
     let rangs = (32.0 / haut / 2.0).round().max(1.0) * 2.0;
     let haut = 32.0 / rangs;
     shape(N, graine, true, move |x, y| {
@@ -405,7 +408,7 @@ fn bloc(b: u32, f: Tile) -> Option<Art> {
     if f >= n.textures as Tile {
         return None;
     }
-    if let Some(a) = crate::pixel_usa_terre::bloc(b, f).or_else(|| crate::pixel_usa_gens::bloc(b, f)).or_else(|| crate::pixel_usa_legende::bloc(b, f)) {
+    if let Some(a) = crate::pixel_suisse_terre::bloc(b, f).or_else(|| crate::pixel_usa_terre::bloc(b, f)).or_else(|| crate::pixel_usa_gens::bloc(b, f)).or_else(|| crate::pixel_usa_legende::bloc(b, f)).or_else(|| crate::pixel_suisse_objets::bloc(b, f)) {
         return Some(a);
     }
     let roche = || art::stone(&vec![('d', 0x6E6E70), ('a', 0x7A7A7C), ('b', 0x868688), ('c', 0x949496)], N, 300);
@@ -877,7 +880,7 @@ pub(crate) fn pelure(t: [u32; 3]) -> Art {
 }
 
 fn objet(id: u32) -> Art {
-    if let Some(a) = crate::pixel_usa_terre::objet(id).or_else(|| crate::pixel_usa_gens::objet(id)).or_else(|| crate::pixel_usa_legende::objet(id)) {
+    if let Some(a) = crate::pixel_suisse_terre::objet(id).or_else(|| crate::pixel_usa_terre::objet(id)).or_else(|| crate::pixel_usa_gens::objet(id)).or_else(|| crate::pixel_usa_legende::objet(id)).or_else(|| crate::pixel_suisse_objets::objet(id)) {
         return a;
     }
     use ap::*;
@@ -949,10 +952,10 @@ fn barque(e: w::Essence, malle: bool) -> Art {
 mod tests {
     use super::*;
 
-    /// Toutes les textures que les blocs et les objets des USA demandent.
+    /// Toutes les textures que les blocs et les objets des USA demandent (ceux des autres pays ont leurs essais).
     fn toutes() -> Vec<(String, Tile)> {
         let mut v = Vec::new();
-        for b in ap::blocs() {
+        for b in ap::blocs().filter(|b| ap::neuf(*b).is_none_or(|n| n.pays == "usa")) {
             for m in if ap::culture_de(b) || ap::poste_de(b) || ap::haute(b) { 0..64u8 } else { 0..1 } {
                 for f in 0..6 {
                     let t = shared::blocks::tile(b, m, f);
@@ -963,7 +966,7 @@ mod tests {
             }
             v.push((shared::items::name(b), shared::items::icon(b)));
         }
-        v.extend(ap::objets().map(|id| (shared::items::name(id), shared::items::icon(id))));
+        v.extend(ap::objets().filter(|id| ap::objet_de(*id).is_none_or(|o| o.pays == "usa")).map(|id| (shared::items::name(id), shared::items::icon(id))));
         // L'ema d'une bete se peint comme ceux du Japon, dans l'atlas du jeu.
         v.retain(|x| x.1 >= ap::T_BOIS);
         v.sort_by_key(|x| x.1);

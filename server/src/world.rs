@@ -601,6 +601,8 @@ pub struct World {
     pub full: i64,
     /// Les voiles de portail qui viennent de tomber (voir `portail`).
     pub voiles_tombes: Vec<[i32; 3]>,
+    /// Les meules qui s'affinent, par case (voir `fromage`) ; gardees dans leur propre fichier.
+    pub caves: crate::fromage::Caves,
     /// G15 : la contree du monde d'un seul biome (`pays_unique`, rang dans `pays::ALL`).
     pub pays: u8,
     /// G71 : le texte du monde tatami personnalise (`couches_tatami`).
@@ -798,6 +800,7 @@ impl World {
             day: 0,
             saved_mobs: Vec::new(),
             voiles_tombes: Vec::new(),
+            caves: Default::default(),
             restored: Vec::new(),
             mob_marks: Vec::new(),
             mob_traits: Vec::new(),
@@ -852,6 +855,7 @@ impl World {
                 w.brewers = s.brewers.into_iter().collect();
                 w.hives = s.hives.into_iter().collect();
                 w.extra = s.extra;
+                w.caves = crate::fromage::lire(&d, dim);
                 // G24 : le temps passe dans les chunks, range dans `extra`.
                 for (_, v) in w.extra.iter().filter(|x| x.0 == INHABITED) {
                     let (key, t) = unpack_inhabited(*v);
@@ -1540,6 +1544,7 @@ impl World {
                 c.modified = false;
             }
         }
+        crate::fromage::ecrire(&dir, self.dim, &self.caves);
         let save = WorldSave {
             weather: self.weather,
             day: self.day,

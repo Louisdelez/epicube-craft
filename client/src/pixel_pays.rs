@@ -21,6 +21,8 @@ pub fn pixels(tile: Tile) -> Option<Vec<u8>> {
         voile(n)
     } else if let Some(n) = NATIONS.iter().find(|n| pt::icon(n.sceau) == Some(tile)) {
         sceau(n)
+    } else if let Some(a) = crate::pixel_suisse_ferme::art(tile) {
+        a
     } else {
         crate::pixel_usa::art(tile)?
     };

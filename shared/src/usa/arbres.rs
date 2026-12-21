@@ -16,7 +16,7 @@ pub fn pousse(e: Essence, quatre: bool, rng: &mut Rng) -> Option<Forme> {
         e,
         match e {
             w::SEQUOIA | w::SEQUOIA_COTIER => quatre as Forme,
-            w::CHENE_BLANC | w::DOUGLAS | w::PONDEROSA => (rng.range(0, 4) == 0) as Forme,
+            w::CHENE_BLANC | w::DOUGLAS | w::PONDEROSA | w::EPICEA | w::SAPIN_BLANC | w::SYCOMORE => (rng.range(0, 4) == 0) as Forme,
             _ => 0,
         },
     ))
@@ -53,8 +53,9 @@ pub fn large(kind: Forme) -> bool {
 pub fn portee(kind: Forme) -> i32 {
     match parts(kind) {
         (w::SEQUOIA | w::SEQUOIA_COTIER | w::DOUGLAS, 2) => 9,
-        (w::CHENE_BLANC, 1) => 8,
-        (w::PACANIER | w::MESQUITE | w::CYPRES, _) => 6,
+        (w::CHENE_BLANC, 1) | (w::SYCOMORE, _) => 8,
+        (w::PACANIER | w::MESQUITE | w::CYPRES, _) | (w::CHATAIGNIER | w::NOYER, _) => 6,
+        (w::EPICEA | w::SAPIN_BLANC, 1) => 7,
         (w::CHENE_BLANC, _) | (w::SEQUOIA, 1) => 7,
         _ => 5,
     }
@@ -78,6 +79,14 @@ pub fn taille(kind: Forme) -> (i32, i32) {
         w::CYPRES => (14, 4),
         w::CHENE_BLANC => if grand { (12, 6) } else { (8, 4) },
         w::PACANIER | w::HICKORY | w::ERABLE => (10, 4),
+        w::EPICEA => if grand { (24, 4) } else { (16, 3) },
+        w::SAPIN_BLANC => if grand { (26, 5) } else { (17, 3) },
+        w::MELEZE => (15, 3),
+        w::AROLE => (10, 3),
+        w::PIN_SYLVESTRE => (14, 3),
+        w::HETRE | w::TILLEUL | w::FRENE => (12, 4),
+        w::SYCOMORE => if grand { (14, 6) } else { (11, 4) },
+        w::CHATAIGNIER | w::NOYER => (10, 5),
         w::BOULEAU_PAPIER | w::TREMBLE => (10, 2),
         _ => (6, 3),
     }
@@ -88,7 +97,9 @@ pub fn houppier(kind: Forme) -> i32 {
     match parts(kind) {
         (w::SEQUOIA, 2) => 7,
         (w::SEQUOIA_COTIER | w::DOUGLAS, 2) => 5,
-        (w::CHENE_BLANC, 1) => 6,
+        (w::CHENE_BLANC, 1) | (w::SYCOMORE, 1) => 6,
+        (w::CHATAIGNIER | w::NOYER, _) => 4,
+        (w::MELEZE | w::PIN_SYLVESTRE, _) | (w::EPICEA, 0) => 2,
         (w::SEQUOIA | w::SEQUOIA_COTIER, 1) => 5,
         (w::BOULEAU_PAPIER | w::TREMBLE | w::PIN_LONG | w::CORNOUILLER, _) | (w::PONDEROSA | w::DOUGLAS, 1) => 2,
         _ => 3,
@@ -196,6 +207,20 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
         (w::SEQUOIA, _) => 28 + rng.range(0, 14),
         (w::SEQUOIA_COTIER, 0) => 10 + rng.range(0, 6),
         (w::SEQUOIA_COTIER, _) => 30 + rng.range(0, 16),
+        (w::EPICEA, 0) => 11 + rng.range(0, 6),
+        (w::EPICEA, _) => 18 + rng.range(0, 7),
+        (w::SAPIN_BLANC, 0) => 12 + rng.range(0, 6),
+        (w::SAPIN_BLANC, _) => 19 + rng.range(0, 8),
+        (w::MELEZE, _) => 11 + rng.range(0, 5),
+        (w::AROLE, _) => 6 + rng.range(0, 4),
+        (w::PIN_SYLVESTRE, _) => 10 + rng.range(0, 5),
+        (w::HETRE, _) => 8 + rng.range(0, 4),
+        (w::TILLEUL, _) => 8 + rng.range(0, 4),
+        (w::SYCOMORE, 0) => 7 + rng.range(0, 3),
+        (w::SYCOMORE, _) => 9 + rng.range(0, 3),
+        (w::FRENE, _) => 9 + rng.range(0, 4),
+        (w::CHATAIGNIER | w::NOYER, _) => 6 + rng.range(0, 3),
+        (w::CERISIER, _) => 4 + rng.range(0, 2),
         _ => 3 + rng.range(0, 2),
     };
     let gros = large(kind) as i32;
@@ -220,12 +245,16 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
     let sens = |rng: &mut Rng| rng.f() * std::f32::consts::TAU;
     let vers = |a: f32, r: f32| [(a.cos() * r).round() as i32, (a.sin() * r).round() as i32];
     match e {
-        w::CHENE_BLANC | w::PACANIER | w::MESQUITE => {
+        w::CHENE_BLANC | w::PACANIER | w::MESQUITE | w::CHATAIGNIER | w::NOYER | w::SYCOMORE => {
             // Un houppier large, porte par des branches qui s'ecartent.
             let (n, loin, boule, bas) = match (e, v) {
                 (w::CHENE_BLANC, 0) => (3, 2.2, (2.3, 1.7), 2),
                 (w::CHENE_BLANC, _) => (6, 4.6, (2.7, 1.9), 3),
                 (w::PACANIER, _) => (5, 3.0, (2.2, 2.2), 3),
+                (w::CHATAIGNIER, _) => (5, 3.2, (2.4, 1.9), 2),
+                (w::NOYER, _) => (4, 3.0, (2.5, 1.8), 2),
+                (w::SYCOMORE, 0) => (4, 2.6, (2.5, 2.1), 2),
+                (w::SYCOMORE, _) => (6, 4.2, (2.8, 2.2), 3),
                 _ => (4, 2.8, (2.0, 1.1), 1),
             };
             let a0 = sens(rng);
@@ -237,7 +266,7 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
             }
             c.boule(rng, [0, h, 0], boule.0 + 0.4, boule.1);
         }
-        w::POMMIER | w::MIKAN | w::AVOCATIER => {
+        w::POMMIER | w::MIKAN | w::AVOCATIER | w::CERISIER => {
             // Un verger : un fut court, une boule basse ou l'on cueille debout.
             let r = if e == w::MIKAN { 2.0 } else { 2.5 };
             c.boule(rng, [0, h, 0], r, 1.9);
@@ -246,7 +275,22 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
             c.boule(rng, [0, h - 1, 0], 3.3, 3.2);
             c.boule(rng, [0, h + 1, 0], 2.2, 1.6);
         }
-        w::HICKORY => c.boule(rng, [0, h - 3, 0], 2.7, 4.6),
+        w::HICKORY | w::FRENE => c.boule(rng, [0, h - 3, 0], 2.7, 4.6),
+        w::HETRE | w::TILLEUL => {
+            // Un dome haut et plein, presque jusqu'au pied.
+            c.boule(rng, [0, h - 3, 0], 3.4, 3.8);
+            c.boule(rng, [0, h, 0], 2.4, 1.8);
+        }
+        w::PIN_SYLVESTRE => {
+            // Un fut nu et orange, un parasol de touffes en haut.
+            let a0 = sens(rng);
+            for k in 0..5 {
+                let d = vers(a0 + k as f32 * 1.3, 2.2 + rng.f());
+                let y = h - 1 - k % 2;
+                c.branche(rng, [0, y, 0], [d[0], y + 1, d[1]], (1.7, 1.0));
+            }
+            c.boule(rng, [0, h, 0], 2.0, 1.2);
+        }
         w::BOULEAU_PAPIER | w::TREMBLE => {
             let r = if e == w::TREMBLE { 1.9 } else { 2.2 };
             c.boule(rng, [0, h - 2, 0], r, 3.4);
@@ -303,6 +347,12 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
                 (w::DOUGLAS, _) => (2, 2),
                 (w::SEQUOIA, 1) => (h / 2, 4),
                 (w::SEQUOIA_COTIER, 1) => (h * 2 / 5, 3),
+                (w::EPICEA, 0) => (2, 3),
+                (w::EPICEA, _) => (3, 4),
+                (w::SAPIN_BLANC, 0) => (3, 3),
+                (w::SAPIN_BLANC, _) => (h / 4, 4),
+                (w::MELEZE, _) => (3, 3),
+                (w::AROLE, _) => (1, 3),
                 _ => (2, 3),
             };
             let long = (h - nu).max(1);
@@ -313,6 +363,10 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
                 let rr = if (h - y) % 2 == 0 { plein } else { (plein - 1).max(1) };
                 // Le sequoia geant a des etages inegaux, le haut du sequoia cotier se serre.
                 if e == w::SEQUOIA && v == 1 && rng.range(0, 5) == 0 {
+                    continue;
+                }
+                // Le meleze est clair : un etage sur deux seulement, on voit le ciel entre eux.
+                if e == w::MELEZE && (h - y) % 2 == 1 && y < h - 2 {
                     continue;
                 }
                 c.disque(rng, [0, y, 0], rr.max(1), gros);

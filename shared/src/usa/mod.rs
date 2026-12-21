@@ -83,6 +83,7 @@ pub const NATION: Nation = Nation {
     nature: Nature { oeuf: betes::POULE, poissons: &[crate::apport::POISSON_CHAT, crate::apport::ACHIGAN], rivage: Some(crate::apport::PALOURDES) },
     lignes: true,
     pont: Some((crate::woods::SAKURA, "port_baleinier")),
+    ferme: Some(&betes::FERME),
     ..VIERGE
 };
 

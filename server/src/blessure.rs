@@ -379,7 +379,7 @@ impl Client {
         let (points, toughness) = (points + self.attrs.value(shared::zokusei::ARMOR, 0.0), toughness + self.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0));
         let wear = items::armor_wear(dmg);
         for (k, s) in self.armor.iter_mut().enumerate() {
-            if let Some(st) = s.as_mut().filter(|st| items::armor(st.id).is_some() || shared::usa::habits::habit(st.id).is_some()) {
+            if let Some(st) = s.as_mut().filter(|st| items::armor(st.id).is_some() || shared::apport::habit(st.id).is_some()) {
                 // Solidite : la piece ne s'use qu'une fois sur (niveau + 1), a peu pres.
                 let spared = ((roll * 7.0 + k as f64 * 0.37).fract()) >= 0.6 + 0.4 / (st.ench.level(e::UNBREAKING) as f64 + 1.0);
                 if !spared {

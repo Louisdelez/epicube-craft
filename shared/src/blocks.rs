@@ -1877,6 +1877,9 @@ pub fn is_signal(b: B) -> bool {
         || b == crate::shiren::SHIREN
         || b == crate::shiren::HOKO
         || crate::dokuro::is(b)
+        // L'horloge de clocher donne le reiseki ; l'automate a figure y repond.
+        || b == crate::apport::HORLOGE_CLOCHER
+        || b == crate::apport::AUTOMATE_FIGURE
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades

@@ -2,7 +2,7 @@
 
 > Le troisième pays, après le Japon et les USA. Même partie, mêmes portails, même méthode.
 >
-> Plan écrit le 20 décembre 2026 en lisant le code au commit `e163b898`. **L'étape 1 (lots F1 à F6) est programmée** depuis le même jour ; le reste ne l'est pas. Les nombres dits « proposés » ou « estimés » n'ont pas été mesurés. Les faits historiques viennent des sources citées dans les fiches, lues en extraits de recherche et non en entier ; ceux qui n'ont pas encore de source sont listés dans [la fiche 04](plan-suisse/04-gens.md#9-à-vérifier-avant-décrire-le-carnet).
+> Plan écrit le 20 décembre 2026 en lisant le code au commit `e163b898`. **L'étape 1 (lots F1 à F6) est programmée** depuis le même jour, **l'étape 2 (17 lots) depuis le 21 décembre** ; le reste ne l'est pas. Les nombres dits « proposés » ou « estimés » n'ont pas été mesurés. Les faits historiques viennent des sources citées dans les fiches, lues en extraits de recherche et non en entier ; ceux qui n'ont pas encore de source sont listés dans [la fiche 04](plan-suisse/04-gens.md#9-à-vérifier-avant-décrire-le-carnet).
 
 ## En bref
 
@@ -46,7 +46,7 @@ C'est la fiche demandée à chaque pays par [la méthode](plan-usa/07-pays-suiva
 ```
 
 - Le sceau suisse se fabrique avec des matières communes à tous les pays, comme les deux autres.
-- Le pays entre dans le tirage du pays de départ **à la fin de l'étape 2**, quand on peut vraiment y vivre.
+- Le pays entre dans le tirage du pays de départ **à la fin de l'étape 2**, quand on peut vraiment y vivre. C'est fait : un tiers des parties y naissent, sur le Plateau.
 - Yomi et Takamagahara restent au Japon. Les légendes suisses vivent chez elles.
 
 ## La feuille de route
@@ -54,7 +54,7 @@ C'est la fiche demandée à chaque pays par [la méthode](plan-usa/07-pays-suiva
 | Étape | Ce qu'on peut jouer à la fin | Lots | Nombre |
 |---|---|---|---|
 | **1. Le socle** (faite) | On passe un portail vers une Suisse encore nue. Rien ne change au Japon ni aux USA | F1 à F6 | 6 |
-| **2. Première Suisse** | Toutes les contrées, un bourg à arcades, des vaches, du fromage, une montre, des nuits dangereuses, 12 recettes croisées | A1 à A5, A11, B1, B4, B11, G1, G2, M1, M2, M5, M6, M8, M14 | 17 |
+| **2. Première Suisse** (faite) | Toutes les contrées, un bourg à arcades, des vaches, du fromage, une montre, des nuits dangereuses, 12 recettes croisées | A1 à A5, A11, B1, B4, B11, G1, G2, M1, M2, M5, M6, M8, M14 | 17 |
 | **3. La montagne entière** | Lacs, glaciers, cristaux, avalanches, fœhn, toutes les bêtes, la montée à l'alpage, le ski | A6 à A10, A12 à A14, B2, B3, B5 à B10, M9 | 17 |
 | **4. Les gens** | Tous les villages, les trains à crémaillère, les câbles, les fêtes, les jeux, la cuisine, les quêtes | G3 à G15, M3, M4, M7, M10 à M12 | 19 |
 | **5. Légendes et liens** | Créatures rares, deux boss, six donjons, les 18 autres recettes croisées, sons, équilibre à trois pays | B12 à B14, G16, M13, M15 à M18 | 9 |
@@ -68,8 +68,9 @@ On peut s'arrêter après chaque étape : le jeu reste entier.
 
 1. ~~**F1** : figer l'empreinte des USA.~~ Fait.
 2. ~~**F2 à F6** : rendre commun ce qui ne l'était pas, et ouvrir une Suisse nue.~~ Fait.
-3. **A1 à A3** : le relief et les contrées. **Premier moment pour juger l'idée en jeu** : est-ce qu'on a le vertige ?
-4. **M1** : dix textures témoins, jugées avant de dessiner le reste.
+3. ~~**A1 à A3** : le relief et les contrées.~~ Fait. **Premier moment pour juger l'idée en jeu** : est-ce qu'on a le vertige ? Les photos de l'étape 2 attendent l'avis de Louis.
+4. ~~**M1** : dix textures témoins.~~ Faites ; elles attendent d'être jugées avant qu'on dessine le reste (étape 3).
+5. **Étape 3** : la montagne entière.
 
 ## Ce qui peut mal tourner
 

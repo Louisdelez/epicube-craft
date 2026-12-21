@@ -1068,7 +1068,8 @@ mod tests {
             }
         }
         assert!(tristes.is_empty(), "elles s'ennuient la ou elles naissent :\n{}", tristes.join("\n"));
-        for e in shared::betes::toutes().filter(|e| carac::propre(*e)) {
+        // Les betes des autres pays naissent chez elles (voir leurs essais).
+        for e in shared::betes::de(shared::terre::USA).filter(|e| carac::propre(*e)) {
             // Les rares paraissent d'eux-memes (voir `legendes`), les boss se meritent, les pirates gardent leur galion.
             if (CAVALIER..=PIRATE).contains(&e) {
                 continue;

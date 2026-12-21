@@ -582,7 +582,7 @@ mod tests {
     #[test]
     fn chaque_chose_d_amerique_a_sa_ligne() {
         let mut sans = Vec::new();
-        for id in crate::apport::blocs().chain(crate::apport::objets()) {
+        for id in crate::apport::blocs().chain(crate::apport::objets()).filter(|id| crate::apport::pays_de(*id).is_none_or(|p| p == "usa")) {
             if ligne_de(id).is_none() {
                 sans.push(format!("{id} {}", crate::items::name(id)));
             }

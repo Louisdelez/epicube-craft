@@ -737,12 +737,15 @@ fn en_suisse_depuis_le_japon_et_depuis_les_usa() {
         let p = srv.clients[&1].pos;
         assert!((p[0] - chez.o[0] as f64).abs() < 4.0 && (p[2] - chez.o[2] as f64).abs() < 4.0, "{p:?} pour {:?}", chez.o);
     }
-    // Elle a son heure, et rien n'y nait tant qu'elle est en chantier.
+    // Elle a son heure ; ses betes de ferme et ses creatures de la nuit sont les siennes.
     srv.enter(JAPON);
     let ici = srv.time;
     srv.enter(SUISSE);
     assert!((srv.time - (ici + 16.0 / 24.0).rem_euclid(1.0)).abs() < 1e-9);
-    assert!(crate::pays::vivant(SUISSE).is_none() && srv.commune().is_none());
+    let v = crate::pays::vivant(SUISSE).unwrap();
+    let a_elle = |l: Vec<crate::mobs::amerique::Naissance>| !l.is_empty() && l.iter().all(|n| shared::betes::de(SUISSE).any(|e| e == n.0));
+    let ici = shared::suisse::COLLINES_CULTIVEES;
+    assert!(a_elle((v.betes)(ici)) && a_elle((v.monstres)(ici)) && srv.commune().is_none());
 
     // Un sceau des USA sur le portail du Japon : la paire change, celle des USA avec la Suisse reste.
     srv.enter(JAPON);
@@ -752,4 +755,39 @@ fn en_suisse_depuis_le_japon_et_depuis_les_usa() {
     srv.enter(SUISSE);
     assert_eq!(voiles(&srv, &du_japon), vec![None; 6], "l'ancien jumeau s'eteint");
     assert!(srv.debout(&des_usa, USA));
+}
+
+/// B4 du plan de la Suisse : les cinq betes de ferme suisses passent ses deux portails, du Japon et des USA, en laisse,
+/// et en reviennent.
+#[test]
+fn les_betes_suisses_passent_les_deux_portails() {
+    use shared::suisse::betes::*;
+    let cinq = [VACHE_BRUNE, VACHE_TACHETEE, VACHE_D_HERENS, CHEVRE_COL_NOIR, NEZ_NOIR];
+    for debut in [JAPON, USA] {
+        let mut srv = lab();
+        if debut != JAPON {
+            srv.enter(debut);
+            dalle(&mut srv);
+        }
+        let b = Bout { terre: debut, ..ici() };
+        cadre(&mut srv, &b);
+        let _rx = joueur(&mut srv, 1, dedans(&b));
+        assert!(sceau(&mut srv, 1, pt::SCEAU_SUISSE, &b));
+        let p = Vec3::from(dedans(&b));
+        let ids: Vec<u32> = cinq.iter().enumerate().map(|(k, e)| bete(&mut srv, *e, p + Vec3::new(2.0 + k as f64 * 0.4, 0.0, 1.5))).collect();
+        for id in &ids {
+            mob(&mut srv, *id).leash.to = Some(Tether::Player(1));
+        }
+        for tour in 0..4 {
+            let d = srv.dim;
+            srv.franchir(1);
+            let vers = if d == debut { SUISSE } else { debut };
+            assert_eq!(srv.clients[&1].dim, vers, "depuis {debut}, tour {tour}");
+            srv.enter(vers);
+            for (id, e) in ids.iter().zip(cinq) {
+                assert!(srv.mobs.iter().any(|m| m.id == *id && m.espece() == e), "depuis {debut}, tour {tour} : {} est passee", mk::label(e));
+                assert_eq!(combien(&srv, *id), 1);
+            }
+        }
+    }
 }

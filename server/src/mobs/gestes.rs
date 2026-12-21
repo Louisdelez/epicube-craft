@@ -91,7 +91,7 @@ impl Server {
                 self.batte(id);
                 true
             }
-            SAC_COUCHAGE => {
+            SAC_COUCHAGE | shared::apport::COUVERTURE_REFUGE => {
                 if pret {
                     self.repos(id, 10);
                     self.sac(id);

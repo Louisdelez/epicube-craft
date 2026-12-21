@@ -52,6 +52,8 @@ pub(crate) mod nio;
 pub(crate) mod yukidaruma;
 pub(crate) mod gyoshonin;
 pub(crate) mod amerique;
+pub(crate) mod suisse_ferme;
+pub(crate) mod suisse_nuits;
 pub(crate) mod faune;
 pub(crate) mod legendes;
 pub(crate) mod boss_usa;
@@ -226,6 +228,8 @@ pub struct Mob {
     pub(crate) nob: nobushi::Nobushi,
     /// Ce que fait une creature des USA (voir `amerique`).
     pub(crate) am: amerique::Amerique,
+    /// Ce que font les creatures de la nuit suisse (voir `suisse_nuits`).
+    pub(crate) nuit: suisse_nuits::Nuit,
     /// Le sanzoku, l'onmyoji, ses shikigami et ses kiba (voir `onmyoji`).
     pub(crate) ill: onmyoji::Ill,
     /// L'ushi-oni (voir `ushioni`).
@@ -374,7 +378,8 @@ impl Mob {
 
     /// La fourrure d'un tanuki, a sa couleur (gardee dans `pet.variant`).
     pub(crate) fn fleece(&self) -> B {
-        shared::dyes::wool(self.pet.variant & 15)
+        // Une bete de pays dont la toison est un objet a elle (la laine du nez-noir) le donne, quelle que soit sa couleur.
+        shared::ferme::toison(self.skin).unwrap_or_else(|| shared::dyes::wool(self.pet.variant & 15))
     }
 
     /// Ce que les joueurs voient d'un tanuki : sa couleur, et s'il est tondu (bit 4) ; d'une barque : le bois de
@@ -1085,6 +1090,7 @@ impl Server {
             peddle: gyoshonin::Peddler::default(),
             nob: nobushi::Nobushi::default(),
             am: amerique::Amerique::default(),
+            nuit: suisse_nuits::Nuit::default(),
             ill: onmyoji::Ill::default(),
             ushi: ushioni::Ushi::default(),
             gaki: gaki::Gaki::default(),
@@ -1148,6 +1154,8 @@ impl Server {
         if kind == mk::SANZOKU {
             sanzoku::arm(&mut m);
         }
+        // Le reitre de fer nait cuirasse, hallebarde au poing (voir `suisse_nuits`).
+        suisse_nuits::equiper(&mut m);
         // G105 : une entite accrochee nait dans sa case, tournee vers le sud (voir `kakeru`).
         Self::hang_defaults(&mut m);
         self.broadcast(Self::mob_msg(&m), None);
@@ -2187,6 +2195,8 @@ impl Server {
             let pet = if m.kind == mk::YAMAUBA && m.target.is_none() && m.raid.is_some() && m.seat.is_none() { ile.raid_walk(m, speed, &mut lane.paths) } else { pet };
             // Kuraoni calme va voir d'ou vient le bruit (voir `kuraoni`).
             let pet = if m.kind == mk::KURAONI && m.seat.is_none() { ile.kuraoni_walk(m, speed, &mut lane.paths).or(pet) } else { pet };
+            // Le troupeau vient au cor des Alpes (voir `cordee`).
+            let pet = ile.appel_du_cor(m, speed).or(pet);
             let pet = if m.skin == shared::usa::betes::BISON { ile.bison_step(m, &players, &herds, speed, day, &mut lane.acts) } else { pet };
             // Les creatures de legende ont leurs facons a elles (voir `legendes`, `boss_usa`).
             let legende = ile.legende_step(m, &players, speed, day, difficulty, &mut lane.paths, &mut lane.acts);
@@ -2231,6 +2241,12 @@ impl Server {
                 m.dead = true;
                 return;
             }
+            // Les creatures de la nuit suisse : le bonhomme d'hiver regarde se fige, le cristallier fuit le feu (voir
+            // `suisse_nuits`).
+            let (fige, fear) = ile.nuit_suisse_step(m, &players, &gazes, day, fear, &mut lane.acts);
+            if m.dead {
+                return;
+            }
             m.afraid = fear.is_some();
             let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
             // La meche de la lanterne hantee (voir `chochin`) : tant qu'elle brule, elle ne bouge plus.
@@ -2246,7 +2262,7 @@ impl Server {
             // Le kodama regarde se fige ; loin de son coeur, il tombe en poussiere (voir `kodama`).
             let frozen = ile.kodama_step(m, &mut lane.acts) || frozen;
             // Kuraoni qui sort, rentre, rugit, flaire ou crie ne bouge pas (voir `kuraoni`).
-            let frozen = frozen || kuraoni::busy(m) || paille;
+            let frozen = frozen || kuraoni::busy(m) || paille || fige;
             // Le mineur fantome frappe la roche (voir `amerique`).
             let frozen = frozen || m.skin == shared::usa::betes::MINEUR_FANTOME && ile.mineur_step(m, target.map(|(p, d)| (p.0, p.1, d)));
             if m.dead {

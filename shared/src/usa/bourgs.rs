@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 /// De quoi un bourg fait ses murs.
 #[derive(Clone, Copy)]
-pub(super) struct Style {
+pub(crate) struct Style {
     pub mur: B,
     pub coin: B,
     pub sol: B,
@@ -24,7 +24,7 @@ pub(super) struct Style {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Toit {
+pub(crate) enum Toit {
     /// Deux pans, le faitage le long de la rue.
     Long,
     /// Deux pans, le pignon sur la rue.
@@ -33,18 +33,21 @@ pub(super) enum Toit {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Avant {
+pub(crate) enum Avant {
     Rien,
     Porche,
     /// Un balcon de fonte au-dessus du trottoir, a chaque etage.
     Balcon,
     /// Une fausse facade, plus haute que le toit.
     Facade,
+    /// Des arcades : le bas recule sous les etages, des piliers portent la facade au bord de la rue (les bourgs de la
+    /// Suisse).
+    Arcades,
 }
 
 /// Un batiment a faire : `l` et `p`, la largeur (impaire) et la profondeur des murs.
 #[derive(Clone, Copy)]
-pub(super) struct Patron {
+pub(crate) struct Patron {
     pub s: Style,
     pub l: i32,
     pub p: i32,
@@ -57,7 +60,7 @@ pub(super) struct Patron {
 }
 
 /// Le meuble `b`, tourne vers `sens`.
-pub(super) fn meuble(q: &mut Maquette, x: i32, y: i32, z: i32, b: B, sens: u8) {
+pub(crate) fn meuble(q: &mut Maquette, x: i32, y: i32, z: i32, b: B, sens: u8) {
     if machine_de(b) || crate::ro::is_oven(b) {
         q.met(x, y, z, b, crate::ro::meta(sens as usize, false));
     } else {
@@ -68,7 +71,7 @@ pub(super) fn meuble(q: &mut Maquette, x: i32, y: i32, z: i32, b: B, sens: u8) {
     }
 }
 
-pub(super) fn echelle(q: &mut Maquette, x: i32, z: i32, y0: i32, y1: i32) {
+pub(crate) fn echelle(q: &mut Maquette, x: i32, z: i32, y0: i32, y1: i32) {
     for y in y0..=y1 {
         // Elle tient au mur du fond (+z).
         q.met(x, y, z, ROPE_LADDER, crate::signal::attach_index([0, 0, 1]) << 1);
@@ -76,7 +79,7 @@ pub(super) fn echelle(q: &mut Maquette, x: i32, z: i32, y0: i32, y1: i32) {
 }
 
 /// Un arbre de verger ou de place : un tronc court et sa boule.
-pub(super) fn arbre(q: &mut Maquette, x: i32, z: i32, e: w::Essence, h: i32) {
+pub(crate) fn arbre(q: &mut Maquette, x: i32, z: i32, e: w::Essence, h: i32) {
     let f = w::leaves(e);
     for y in h - 1..=h + 2 {
         let r = if y == h + 2 { 1 } else { 2 };
@@ -90,15 +93,15 @@ pub(super) fn arbre(q: &mut Maquette, x: i32, z: i32, e: w::Essence, h: i32) {
 }
 
 impl Patron {
-    pub(super) fn metier(self, poste: B) -> Patron {
+    pub(crate) fn metier(self, poste: B) -> Patron {
         Patron { metier: profession_of_site(poste), ..self }
     }
 
-    pub(super) fn nomme(self, t: &'static str) -> Patron {
+    pub(crate) fn nomme(self, t: &'static str) -> Patron {
         Patron { enseigne: Some(t), ..self }
     }
 
-    pub(super) fn batir(&self) -> Rc<Maquette> {
+    pub(crate) fn batir(&self) -> Rc<Maquette> {
         let Patron { s, l, p, etages: e, g, .. } = *self;
         let (x0, x1, z0, z1, xm) = (1, l, 2, p + 1, (l + 1) / 2);
         let haut = 4 * e;
@@ -170,6 +173,25 @@ impl Patron {
                 q.plein([x0, 4, 0], [x1, 4, 1], dalle);
                 if self.metier.is_none() {
                     meuble(&mut q, x0 + 1, 1, 1, if g & 1 == 0 { FAUTEUIL_BASCULE } else { BANC }, MZ);
+                }
+            }
+            Avant::Arcades => {
+                // Les etages avancent jusqu'a la rue ; en bas, des piliers et un passage couvert.
+                q.plein([x0, 0, 0], [x1, 0, 1], s.sol);
+                q.plein([x0, 4, 0], [x1, haut, 0], s.mur);
+                q.plein([x0 + 1, 4, 1], [x1 - 1, 4, 1], planche);
+                for x in (x0..=x1).filter(|x| (x - x0) % 4 == 0 || *x == x1) {
+                    q.plein([x, 1, 0], [x, 3, 0], s.coin);
+                }
+                for k in 1..e {
+                    let y = 4 * k + 2;
+                    q.plein([x0 + 1, y - 1, z0], [x1 - 1, y + 2, z0], AIR);
+                    q.plein([x0 + 1, 4 * k, z0], [x1 - 1, 4 * k, z0], planche);
+                    for x in x0 + 1..x1 {
+                        if (x - xm).abs() % 3 == 0 && (x - xm).abs() > 0 {
+                            q.plein([x, y, 0], [x, y + 1, 0], s.vitre);
+                        }
+                    }
                 }
             }
             Avant::Balcon => {
@@ -289,14 +311,14 @@ fn b(f: usize) -> B {
 }
 
 /// Un patron de depart, que chaque bourg adapte.
-fn patron(s: Style, g: u32) -> Patron {
+pub(crate) fn patron(s: Style, g: u32) -> Patron {
     Patron { s, l: 9, p: 10, etages: 1, toit: Toit::Long, avant: Avant::Rien, metier: None, enseigne: None, g }
 }
 
 // ---------------------------------------------------------------- les batiments communs
 
 /// Une eglise de bois : la nef, ses bancs, et la fleche au-dessus de la porte.
-pub(super) fn eglise(s: Style, fleche: i32, vitrail: B) -> Rc<Maquette> {
+pub(crate) fn eglise(s: Style, fleche: i32, vitrail: B) -> Rc<Maquette> {
     let mut q = Maquette::new(13, 14 + fleche, 22);
     q.toit = s.toit;
     q.plein([0, 1, 0], [12, 13 + fleche, 21], AIR);
@@ -346,7 +368,7 @@ pub(super) fn eglise(s: Style, fleche: i32, vitrail: B) -> Rc<Maquette> {
 }
 
 /// Un enclos d'arbres fruitiers, en rangs.
-pub(super) fn verger(e: w::Essence, l: i32, p: i32) -> Rc<Maquette> {
+pub(crate) fn verger(e: w::Essence, l: i32, p: i32) -> Rc<Maquette> {
     let mut q = Maquette::new(l, 9, p);
     q.plein([0, 0, 0], [l - 1, 0, p - 1], GRASS);
     q.plein([0, 1, 0], [l - 1, 8, p - 1], AIR);
@@ -368,7 +390,7 @@ pub(super) fn verger(e: w::Essence, l: i32, p: i32) -> Rc<Maquette> {
 }
 
 /// Une place de 17 sur 17 : son sol, et ce qu'elle porte au milieu.
-fn place(sol: [B; 2], g: u32, milieu: impl Fn(&mut Maquette)) -> Rc<Maquette> {
+pub(crate) fn place(sol: [B; 2], g: u32, milieu: impl Fn(&mut Maquette)) -> Rc<Maquette> {
     let mut q = Maquette::new(17, 22, 17);
     for z in 0..17 {
         for x in 0..17 {
@@ -380,7 +402,7 @@ fn place(sol: [B; 2], g: u32, milieu: impl Fn(&mut Maquette)) -> Rc<Maquette> {
     Rc::new(q)
 }
 
-fn cloche(q: &mut Maquette, x: i32, z: i32, bois: w::Essence) {
+pub(crate) fn cloche(q: &mut Maquette, x: i32, z: i32, bois: w::Essence) {
     q.plein([x - 1, 0, z - 1], [x + 1, 0, z + 1], b(CALCAIRE_TAILLE));
     q.met(x, 1, z, CLOCHE, 0);
     for (dx, dz) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
@@ -389,7 +411,7 @@ fn cloche(q: &mut Maquette, x: i32, z: i32, bois: w::Essence) {
     q.plein([x - 1, 4, z - 1], [x + 1, 4, z + 1], forme(q.toit, SLAB));
 }
 
-fn puits(q: &mut Maquette, x: i32, z: i32) {
+pub(crate) fn puits(q: &mut Maquette, x: i32, z: i32) {
     for (dx, dz) in (-1..=1).flat_map(|a| (-1..=1).map(move |c| (a, c))) {
         q.mets(x + dx, 0, z + dz, b(CALCAIRE));
         q.mets(x + dx, 1, z + dz, forme(CALCAIRE, WALL));
@@ -399,14 +421,14 @@ fn puits(q: &mut Maquette, x: i32, z: i32) {
     q.met(x + 2, 1, z, POMPE, X);
 }
 
-fn bancs(q: &mut Maquette) {
+pub(crate) fn bancs(q: &mut Maquette) {
     for (x, z, s) in [(4, 8, MX), (12, 8, X), (8, 4, MZ), (8, 12, Z)] {
         q.met(x, 1, z, BANC, s);
     }
 }
 
 /// Un kiosque a musique : huit colonnes, un toit pointu, le piano dessous.
-fn kiosque(q: &mut Maquette, bois: w::Essence, toit: usize) {
+pub(crate) fn kiosque(q: &mut Maquette, bois: w::Essence, toit: usize) {
     let (a, z) = (5, 11);
     q.plein([a, 0, a], [z, 0, z], b(BRIQUE_ROUGE));
     q.plein([a, 1, a], [z, 1, z], w::slab(bois));
@@ -426,12 +448,12 @@ fn kiosque(q: &mut Maquette, bois: w::Essence, toit: usize) {
     meuble(q, 8, 2, 7, TABOURET, MZ);
 }
 
-fn champs(g: u32) -> Rc<Maquette> {
+pub(crate) fn champs(g: u32) -> Rc<Maquette> {
     Rc::new(champ(g))
 }
 
 /// Les lots d'un bourg : une boutique par poste, puis des maisons, dans un ordre qui tient a la graine.
-fn melange(c: &mut Chantier, mut v: Vec<Rc<Maquette>>) -> Vec<Rc<Maquette>> {
+pub(crate) fn melange(c: &mut Chantier, mut v: Vec<Rc<Maquette>>) -> Vec<Rc<Maquette>> {
     for i in (1..v.len()).rev() {
         v.swap(i, c.rng.range(0, i as i32 + 1) as usize);
     }
@@ -458,7 +480,7 @@ fn gris_de_mer() -> Style {
 
 /// Le port baleinier : des maisons de bardeaux gris aux coins blancs, la promenade au faite des toits d'ou l'on guette
 /// les voiles, l'arche en os de baleine, le baleinier dans son bassin, et l'auberge ou l'on attend de partir.
-pub(super) fn port(c: &mut Chantier) {
+pub(crate) fn port(c: &mut Chantier) {
     let g = c.graine;
     let s = gris_de_mer();
     let p = place([b(GRANITE_GRIS_TAILLE), b(GRANITE_GRIS)], g, |q| {
@@ -609,7 +631,7 @@ fn baleinier() -> Rc<Maquette> {
 
 /// Le village de Nouvelle-Angleterre : des maisons blanches autour d'un pre, l'eglise blanche a longue fleche, les murets
 /// de pierre seche, la grange rouge, les erables.
-pub(super) fn nouvelle_angleterre(c: &mut Chantier) {
+pub(crate) fn nouvelle_angleterre(c: &mut Chantier) {
     let g = c.graine;
     let s = Style { mur: clin(0), coin: clin(8), sol: w::planks(w::ERABLE), toit: TOIT_ARDOISE, bois: CHENE, vitre: GLASS, cheminee: b(BRIQUE_ROUGE) };
     let p = place([GRASS, GRASS], g, |q| {
@@ -644,7 +666,7 @@ pub(super) fn nouvelle_angleterre(c: &mut Chantier) {
 
 /// Le hameau des Appalaches : des cabanes de rondins a cheminee de pierre, un porche et son fauteuil, le moulin a eau,
 /// le violon et le banjo.
-pub(super) fn appalaches(c: &mut Chantier) {
+pub(crate) fn appalaches(c: &mut Chantier) {
     let g = c.graine;
     let s = Style { mur: RONDINS, coin: w::log(w::HICKORY), sol: w::planks(w::HICKORY), toit: BARDEAUX, bois: w::HICKORY, vitre: GLASS, cheminee: b(GRANITE_GRIS) };
     let p = place([GRASS, crate::tsuika::MICHI], g, |q| {
@@ -672,7 +694,7 @@ pub(super) fn appalaches(c: &mut Chantier) {
 }
 
 /// Le moulin a eau : sa meule, sa roue a aubes dans le bief.
-pub(super) fn moulin_a_eau(s: Style, g: u32) -> Rc<Maquette> {
+pub(crate) fn moulin_a_eau(s: Style, g: u32) -> Rc<Maquette> {
     let base = Patron { l: 9, p: 11, etages: 2, avant: Avant::Rien, ..patron(Style { mur: w::planks(w::PIN_LONG), coin: b(GRANITE_GRIS), ..s }, g) }.metier(POSTE_MEUNIER).nomme("GRIST MILL").batir();
     let mut q = Maquette::new(17, base.dim[1], base.dim[2]);
     for z in 0..base.dim[2] {
@@ -718,7 +740,7 @@ pub(super) fn moulin_a_eau(s: Style, g: u32) -> Rc<Maquette> {
 
 /// Le quartier creole : des facades de couleur, des balcons de fonte a chaque etage, le toit d'ardoise, la place au
 /// kiosque, le marche couvert, les reverberes.
-pub(super) fn creole(c: &mut Chantier) {
+pub(crate) fn creole(c: &mut Chantier) {
     let g = c.graine;
     let s = Style { mur: b(STUC), coin: clin(0), sol: w::planks(w::CYPRES), toit: TOIT_ARDOISE, bois: w::CYPRES, vitre: GLASS, cheminee: b(BRIQUE_ROUGE) };
     let p = place([b(GRANITE_GRIS_TAILLE), b(BRIQUE_ROUGE)], g, |q| {
@@ -783,7 +805,7 @@ fn halle() -> Rc<Maquette> {
 
 /// La ville du Far West : le bois brut et blanchi, les fausses facades, le saloon, le bureau du sherif et sa cellule,
 /// la banque, l'ecurie, le chateau d'eau, les saguaros.
-pub(super) fn far_west(c: &mut Chantier) {
+pub(crate) fn far_west(c: &mut Chantier) {
     let g = c.graine;
     let s = style_du_far_west();
     let adobe = |k: usize| masure(s, g, k);
@@ -802,7 +824,7 @@ fn style_du_far_west() -> Style {
 }
 
 /// Sa place : la cloche, le puits, l'abreuvoir, deux saguaros.
-pub(super) fn place_du_far_west(g: u32) -> Rc<Maquette> {
+pub(crate) fn place_du_far_west(g: u32) -> Rc<Maquette> {
     place([crate::tsuika::MICHI, SAND], g, |q| {
         cloche(q, 8, 8, w::PONDEROSA);
         puits(q, 3, 12);
@@ -828,7 +850,7 @@ fn masure(s: Style, g: u32, k: usize) -> Rc<Maquette> {
 }
 
 /// Les maisons de sa grand-rue : le saloon d'abord.
-pub(super) fn lots_du_far_west(g: u32) -> Vec<Rc<Maquette>> {
+pub(crate) fn lots_du_far_west(g: u32) -> Vec<Rc<Maquette>> {
     let s = style_du_far_west();
     let murs = [w::planks(w::MESQUITE), w::planks(w::PONDEROSA), w::planks(w::TREMBLE), clin(12), w::planks(w::HICKORY)];
     let boite = |k: usize| Patron { l: 9, p: 10, etages: 1 + (k % 4 == 3) as i32, avant: Avant::Facade, toit: Toit::Plat, ..patron(Style { mur: murs[(k + g as usize) % 5], ..s }, g >> k) };
@@ -922,7 +944,7 @@ fn ecurie(s: Style) -> Rc<Maquette> {
 
 /// Le camp de mineurs : le chevalement au-dessus du puits, le sluice, les tentes de toile, les cabanes, le bureau
 /// d'essai et la cantine.
-pub(super) fn mineurs(c: &mut Chantier) {
+pub(crate) fn mineurs(c: &mut Chantier) {
     let g = c.graine;
     let s = Style { mur: RONDINS, coin: w::log(w::PONDEROSA), sol: w::planks(w::PONDEROSA), toit: BARDEAUX, bois: w::PONDEROSA, vitre: GLASS, cheminee: b(GRANITE_GRIS) };
     let p = place([GRAVEL, crate::tsuika::MICHI], g, |q| {
@@ -960,7 +982,7 @@ pub(super) fn mineurs(c: &mut Chantier) {
 }
 
 /// Une tente de toile sur un plancher : un lit, un coffre, une lampe.
-pub(super) fn tente(g: u32) -> Rc<Maquette> {
+pub(crate) fn tente(g: u32) -> Rc<Maquette> {
     let mut q = Maquette::new(7, 7, 8);
     let toile = crate::dyes::wool([0, 8, 12][(g % 3) as usize]);
     q.plein([0, 1, 0], [6, 6, 7], AIR);
@@ -1067,7 +1089,7 @@ fn bocard(s: Style) -> Rc<Maquette> {
 
 /// Le rancho : l'hacienda autour de son patio, la chapelle a mur-clocher, les arcades blanches sous les tuiles rondes,
 /// les orangers, le corral.
-pub(super) fn rancho(c: &mut Chantier) {
+pub(crate) fn rancho(c: &mut Chantier) {
     let g = c.graine;
     let s = Style { mur: b(STUC), coin: b(STUC), sol: b(BRIQUE_ROUGE), toit: TUILE_RONDE, bois: w::MESQUITE, vitre: GLASS, cheminee: b(ADOBE) };
     let p = place([b(ADOBE), b(BRIQUE_ROUGE)], g, |q| {
@@ -1216,7 +1238,7 @@ fn mission(s: Style) -> Rc<Maquette> {
 
 /// Le village de la vallee centrale : des rangs d'agrumes et d'avocatiers a perte de vue, les fermes japonaises et
 /// mexicaines cote a cote, le hangar aux fruits au bord de la voie.
-pub(super) fn vallee(c: &mut Chantier) {
+pub(crate) fn vallee(c: &mut Chantier) {
     let g = c.graine;
     let s = Style { mur: clin(0), coin: clin(13), sol: w::planks(w::SEQUOIA), toit: BARDEAUX, bois: w::SEQUOIA, vitre: GLASS, cheminee: b(BRIQUE_ROUGE) };
     let p = place([crate::tsuika::MICHI, GRASS], g, |q| {
@@ -1313,7 +1335,7 @@ fn maison_japonaise(g: u32, metier: Option<B>, nom: Option<&'static str>) -> Rc<
 
 /// Le quartier japonais : les enseignes des deux pays, le bain public, le temple de bois, le jardin et son torii, le
 /// terrain de baseball des gamins.
-pub(super) fn japantown(c: &mut Chantier) {
+pub(crate) fn japantown(c: &mut Chantier) {
     let g = c.graine;
     let p = place([b(GRANITE_GRIS_TAILLE), GRAVEL], g, |q| {
         // Un torii, un etang, deux cerisiers.
@@ -1421,7 +1443,7 @@ fn temple() -> Rc<Maquette> {
 }
 
 /// Le terrain de baseball : le losange de terre, les quatre bases, la butte du lanceur, les gradins.
-pub(super) fn losange() -> Rc<Maquette> {
+pub(crate) fn losange() -> Rc<Maquette> {
     let n = 27;
     let mut q = Maquette::new(n, 6, n);
     q.plein([0, 1, 0], [n - 1, 5, n - 1], AIR);
@@ -1462,7 +1484,7 @@ pub const BASES: [(i32, i32); 4] = [(4, 4), (18, 4), (18, 18), (4, 18)];
 
 /// Le quartier chinois : la porte aux trois toits verts et rouges, les balcons laques, les lanternes, l'herboriste, la
 /// blanchisserie, la maison de l'association.
-pub(super) fn chinatown(c: &mut Chantier) {
+pub(crate) fn chinatown(c: &mut Chantier) {
     let g = c.graine;
     let p = place([b(GRANITE_GRIS_TAILLE), b(BRIQUE_ROUGE)], g, |q| {
         paifang(q, 3);

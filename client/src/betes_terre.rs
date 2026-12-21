@@ -143,7 +143,7 @@ pub fn brut(e: Espece, v: &mut Vec<Raw>) -> bool {
             pair(v, [0.012, 0.05, 0.016], [0.004, 0.012, 0.004], BLACK);
             aile(v, [0.1, 0.15, -0.01], [0.075, 0.003, 0.024], [96, 112, 116], [0.0, 8.0, 0.0], [0.028, 0.15]);
         }
-        _ => return crate::betes_legende::brut(e, v),
+        _ => return crate::betes_legende::brut(e, v) || crate::betes_suisse::brut(e, v),
     }
     true
 }
@@ -805,7 +805,8 @@ mod tests {
     fn chaque_bete_sauvage_a_son_modele_et_ses_poses() {
         for e in toutes().filter(|e| *e > HABITANT) {
             let mut v = Vec::new();
-            assert!(brut(e, &mut v), "{}", fiche(e).unwrap().mot);
+            // Les betes de la Suisse ont leurs modeles a part (`betes_suisse`), et bougent de meme.
+            assert!(brut(e, &mut v) || crate::betes_suisse::brut(e, &mut v), "{}", fiche(e).unwrap().mot);
             let loin = v.iter().map(|p| p.c.length() + p.h.length()).fold(0.0, f32::max);
             for g in 0..=14 {
                 let pose = Pose::de(e, g, 0.8, 3.0, 1.0);

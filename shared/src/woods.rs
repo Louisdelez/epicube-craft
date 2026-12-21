@@ -91,7 +91,25 @@ pub static NEUVES: &[Neuve] = &[
     neuf("pommier", "pommier", [0x55483E, 0x71624F, 0x8C7C68], [0xA87A58, 0xC4946C, 0xDCB088], [0x3E7230, 0x5A9440, 0x7EB45A], 3),
     neuf("avocatier", "avocatier", [0x5A5040, 0x786C56, 0x94866C], [0x9C7448, 0xB88E5C, 0xD0AA78], [0x2E5C28, 0x44783A, 0x62984E], 0),
     Neuve { pays: "japon", ..neuf("mikan", "mikan", [0x4E463A, 0x6A604E, 0x847A64], [0xC0A05C, 0xD8BA74, 0xEAD290], [0x2C6430, 0x42823E, 0x60A054], 1) },
+    // Les douze essences de la Suisse (lot A4).
+    ch(neuf("epicea", "épicéa", [0x4A3A2E, 0x66503E, 0x806650], [0xD2B486, 0xE2C89C, 0xF0DCB8], [0x1E3C26, 0x2C5232, 0x3E6A40], 3)),
+    ch(neuf("sapin_blanc", "sapin blanc", [0x6C6A66, 0x8A8884, 0xA8A6A0], [0xD8C8A8, 0xE6D8BC, 0xF2E8D2], [0x1C3628, 0x284A34, 0x3A6044], 1)),
+    ch(neuf("hetre", "hêtre", [0x6C6C68, 0x8E8E88, 0xAAAAA2], [0xC89C74, 0xD8B08A, 0xE6C4A2], [0x3E7028, 0x5A8E36, 0x7AAA4C], 1)),
+    ch(neuf("meleze", "mélèze", [0x5A3626, 0x7C4A32, 0x9C6444], [0xB06A3E, 0xC88252, 0xDC9C6C], [0x5C8A34, 0x7AA644, 0x9CC05C], 3)),
+    ch(neuf("arole", "arole", [0x4E4440, 0x6A5E56, 0x86786C], [0xD8A880, 0xE6BE98, 0xF2D4B4], [0x22422E, 0x30583A, 0x44704A], 0)),
+    ch(neuf("pin_sylvestre", "pin sylvestre", [0x8A4A26, 0xB46634, 0xD08A50], [0xD4A86C, 0xE2BE86, 0xEED4A6], [0x2E5A3A, 0x40704A, 0x568A5C], 3)),
+    ch(neuf("chataignier", "châtaignier", [0x4E4236, 0x6C5A48, 0x88745E], [0xA0784E, 0xB88E60, 0xCCA67A], [0x3A6A24, 0x548A30, 0x72A644], 2)),
+    ch(neuf("noyer", "noyer", [0x6E6A62, 0x8E8A80, 0xAAA69C], [0x5A3A26, 0x6E4A32, 0x845E42], [0x3C6A2A, 0x568838, 0x74A44E], 0)),
+    Neuve { teinte: true, ..ch(neuf("tilleul", "tilleul", [0x4E4A42, 0x6A645A, 0x867E72], [0xE2D2B0, 0xEEE0C4, 0xF8EEDC], [0x4A7A2C, 0x66983A, 0x88B452], 0)) },
+    Neuve { teinte: true, ..ch(neuf("erable_sycomore", "érable sycomore", [0x7A6E62, 0x9C8E80, 0xB8AC9C], [0xE6D6BA, 0xF0E4CE, 0xFAF2E4], [0x386A26, 0x528634, 0x70A248], 3)) },
+    Neuve { teinte: true, ..ch(neuf("frene", "frêne", [0x5E5C54, 0x7C7A70, 0x9A988C], [0xD8C8A4, 0xE6D8BA, 0xF2E8D4], [0x427628, 0x5E9236, 0x80AE4C], 0)) },
+    ch(neuf("cerisier", "cerisier", [0x5A3634, 0x784A46, 0x96625C], [0xB2704E, 0xC68862, 0xD8A07C], [0x30602A, 0x487C36, 0x66984A], 1)),
 ];
+
+/// Une essence de la Suisse.
+const fn ch(n: Neuve) -> Neuve {
+    Neuve { pays: "suisse", ..n }
+}
 
 pub const CHENE_BLANC: Essence = 16;
 pub const ERABLE: Essence = 17;
@@ -110,6 +128,18 @@ pub const MESQUITE: Essence = 29;
 pub const POMMIER: Essence = 30;
 pub const AVOCATIER: Essence = 31;
 pub const MIKAN: Essence = 32;
+pub const EPICEA: Essence = 33;
+pub const SAPIN_BLANC: Essence = 34;
+pub const HETRE: Essence = 35;
+pub const MELEZE: Essence = 36;
+pub const AROLE: Essence = 37;
+pub const PIN_SYLVESTRE: Essence = 38;
+pub const CHATAIGNIER: Essence = 39;
+pub const NOYER: Essence = 40;
+pub const TILLEUL: Essence = 41;
+pub const SYCOMORE: Essence = 42;
+pub const FRENE: Essence = 43;
+pub const CERISIER: Essence = 44;
 
 /// Les blocs des essences des autres pays : `FORMS` places par essence, l'une apres l'autre.
 pub const NEUVES_START: B = crate::apport::BOIS;

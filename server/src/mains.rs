@@ -226,12 +226,13 @@ impl Server {
     }
 
     /// Une fabrication depuis la case de sortie, rendue au lieu d'etre posee sur le curseur.
-    fn craft_once(&mut self, id: u32) -> Option<Stack> {
+    pub(crate) fn craft_once(&mut self, id: u32) -> Option<Stack> {
         let c = self.clients.get_mut(&id)?;
         if !matches!(c.window, Win::Inventory | Win::Table) {
             return None;
         }
-        let out = craft::result_in(&c.craft, self.world.graine().deep())?;
+        let out = craft::result_at(&c.craft, self.world.graine().deep(), c.poste)?;
+        let out = crate::horlogerie::signer(&mut self.names, &c.name, out);
         c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
         if out.id == shared::haniwa::HANIWA as shared::items::Id && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
             self.emaki_due.push((id, shared::emaki::ev::DECORATED_POT_SHERDS));

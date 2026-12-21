@@ -130,3 +130,13 @@ La base commune reste : pierre, charbon, fer, or, akagane, diamant, reiseki, gun
 | **A12** | Mer de brouillard, fœhn, bise, orage de montagne, embrasement | A11 | chaque temps a sa région ; sortir du brouillard est net à l'écran |
 | **A13** | Les avalanches, la forêt protectrice, les râteliers | A11 | une maison de joueur est intacte ; une forêt de vingt blocs arrête la coulée |
 | **A14** | Le lointain, la carte et les musiques par région | A3 | les cimes se voient du Plateau par temps clair |
+
+
+**Les choix faits en programmant (étape 2 : A1 à A5, A11) :**
+
+- **A1.** On traverse du nord au sud le long de l'axe z, sur 7 168 blocs : Jura 768, Plateau 1 792, Préalpes 896, Hautes Alpes 1 408, grandes vallées 640, Alpes du Sud 896, Tessin 768. Au bout, le pays repart en miroir. On naît sur le Plateau, près de la frontière du français et de l'allemand. Les langues vont d'ouest en est par bandes (français 2 048, allemand 2 560, romanche 1 536), puis reviennent. L'essai passe pour cent graines, à l'aller comme au retour.
+- **A2.** Un col praticable par massif, tous les 1 536 blocs en largeur : le chemin monte d'une marche au plus par bloc et ne passe jamais au-dessus de 110 blocs au-dessus des lacs. L'essai des cols le vérifie pour cent graines, du nord au sud. Les lacs d'altitude des Alpes du Sud ne fuient pas. **La vue la plus chargée n'est pas encore mesurée** : à faire en jeu avant l'étape 3.
+- **A3.** Les 38 contrées portent les numéros 48 à 85, à la suite des USA. Les cinq étages sont à 0, 30, 75, 125 et 170 blocs au-dessus des lacs, avec une ondulation de 9 blocs. Le grand glacier se couvre de glace tassée, les cimes de neige. Tant que leurs musiques n'existent pas, les contrées jouent celles de leur famille du Japon.
+- **A4.** Les 12 essences sont les numéros de bois 33 à 44. Le sapin blanc et l'épicéa ont une grande forme, une fois sur quatre. Le mélèze ne garde qu'une couche d'aiguilles sur deux. Le tilleul, l'érable sycomore et le frêne prennent la teinte du feuillage de leur contrée.
+- **A5.** Sur mille chunks : sel gemme dans les Préalpes et les grandes vallées, roche asphaltique dans le Jura, or de filon dans les Alpes du Sud et les grandes vallées. Les fours à cristaux sont tapissés de fentes à quartz : fumé au-dessus de 80 blocs, fluorite rose au-dessus de 120. Le cristal de roche de Suisse s'appelle « cristal de roche alpin », pour ne pas prendre le mot du cristal du Japon.
+- **A11.** La neige suit la hauteur seulement (pas de saisons) : elle couvre tout au-dessus de 175 blocs, jamais au-dessous de 115. L'essai mesure les deux. Le pas ralenti et la neige qui fond restent pour A12.

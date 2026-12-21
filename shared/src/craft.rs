@@ -913,6 +913,12 @@ pub fn result_in(grid: &[Slot], deep: bool) -> Option<Stack> {
     result(grid).filter(|st| !(deep && (st.id == ZENITH_PORTAL as Id || (st.id == TETSUBO && !core))))
 }
 
+/// Ce que donne la grille d'un etabli ouvert par `poste` (None : un etabli ordinaire, l'inventaire, l'artisan
+/// karakuri) : ce qui ne se fait que sur un poste a lui (les montres, sur l'etabli d'horloger) n'en sort pas ailleurs.
+pub fn result_at(grid: &[Slot], deep: bool, poste: Option<crate::blocks::B>) -> Option<Stack> {
+    result_in(grid, deep).filter(|st| crate::apport::poste_requis(st.id).is_none_or(|p| poste == Some(p)))
+}
+
 /// Ce que donne la grille : une recette, ou la reparation de deux outils identiques uses,
 /// dont les durabilites s'additionnent avec un bonus de 5 %.
 pub fn result(grid: &[Slot]) -> Option<Stack> {

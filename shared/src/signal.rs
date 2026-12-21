@@ -163,6 +163,8 @@ pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
         KENDAI if m & crate::kendai::POWERED != 0 => 15,
         // Le telegraphe des portails qui recoit : 15 tout autour.
         crate::apport::TELEGRAPHE_PORTAILS if m & crate::usa::meubles::ALLUME != 0 => 15,
+        // L'horloge de clocher a son heure : 15 tout autour.
+        crate::apport::HORLOGE_CLOCHER if m & crate::suisse::horlogerie::SONNE != 0 => 15,
         // Le chikuonki qui joue : 15 tout autour.
         crate::chikuonki::CHIKUONKI => crate::chikuonki::signal(m),
         // Le kensa de depart bat au debut d'une epreuve (TestBlock).

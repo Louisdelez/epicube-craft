@@ -56,7 +56,7 @@ pub fn recette(machine: B, entre: Id) -> Option<Recette> {
     if machine == MACHINE_COUDRE {
         return (0..16u8).find(|c| dyes::wool(*c) as Id == entre).map(|c| r(MACHINE_COUDRE, entre, dyes::carpet(c) as Id, 3, 4.0));
     }
-    RECETTES.iter().find(|x| x.machine == machine && x.entre == entre).map(|x| Recette { ..*x })
+    RECETTES.iter().chain(crate::suisse::fromage::RECETTES).find(|x| x.machine == machine && x.entre == entre).map(|x| Recette { ..*x })
 }
 
 /// Tout ce qu'une machine prend.
@@ -64,17 +64,17 @@ pub fn entrees(machine: B) -> Vec<Id> {
     if machine == MACHINE_COUDRE {
         return (0..16u8).map(|c| dyes::wool(c) as Id).collect();
     }
-    RECETTES.iter().filter(|x| x.machine == machine).map(|x| x.entre).collect()
+    RECETTES.iter().chain(crate::suisse::fromage::RECETTES).filter(|x| x.machine == machine).map(|x| x.entre).collect()
 }
 
 /// Les machines qui tournent sans feu : a la main, ou au soleil.
 pub fn sans_feu(machine: B) -> bool {
-    matches!(machine, PRESSE_POMMES | MOULIN_MAIS | SECHOIR | MACHINE_COUDRE | DERRICK)
+    matches!(machine, PRESSE_POMMES | MOULIN_MAIS | SECHOIR | MACHINE_COUDRE | DERRICK) || crate::suisse::fromage::sans_feu(machine)
 }
 
 /// Ce que rend le recipient qu'on y a vide.
 pub fn rendu(entre: Id) -> Option<Id> {
-    matches!(entre, SEAU_SEVE | items::MILK_BUCKET).then_some(items::BUCKET)
+    matches!(entre, SEAU_SEVE | items::MILK_BUCKET).then_some(items::BUCKET).or_else(|| crate::suisse::fromage::rendu(entre))
 }
 
 /// Le derrick : un petrole toutes les tant de secondes, et jusqu'ou il cherche le suintement sous lui.

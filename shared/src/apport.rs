@@ -133,6 +133,11 @@ const fn vitre(mot: &'static str, nom: &'static str, outil: u8) -> Neuf {
     Neuf { genre: Genre::Vitre, ..cube(mot, nom, 0.8, outil) }
 }
 
+/// Un bloc de la Suisse : le meme, sous son pays.
+const fn suisse(n: Neuf) -> Neuf {
+    Neuf { pays: "suisse", ..n }
+}
+
 /// Les blocs seuls, dans l'ordre de leurs numeros. On ajoute a la fin.
 pub static NEUFS: &[Neuf] = &[
     // Les sols (T4, T8).
@@ -302,7 +307,61 @@ pub static NEUFS: &[Neuf] = &[
     meuble("boite_a_musique", "Boîte à musique", 2),
     meuble("table_de_billes", "Table de billes", 2),
     meuble("cerf_volant_d_orage", "Cerf-volant d'orage", 1),
+    // La Suisse : les minerais et les cristaux (A5).
+    ch(roche("fente_a_cristaux", "Fente à cristaux", 3.0, 3.0, 2)),
+    ch(roche("fente_a_quartz_fume", "Fente à quartz fumé", 3.0, 3.0, 2)),
+    ch(roche("fente_a_fluorite", "Fente à fluorite rose", 3.0, 3.0, 2)),
+    ch(roche("sel_gemme", "Sel gemme", 1.5, 1.5, 1)),
+    ch(roche("roche_asphaltique", "Roche asphaltique", 1.5, 2.0, 1)),
+    ch(roche("or_de_filon", "Or de filon", 3.0, 3.0, 2)),
+    ch(Neuf { lumiere: 4, ..roche("bloc_de_cristal_de_roche", "Bloc de cristal de roche", 1.5, 1.5, 0) }),
+    // Les postes des metiers de la Suisse (G2).
+    ch(poste("banc_de_traite", "Banc de traite", 2.0, T_HACHE)),
+    ch(poste("pressoir_a_vin", "Pressoir à vin", 2.5, T_HACHE)),
+    ch(poste("bureau_des_guides", "Bureau des guides", 2.5, T_HACHE)),
+    ch(poste("etau_a_cristaux", "Étau à cristaux", 3.0, T_PIOCHE)),
+    ch(poste("conche", "Conche à chocolat", 3.0, T_PIOCHE)),
+    ch(poste("four_a_pain", "Four à pain", 3.0, T_PIOCHE)),
+    ch(poste("etabli_a_gouges", "Établi à gouges", 2.5, T_HACHE)),
+    ch(poste("metier_a_broder", "Métier à broder", 2.0, T_HACHE)),
+    ch(poste("chevalet_de_forestier", "Chevalet de forestier", 2.0, T_HACHE)),
+    ch(poste("guichet_postal", "Guichet postal", 2.5, T_HACHE)),
+    ch(poste("reception_d_hotel", "Réception d'hôtel", 2.5, T_HACHE)),
+    // La Suisse, etape 2 : les cultures des champs (lot B1 de son plan).
+    suisse(culture("pommes_de_terre", "Pommes de terre")),
+    suisse(culture("seigle", "Seigle")),
+    suisse(culture("orge", "Orge")),
+    suisse(culture("epeautre", "Épeautre")),
+    suisse(culture("lin", "Lin")),
+    suisse(culture("choux", "Choux")),
+    suisse(culture("poireaux", "Poireaux")),
+    suisse(culture("oignons", "Oignons")),
+    suisse(culture("betteraves", "Betteraves")),
+    // Le fromage (M5) : le chaudron chauffe, la presse serre, la cave affine. Une meule posee est sa propre texture
+    // a chaque age (voir `suisse::fromage`).
+    suisse(machine("chaudron_de_cuivre", "Chaudron de cuivre", 3)),
+    suisse(machine("presse_a_fromage", "Presse à fromage", 2)),
+    suisse(meuble("etagere_de_cave", "Étagère de cave", 1)),
+    suisse(Neuf { durete: 0.5, outil: T_AUCUN, ..meuble("pate_molle", "Pâte molle fraîche", 5) }),
+    suisse(Neuf { durete: 0.5, outil: T_AUCUN, ..meuble("fromage_a_racler", "Fromage à racler frais", 5) }),
+    suisse(Neuf { durete: 0.5, outil: T_AUCUN, ..meuble("meule_d_alpage", "Meule d'alpage fraîche", 5) }),
+    // La Suisse, l'horlogerie (M6) : l'etabli ou l'on monte les montres, l'horloge de clocher, l'automate. Tournes vers
+    // celui qui les pose ; l'automate a un cinquieme dessin, son geste.
+    suisse(poste("etabli_d_horloger", "Établi d'horloger", 2.5, T_HACHE)),
+    suisse(Neuf { resistance: 6.0, palier: 1, besoin: true, ..poste("horloge_de_clocher", "Horloge de clocher", 3.0, T_PIOCHE) }),
+    suisse(Neuf { textures: 5, ..poste("automate_a_figure", "Automate à figure", 1.5, T_HACHE) }),
+    // La borne (B11) : posee, elle calme le porteur de borne.
+    suisse(Neuf { textures: 2, ..roche("borne", "Borne", 2.0, 6.0, 0) }),
+    // Les recettes croisees de la Suisse (M14) : la lanterne de neige, la boite a secret, l'horloge de gare.
+    suisse(Neuf { lumiere: 15, ..vitre("lanterne_de_neige", "Lanterne de neige", T_AUCUN) }),
+    suisse(cube("boite_a_secret", "Boîte à secret", 1.5, T_HACHE)),
+    suisse(Neuf { resistance: 6.0, palier: 1, besoin: true, ..poste("horloge_de_gare", "Horloge de gare", 3.0, T_PIOCHE) }),
 ];
+
+/// Un bloc de la Suisse.
+const fn ch(n: Neuf) -> Neuf {
+    Neuf { pays: "suisse", ..n }
+}
 
 macro_rules! suite {
     ($debut:expr; $($nom:ident)*) => { suite!(@ $debut, 0; $($nom)*); };
@@ -327,7 +386,16 @@ suite! { BLOCS; SABLE_GYPSE GYPSE CROUTE_SEL TOURBE TERRE_ROUGE GRAVIER_OR MINER
     FESTIN BASE_BASEBALL COUPE
     ASCENSEUR EMPREINTE TELEGRAPHE_PORTAILS MALLE_JUMELLE
     EMAIL EMAIL_1 EMAIL_2 EMAIL_3 EMAIL_4 EMAIL_5 EMAIL_6 EMAIL_7 EMAIL_8 EMAIL_9 EMAIL_10 EMAIL_11 EMAIL_12 EMAIL_13 EMAIL_14 EMAIL_15
-    SHOJI_VERRE PANNEAU_SERRE VASE_TURQUOISE BAIN_BOIS LAMPE_TEMPETE COURTEPOINTE BOITE_MUSIQUE TABLE_BILLES CERF_VOLANT }
+    SHOJI_VERRE PANNEAU_SERRE VASE_TURQUOISE BAIN_BOIS LAMPE_TEMPETE COURTEPOINTE BOITE_MUSIQUE TABLE_BILLES CERF_VOLANT
+    FENTE_CRISTAL FENTE_FUME FENTE_FLUORITE SEL_GEMME ROCHE_ASPHALTE OR_FILON BLOC_CRISTAL
+    BANC_TRAITE PRESSOIR_VIN BUREAU_GUIDES ETAU_CRISTAUX CONCHE FOUR_PAIN ETABLI_GOUGES METIER_BRODER CHEVALET POSTE_GUICHET RECEPTION }
+
+// La Suisse, a la suite.
+suite! { RECEPTION + 1; POMMES_DE_TERRE SEIGLE ORGE EPEAUTRE LIN CHOUX POIREAUX OIGNONS BETTERAVES
+    CHAUDRON_CUIVRE PRESSE_FROMAGE ETAGERE_CAVE MEULE_PLAINE MEULE_MONTAGNE MEULE_ALPAGE }
+
+// La Suisse (M6, B11).
+suite! { MEULE_ALPAGE + 1; ETABLI_HORLOGER HORLOGE_CLOCHER AUTOMATE_FIGURE BORNE LANTERNE_NEIGE BOITE_SECRET HORLOGE_GARE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -360,6 +428,16 @@ const fn mets(mot: &'static str, nom: &'static str, faim: f32, reserve: f32) -> 
 
 const fn arme(mot: &'static str, nom: &'static str, usure: u16, degats: f32, vitesse: f32) -> Objet {
     Objet { pile: 1, usure, arme: (degats, vitesse), ..objet(mot, nom) }
+}
+
+/// Un objet de la Suisse.
+const fn suisse_o(o: Objet) -> Objet {
+    Objet { pays: "suisse", ..o }
+}
+
+/// Un objet de la Suisse (l'horlogerie et la montagne).
+const fn de_suisse(o: Objet) -> Objet {
+    Objet { pays: "suisse", ..o }
 }
 
 /// Les objets, dans l'ordre de leurs numeros. On ajoute a la fin.
@@ -539,6 +617,85 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     mets("crepes_au_the_vert", "Crêpes au thé vert", 7.0, 8.0),
     // L'equilibre (O15) : de quoi ecrire sans papier du Japon.
     objet("papier_de_chiffon", "Papier de chiffon"),
+    // La Suisse : ce que rendent ses minerais (A5).
+    suisse_o(objet("cristal_de_roche_alpin", "Cristal de roche alpin")),
+    suisse_o(objet("quartz_fume", "Quartz fumé")),
+    suisse_o(objet("fluorite_rose", "Fluorite rose")),
+    suisse_o(objet("asphalte", "Asphalte")),
+    // La monnaie (G2), et ce que vendent les metiers sans attendre les autres lots.
+    suisse_o(objet("franc", "Franc d'argent")),
+    suisse_o(mets("pain_de_seigle", "Pain de seigle", 5.0, 6.0)),
+    suisse_o(mets("tresse", "Tresse au beurre", 6.0, 6.4)),
+    suisse_o(mets("biscome", "Biscôme", 3.0, 2.4)),
+    suisse_o(objet("carte_des_cols", "Carte des cols")),
+    suisse_o(objet("dentelle", "Dentelle")),
+    suisse_o(objet("masque_de_fete", "Masque de fête sculpté")),
+    suisse_o(objet("lentille_de_cristal", "Lentille de cristal")),
+    suisse_o(objet("colis", "Colis postal")),
+    // La Suisse, etape 2 : le lait de chaque etage, la presure, le caille, les fromages a leurs trois ages (M5).
+    suisse_o(Objet { pile: 1, ..objet("seau_de_lait_de_plaine", "Seau de lait de plaine") }),
+    suisse_o(Objet { pile: 1, ..objet("seau_de_lait_de_montagne", "Seau de lait de montagne") }),
+    suisse_o(Objet { pile: 1, ..objet("seau_de_lait_d_alpage", "Seau de lait d'alpage") }),
+    suisse_o(objet("presure", "Présure")),
+    suisse_o(Objet { pile: 1, ..objet("lait_empresure_de_plaine", "Lait emprésuré de plaine") }),
+    suisse_o(Objet { pile: 1, ..objet("lait_empresure_de_montagne", "Lait emprésuré de montagne") }),
+    suisse_o(Objet { pile: 1, ..objet("lait_empresure_d_alpage", "Lait emprésuré d'alpage") }),
+    suisse_o(objet("caille_de_plaine", "Caillé de plaine")),
+    suisse_o(objet("caille_de_montagne", "Caillé de montagne")),
+    suisse_o(objet("caille_d_alpage", "Caillé d'alpage")),
+    suisse_o(Objet { pile: 16, ..mets("pate_molle_jeune", "Pâte molle jeune", 6.0, 4.8) }),
+    suisse_o(Objet { pile: 16, ..mets("pate_molle_mi_vieille", "Pâte molle mi-vieille", 6.0, 10.0) }),
+    suisse_o(Objet { pile: 16, ..mets("pate_molle_vieille", "Pâte molle vieille", 5.0, 7.0) }),
+    suisse_o(Objet { pile: 16, ..mets("fromage_a_racler_jeune", "Fromage à racler jeune", 6.0, 5.6) }),
+    suisse_o(Objet { pile: 16, ..mets("fromage_a_racler_mi_vieux", "Fromage à racler mi-vieux", 7.0, 11.0) }),
+    suisse_o(Objet { pile: 16, ..mets("fromage_a_racler_vieux", "Fromage à racler vieux", 6.0, 8.0) }),
+    suisse_o(Objet { pile: 16, ..mets("meule_d_alpage_jeune", "Meule d'alpage jeune", 7.0, 6.4) }),
+    suisse_o(Objet { pile: 16, ..mets("meule_d_alpage_mi_vieille", "Meule d'alpage mi-vieille", 8.0, 13.0) }),
+    suisse_o(Objet { pile: 16, ..mets("meule_d_alpage_vieille", "Meule d'alpage vieille", 7.0, 9.6) }),
+    // La laine des moutons nez-noirs (B4).
+    suisse_o(objet("laine_de_nez_noir", "Laine de nez-noir")),
+    // Les champs (B1) : ce qu'on seme, ce qu'on recolte.
+    suisse_o(mets("pomme_de_terre", "Pomme de terre", 1.0, 0.6)),
+    suisse_o(mets("pomme_de_terre_cuite", "Pomme de terre cuite", 5.0, 6.0)),
+    suisse_o(objet("grains_de_seigle", "Grains de seigle")),
+    suisse_o(objet("grains_d_orge", "Grains d'orge")),
+    suisse_o(objet("grains_d_epeautre", "Grains d'épeautre")),
+    suisse_o(objet("graines_de_lin", "Graines de lin")),
+    suisse_o(objet("fibre_de_lin", "Fibre de lin")),
+    suisse_o(objet("graines_de_chou", "Graines de chou")),
+    suisse_o(mets("chou", "Chou", 2.0, 2.4)),
+    suisse_o(objet("graines_de_poireau", "Graines de poireau")),
+    suisse_o(mets("poireau", "Poireau", 2.0, 1.6)),
+    suisse_o(mets("oignon", "Oignon", 1.0, 0.8)),
+    suisse_o(objet("graines_de_betterave", "Graines de betterave")),
+    suisse_o(mets("betterave", "Betterave", 1.0, 1.2)),
+    // La Suisse, l'horlogerie (M6) : les pieces, le mouvement que demandent les recettes croisees, les trois montres.
+    de_suisse(objet("ressort", "Ressort")),
+    de_suisse(objet("rouage", "Rouage")),
+    de_suisse(objet("echappement", "Échappement")),
+    de_suisse(objet("cadran", "Cadran")),
+    de_suisse(objet("boitier_de_montre", "Boîtier de montre")),
+    de_suisse(objet("verre_de_cristal", "Verre de cristal")),
+    de_suisse(Objet { pile: 16, ..objet("mouvement_d_horlogerie", "Mouvement d'horlogerie") }),
+    de_suisse(Objet { pile: 1, ..objet("montre_de_poche", "Montre de poche") }),
+    de_suisse(Objet { pile: 1, ..objet("montre_a_lune", "Montre à lune") }),
+    de_suisse(Objet { pile: 1, ..objet("montre_a_repetition", "Montre à répétition") }),
+    // Les outils de montagne (M8).
+    de_suisse(Objet { pile: 1, usure: 250, outil: Some((crate::items::PICK, 2)), arme: (5.0, 1.0), ..objet("piolet", "Piolet") }),
+    de_suisse(Objet { pile: 1, usure: 200, ..objet("crampons", "Crampons") }),
+    de_suisse(Objet { pile: 1, usure: 64, ..objet("corde_d_alpiniste", "Corde d'alpiniste") }),
+    de_suisse(objet("piton", "Piton")),
+    de_suisse(Objet { pile: 1, ..objet("cor_des_alpes", "Cor des Alpes") }),
+    // Les recettes croisees (M14).
+    de_suisse(Objet { pile: 1, ..objet("montre_laquee", "Montre laquée") }),
+    de_suisse(Objet { pile: 1, usure: 2500, outil: Some((crate::items::PICK, 3)), arme: (6.0, 1.0), ..objet("piolet_de_l_arete", "Piolet de l'arête") }),
+    de_suisse(Objet { pile: 1, ..objet("clochette_des_cimes", "Clochette des cimes") }),
+    de_suisse(mets("riz_gratine", "Riz gratiné", 8.0, 9.6)),
+    de_suisse(Objet { pile: 1, ..objet("montre_de_cheminot", "Montre de cheminot") }),
+    de_suisse(Objet { pile: 1, ..objet("sac_de_guide", "Sac de guide") }),
+    de_suisse(Objet { pile: 1, usure: 160, ..objet("lunettes_de_neige", "Lunettes de neige") }),
+    de_suisse(Objet { pile: 1, ..objet("couverture_de_refuge", "Couverture de refuge") }),
+    de_suisse(mets("burger_au_fromage_d_alpage", "Burger au fromage d'alpage", 9.0, 9.0)),
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -558,7 +715,18 @@ suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOT
     BALLE BANJO COLLIER_PERLES FER_LANCER CARNET PLAN_TELEGRAPHE BILLET
     LARMES_SQUONK MARTEAU_HENRY HACHE_BUNYAN LASSO_PECOS BESACE_JOHNNY FER_BALEINE
     MONTGOLFIERE CANOE_LAQUE WAGON_SALON LOCO_PACIFIQUE SELLE_ETRIERS MANTEAU_PLUIE HANABI_VERT COMPOST BENTO_VOYAGEUR ROULEAU_AVOCAT DAIFUKU CREPES_THE
-    PAPIER_CHIFFON }
+    PAPIER_CHIFFON
+    CRISTAL_ROCHE QUARTZ_FUME FLUORITE ASPHALTE
+    FRANC PAIN_SEIGLE TRESSE BISCOME CARTE_COLS DENTELLE MASQUE_FETE LENTILLE COLIS }
+
+suite! { COLIS + 1; LAIT_PLAINE LAIT_MONTAGNE LAIT_ALPAGE PRESURE EMPRESURE_PLAINE EMPRESURE_MONTAGNE EMPRESURE_ALPAGE CAILLE_PLAINE CAILLE_MONTAGNE CAILLE_ALPAGE
+    PATE_MOLLE_JEUNE PATE_MOLLE_MI_VIEILLE PATE_MOLLE_VIEILLE RACLER_JEUNE RACLER_MI_VIEUX RACLER_VIEUX ALPAGE_JEUNE ALPAGE_MI_VIEILLE ALPAGE_VIEILLE
+    LAINE_NEZ_NOIR POMME_DE_TERRE POMME_DE_TERRE_CUITE GRAINS_SEIGLE GRAINS_ORGE GRAINS_EPEAUTRE GRAINES_LIN FIBRE_LIN GRAINES_CHOU CHOU GRAINES_POIREAU POIREAU OIGNON GRAINES_BETTERAVE BETTERAVE }
+
+// La Suisse (M6, M8).
+suite! { BETTERAVE + 1; RESSORT ROUAGE ECHAPPEMENT CADRAN BOITIER VERRE_CRISTAL MOUVEMENT MONTRE_POCHE MONTRE_LUNE MONTRE_REPETITION
+    PIOLET CRAMPONS CORDE PITON COR_DES_ALPES
+    MONTRE_LAQUEE PIOLET_ARETE CLOCHETTE_CIMES RIZ_GRATINE MONTRE_CHEMINOT SAC_GUIDE LUNETTES_NEIGE COUVERTURE_REFUGE BURGER_ALPAGE }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -771,6 +939,9 @@ pub fn vitrail_de(b: B) -> bool {
     matches!(b, VITRAIL_ROSE | VITRAIL_BLEU | VITRAIL_DORE)
 }
 
+/// La meta d'un poste a cinq dessins qui montre le cinquieme (l'automate a figure, en plein geste).
+pub const GESTE: u8 = 4;
+
 pub fn poste_de(b: B) -> bool {
     genre(b) == Some(Genre::Poste)
 }
@@ -791,7 +962,8 @@ pub fn tile(b: B, m: u8, f: usize) -> Option<Tile> {
             match f {
                 2 => 0,
                 3 => 2,
-                _ if cote == face => 3,
+                // Un poste a cinq dessins (l'automate) montre le cinquieme quand sa meta porte `GESTE`.
+                _ if cote == face => 3 + (n.textures > 4 && m & GESTE != 0) as Tile,
                 _ => 1,
             }
         }
@@ -830,6 +1002,21 @@ pub fn icone(id: Id) -> Option<Tile> {
     objet_de(id).map(|_| T_OBJETS + id - OBJETS)
 }
 
+/// Un habit d'un pays (la case ou il se porte, ses points d'armure) : ceux des USA, les crampons de la Suisse.
+pub fn habit(id: Id) -> Option<(u8, f64)> {
+    crate::usa::habits::habit(id).or_else(|| crate::suisse::montagne::habit(id))
+}
+
+/// Ce qui raccommode un habit d'un pays a l'enclume.
+pub fn raccommode(id: Id) -> Option<Id> {
+    crate::usa::habits::raccommode(id).or_else(|| crate::suisse::montagne::raccommode(id))
+}
+
+/// Le poste ou se fait cet objet, s'il ne se fait pas sur n'importe quel etabli (les montres : l'etabli d'horloger).
+pub fn poste_requis(id: Id) -> Option<B> {
+    crate::suisse::horlogerie::poste_requis(id)
+}
+
 /// Le nom affiche d'un bloc ou d'un objet de pays.
 pub fn nom(id: Id) -> Option<String> {
     if let Some((e, malle)) = barque(id) {
@@ -840,6 +1027,17 @@ pub fn nom(id: Id) -> Option<String> {
     objet_de(id).map(|o| o.nom).or_else(|| neuf(id).map(|n| n.nom)).map(str::to_string)
 }
 
+/// Le pays d'une chose qu'un autre pays que le Japon apporte (« usa », « suisse ») ; None pour les choses du Japon.
+pub fn pays_de(id: Id) -> Option<&'static str> {
+    if let Some(e) = crate::woods::of(id).map(|x| x.1).filter(|e| *e >= crate::woods::PREMIERE).or_else(|| barque(id).map(|b| b.0)) {
+        return crate::woods::neuve(e).map(|n| n.pays);
+    }
+    if let Some((f, _)) = crate::ishi::of(id).filter(|(f, _)| *f >= crate::ishi::SEVENTH) {
+        return Some(crate::ishi::pays_de(f));
+    }
+    objet_de(id).map(|o| o.pays).or_else(|| neuf(id).map(|n| n.pays)).or_else(|| ema(id).and_then(crate::betes::nation).map(|n| n.mot))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -847,8 +1045,10 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, CERF_VOLANT + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, PAPIER_CHIFFON + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, HORLOGE_GARE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, BURGER_ALPAGE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());
         let mots: std::collections::HashSet<_> = blocs().map(|b| props(b).unwrap().key).collect();

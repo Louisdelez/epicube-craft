@@ -4,6 +4,9 @@
 //! Sans option, le jeu s'ouvre sur l'ecran-titre.
 // Windows : pas de fenetre de terminal a cote du jeu (la version de mise au point la garde, pour ses messages).
 
+// Les plages de blocs et d'objets des pays s'enchainent : le compilateur en remonte la chaine (comme dans `shared`).
+#![recursion_limit = "512"]
+
 mod account;
 mod invitations;
 mod assets;
@@ -14,15 +17,20 @@ mod lointain_disque;
 mod lumiere;
 mod atlas;
 mod betes_pays;
+mod betes_suisse;
+mod betes_suisse_nuits;
 mod betes_legende;
 mod betes_terre;
 mod vehicules_usa;
 mod pages;
 mod pixel_pays;
+mod pixel_suisse_ferme;
 mod pixel_usa;
 mod pixel_usa_gens;
 mod pixel_usa_legende;
 mod pixel_usa_terre;
+mod pixel_suisse_terre;
+mod pixel_suisse_objets;
 mod tempete;
 mod audio;
 mod browser;
@@ -5163,7 +5171,7 @@ impl App {
                         shared::gen::Cavern::Kurayami => Some("abime"),
                         shared::gen::Cavern::Plain => None,
                     }).flatten();
-                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| format!("{p:?}").to_lowercase(), |m| format!("{}/{m}", shared::usa::contrees::theme(self.graine(), p, bx, bz))), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
+                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| if shared::suisse::contrees::rang(p).is_some() { format!("{:?}", p.family()).to_lowercase() } else { format!("{p:?}").to_lowercase() }, |m| format!("{}/{m}", shared::usa::contrees::theme(self.graine(), p, bx, bz))), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
                 }
                 shared::terre::YOMI => (Some(format!("{:?}", shared::gen::yomi_biome(self.graine(), bx, bz)).to_lowercase()), false),
                 _ => (None, false),
@@ -6862,7 +6870,7 @@ impl App {
                 (
                     // La glissance du sol, freinee par l'air (x 0,91) : 0,546 d'ordinaire, 0,8918 sur la glace.
                     // G22 : le frottement et le frein de l'air (attributs, 1 sans ecart) la modulent (computeModifiedFriction).
-                    eased(shared::blocks::friction(under), fric_k) * air_k,
+                    eased(shared::suisse::montagne::friction(under, &self.armor), fric_k) * air_k,
                     speed,
                 )
             } else {
@@ -6972,6 +6980,9 @@ impl App {
             // Echelle de corde : on monte en sautant ou en avancant contre le mur, on reste accroche
             // accroupi, et sinon on descend doucement, sans prendre de vitesse.
             let ladder = [0.1, 1.2].into_iter().any(|dy| shared::blocks::climbable(self.world.block_at(self.pos + Vec3::Y * dy)));
+            // Le piolet en main tient a une paroi de glace ou de neige dure, comme a une echelle (jamais au plafond).
+            let piolet = self.inv.get(self.sel).copied().flatten().map(|s| s.id);
+            let ladder = ladder || shared::suisse::montagne::accroche(piolet, [self.pos.x as f64, self.pos.y as f64, self.pos.z as f64], |q| self.world.block(q[0], q[1], q[2]).0);
             // Dans l'ashiba, on monte de meme, mais accroupi on descend (sans prendre de vitesse).
             let scaffold = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::ashiba::ASHIBA);
             if ladder && !in_fluid {
@@ -10051,14 +10062,16 @@ impl App {
                 }
             }
             // La fourrure du tanuki ou la laine du mouton, a sa couleur, tant qu'il n'est pas tondu (bit 4 de son etat).
-            if m.skin == shared::usa::betes::MOUTON && (m.state.max(0.0) as i16) & 16 == 0 {
+            let toison_de_pays = betes_pays::toison_de(m.skin);
+            let laine_de_pays = toison_de_pays.is_some();
+            if let Some((toison, laine)) = toison_de_pays.filter(|_| (m.state.max(0.0) as i16) & 16 == 0) {
                 let basis = yaw_basis(m.yaw);
-                let wool = shared::dyes::WOOL_RGB[(m.state.max(0.0) as usize) & 15];
-                for (c, h, shade) in betes_pays::toison() {
+                let wool = laine.unwrap_or(shared::dyes::WOOL_RGB[(m.state.max(0.0) as usize) & 15]);
+                for (c, h, shade) in toison {
                     let ch = |shift: u32, j: usize| ((((wool >> shift) & 0xFF) as f32 * shade).min(255.0) as u32 * col[j] as u32 / 255) as u8;
                     push_box(&mut ents, origin, basis, Vec3::from(c) * k, Vec3::from(h) * k, [ch(16, 0), ch(8, 1), ch(0, 2), 255], Tex::Tile(t::DYED_WOOL), l);
                 }
-            } else if m.kind == mk::SHEEP && m.skin != shared::usa::betes::MOUTON && (m.state.max(0.0) as i16) & 16 == 0 {
+            } else if m.kind == mk::SHEEP && !laine_de_pays && (m.state.max(0.0) as i16) & 16 == 0 {
                 let basis = yaw_basis(m.yaw);
                 let wool = shared::dyes::WOOL_RGB[(m.state.max(0.0) as usize) & 15];
                 for (c, h, shade) in models::fleece_boxes() {

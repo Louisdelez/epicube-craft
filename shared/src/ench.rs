@@ -326,7 +326,7 @@ pub fn clash(a: u8, b: u8) -> bool {
 
 /// A quelle piece d'armure correspond l'objet : 0 tete, 1 torse, 2 jambes, 3 pieds.
 fn armor_slot(id: Id) -> Option<u8> {
-    items::armor(id).map(|a| a.0).or_else(|| crate::usa::habits::habit(id).map(|h| h.0))
+    items::armor(id).map(|a| a.0).or_else(|| crate::apport::habit(id).map(|h| h.0))
 }
 
 /// Les lames et les hoko (les armes de melee de Minecraft) : katana, tanto, naginata, hoko.
@@ -402,7 +402,7 @@ pub fn enchantability(id: Id) -> u32 {
         return [15, 5, 14, 10, 15, 13, 22].get(tier as usize).copied().unwrap_or(0);
     }
     match id {
-        _ if crate::usa::habits::habit(id).is_some() => 15,
+        _ if crate::apport::habit(id).is_some() => 15,
         items::TANTO | items::NAGINATA => 14,
         items::TETSUBO => 15,
         items::YUMI | items::DOKYU | items::YARI | items::FISHING_ROD | items::BOOK => 1,

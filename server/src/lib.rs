@@ -2,6 +2,8 @@
 pub mod accounts;
 mod lieu;
 mod gens;
+mod cordee;
+mod horlogerie;
 mod heros;
 mod croisees;
 #[cfg(test)]
@@ -15,6 +17,7 @@ mod reseau;
 mod bateau;
 mod blessure;
 mod champs;
+mod fromage;
 mod chat;
 mod chaudron;
 mod chute;
@@ -934,6 +937,10 @@ struct Client {
     bearings: Option<([i32; 3], Option<[i32; 4]>, Option<[i32; 3]>)>,
     /// Les gestes des outils d'Amerique en cours (voir `mobs::gestes`).
     gestes: mobs::gestes::Gestes,
+    /// Le poste qui a ouvert sa grille (l'etabli d'horloger : voir `horlogerie`) ; None, un etabli ordinaire.
+    poste: Option<shared::blocks::B>,
+    /// Sa corde, ses pitons, ses montres (voir `cordee`, `horlogerie`).
+    cordee: cordee::Cordee,
     /// Le compteur de ses pas de dessin des cartes ; la revision de chaque carte qu'il a recue, et ses marques.
     ezu_step: u32,
     ezu_seen: HashMap<u32, u32>,
@@ -1078,6 +1085,8 @@ struct Server {
     /// encore sorti, les mondes tout juste ouverts, et s'il faut sauver d'un bloc.
     portails: portail::Paires,
     pub(crate) vie: vie::Vie,
+    /// Les automates en mouvement, les cors qui ont sonne (voir `horlogerie`, `cordee`).
+    pub(crate) atelier: horlogerie::Atelier,
     /// Ce qui se passe dans les villes d'Amerique pres des joueurs (voir `commune`, `fetes`, `contes`, `jeux`).
     pub(crate) ambiances: Vec<commune::Ambiance>,
     pub(crate) airs: Vec<fetes::EnCours>,
@@ -1369,6 +1378,7 @@ impl Server {
             naissance,
             portails: portail::Paires::lire(&save_dir),
             vie: vie::Vie::lire(&save_dir),
+            atelier: Default::default(),
             ambiances: Vec::new(),
             airs: Vec::new(),
             portes: Vec::new(),
@@ -2081,6 +2091,8 @@ impl Client {
                         death: None,
                         bearings: None,
                         gestes: Default::default(),
+                        poste: None,
+                        cordee: Default::default(),
                         ezu_step: 0,
                         ezu_seen: HashMap::new(),
                         ezu_marks: HashMap::new(),
@@ -3771,7 +3783,7 @@ impl Server {
         // L'eau et la lave freinent la chute : on n'y prend pas de degats en tombant dedans.
         let in_water = self.world.get(feet).is_some_and(|(b, _)| matches!(b, WATER | LAVA));
         // Une echelle retient : on n'y prend pas de vitesse de chute.
-        let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| blocks::climbable(b)));
+        let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| blocks::climbable(b))) || self.au_piolet(id, pos);
         // G24 : la derniere prise ou il grimpait, oubliee au sol (lastClimbablePos).
         let grip = self.world.get(feet).map(|x| x.0).filter(|b| blocks::climbable(*b));
         if let Some(c) = self.clients.get_mut(&id) {
@@ -3831,6 +3843,10 @@ impl Server {
         }
         for f in feats {
             self.emaki_event(id, f);
+        }
+        // La corde tendue retient celui qui tombe (voir `cordee`).
+        if self.corde_retient(id, pos) {
+            return;
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead {
@@ -4917,6 +4933,10 @@ impl Server {
         if !busy && self.geste(id, target) {
             return true;
         }
+        // Les montres, la corde, le piolet, le cor (voir `horlogerie`, `cordee`).
+        if !busy && (self.montre(id) || self.outil_de_montagne(id, target)) {
+            return true;
+        }
         if !busy && self.don_held(id) {
             return true;
         }
@@ -5170,6 +5190,7 @@ impl Server {
                 }
                 shared::apport::ASCENSEUR if self.prendre_l_ascenseur(id, pos) => return true,
                 _ if shared::apport::meuble_de(b) && self.meuble_use(id, pos, b) => return true,
+                _ if shared::apport::poste_de(b) && self.poste_use(id, pos, b) => return true,
                 _ if blocks::is_bed(b) => {
                     self.sleep(id, pos);
                     return true;
@@ -6251,6 +6272,7 @@ impl Server {
         c.window = win;
         c.loom = None;
         c.anvil_name = None;
+        c.poste = None;
         self.kiroku_window(id, win);
         // Un rangement ouvert sous les yeux des inoshishi-bito les fache (voir `mobs::inoshishibito`).
         let guarded = match win {
@@ -6569,7 +6591,9 @@ impl Server {
             // Clic simple : une fabrication. Maj : autant que possible, vers l'inventaire.
             let mut made = false;
             loop {
-                let Some(out) = craft::result_in(&c.craft, self.world.graine().deep()).filter(|_| !blocked) else { break };
+                let Some(out) = craft::result_at(&c.craft, self.world.graine().deep(), c.poste).filter(|_| !blocked) else { break };
+                // Le fabricant signe sa montre (voir `horlogerie`).
+                let out = horlogerie::signer(&mut self.names, &c.name, out);
                 if shift {
                     let mut test = c.inv;
                     if add_to(&mut test, out).is_some() {
@@ -7726,6 +7750,8 @@ impl Server {
         self.cart_push();
         self.tirer_les_wagons();
         self.tick_croisees();
+        self.tick_horlogerie();
+        self.tick_cordee();
         crate::chrono::mark("cart_push");
         self.orochi_bar();
         crate::chrono::mark("orochi_bar");
@@ -8062,6 +8088,8 @@ impl Server {
 
     /// Envoie aux clients tout ce qui a change depuis le dernier appel.
     fn flush(&mut self) {
+        // Les meules posees ou cassees (voir `fromage`).
+        self.suivre_les_meules();
         // Ce que portent les tanas se voit : leur parure suit leur contenu, avant que les conteneurs s'oublient.
         self.shelf_art();
         self.shodana_sync();
@@ -8196,7 +8224,7 @@ impl Server {
                         Win::Ishikiri(_) => shared::ishikiri::result(c.craft[0], c.cut),
                         Win::Kajiba(_) => shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]),
                         Win::Ezudai(_) => shared::ezu::table(c.craft[0], c.craft[1], c.craft[0].and_then(|m| self.maps.all.get(&(m.art as u32))).map(|m| (m.data.scale, m.data.locked))),
-                        _ => craft::result_in(&c.craft, self.world.graine().deep()).filter(|_| !limited || recueil::may_craft(c)),
+                        _ => craft::result_at(&c.craft, self.world.graine().deep(), c.poste).filter(|_| !limited || recueil::may_craft(c)),
                     },
                     offhand: c.offhand,
                 });

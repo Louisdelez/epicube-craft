@@ -140,18 +140,20 @@ impl Server {
     /// Le seau sur un cerf ou un yagi adulte : il se remplit de lait (Cow.mobInteract, Goat.mobInteract). En creatif,
     /// le seau reste et le lait vient en plus, si l'on n'en a pas deja.
     pub(crate) fn milk_interact(&mut self, id: u32, mob_id: u32) -> bool {
-        let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && (m.skin == 0 || !shared::betes::toutes().any(|e| e == m.skin) || m.skin == shared::usa::betes::VACHE) && matches!(m.kind, mk::COW | mk::YAGI | mk::KOKE_SHIKA) && m.age >= 0.0 && m.hp > 0.0) else { return false };
+        let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && (m.skin == 0 || !shared::betes::toutes().any(|e| e == m.skin) || shared::ferme::traite(m.skin)) && matches!(m.kind, mk::COW | mk::YAGI | mk::KOKE_SHIKA) && m.age >= 0.0 && m.hp > 0.0) else { return false };
         let at = cell(m.pos);
         let pos = m.pos;
         let kind = m.kind;
+        // Le lait d'une bete de pays garde l'etage ou on l'a trait (le lait d'alpage, B4 du plan de la Suisse).
+        let lait = shared::ferme::lait(m.skin, at[1] - self.world.graine().sea());
         let Some(c) = self.clients.get_mut(&id) else { return false };
         let Some(st) = c.inv[c.sel].filter(|s| s.id == items::BUCKET) else { return false };
         if c.dead || c.eye().distance(pos) > 6.0 {
             return false;
         }
-        let milk = Stack::new(items::MILK_BUCKET, 1);
+        let milk = Stack::new(lait, 1);
         if c.mode == shared::rules::CREATIVE {
-            if !c.inv.iter().flatten().any(|s| s.id == items::MILK_BUCKET) {
+            if !c.inv.iter().flatten().any(|s| s.id == lait) {
                 let _ = items::add_to(&mut c.inv, milk);
             }
         } else if st.n == 1 {

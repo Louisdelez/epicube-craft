@@ -820,14 +820,14 @@ pub fn wear_slot(id: Id) -> Option<u8> {
     if id == HAGOROMO {
         Some(BODY)
     } else {
-        armor(id).map(|a| a.0).or_else(|| crate::usa::habits::habit(id).map(|h| h.0))
+        armor(id).map(|a| a.0).or_else(|| crate::apport::habit(id).map(|h| h.0))
     }
 }
 
 /// Points d'armure d'une piece (un demi-plastron de la barre chacun ; 20 au plus pour une tenue complete).
 pub fn armor_points(id: Id) -> f64 {
     const POINTS: [[f64; 4]; 9] = [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [2.0, 5.0, 3.0, 1.0], [3.0, 8.0, 6.0, 3.0], [3.0, 8.0, 6.0, 3.0], [2.0, 4.0, 3.0, 1.0], [2.0, 0.0, 0.0, 0.0], [2.0, 5.0, 4.0, 1.0]];
-    armor(id).map_or_else(|| crate::usa::habits::habit(id).map_or(0.0, |h| h.1), |(slot, tier)| POINTS[tier as usize][slot as usize])
+    armor(id).map_or_else(|| crate::apport::habit(id).map_or(0.0, |h| h.1), |(slot, tier)| POINTS[tier as usize][slot as usize])
 }
 
 /// Robustesse d'une piece : elle empeche les gros coups de percer l'armure.
@@ -1259,7 +1259,7 @@ pub fn repair_item(id: Id) -> Option<Id> {
         // La robe hagoromo se repare au voile du makura-gaeshi (l'elytre, a la membrane de fantome).
         HAGOROMO => Some(YUREI_VEIL),
         OKAMI_YOROI => Some(SENZANKO_UROKO),
-        _ if crate::usa::habits::habit(id).is_some() => crate::usa::habits::raccommode(id),
+        _ if crate::apport::habit(id).is_some() => crate::apport::raccommode(id),
         crate::apport::LASSO => Some(STRING),
         crate::apport::TOMAHAWK | crate::apport::COUTEAU | crate::apport::HARPON => Some(IRON_INGOT),
         crate::apport::BATTE | crate::apport::BATTE_LAQUEE => Some(crate::craft::ANY_PLANKS),

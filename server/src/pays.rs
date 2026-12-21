@@ -5,9 +5,10 @@
 //! Ce qui ne tient pas d'etat (les creatures, les metiers, les fetes, le carnet, le ciel) est dans `shared::terre::Nation`.
 use super::*;
 use crate::mobs::amerique::{self, Naissance};
+use crate::mobs::suisse_nuits;
 use shared::gen::Pays;
 use shared::mobs::Espece;
-use shared::terre::{Terre, USA};
+use shared::terre::{Terre, SUISSE, USA};
 
 pub(crate) struct Vivant {
     /// Les animaux d'une contree ; ses monstres ; ceux du fond de la terre.
@@ -40,6 +41,20 @@ static VIVANTS: &[(Terre, Vivant)] = &[(
         legendes: Server::tick_legendes,
         ecouter: Server::ecouter,
     },
+), (
+    SUISSE,
+    // Ses betes de ferme (B4) et ses creatures de la nuit (B11) ; ses eaux et ses legendes viennent avec leurs lots.
+    Vivant {
+        betes: crate::mobs::suisse_ferme::betes_de,
+        monstres: suisse_nuits::monstres_de,
+        fond: suisse_nuits::monstres_du_fond,
+        eaux: |_| (Vec::new(), Vec::new()),
+        volantes: |_, _| Vec::new(),
+        partie: |_, _, _| false,
+        suivi: |_| {},
+        legendes: |_| {},
+        ecouter: |_, _, _| {},
+    },
 )];
 
 /// Ce que ce monde fait vivre, s'il est un pays qui a ses propres betes.
@@ -51,6 +66,8 @@ impl Server {
     /// Chaque tick d'un monde : la barre de vie des grands monstres, puis les legendes du pays.
     pub(crate) fn tick_du_pays(&mut self) {
         self.barre_des_boss();
+        // Les meules en cave rattrapent leur affinage (le fromage peut voyager : toutes les terres en ont).
+        self.tick_caves();
         if let Some(v) = vivant(self.dim) {
             (v.legendes)(self);
         }
@@ -60,7 +77,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     /// F3 : le code commun du serveur ne nomme aucun pays. Ces fichiers-ci sont a un pays, ou disent ce qu'il a a lui.
-    const A_UN_PAYS: &[&str] = &["pays.rs", "mobs/amerique.rs", "mobs/legendes.rs", "mobs/boss_usa.rs"];
+    const A_UN_PAYS: &[&str] = &["pays.rs", "mobs/amerique.rs", "mobs/legendes.rs", "mobs/boss_usa.rs", "mobs/suisse_ferme.rs", "mobs/suisse_nuits.rs", "fromage.rs"];
     /// Celui-ci n'est que des essais.
     const ESSAIS: &str = "equilibre.rs";
 

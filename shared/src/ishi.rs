@@ -193,6 +193,26 @@ pub const FAMS: &[Fam] = &[
     usa(34, "granite_noir", "Granite noir poli", B3, 2.0, 8.0),
     usa(35, "carreaux_de_metro", "Carreaux de métro", B3, 1.5, 6.0),
     usa(36, "terre_cuite_vernissee", "Terre cuite vernissée", B3, 1.8, 6.0),
+    // La pierre a batir, les murs et les toits de la Suisse (lots A5 et M2).
+    usa(37, "calcaire_jaune", "Calcaire jaune", B4, 1.2, 5.0),
+    usa(38, "calcaire_jaune_taille", "Calcaire jaune taillé", B4, 1.2, 5.0),
+    usa(39, "molasse", "Molasse", B4, 0.8, 1.5),
+    usa(40, "molasse_taillee", "Molasse taillée", B4, 0.8, 1.5),
+    usa(41, "gneiss", "Gneiss", B4, 1.5, 6.0),
+    usa(42, "dalles_de_gneiss", "Dalles de gneiss", B3, 1.5, 6.0),
+    usa(43, "serpentine", "Serpentine", B4, 1.5, 6.0),
+    usa(44, "marbre_blanc", "Marbre blanc", B4, 1.5, 6.0),
+    usa(45, "marbre_blanc_poli", "Marbre blanc poli", B3, 1.5, 6.0),
+    usa(46, "ardoise_noire", "Ardoise noire", B4, 1.5, 6.0),
+    usa(47, "toit_ardoise_noire", "Toit d'ardoise noire", B3, 1.5, 6.0),
+    usa(48, "tuile_plate", "Tuile plate", B3, 1.5, 5.0),
+    usa(49, "toit_de_cuivre_vert", "Toit de cuivre vert", B3, 2.0, 6.0),
+    usa(50, "pierre_seche", "Pierre sèche", B4, 1.5, 6.0),
+    usa(51, "crepi_blanc", "Crépi blanc", B3, 1.0, 3.0),
+    usa(52, "sgraffito", "Sgraffito", B3, 1.0, 3.0),
+    usa_bois(53, "madrier_noirci", "Madrier noirci", B3),
+    usa_bois(54, "colombage", "Colombage", B3),
+    usa_bois(55, "tavillons", "Tavillons", B3),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -288,6 +308,26 @@ pub const BRIQUE_BRUNE: usize = CLIN + 17;
 pub const GRANITE_NOIR: usize = CLIN + 18;
 pub const CARREAUX_METRO: usize = CLIN + 19;
 pub const TERRE_CUITE: usize = CLIN + 20;
+/// Les familles de la Suisse.
+pub const CALCAIRE_JAUNE: usize = CLIN + 21;
+pub const CALCAIRE_JAUNE_TAILLE: usize = CLIN + 22;
+pub const MOLASSE: usize = CLIN + 23;
+pub const MOLASSE_TAILLEE: usize = CLIN + 24;
+pub const GNEISS: usize = CLIN + 25;
+pub const DALLES_GNEISS: usize = CLIN + 26;
+pub const SERPENTINE: usize = CLIN + 27;
+pub const MARBRE_BLANC: usize = CLIN + 28;
+pub const MARBRE_POLI: usize = CLIN + 29;
+pub const ARDOISE_NOIRE: usize = CLIN + 30;
+pub const TOIT_ARDOISE_NOIRE: usize = CLIN + 31;
+pub const TUILE_PLATE: usize = CLIN + 32;
+pub const CUIVRE_VERT: usize = CLIN + 33;
+pub const PIERRE_SECHE: usize = CLIN + 34;
+pub const CREPI_BLANC: usize = CLIN + 35;
+pub const SGRAFFITO: usize = CLIN + 36;
+pub const MADRIER_NOIRCI: usize = CLIN + 37;
+pub const COLOMBAGE: usize = CLIN + 38;
+pub const TAVILLONS: usize = CLIN + 39;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;
@@ -449,6 +489,11 @@ pub fn key(fam: usize, form: u8) -> String {
     }
 }
 
+/// Le pays d'une famille d'un autre pays que le Japon.
+pub fn pays_de(fam: usize) -> &'static str {
+    if fam >= CALCAIRE_JAUNE { "suisse" } else { "usa" }
+}
+
 /// La fiche d'un bloc d'une famille d'un autre pays.
 pub fn fiche(b: B) -> Option<crate::props::Props> {
     use crate::props::*;
@@ -456,7 +501,7 @@ pub fn fiche(b: B) -> Option<crate::props::Props> {
     let (hardness, resistance) = hardness(fam, form);
     let bois = FAMS[fam].bois;
     Some(Props {
-        key: crate::apport::mot(format!("usa:{}", self::key(fam, form))),
+        key: crate::apport::mot(format!("{}:{}", pays_de(fam), self::key(fam, form))),
         hardness,
         resistance,
         light: 0,

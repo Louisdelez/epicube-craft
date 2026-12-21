@@ -1,31 +1,29 @@
-//! La Suisse, encore en chantier (lot F6 de son plan) : des collines nues, des lacs et de la roche, pour y aller et en
-//! revenir. Ses regions, ses etages et ses trente-huit contrees viennent a l'etape 2 (`docs/plan-suisse/02-terre.md`).
-//! Le reste du jeu n'y entre que par la fiche du pays (`terre::Nation`).
+//! La Suisse (`docs/plan-suisse.md`) : une traversee des Alpes, du Jura au Tessin puis en miroir (`regions`), le
+//! relief de chaque region et ses cols (`relief`), trente-huit contrees sur cinq etages (`contrees`), son sous-sol
+//! (`mines`). Le reste du jeu n'y entre que par la fiche du pays (`terre::Nation`).
 use crate::blocks::*;
-use crate::chunk::Chunk;
-use crate::gen::{Biome, Pays, Seed};
-use crate::pays::Contree;
-use crate::registre::PAYS;
+use crate::chunk::{Chunk, H};
+use crate::gen::{Pays, Seed};
 use crate::terre::{Nation, Sol, SUISSE, VIERGE};
-use crate::util::fbm2;
+use crate::trees::{self as tr, Cell};
+use crate::util::{hash, Rng};
+use crate::woods::LEAF_WILD;
+use std::collections::HashMap;
 
-/// La premiere contree du pays, apres les quarante-huit des USA.
-pub const COLLINES_CULTIVEES: Pays = Pays::Autre(PAYS + 48);
+pub mod contrees;
+pub mod croisees;
+pub mod metiers;
+pub mod mines;
+pub mod regions;
+pub mod relief;
+pub mod villages;
+pub mod betes;
+pub mod cultures;
+pub mod fromage;
+pub mod horlogerie;
+pub mod montagne;
 
-pub static CONTREES: &[Contree] = &[Contree {
-    numero: PAYS + 48,
-    mot: "collines_cultivees",
-    nom: "Collines cultivées",
-    famille: Biome::Plains,
-    temperature: 0.6,
-    humidite: 0.7,
-    pluie: true,
-    mer: false,
-    herbe: 0x7CB04C,
-    feuillage: 0x5E9A40,
-    eau: 0x3A7AA8,
-    fond: 0x0C2A44,
-}];
+pub use contrees::{COLLINES_CULTIVEES, CONTREES};
 
 /// La fiche de la Suisse.
 pub const NATION: Nation = Nation {
@@ -42,91 +40,461 @@ pub const NATION: Nation = Nation {
         chunk,
         colonne,
         dessus,
-        arbres: |_| (0, &[]),
+        arbres: |p| contrees::terrain(p).arbres,
         habitant: crate::mobs::VILLAGER,
-        villages: None,
-        lieux: Vec::new,
-        chercher: |_, _, _, _| None,
-        village: |_, _, _, _| None,
-        boites: |_, _| Vec::new(),
-        betes: |_, _, _| Vec::new(),
+        villages: Some(&villages::URBANISME),
+        lieux: || villages::SORTES.iter().map(|s| s.mot()).collect(),
+        chercher: |seed, mot, x, z| {
+            let s = villages::SORTES.iter().find(|s| s.mot() == mot)?;
+            Some((s.nom, crate::villages::chercher_sorte(seed, x, z, 12_800, |v| std::ptr::eq(v, s))))
+        },
+        village: crate::villages::chercher,
+        boites: crate::villages::boites,
+        betes: crate::villages::habitants,
     }),
     contrees: CONTREES,
+    metiers: &[(metiers::PREMIER, metiers::METIERS)],
+    monnaie: crate::apport::FRANC,
+    recettes: |v| {
+        recettes(v);
+        fromage::recettes(v);
+        horlogerie::recettes(v);
+        montagne::recettes(v);
+        croisees::recettes(v);
+    },
+    // Les betes de ferme (B4) et les creatures de la nuit (B11), chacune dans sa tranche ; le fromage et les champs
+    // ont leurs recettes (M5, B1), l'horlogerie (M6) et la montagne (M8) aussi.
+    betes: &[(betes::NUITS_DEBUT, betes::NUITS), (betes::FERME, betes::BETES_DE_FERME)],
+    ferme: Some(&betes::FERME_SUISSE),
+    cuit: fromage::cuit,
+    // Etape 2 : on peut y vivre, elle entre au tirage du pays de depart.
+    pret: true,
     ..VIERGE
 };
 
-/// La hauteur du sol : de longues collines, et des creux que l'eau remplit.
-fn hauteur(seed: Seed, x: i32, z: i32) -> i32 {
-    let n = |echelle: f64, sel: u32, oct: u32| fbm2(x as f64 / echelle, z as f64 / echelle, seed.wrapping_add(0x5C00 + sel), oct) as f64;
-    seed.sea() + (9.0 + n(420.0, 0, 4) * 34.0 + n(90.0, 1, 3) * 7.0).round() as i32
-}
-
 /// Le sol d'une colonne et sa contree.
 pub fn colonne(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
-    (hauteur(seed, x, z), COLLINES_CULTIVEES)
+    let c = relief::colonne(seed, x, z);
+    (c.h, contrees::contree(seed, x, z, &c))
 }
 
 /// Le dessus d'une colonne au sol `h`, son remplissage et l'epaisseur du remplissage.
-pub fn dessus(seed: Seed, _x: i32, _z: i32, h: i32, _pays: Pays, raide: bool) -> (B, B, i32) {
-    match h - seed.sea() {
-        ..=0 => (GRAVEL, GRAVEL, 3),
-        _ if raide => (STONE, STONE, 1),
-        _ => (GRASS, DIRT, 4),
+pub fn dessus(seed: Seed, x: i32, z: i32, h: i32, pays: Pays, raide: bool) -> (B, B, i32) {
+    contrees::dessus(seed, x, z, h, pays, raide)
+}
+
+/// Les colonnes autour d'un chunk, calculees une fois.
+struct Autour {
+    seed: Seed,
+    vues: std::cell::RefCell<HashMap<(i32, i32), (i32, Pays)>>,
+}
+
+impl Autour {
+    fn colonne(&self, x: i32, z: i32) -> (i32, Pays) {
+        if let Some(c) = self.vues.borrow().get(&(x, z)) {
+            return *c;
+        }
+        let c = colonne(self.seed, x, z);
+        self.vues.borrow_mut().insert((x, z), c);
+        c
     }
+}
+
+/// Jusqu'ou un arbre voisin deborde sur le chunk.
+const LOIN: i32 = 9;
+/// Le plus large des houppiers.
+const HOUPPIER: i32 = 7;
+/// Le plus serre des bois, en essais pour dix mille colonnes.
+const SERRE: u32 = 240;
+
+/// L'arbre qui pousse a cette colonne, sans regarder ses voisins : sa forme et son tirage.
+fn graine_d_arbre(a: &Autour, x: i32, z: i32) -> Option<(tr::Forme, u32)> {
+    let r = hash(x, 0x5E1, z, a.seed.n);
+    if r % 10_000 >= SERRE {
+        return None;
+    }
+    let (h, pays) = a.colonne(x, z);
+    let (essais, sortes) = contrees::terrain(pays).arbres;
+    if r % 10_000 >= essais || sortes.is_empty() || h <= a.seed.sea() {
+        return None;
+    }
+    let total: u32 = sortes.iter().map(|s| s.1).sum();
+    let mut k = hash(x, 0x5E2, z, a.seed.n) % total;
+    let kind = sortes.iter().find(|s| if k < s.1 { true } else { k -= s.1; false })?.0;
+    let (top, _, _) = contrees::dessus(a.seed, x, z, h, pays, false);
+    (is_dirt(top) || matches!(top, GRASS | MOSS)).then_some((kind, r))
+}
+
+/// L'arbre de cette colonne, s'il n'est pas a l'ombre d'un plus fort que lui.
+fn arbre(a: &Autour, x: i32, z: i32) -> Option<tr::Forme> {
+    let (kind, r) = graine_d_arbre(a, x, z)?;
+    let c = tr::crown(kind);
+    for dz in -HOUPPIER..=HOUPPIER {
+        for dx in -HOUPPIER..=HOUPPIER {
+            if (dx, dz) == (0, 0) || hash(x + dx, 0x5E1, z + dz, a.seed.n) % 10_000 >= SERRE {
+                continue;
+            }
+            let Some((k2, r2)) = graine_d_arbre(a, x + dx, z + dz) else { continue };
+            if (r2, dx, dz) < (r, 0, 0) && dx * dx + dz * dz <= (c.max(tr::crown(k2))).pow(2) {
+                return None;
+            }
+        }
+    }
+    Some(kind)
 }
 
 pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = Chunk::new();
     let (x0, z0, mer) = (cx * 16, cz * 16, seed.sea());
-    let hs: [[i32; 16]; 16] = std::array::from_fn(|lz| std::array::from_fn(|lx| hauteur(seed, x0 + lx as i32, z0 + lz as i32)));
+    let autour = Autour { seed, vues: Default::default() };
+    let mut hs = [[0i32; 16]; 16];
+    let mut pays = [[COLLINES_CULTIVEES; 16]; 16];
+    let mut regions = [[regions::Region::Plateau; 16]; 16];
+    let mut lits = [[false; 16]; 16];
+    let mut eaux = [[mer; 16]; 16];
+    let mut chemins = [[false; 16]; 16];
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
-        let h = hs[lz][lx];
-        let (dessus, terre, n) = dessus(seed, x0 + lx as i32, z0 + lz as i32, h, COLLINES_CULTIVEES, false);
-        for y in 0..=h.max(mer) {
+        let (x, z) = (x0 + lx as i32, z0 + lz as i32);
+        let col = relief::colonne(seed, x, z);
+        let p = contrees::contree(seed, x, z, &col);
+        (hs[lz][lx], pays[lz][lx], lits[lz][lx], eaux[lz][lx], regions[lz][lx]) = (col.h, p, col.riviere, col.eau, col.lieu.region);
+        chemins[lz][lx] = col.trait_ == relief::Trait::Chemin;
+        autour.vues.borrow_mut().insert((x, z), (col.h, p));
+    }
+    let bourgs = crate::villages::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
+    let raide = |lx: usize, lz: usize| {
+        let h = |x: usize, z: usize| hs[z.min(15)][x.min(15)];
+        h(lx, lz + 1) - h(lx, lz.saturating_sub(1)) >= 4 || h(lx.saturating_sub(1), lz) - h(lx + 1, lz) >= 4 || h(lx, lz.saturating_sub(1)) - h(lx, lz + 1) >= 5 || h(lx + 1, lz) - h(lx.saturating_sub(1), lz) >= 5
+    };
+    // La roche, l'eau et les grottes.
+    for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
+        let (x, z, h) = (x0 + lx as i32, z0 + lz as i32, hs[lz][lx]);
+        let eau = eaux[lz][lx];
+        for y in 0..=h.max(eau) {
             let b = match y {
                 0 => BEDROCK,
                 y if y > h => WATER,
-                y if y == h => dessus,
-                y if y > h - n => terre,
                 y if y < crate::gen::SLATE_Y => SLATE,
                 _ => STONE,
             };
             c.set(lx, y as usize, lz, b);
         }
+        let nappe = crate::gen::water_table(seed, x, z);
+        // Sous l'eau et sous le chemin des cols, les grottes restent loin du sol.
+        let haut = if h <= mer + 2 || eau > mer { h - 12 } else if chemins[lz][lx] { h - 8 } else if bourgs.iter().any(|v| v.tient(x, z, 10)) { h - 16 } else { h };
+        for y in 1..=haut {
+            if crate::gen::cave_deep(seed, x, y, z, h) || crate::gen::ravine(seed, x, y, z, h) {
+                c.set(lx, y as usize, lz, if y <= 10 { LAVA } else if y <= nappe { WATER } else { AIR });
+            }
+        }
     }
-    let familles = [[Biome::Plains; 16]; 16];
-    crate::gen::freeze_top(&mut c, seed, &familles, &[[COLLINES_CULTIVEES; 16]; 16], &hs, (x0, z0));
+    crate::gen::ores_deep(&mut c, seed, cx, cz, &hs);
+    // La roche du pays et son sol.
+    for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
+        let (x, z, h, p) = (x0 + lx as i32, z0 + lz as i32, hs[lz][lx], pays[lz][lx]);
+        let (mut top, mut fill, n) = contrees::dessus(seed, x, z, h, p, raide(lx, lz));
+        if chemins[lz][lx] && h > mer {
+            // Le chemin muletier : de la terre battue, du gravier la ou rien ne pousse.
+            (top, fill) = if contrees::etage(seed, x, z, h - mer) >= contrees::Etage::Alpage { (GRAVEL, GRAVEL) } else { (crate::tsuika::MICHI, DIRT) };
+        }
+        let creux = (hash(x >> 2, 0x5E3, z >> 2, seed.n) % 5) as i32;
+        for y in (1..=h).rev() {
+            let fond = h - y;
+            let cur = c.get(lx, y as usize, lz);
+            if matches!(cur, AIR | WATER | LAVA) {
+                continue;
+            }
+            let b = if fond == 0 {
+                top
+            } else if fond < n {
+                fill
+            } else if matches!(cur, STONE | SLATE) {
+                match contrees::roche_a(p, fond + creux) {
+                    Some(r) => r,
+                    None if fond > 52 => break,
+                    None => continue,
+                }
+            } else {
+                continue;
+            };
+            c.set(lx, y as usize, lz, b);
+        }
+        // Le lit du fleuve : des galets.
+        if lits[lz][lx] && c.get(lx, h as usize, lz) != AIR {
+            c.set(lx, h as usize, lz, GRAVEL);
+            c.set(lx, h as usize - 1, lz, GRAVEL);
+        }
+        // La glace bleue au coeur du glacier.
+        if p == contrees::GRAND_GLACIER && !raide(lx, lz) {
+            for y in h - 6..h - 2 {
+                if y > 0 && hash(x, y, z, seed.n) % 3 == 0 {
+                    c.set(lx, y as usize, lz, crate::kori::AOGORI);
+                }
+            }
+        }
+    }
+    // Le terrain epouse les villages avant que rien n'y pousse.
+    for v in &bourgs {
+        crate::villages::barbe(&mut c, v, cx, cz, mer, &mut hs);
+    }
+    mines::poser(&mut c, seed, cx, cz, &hs, &regions);
+    plantes(&mut c, seed, x0, z0, &hs, &pays, &chemins, &bourgs);
+    // Les arbres, ceux des colonnes voisines compris ; jamais sur le chemin.
+    for z in z0 - LOIN..z0 + 16 + LOIN {
+        for x in x0 - LOIN..x0 + 16 + LOIN {
+            if bourgs.iter().any(|v| v.tient(x, z, 8)) {
+                continue;
+            }
+            let Some(kind) = arbre(&autour, x, z) else { continue };
+            if (z - z0).clamp(0, 15) == z - z0 && (x - x0).clamp(0, 15) == x - x0 && chemins[(z - z0) as usize][(x - x0) as usize] {
+                continue;
+            }
+            if relief::chemin(seed, x, z, &regions::lieu(seed, x, z)).0 < 3.5 {
+                continue;
+            }
+            planter(&mut c, &autour, x0, z0, (x, z), kind);
+        }
+    }
+    for v in &bourgs {
+        crate::villages::dresser(&mut c, seed, v, cx, cz, mer, &hs);
+    }
+    let familles = pays.map(|r| r.map(|p| p.family()));
+    crate::gen::freeze_top(&mut c, seed, &familles, &pays, &hs, (x0, z0));
     c
+}
+
+/// Les recettes de la Suisse.
+fn recettes(v: &mut Vec<crate::craft::Recipe>) {
+    use crate::apport::*;
+    use crate::craft::{add, add_any};
+    use crate::items::*;
+    // La pierre a batir se taille a l'etabli comme au tailleur (`ishikiri`) ; le crepi et le sgraffito se font a la
+    // chaux.
+    let b = |f: usize| crate::ishi::block(f) as Id;
+    add(v, &["SS", "SS"], &[('S', b(crate::ishi::CALCAIRE_JAUNE))], b(crate::ishi::CALCAIRE_JAUNE_TAILLE), 4);
+    add(v, &["SS", "SS"], &[('S', b(crate::ishi::MOLASSE))], b(crate::ishi::MOLASSE_TAILLEE), 4);
+    add(v, &["SS", "SS"], &[('S', b(crate::ishi::MARBRE_BLANC))], b(crate::ishi::MARBRE_POLI), 4);
+    add(v, &["SS", "SS"], &[('S', b(crate::ishi::GNEISS))], b(crate::ishi::DALLES_GNEISS), 4);
+    add(v, &["SS", "SS"], &[('S', b(crate::ishi::ARDOISE_NOIRE))], b(crate::ishi::TOIT_ARDOISE_NOIRE), 4);
+    add_any(v, &[COBBLE as Id, COBBLE as Id, GRAVEL as Id], b(crate::ishi::PIERRE_SECHE), 2);
+    add_any(v, &[b(crate::ishi::CALCAIRE_JAUNE), SAND as Id, WATER_BUCKET], b(crate::ishi::CREPI_BLANC), 4);
+    add_any(v, &[b(crate::ishi::CREPI_BLANC), CHARCOAL], b(crate::ishi::SGRAFFITO), 1);
+    add(v, &["B B", "BBB"], &[('B', crate::blocks::BRICK as Id)], b(crate::ishi::TUILE_PLATE), 8);
+    add(v, &["I I", "III"], &[('I', COPPER_INGOT)], b(crate::ishi::CUIVRE_VERT), 4);
+    add_any(v, &[crate::woods::log(crate::woods::EPICEA) as Id, CHARCOAL], b(crate::ishi::MADRIER_NOIRCI), 2);
+    add(v, &["PSP", "SPS", "PSP"], &[('P', crate::woods::planks(crate::woods::EPICEA) as Id), ('S', b(crate::ishi::CREPI_BLANC))], b(crate::ishi::COLOMBAGE), 5);
+    add(v, &["PP"], &[('P', crate::woods::slab(crate::woods::MELEZE) as Id)], b(crate::ishi::TAVILLONS), 4);
+    // Ce que vendent les metiers se fait aussi a la main.
+    add_any(v, &[WHEAT as Id, WHEAT as Id, WHEAT as Id, SEL], PAIN_SEIGLE, 2);
+    // Les postes des metiers, chacun dans son bois.
+    let p = |e| crate::woods::planks(e) as Id;
+    use crate::woods::*;
+    add(v, &["PPP", "S S"], &[('P', p(EPICEA)), ('S', STICK)], BANC_TRAITE as Id, 1);
+    add(v, &["PIP", "P P", "PPP"], &[('P', p(CHATAIGNIER)), ('I', IRON_INGOT)], PRESSOIR_VIN as Id, 1);
+    add(v, &["TTT", "PPP"], &[('T', TSUNA), ('P', p(MELEZE))], BUREAU_GUIDES as Id, 1);
+    add(v, &["III", " C ", "PPP"], &[('I', IRON_INGOT), ('C', CRISTAL_ROCHE), ('P', p(AROLE))], ETAU_CRISTAUX as Id, 1);
+    add(v, &["I I", "IKI", "PPP"], &[('I', IRON_INGOT), ('K', KAKAO_MAME), ('P', p(NOYER))], CONCHE as Id, 1);
+    add(v, &["MMM", "M M", "MMM"], &[('M', b(crate::ishi::MOLASSE))], FOUR_PAIN as Id, 1);
+    add(v, &["II", "PP"], &[('I', IRON_INGOT), ('P', p(TILLEUL))], ETABLI_GOUGES as Id, 1);
+    add(v, &["SSS", "PPP"], &[('S', STRING), ('P', p(CERISIER))], METIER_BRODER as Id, 1);
+    add(v, &["LL", "SS"], &[('L', crate::woods::log(SAPIN_BLANC) as Id), ('S', STICK)], CHEVALET as Id, 1);
+    add(v, &["WWW", "PPP"], &[('W', WASHI), ('P', p(FRENE))], POSTE_GUICHET as Id, 1);
+    add(v, &["BB", "PP"], &[('B', BOOK), ('P', p(HETRE))], RECEPTION as Id, 1);
+    add_any(v, &[WHEAT as Id, WHEAT as Id, EGG, MILK_BUCKET], TRESSE, 2);
+    add_any(v, &[WHEAT as Id, crate::items::KAKAO_MAME, HACHIMITSU], BISCOME, 2);
+    add_any(v, &[CRISTAL_ROCHE, CRISTAL_ROCHE], LENTILLE, 1);
+    add_any(v, &[STRING, STRING, STRING], DENTELLE, 1);
+    add_any(v, &[crate::woods::planks(crate::woods::AROLE) as Id, crate::dyes::dye(14)], MASQUE_FETE, 1);
+    add_any(v, &[WASHI, STRING], COLIS, 1);
+    add_any(v, &[WASHI, CRISTAL_ROCHE, INK_SAC], CARTE_COLS, 1);
+}
+
+/// Pose sur ce chunk ce qui lui revient de l'arbre au pied en (`x`, `z`).
+fn planter(c: &mut Chunk, a: &Autour, x0: i32, z0: i32, (x, z): (i32, i32), kind: tr::Forme) {
+    let h = a.colonne(x, z).0;
+    let mer = a.seed.sea();
+    let at = |p: [i32; 3]| {
+        let y = h + 1 + p[1];
+        if y <= a.colonne(x + p[0], z + p[2]).0 {
+            Cell::Hard
+        } else if y <= mer {
+            Cell::Water
+        } else {
+            Cell::Air
+        }
+    };
+    let mut rng = Rng::new((hash(x, 0x5E4, z, a.seed.n) as u64) << 32 | hash(z, 0x5E5, x, a.seed.n) as u64);
+    let Some(t) = tr::build(kind, &mut rng, h + 1, H as i32, &at) else { return };
+    let place = |p: [i32; 3]| {
+        let (lx, y, lz) = (x + p[0] - x0, h + 1 + p[1], z + p[2] - z0);
+        ((0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&y)).then_some((lx as usize, y as usize, lz as usize))
+    };
+    let tendre = |b: B| b == AIR || b == TALLGRASS || b == WARABI || crate::apport::plante_de(b) || crate::kusa::double(b) || crate::flowers::any(b);
+    for s in &t.soil {
+        if let Some((ux, uy, uz)) = place(*s) {
+            let cur = c.get(ux, uy, uz);
+            if cur != AIR && cur != WATER && t.turns_soil(cur) {
+                c.set(ux, uy, uz, t.soil_block());
+            }
+        }
+    }
+    for p in &t.leaves {
+        if let Some((ux, uy, uz)) = place(*p).filter(|q| tendre(c.get(q.0, q.1, q.2))) {
+            crate::gen::set_m(c, ux, uy, uz, t.leaf(), LEAF_WILD);
+        }
+    }
+    for (p, axe) in &t.logs {
+        if let Some((ux, uy, uz)) = place(*p) {
+            let cur = c.get(ux, uy, uz);
+            if tendre(cur) || foliage(cur) || cur == WATER {
+                crate::gen::set_m(c, ux, uy, uz, t.log(), *axe);
+            }
+        }
+    }
+    for (p, b, m) in &t.extra {
+        if let Some((ux, uy, uz)) = place(*p) {
+            if c.get(ux, uy, uz) == AIR {
+                crate::gen::set_m(c, ux, uy, uz, *b, *m);
+            }
+        }
+    }
+}
+
+/// Les herbes et les fleurs, par taches ; les herbes de l'eau peu profonde.
+fn plantes(c: &mut Chunk, seed: Seed, x0: i32, z0: i32, hs: &[[i32; 16]; 16], pays: &[[Pays; 16]; 16], chemins: &[[bool; 16]; 16], bourgs: &[std::rc::Rc<crate::villages::Village>]) {
+    let mer = seed.sea();
+    for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
+        let (x, z, h, p) = (x0 + lx as i32, z0 + lz as i32, hs[lz][lx], pays[lz][lx]);
+        let r = hash(x, 0x5E6, z, seed.n);
+        let r2 = hash(x, 0x5E7, z, seed.n);
+        let hu = h as usize;
+        if !opaque(c.get(lx, hu, lz)) || hu + 45 >= H || chemins[lz][lx] {
+            continue;
+        }
+        if h < mer {
+            if r % 4 == 0 && (2..20).contains(&(mer - h)) {
+                crate::gen::set_m(c, lx, hu + 1, lz, WATER, AMAMO_SHORT);
+            }
+            continue;
+        }
+        if c.get(lx, hu + 1, lz) != AIR {
+            continue;
+        }
+        let (part, sortes) = contrees::terrain(p).herbes;
+        if sortes.is_empty() {
+            continue;
+        }
+        let tache = crate::util::noise2(x as f64 * 0.045, z as f64 * 0.045, seed.wrapping_add(0x5E8)) as f64;
+        if (r % 1000) as f64 >= part as f64 * (1.0 + tache * 0.6) {
+            continue;
+        }
+        let total: u32 = sortes.iter().map(|s| s.1).sum();
+        let mut k = if r2 % 3 == 0 { ((tache * 0.5 + 0.5).clamp(0.0, 0.999) * total as f64) as u32 } else { r2 / 3 % total };
+        let Some(&(b, _)) = sortes.iter().find(|s| if k < s.1 { true } else { k -= s.1; false }) else { continue };
+        if !crate::items::support_ok(b, c.get(lx, hu, lz)) {
+            continue;
+        }
+        if crate::kusa::double(b) {
+            if bourgs.iter().any(|v| v.tient(x, z, 5)) {
+                continue;
+            }
+            c.set(lx, hu + 1, lz, b);
+            crate::gen::set_m(c, lx, hu + 2, lz, b, DOOR_UPPER);
+        } else {
+            crate::gen::set_m(c, lx, hu + 1, lz, b, if crate::apport::agee(b) { 2 + (r2 >> 9 & 1) as u8 } else { 0 });
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registre::PAYS;
     use crate::terre::{self, USA};
 
-    /// F6 : un pays en chantier, a la suite des USA, dont le sol est plein et se parcourt a pied.
+    /// F6 et fin de l'etape 2 : un pays pret, a la suite des USA, dont le sol est plein et se parcourt a pied.
     #[test]
-    fn la_suisse_est_en_chantier() {
-        assert!(!NATION.pret && terre::nation(SUISSE).is_some_and(|n| n.mot == "suisse"));
-        assert!((0..3000).all(|g| terre::naissance(g, None) != SUISSE), "elle ne sort pas au tirage");
-        assert_eq!(terre::naissance(5, Some(SUISSE)), SUISSE, "mais se choisit");
+    fn la_suisse_sort_au_tirage() {
+        assert!(NATION.pret && terre::nation(SUISSE).is_some_and(|n| n.mot == "suisse"));
+        // Trois pays prets : chacun a sa part du tirage.
+        let nes = (0..3000).filter(|g| terre::naissance(*g, None) == SUISSE).count();
+        assert!((700..1300).contains(&nes), "{nes} parties sur 3000 naissent en Suisse");
+        assert_eq!(terre::naissance(5, Some(SUISSE)), SUISSE, "et elle se choisit");
+        // On y nait sur le Plateau.
+        assert_eq!(regions::lieu(terre::graine(Seed::current(7), SUISSE), 0, 0).region, regions::Region::Plateau);
         // Rien de ce qu'elle ajoute ne prend la place d'un autre pays.
         let des_usa = terre::nation(USA).unwrap().contrees;
         assert!(des_usa.iter().all(|c| CONTREES.iter().all(|s| s.numero > c.numero)));
         assert_eq!(crate::pays::contree(PAYS + 48).map(|c| c.mot), Some("collines_cultivees"));
 
         let seed = terre::graine(Seed::current(7), SUISSE);
-        let (mut sec, mut lacs) = (0, 0);
-        for (cx, cz) in (-20..20).flat_map(|x| (-20..20).map(move |z| (x * 7, z * 7))) {
+        let (mut sec, mut lacs, mut ravines) = (0, 0, 0);
+        for (cx, cz) in (-12..12).flat_map(|x| (-12..12).map(move |z| (x * 9, z * 23))) {
             let c = chunk(seed, cx, cz);
             let (x, z) = (cx * 16 + 8, cz * 16 + 8);
             let (h, p) = colonne(seed, x, z);
-            assert_eq!((c.get(8, 0, 8), p), (BEDROCK, COLLINES_CULTIVEES));
-            assert!(solid(c.get(8, h as usize, 8), 0) && (1..h as usize).all(|y| c.get(8, y, 8) != AIR));
-            assert!((hauteur(seed, x + 1, z) - h).abs() <= 2 && (hauteur(seed, x, z + 1) - h).abs() <= 2, "pas de mur");
+            assert!(contrees::rang(p).is_some());
+            assert_eq!(c.get(8, 0, 8), BEDROCK);
+            // Une ravine peut ouvrir la colonne jusqu'au fond : rarement.
+            if !(h - 12..=h).any(|y| c.get(8, y as usize, 8) != AIR) {
+                ravines += 1;
+            }
             if h > seed.sea() { sec += 1 } else { lacs += 1 }
         }
-        assert!(sec > lacs * 2 && lacs > 20, "{sec} a pied, {lacs} dans l'eau");
+        assert!(sec > lacs * 2 && lacs > 5, "{sec} a pied, {lacs} dans l'eau");
+        assert!(ravines <= 4, "{ravines} colonnes vides");
         assert!(chunk(seed, 3, -2).encode() == chunk(seed, 3, -2).encode());
+    }
+
+    /// A11 : la neige suit les etages. Au-dessus de 175 blocs, elle couvre tout ; sous 115, jamais, meme en haute
+    /// montagne. Le Japon et les USA gardent leur neige (rien de leur generation n'a change).
+    #[test]
+    fn la_neige_par_etage() {
+        let seed = terre::graine(Seed::current(7), SUISSE);
+        let (mut haut, mut haut_blanc, mut bas, mut bas_blanc) = (0, 0, 0, 0);
+        let places: Vec<(i32, i32)> = (0..40).flat_map(|i| (0..30).map(move |j| (i * 3 - 60, 160 + j * 2))).collect();
+        let vus = crate::util::en_parallele(&places, |&(cx, cz)| {
+            let c = chunk(seed, cx, cz);
+            let (h, _) = colonne(seed, cx * 16 + 8, cz * 16 + 8);
+            let y = (1..H - 1).rev().find(|y| c.get(8, *y, 8) != AIR).unwrap();
+            let blanc = matches!(c.get(8, y, 8), SNOW | SNOW_LAYER | crate::kori::ASSHUKU);
+            (h - seed.sea(), blanc)
+        });
+        for (h, blanc) in vus {
+            if h > 175 {
+                haut += 1;
+                haut_blanc += blanc as i32;
+            } else if h < 115 {
+                bas += 1;
+                bas_blanc += blanc as i32;
+            }
+        }
+        assert!(haut > 20 && haut_blanc * 10 >= haut * 9, "{haut_blanc} blancs sur {haut} en haut");
+        assert!(bas > 20 && bas_blanc == 0, "{bas_blanc} blancs sur {bas} en bas");
+    }
+
+    /// Pour les photos en jeu (A3) : un endroit de chaque contree pres du depart, et le premier bourg, pour la graine
+    /// 7. `cargo test -p shared -- --ignored ou_photographier --nocapture`.
+    #[test]
+    #[ignore]
+    fn ou_photographier() {
+        let seed = terre::graine(Seed::current(7), SUISSE);
+        let v = crate::villages::chercher(seed, 0, 0, 6000).unwrap();
+        println!("bourg {} {} {}", v[0], v[1], v[2]);
+        let mut vus = std::collections::HashMap::new();
+        for r in 0..240 {
+            for k in 0..(8 * r.max(1)) {
+                let a = k as f64 / (8 * r.max(1)) as f64 * std::f64::consts::TAU;
+                let (x, z) = ((a.cos() * r as f64 * 32.0) as i32, (a.sin() * r as f64 * 32.0) as i32);
+                let (h, p) = colonne(seed, x, z);
+                vus.entry(p).or_insert((x, z, h));
+            }
+        }
+        for c in CONTREES {
+            match vus.get(&Pays::Autre(c.numero)) {
+                Some((x, z, h)) => println!("contree {} {x} {z} {h}", c.mot),
+                None => println!("absente {}", c.mot),
+            }
+        }
     }
 }

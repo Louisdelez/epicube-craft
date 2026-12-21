@@ -72,6 +72,9 @@ pub fn rend(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Vec<Stack> {
     if culture_de(b) {
         return super::cultures::recolte(b, m, rng, fortune);
     }
+    if let Some(v) = crate::suisse::fromage::rend(b, m) {
+        return v;
+    }
     if let Some(v) = super::plantes::rend(b, m, rng, fortune) {
         return v;
     }
@@ -89,6 +92,13 @@ pub fn rend(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Vec<Stack> {
         // Des pepites a meme la roche : de l'akagane sans four.
         CUIVRE_NATIF => vec![Stack::new(items::COPPER_INGOT, foi(rng, 1, 2))],
         CROUTE_SEL => vec![Stack::new(SEL, foi(rng, 2, 4))],
+        // La Suisse (A5).
+        FENTE_CRISTAL => vec![Stack::new(CRISTAL_ROCHE, foi(rng, 1, 3))],
+        FENTE_FUME => vec![Stack::new(QUARTZ_FUME, foi(rng, 1, 2))],
+        FENTE_FLUORITE => vec![Stack::new(FLUORITE, foi(rng, 1, 2))],
+        SEL_GEMME => vec![Stack::new(SEL, foi(rng, 2, 4))],
+        ROCHE_ASPHALTE => vec![Stack::new(ASPHALTE, foi(rng, 1, 3))],
+        OR_FILON => vec![Stack::new(items::RAW_GOLD, foi(rng, 1, 1))],
         SUINTEMENT => vec![Stack::new(PETROLE, foi(rng, 1, 3))],
         // L'or s'eparpille a la pelle : il faut la batee (`laver`).
         GRAVIER_OR => vec![Stack::new(GRAVEL, 1)],

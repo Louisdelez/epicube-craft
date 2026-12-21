@@ -27,6 +27,7 @@ impl Server {
             ap::BASE_BASEBALL => self.au_marbre(id, pos),
             ap::COUPE => self.concourir(id),
             ap::POMPE => self.remplir_a_la_pompe(id, pos),
+            _ if self.frotter_au_sel(id, pos) => true,
             _ => self.croise_use(id, pos, b),
         }
     }

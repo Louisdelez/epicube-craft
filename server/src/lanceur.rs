@@ -491,7 +491,7 @@ impl Server {
     pub(crate) fn artisan_craft(&mut self, pos: [i32; 3], m: u8) {
         self.fit_container(pos, ARTISAN);
         let grid: Vec<Slot> = self.world.chests[&pos].iter().map(|s| s.filter(|x| x.id != items::LOCKED_SLOT)).collect();
-        let Some(out) = shared::craft::result_in(&grid, self.world.graine().deep()) else {
+        let Some(out) = shared::craft::result_at(&grid, self.world.graine().deep(), None) else {
             self.sound(pos, shared::proto::sound::BUTTON, 0);
             return;
         };

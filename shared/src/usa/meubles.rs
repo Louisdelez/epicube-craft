@@ -42,6 +42,9 @@ type Morceau = ([f32; 6], Mat);
 /// Les boites d'un meuble : `haut` sa moitie haute, `etat` son feu (une machine) ou ce qu'on en a mange (le festin).
 fn boites_de(b: B, haut: bool, etat: u8) -> Vec<Morceau> {
     let pieds = |x0: f32, z0: f32, x1: f32, z1: f32, h: f32, e: f32, m: Mat| [(x0, z0), (x1 - e, z0), (x0, z1 - e), (x1 - e, z1 - e)].map(|(x, z)| ([x, 0.0, z, x + e, h, z + e], m));
+    if let Some(v) = crate::suisse::fromage::boites(b, etat) {
+        return v;
+    }
     let mut v: Vec<Morceau> = Vec::new();
     match b {
         FAUTEUIL_BASCULE => {
@@ -266,6 +269,7 @@ pub fn haut(b: B, m: u8) -> bool {
 fn etat(b: B, m: u8) -> u8 {
     match b {
         _ if machine_de(b) => m & crate::ro::LIT,
+        _ if crate::suisse::fromage::est_meule(b) => crate::suisse::fromage::etat(m),
         FESTIN => m >> 2 & 7,
         SHOJI_VERRE => m >> 2 & 1,
         TELEGRAPHE_PORTAILS | BOITE_MUSIQUE => m >> 2 & 3,

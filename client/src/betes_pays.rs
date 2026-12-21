@@ -74,7 +74,7 @@ fn brut(e: Espece) -> Option<Vec<Raw>> {
         MINEUR_FANTOME => mineur(&mut v),
         HABITANT => habitant(&mut v),
         _ if shared::mobs::d_amerique(e) => return crate::vehicules_usa::brut(e),
-        _ => return crate::betes_terre::brut(e, &mut v).then_some(v),
+        _ => return (crate::betes_suisse::brut(e, &mut v) || crate::betes_terre::brut(e, &mut v)).then_some(v),
     }
     Some(v)
 }
@@ -148,6 +148,16 @@ fn mouton(v: &mut Vec<Raw>) {
     b(v, [0.0, 0.94, -0.62], [0.08, 0.11, 0.05], ombre);
     for (z, phase) in [(0.34, 1), (-0.4, -1)] {
         legs(v, [0.19, 0.24, z], [0.07, 0.24, 0.07], face, phase);
+    }
+}
+
+/// La laine d'un mouton de pays, par-dessus son modele : ses touffes, et sa couleur si elle ne se teint pas (None : celle
+/// de sa toison, `state & 15`).
+pub fn toison_de(e: Espece) -> Option<(Vec<([f32; 3], [f32; 3], f32)>, Option<u32>)> {
+    match e {
+        MOUTON => Some((toison(), None)),
+        shared::suisse::betes::NEZ_NOIR => Some((crate::betes_suisse::toison(), Some(crate::betes_suisse::LAINE))),
+        _ => None,
     }
 }
 
@@ -236,7 +246,7 @@ fn bison(v: &mut Vec<Raw>) {
 }
 
 /// Les bras le long du corps, en avant de `tendu` degres, et les jambes d'un humain.
-fn membres(v: &mut Vec<Raw>, bras: Col, jambes: Col, pied: Col, tendu: f32) {
+pub(crate) fn membres(v: &mut Vec<Raw>, bras: Col, jambes: Col, pied: Col, tendu: f32) {
     legs(v, [0.12, 0.42, 0.0], [0.1, 0.36, 0.11], jambes, 1);
     feet(v, [0.12, 0.07, 0.03], [0.11, 0.07, 0.15], pied, 1, 0.78);
     if tendu == 0.0 {
@@ -367,7 +377,7 @@ fn mineur(v: &mut Vec<Raw>) {
 
 /// Rien de plus que son corps : de quoi savoir si une creature luit (le feu des marais).
 pub fn luit(e: Espece) -> bool {
-    e == FEU_DES_MARAIS
+    e == FEU_DES_MARAIS || crate::betes_suisse::luit(e)
 }
 
 /// Un fantome se voit a demi.

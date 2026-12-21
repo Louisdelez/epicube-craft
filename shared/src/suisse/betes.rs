@@ -1,0 +1,115 @@
+//! Les betes de la Suisse : les cinq de ferme, a lait et a laine (lot B4), et les quatre creatures de la nuit (B11). Elles ouvrent une tranche a
+//! elles, loin de celle des USA (`terre::Tranches`) : un pays qui grandit ne pousse jamais les numeros d'un autre.
+//!
+//! Comme celles des USA, chacune a son numero, son nom, ses chiffres et son modele, et prete les gestes de sa `base` :
+//! la vache, la chevre (le yagi), le mouton. Le lait garde l'etage ou on l'a trait (`lait`), la laine du nez-noir est
+//! un objet a elle.
+use crate::apport::*;
+use crate::betes::Bete;
+use crate::ferme::Ferme;
+use crate::items::{self, Id};
+use crate::mobs::{self as mk, Espece};
+use crate::registre::PAYS;
+
+/// Le debut de la tranche des betes de ferme suisses. Les USA prennent `PAYS` et ce qui suit : la Suisse commence
+/// quatre mille plus loin, la place de cent pays comme eux.
+pub const FERME: Espece = PAYS + 0x1000;
+
+pub const VACHE_BRUNE: Espece = FERME;
+pub const VACHE_TACHETEE: Espece = FERME + 1;
+pub const VACHE_D_HERENS: Espece = FERME + 2;
+pub const CHEVRE_COL_NOIR: Espece = FERME + 3;
+pub const NEZ_NOIR: Espece = FERME + 4;
+
+/// La table ne fait que s'allonger : le rang d'une ligne est son numero, a partir de `FERME`.
+pub static BETES_DE_FERME: &[Bete] = &[
+    Bete { mot: "vache_brune", nom: "une vache brune", base: mk::COW, hp: 10.0, degats: 0.0, pas: 0.95, taille: (0.45, 1.4), butin: &[(items::RAW_MEAT, 1, 3), (items::LEATHER, 0, 2)], mange: &[GRAINS_ORGE, BETTERAVE, CHOU] },
+    Bete { mot: "vache_tachetee", nom: "une vache tachetée", base: mk::COW, hp: 10.0, degats: 0.0, pas: 0.95, taille: (0.47, 1.42), butin: &[(items::RAW_MEAT, 1, 3), (items::LEATHER, 0, 2)], mange: &[GRAINS_ORGE, BETTERAVE, CHOU] },
+    // La reine des Alpes : petite, noire, et forte.
+    Bete { mot: "vache_d_herens", nom: "une vache d'Hérens", base: mk::COW, hp: 14.0, degats: 0.0, pas: 1.0, taille: (0.42, 1.3), butin: &[(items::RAW_MEAT, 1, 3), (items::LEATHER, 1, 2)], mange: &[GRAINS_ORGE, GRAINS_SEIGLE, BETTERAVE] },
+    Bete { mot: "chevre_a_col_noir", nom: "une chèvre à col noir", base: mk::YAGI, hp: 10.0, degats: 0.0, pas: 1.05, taille: (0.35, 1.2), butin: &[(items::RAW_MUTTON, 1, 2)], mange: &[CHOU, POIREAU, GRAINS_SEIGLE] },
+    Bete { mot: "mouton_nez_noir", nom: "un mouton nez-noir", base: mk::SHEEP, hp: 8.0, degats: 0.0, pas: 0.95, taille: (0.47, 1.3), butin: &[(items::RAW_MUTTON, 1, 2)], mange: &[GRAINS_SEIGLE, GRAINS_ORGE] },
+];
+
+/// Les etages du lait, en blocs au-dessus des lacs : les collines (la plaine) jusqu'a trente, la montagne jusqu'a
+/// cent vingt-cinq, l'alpage au-dessus (`docs/plan-suisse/02-terre.md`).
+pub const MONTAGNE: i32 = 30;
+pub const ALPAGE: i32 = 125;
+
+/// Le lait d'une bete traite a `hauteur` blocs au-dessus des eaux : celui de son etage, ou qu'elle soit. Une vache
+/// d'ici emmenee au Japon donne encore son lait de plaine.
+pub fn lait(_: Espece, hauteur: i32) -> Option<Id> {
+    Some(if hauteur >= ALPAGE {
+        LAIT_ALPAGE
+    } else if hauteur >= MONTAGNE {
+        LAIT_MONTAGNE
+    } else {
+        LAIT_PLAINE
+    })
+}
+
+pub const FERME_SUISSE: Ferme = Ferme { traite: &[VACHE_BRUNE, VACHE_TACHETEE, VACHE_D_HERENS, CHEVRE_COL_NOIR], lait, toison: &[(NEZ_NOIR, LAINE_NEZ_NOIR)] };
+
+// ------------------------------------------------------------------ les creatures de la nuit (lot B11)
+
+/// La tranche des creatures de la nuit : loin apres celles des USA et des betes de la ferme suisse.
+pub const NUITS_DEBUT: Espece = PAYS + 0x600;
+/// Le porteur de borne : il porte la pierre brulante qu'il a deplacee de son vivant ; son coup creuse le sol.
+pub const PORTEUR_DE_BORNE: Espece = NUITS_DEBUT;
+/// Le reitre de fer : une bande de trois, hallebarde au poing, lents et cuirasses.
+pub const REITRE_DE_FER: Espece = NUITS_DEBUT + 1;
+/// Le cristallier de glace : il vit dans les grottes, casse les lampes, craint le feu.
+pub const CRISTALLIER: Espece = NUITS_DEBUT + 2;
+/// Le bonhomme d'hiver : immobile tant qu'on le regarde, il fond au feu.
+pub const BONHOMME_HIVER: Espece = NUITS_DEBUT + 3;
+
+pub static NUITS: &[Bete] = &[
+    Bete { mot: "porteur_de_borne", nom: "un porteur de borne", base: mk::ZOMBIE, hp: 30.0, degats: 5.0, pas: 0.8, taille: (0.35, 2.0), butin: &[(BORNE as items::Id, 0, 1), (items::COAL, 0, 2)], mange: &[] },
+    Bete { mot: "reitre_de_fer", nom: "un reître de fer", base: mk::ZOMBIE, hp: 24.0, degats: 4.0, pas: 0.7, taille: (0.3, 1.95), butin: &[(items::IRON_NUGGET, 1, 3)], mange: &[] },
+    Bete { mot: "cristallier_de_glace", nom: "un cristallier de glace", base: mk::ZOMBIE, hp: 18.0, degats: 4.0, pas: 1.05, taille: (0.3, 1.7), butin: &[(CRISTAL_ROCHE, 0, 2)], mange: &[] },
+    Bete { mot: "bonhomme_d_hiver", nom: "un bonhomme d'hiver", base: mk::ZOMBIE, hp: 20.0, degats: 4.0, pas: 1.1, taille: (0.4, 1.9), butin: &[(items::SNOWBALL, 1, 4), (items::STICK, 0, 2)], mange: &[] },
+];
+
+/// Les creatures de la nuit de Suisse.
+pub fn de_la_nuit(e: Espece) -> bool {
+    (NUITS_DEBUT..NUITS_DEBUT + NUITS.len() as Espece).contains(&e)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B4 : cinq betes, dans leur tranche, qui ne croise ni les USA ni rien d'autre ; le lait suit l'etage.
+    #[test]
+    fn les_cinq_betes_de_ferme() {
+        assert_eq!(BETES_DE_FERME.len(), 5);
+        let suisse = crate::terre::nation(crate::terre::SUISSE).unwrap();
+        for (k, b) in BETES_DE_FERME.iter().enumerate() {
+            let e = FERME + k as u32;
+            assert_eq!(crate::betes::fiche(e).map(|f| f.mot), Some(b.mot));
+            assert_eq!(crate::betes::nation(e).map(|n| n.terre), Some(suisse.terre));
+            assert!(!mk::hostile(e) && !b.mange.is_empty());
+        }
+        assert!(crate::betes::fiche(crate::usa::betes::PIRATE + 1).is_none(), "la tranche des USA reste la leur");
+        assert!(crate::betes::de(crate::terre::SUISSE).filter(|e| *e >= FERME).eq(FERME..FERME + 5));
+        // Le lait, le seau du jeu, la laine.
+        use crate::ferme;
+        assert_eq!([0, 29, 30, 124, 125, 200].map(|h| ferme::lait(VACHE_BRUNE, h)), [LAIT_PLAINE, LAIT_PLAINE, LAIT_MONTAGNE, LAIT_MONTAGNE, LAIT_ALPAGE, LAIT_ALPAGE]);
+        assert_eq!(ferme::lait(crate::usa::betes::VACHE, 200), items::MILK_BUCKET);
+        assert!(ferme::traite(CHEVRE_COL_NOIR) && ferme::traite(crate::usa::betes::VACHE) && !ferme::traite(NEZ_NOIR) && !ferme::traite(crate::usa::betes::BISON));
+        assert_eq!((ferme::toison(NEZ_NOIR), ferme::toison(crate::usa::betes::MOUTON)), (Some(LAINE_NEZ_NOIR), None));
+    }
+
+    /// B11 : quatre creatures de la nuit, a leur tranche, chacune a sa fiche et de la Suisse ; aucune ne prend le
+    /// numero d'une autre.
+    #[test]
+    fn les_creatures_de_la_nuit_ont_leur_tranche() {
+        assert_eq!(NUITS.len(), 4);
+        for e in [PORTEUR_DE_BORNE, REITRE_DE_FER, CRISTALLIER, BONHOMME_HIVER] {
+            let b = crate::betes::fiche(e).expect("une fiche");
+            assert!(de_la_nuit(e) && mk::hostile(e) && crate::betes::nation(e).is_some_and(|n| n.terre == crate::terre::SUISSE), "{}", b.mot);
+            assert_eq!(crate::commands::mob_from(b.mot), Some(e));
+        }
+        assert!(crate::usa::betes::BETES.len() < 0x600);
+    }
+}

@@ -259,7 +259,7 @@ impl Maquette {
 
 /// Une forme taillee d'une famille de pierre, ou de bardeaux.
 pub(crate) fn forme(famille: usize, f: u8) -> B {
-    ishi::id(famille, f).expect("cette famille a cette forme")
+    ishi::id(famille, f).unwrap_or_else(|| panic!("la famille {famille} ({}) n a pas la forme {f}", ishi::FAMS.get(famille).map_or("?", |x| x.key)))
 }
 
 pub(crate) fn clin(c: u8) -> B {

@@ -111,3 +111,10 @@ Leur force suit le nombre de joueurs, comme aux USA.
 | **B12** | Les neuf créatures rares | B11, G7 | chacune se comporte comme son récit |
 | **B13** | Boss : le Rollibock | A7, M8 | un combat seul ou à plusieurs |
 | **B14** | Boss : le dragon du Pilate | A8, B11 | idem ; sa pierre guérit |
+
+
+**Les choix faits en programmant (étape 2 : B1, B4, B11) :**
+
+- **B1.** Neuf cultures de champ : pomme de terre, seigle, orge, épeautre, lin, chou, poireau, oignon, betterave. Chacune a sa plage de climat, où elle se plaît, survit ou ne prend pas. Les graines viennent des champs. **Il reste à les mettre dans les herbes des contrées, les coffres et les marchands** (A10, G4).
+- **B4.** Cinq bêtes de ferme dans leur propre tranche de numéros (`PAYS + 0x1000`) : la vache brune, la vache tachetée, la vache d'Hérens, la chèvre à col noir et le mouton nez-noir. Le lait garde l'étage où l'on trait : plaine sous 30 blocs, montagne jusqu'à 124, alpage au-dessus. Le nez-noir donne sa laine. Chaque contrée a son troupeau : les tachetées en Emmental et dans le Jura, l'Hérens en Valais, les chèvres au Tessin, personne sur la glace. Elles passent les portails en laisse.
+- **B11.** Quatre créatures de nuit dans leur tranche (`PAYS + 0x600`) : le porteur de borne, le reître de fer, le cristallier de glace et le bonhomme d'hiver. Leur étage se lit dans le mot de la contrée. La borne posée calme le porteur. Le cristallier casse les lanternes et fuit les torches, le bonhomme ne bouge pas tant qu'on le regarde. Une nuit en Suisse donne entre la moitié et 1,6 fois les monstres d'une nuit au Japon, à mesure égale.

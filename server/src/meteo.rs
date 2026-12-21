@@ -86,7 +86,7 @@ impl Server {
     }
 
     /// L'heure et le jour de `dim`, quand `time` et `day` sont ceux de `ici`.
-    fn heure_en(&self, dim: Terre, ici: Terre) -> (f64, u64) {
+    pub(crate) fn heure_en(&self, dim: Terre, ici: Terre) -> (f64, u64) {
         let ecart = shared::terre::decalage(dim) - shared::terre::decalage(ici);
         if ecart == 0.0 {
             return (self.time, self.day);
