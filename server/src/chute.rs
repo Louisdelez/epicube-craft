@@ -112,7 +112,7 @@ impl Server {
                 }
             }
             if !r.on_ground {
-                if f.time > 600 || f.pos.y < -64.0 {
+                if f.time > 600 || f.pos.y < shared::terre::sous_tout(self.dim, 64.0) {
                     gone.push((f.id, f.pos, f.b, f.m, false, 0.0, 0.0));
                 }
                 continue;

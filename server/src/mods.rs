@@ -248,7 +248,7 @@ fn pid(a: &[Val]) -> Result<u32, String> {
 
 fn cell(a: &[Val]) -> Result<[i32; 3], String> {
     let (x, y, z) = (num(a, 0)?, num(a, 1)?, num(a, 2)?);
-    let b = shared::WORLD_BORDER;
+    let b = shared::terre::bord(shared::terre::GLOBE);
     if !(x.is_finite() && y.is_finite() && z.is_finite()) || x.abs() > b || z.abs() > b {
         return Err("coordonnées hors du monde".into());
     }
@@ -513,8 +513,8 @@ fn calls(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                 let full = if mot.contains(':') { mot.to_string() } else { format!("{id}:{mot}") };
                 let to = shared::terre::du_mot(&full).or_else(|| shared::terre::du_mot(mot)).filter(|d| shared::terre::existe(*d)).ok_or_else(|| format!("monde inconnu : {mot}"))?;
                 let lieu = if a.len() > 2 { Some([num(a, 2)?, num(a, 3)?, num(a, 4)?]) } else { None };
-                let b = shared::WORLD_BORDER - 1.0;
-                if lieu.is_some_and(|[x, y, z]| !(x.is_finite() && y.is_finite() && z.is_finite()) || x.abs() > b || z.abs() > b || !(-64.0..=1024.0).contains(&y)) {
+                let b = shared::terre::bord(to) - 1.0;
+                if lieu.is_some_and(|[x, y, z]| !(x.is_finite() && y.is_finite() && z.is_finite()) || x.abs() > b || z.abs() > b || !shared::terre::hauteurs(to, 1024.0).contains(&y)) {
                     return Err("voyage : coordonnées hors du monde".into());
                 }
                 let Some(de) = s.clients.get(&p).filter(|c| c.ready && !c.dead).map(|c| c.dim) else { return Ok(vec![Val::Bool(false)]) };
@@ -833,8 +833,9 @@ fn calls(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
             op::POS => srv(|s| Ok(s.clients.get(&pid(a)?).filter(|c| c.ready).map(|c| c.pos.map(Val::Num).to_vec()).unwrap_or_default())),
             op::TELEPORT => srv(|s| {
                 let (x, y, z) = (num(a, 1)?, num(a, 2)?, num(a, 3)?);
-                let b = shared::WORLD_BORDER - 1.0;
-                if !(x.is_finite() && y.is_finite() && z.is_finite()) || x.abs() > b || z.abs() > b || !(-64.0..=1024.0).contains(&y) {
+                let monde = s.clients.get(&pid(a)?).map_or(0, |c| c.dim);
+                let b = shared::terre::bord(monde) - 1.0;
+                if !(x.is_finite() && y.is_finite() && z.is_finite()) || x.abs() > b || z.abs() > b || !shared::terre::hauteurs(monde, 1024.0).contains(&y) {
                     return Err("teleport : coordonnées hors du monde".into());
                 }
                 let Some(c) = s.clients.get_mut(&pid(a)?).filter(|c| c.ready) else { return Ok(vec![Val::Bool(false)]) };

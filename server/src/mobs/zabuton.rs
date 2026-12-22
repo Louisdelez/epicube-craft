@@ -166,7 +166,7 @@ impl crate::tour::Tour<'_> {
         let burning = self.srv.world.get(c).is_some_and(|(b, _)| matches!(b, FIRE | LAVA | blocks::ONIBI));
         let check = (self.srv.world.rt + m.id as u64) % zb::CHECK == 0;
         let fallen = check && (!anchored(&self.srv.world, m.pos) || buried(&self.srv.world, m.pos));
-        if m.hp > 0.0 && !burning && !fallen && m.pos.y > -64.0 {
+        if m.hp > 0.0 && !burning && !fallen && m.pos.y > shared::terre::sous_tout(self.srv.dim, 64.0) {
             return;
         }
         m.dead = true;

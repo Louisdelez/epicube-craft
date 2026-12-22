@@ -274,7 +274,7 @@ impl Server {
 impl crate::tour::Tour<'_> {
     /// Un tick du yoroi-kake : il tombe, glisse a peine, brule ; le vide l'emporte.
     pub(super) fn yoroi_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
-        if m.pos.y < -64.0 {
+        if m.pos.y < shared::terre::sous_tout(self.srv.dim, 64.0) {
             m.dead = true;
             return;
         }

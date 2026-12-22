@@ -273,6 +273,25 @@ pub fn globe(d: Terre) -> bool {
     d == GLOBE
 }
 
+/// L'altitude sous laquelle c'est le vide, a `marge` blocs sous le fond du monde. La Terre n'a pas de vide : sous la mer il y a
+/// encore de la roche, jusqu'au centre.
+pub fn sous_tout(d: Terre, marge: f64) -> f64 {
+    if globe(d) {
+        f64::NEG_INFINITY
+    } else {
+        -marge
+    }
+}
+
+/// Les hauteurs ou une commande ou un mod peut poser quelqu'un.
+pub fn hauteurs(d: Terre, plafond: f64) -> std::ops::RangeInclusive<f64> {
+    if globe(d) {
+        -crate::planete::globe::RAYON..=20_000_000.0
+    } else {
+        -64.0..=plafond
+    }
+}
+
 /// Jusqu'ou va ce monde en X et en Z, depuis zero. Les six faces de la Terre sont cote a cote : elle va plus loin.
 pub fn bord(d: Terre) -> f64 {
     if d == GLOBE {

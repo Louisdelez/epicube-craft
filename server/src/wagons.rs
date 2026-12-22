@@ -363,7 +363,7 @@ impl Server {
     /// Le vehicule disparu lache tout ce qu'il portait (Containers.dropContents), sauf s'il est tombe dans le vide.
     pub(crate) fn spill_cargo(&mut self, v: u32, at: Vec3) {
         let Some(slots) = self.world.cargo.remove(&v) else { return };
-        if at.y < -10.0 {
+        if at.y < shared::terre::sous_tout(self.dim, 10.0) {
             return;
         }
         for st in slots.into_iter().flatten() {

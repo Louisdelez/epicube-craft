@@ -849,4 +849,40 @@ fn le_portail_de_la_terre_mene_au_pays_et_ramene() {
     assert!(srv.debout(&u, GLOBE));
     srv.enter(JAPON);
     assert!(voiles(&srv, &b).iter().all(|v| v.is_none()), "l'ancien jumeau s'est eteint");
+    // Des USA vers la Terre : au Grand Canyon, a soixante millions de blocs, bien au-dela de la bordure des pays.
+    srv.enter(USA);
+    srv.eteindre(&u, GLOBE);
+    // Un portail neuf : celui-ci garderait son jumeau.
+    srv.portails = Paires::default();
+    assert!(sceau(&mut srv, 1, pt::SCEAU_TERRE, &u));
+    srv.clients.get_mut(&1).unwrap().pos = dedans(&u);
+    srv.franchir(1);
+    assert_eq!(srv.clients[&1].dim, GLOBE);
+    let c = srv.portails.jumeau(&u).unwrap();
+    let (lat, lon) = globe::latlon_de(c.o[0] as f64, c.o[2] as f64);
+    let foyer = terre::nation(USA).unwrap().foyer;
+    assert!((lat - foyer.0).abs() < 0.2 && (lon - foyer.1).abs() < 0.2, "{lat} {lon}");
+    assert!(c.o[0] as f64 > shared::WORLD_BORDER);
+}
+
+/// En survie, on vit partout sur la Terre : au-dela de la bordure des pays, et bien plus bas que leur vide.
+#[test]
+fn la_terre_ne_tue_pas() {
+    if !crate::planete::prete() {
+        return;
+    }
+    let mut srv = lab();
+    let _rx = joueur(&mut srv, 1, dedans(&ici()));
+    let c = srv.clients.get_mut(&1).unwrap();
+    (c.mode, c.ready) = (shared::rules::SURVIVAL, true);
+    for (nom, lat, lon) in [("le Cervin", 45.9763, 7.7086), ("la mer Morte", 31.5000, 35.4300), ("la vallee de la Mort", 36.2300, -116.8300), ("Tokyo", 35.6900, 139.7500), ("le Dome C", -75.1000, 123.3500)] {
+        srv.sur_terre(1, lat, lon).unwrap();
+        for _ in 0..60 {
+            srv.tick();
+        }
+        let c = &srv.clients[&1];
+        assert_eq!(c.dim, terre::GLOBE);
+        assert!(!c.dead && c.hp >= 19.0, "{nom} : {} points, cause {:?}", c.hp, c.pos);
+        srv.clients.get_mut(&1).unwrap().hp = 20.0;
+    }
 }

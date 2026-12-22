@@ -110,6 +110,8 @@ Chaque bloc a une latitude, une longitude et une altitude (WGS84, le système du
 - **Les portails** : depuis un pays, on arrive à son vrai endroit, Fujiyoshida au pied du Fuji, le bord sud du Grand Canyon, Zermatt. Depuis la Terre, le sceau d'un pays mène à ce pays, d'où que l'on parte. Le sceau de la Terre se fait avec une boussole, de l'akagane et de la terre.
 - **La naissance** sans lieu choisi se fait sur une terre basse et tempérée, toujours la même pour une partie.
 
+**Corrigé après le premier essai en survie** : la bordure des pays (30 millions de blocs) tuait à l'arrivée partout au-delà, donc au Cervin, et leur vide tuait sous −64 m. La Terre n'a plus ni bordure ni vide ; `la_terre_ne_tue_pas` y fait vivre un joueur en survie en cinq lieux.
+
 ### Les limites connues
 
 - Deux joueurs de part et d'autre d'une arête, chacun sur sa face, ne se voient pas.

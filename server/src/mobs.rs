@@ -1833,7 +1833,7 @@ impl Server {
             }
             if mk::is_cart(m.kind) {
                 // Ni faim ni peur : un chariot ne fait que rouler (voir `rails` et `wagons`).
-                if m.hp <= 0.0 || m.pos.y < -10.0 {
+                if m.hp <= 0.0 || m.pos.y < shared::terre::sous_tout(ile.srv.dim, 10.0) {
                     m.dead = true;
                     return;
                 }
@@ -1874,7 +1874,7 @@ impl Server {
             // Le chariot bache, les betes qui le tirent, le train et le bateau a aubes (voir `attelage`, `horaires`).
             if mk::d_amerique(m.kind) && !mk::is_boat(m.kind) || m.leash.attele.is_some() && m.hp > 0.0 {
                 if m.kind == mk::CHARIOT {
-                    if m.hp <= 0.0 || m.pos.y < -10.0 {
+                    if m.hp <= 0.0 || m.pos.y < shared::terre::sous_tout(ile.srv.dim, 10.0) {
                         m.dead = true;
                         return;
                     }
@@ -1883,7 +1883,7 @@ impl Server {
                 }
                 // La montgolfiere monte quand on chauffe, et derive.
                 if m.kind == mk::MONTGOLFIERE {
-                    if m.hp <= 0.0 || m.pos.y < -10.0 {
+                    if m.hp <= 0.0 || m.pos.y < shared::terre::sous_tout(ile.srv.dim, 10.0) {
                         m.dead = true;
                         return;
                     }
@@ -1905,7 +1905,7 @@ impl Server {
             }
             if mk::is_boat(m.kind) {
                 // La barque flotte, glisse, se conduit (voir `bateau`).
-                if m.hp <= 0.0 || m.pos.y < -10.0 {
+                if m.hp <= 0.0 || m.pos.y < shared::terre::sous_tout(ile.srv.dim, 10.0) {
                     m.dead = true;
                     return;
                 }
@@ -1944,7 +1944,7 @@ impl Server {
             let hostile = mk::hostile(m.kind) && !shared::kyojin::mindless(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
             let flying = matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI | mk::OROCHI | mk::ITTAN_MOMEN) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
-            if m.kind != mk::WYRM && m.pos.y < -10.0 {
+            if m.kind != mk::WYRM && m.pos.y < shared::terre::sous_tout(ile.srv.dim, 10.0) {
                 m.dead = true;
                 return;
             }

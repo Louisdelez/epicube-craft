@@ -661,7 +661,7 @@ impl Server {
         }
         self.enter(self.naissance);
         if self.world.gen >= 4 {
-            let wall = self.border.distance(base[0], base[2]).floor() as i32;
+            let wall = self.border_in(self.naissance).distance(base[0], base[2]).floor() as i32;
             let r = if wall <= 1 { 1 } else { r.min(wall) };
             let side = 2 * r + 1;
             let n = side * side;

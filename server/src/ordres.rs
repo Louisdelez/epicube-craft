@@ -753,7 +753,7 @@ impl Server {
             let (yaw, _) = from_mc(src.rot);
             Vec3::from(src.pos) + Vec3::new(yaw.sin(), 0.0, yaw.cos()) * 2.0 + Vec3::Y * 0.2
         };
-        if !(-64.0..2048.0).contains(&at.y) {
+        if !shared::terre::hauteurs(src.dim, 2047.0).contains(&at.y) {
             return Err("Hors de la hauteur du monde".into());
         }
         self.enter_src(src.dim);

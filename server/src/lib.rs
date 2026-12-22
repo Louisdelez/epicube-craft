@@ -4508,7 +4508,7 @@ impl Server {
                 }
             }
             let destroyed = d.hp <= 0.0 || (in_lava_kama && !items::fireproof(d.stack.id)) || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25);
-            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI) || d.pos.y < -10.0 || destroyed {
+            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI) || d.pos.y < shared::terre::sous_tout(dim, 10.0) || destroyed {
                 // Une bourse detruite repand son contenu (BundleItem.onDestroyed).
                 if destroyed && shared::kinchaku::is(d.stack.id) {
                     spilled.push((d.pos, d.stack));
@@ -7473,7 +7473,7 @@ impl Server {
             }
             // Le vide, 64 blocs sous le fond du monde : 4 points a chaque tick (que la demi-seconde d'invulnerabilite
             // espace), sans armure ni resistance.
-            if p.y < -64.0 {
+            if p.y < shared::terre::sous_tout(dim, 64.0) {
                 hurts.push((*id, 4.0, blessure::Dmg::Void));
             }
             // La tete dans un bloc plein (LivingEntity.baseTick, isInWall) : 1 point, a la meme cadence. On regarde la

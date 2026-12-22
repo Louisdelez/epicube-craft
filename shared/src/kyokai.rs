@@ -30,6 +30,11 @@ impl Default for Border {
 }
 
 impl Border {
+    /// Celle d'un monde sans bord (la Terre a 1:1) : tout est dedans.
+    pub fn sans() -> Border {
+        Border { from: f64::INFINITY, to: f64::INFINITY, ..Border::default() }
+    }
+
     /// La taille du moment (lineaire entre le depart et l'arrivee).
     pub fn size(&self) -> f64 {
         if self.left_ms <= 0 || self.total_ms <= 0 {
@@ -58,7 +63,7 @@ impl Border {
     /// Les bords : (ouest, nord, est, sud), sans sortir du monde.
     pub fn bounds(&self) -> [f64; 4] {
         let h = self.size() / 2.0;
-        let lim = crate::WORLD_BORDER;
+        let lim = if self.to.is_infinite() { f64::INFINITY } else { crate::WORLD_BORDER };
         [(self.center[0] - h).max(-lim), (self.center[1] - h).max(-lim), (self.center[0] + h).min(lim), (self.center[1] + h).min(lim)]
     }
 
@@ -118,9 +123,9 @@ impl Border {
         }
     }
 
-    /// La bordure du monde ordinaire ?
+    /// La bordure du monde ordinaire, ou aucune ?
     pub fn untouched(&self) -> bool {
-        *self == Border::default()
+        *self == Border::default() || *self == Border::sans()
     }
 }
 
@@ -133,6 +138,9 @@ mod tests {
     fn the_border_shrinks_and_hurts() {
         let mut b = Border::default();
         assert!(b.untouched() && b.holds([29_999_000, 64, 0]) && !b.holds([30_000_000, 64, 0]));
+        let s = Border::sans();
+        assert!(s.untouched() && s.holds([97_716_277, 2873, 1_155_796]) && s.hurt(9.7e7, 1.1e6) == 0.0);
+        assert_eq!(s.clamp(9.7e7, -5.0, 0.3), (9.7e7, -5.0));
         b.resize(100.0, 0);
         assert_eq!(b.bounds(), [-50.0, -50.0, 50.0, 50.0]);
         assert!(b.holds([49, 70, -50]) && !b.holds([50, 70, 0]));

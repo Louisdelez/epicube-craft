@@ -19,7 +19,7 @@ impl Server {
     pub(crate) fn border_in(&self, dim: shared::terre::Terre) -> Border {
         // La Terre est ronde : elle n'a pas de bord, et la bordure n'y va pas.
         if shared::terre::globe(dim) {
-            return Border::default();
+            return Border::sans();
         }
         let mut b = self.border;
         let k = shared::terre::echelle(dim) as f64;

@@ -60,7 +60,7 @@ impl Server {
         let mut msgs = Vec::new();
         for o in orbs.iter_mut() {
             o.age += 1;
-            if o.age >= orb::LIFE_TICKS || o.pos.y < -64.0 {
+            if o.age >= orb::LIFE_TICKS || o.pos.y < shared::terre::sous_tout(dim, 64.0) {
                 gone.insert(o.id);
                 continue;
             }

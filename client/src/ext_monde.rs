@@ -282,7 +282,7 @@ pub fn color(a: &[Val], i: usize) -> [u8; 4] {
 
 fn vec3(a: &[Val], i: usize) -> Option<[f64; 3]> {
     let n = |k: usize| match a.get(i + k) {
-        Some(Val::Num(n)) if n.is_finite() && n.abs() < 3.0e7 => Some(*n),
+        Some(Val::Num(n)) if n.is_finite() && n.abs() < shared::terre::bord(shared::terre::GLOBE) => Some(*n),
         _ => None,
     };
     Some([n(0)?, n(1)?, n(2)?])
