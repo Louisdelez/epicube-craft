@@ -42,7 +42,7 @@ Données **standard** uniquement : pas de lidar.
 | Dossier | Contenu | Taille |
 |---|---|---|
 | `/Volumes/Gdisk 500to/planete/brut/` | les fichiers téléchargés, rangés par source et par version | **625 Go, mesurés** (150 à 200 Go estimés avant) |
-| `/Volumes/Gdisk 500to/planete/recette/v1/` | la recette convertie, que le jeu lit | **80 à 150 Go** (estimée) |
+| `/Volumes/Gdisk 500to/planete/recette/v1/` | la recette convertie, que le jeu lit | **175 Go**, mesurés |
 | `/Volumes/Gdisk 500to/planete/horizon/v1/` | les niveaux grossiers de l'horizon | quelques Go (estimée) |
 | `/Volumes/Gdisk 500to/planete/travail/` | fichiers provisoires de conversion | vidé après chaque étape |
 | `/Volumes/Dev/PlaneteArchive/brut/` | une copie de sécurité du brut | 625 Go ; 2,70 To libres sur Dev |
@@ -80,14 +80,14 @@ Données **standard** uniquement : pas de lidar.
 |---|---|---|---|
 | **D1** (fait le 21 décembre 2026) | Les dossiers du SSD et de l'archive, la variable `EPICUBE_PLANETE`, le programme `outils/planete-prep` vide | — | `planete-prep verifie` dit ce qui manque, sans rien écrire hors de ses dossiers |
 | **D2** (fait le 21 décembre 2026 ; courriers prêts, pas envoyés) | L'inventaire exact : la liste de chaque fichier, sa taille et sa somme de contrôle, lue sur les serveurs **sans rien télécharger** ; écrire aux auteurs de Köppen-Geiger et de CRUST1.0 pour la licence | D1 | le total exact est écrit dans cette fiche ; Louis a de quoi dire oui ou non |
-| **D3** | **Après le feu vert de Louis** : le téléchargement, qu'on peut reprendre, vérifié, puis copié dans l'archive ; les lecteurs (GeoTIFF, shapefile, netCDF) | D2 | chaque fichier a la bonne somme de contrôle ; un téléchargement coupé reprend où il s'était arrêté |
-| **D4** | Le masque terre-mer de toute la planète | D3 | une image du monde où les côtes sont justes, comparée à une carte connue |
-| **D5** | Le géoïde : le niveau de la mer à toute latitude et longitude | D3 | 10 points connus à quelques centimètres près |
-| **D6** | Le relief fusionné : GEDTM30, Copernicus pour l'Antarctique, GEBCO pour les mers, roche et épaisseur de glace de BedMachine, raccords | D4, D5 | aucune falaise de plus de 20 m dans les bandes de raccord ; tuiles écrites et compressées |
-| **D7** | La couverture du sol en tuiles ; les champs et le bâti marqués pour être remplacés par la nature ([fiche 05](05-surface.md)) | D3 | la surface de chaque classe est la même avant et après conversion, à 0,1 % près |
-| **D8** | Lacs et rivières : grille des lacs, niveaux, sorte (lac ou retenue), rivières avec leur débit | D6 | le Léman est à 372 m, la mer Morte à −430 m ; le Rhône, le Nil et l'Amazone sont continus de la source à la mer |
-| **D9** | Les petits calques (climats, roches, croûte, PREM, sommets), le manifeste et les crédits : **la recette v1 est complète** | D6, D7, D8 | le manifeste vérifie tous les fichiers ; la recette est en lecture seule |
-| **D10** | Les points de contrôle : cent lieux connus (sommets, lacs, côtes, mer Morte, fosse des Mariannes, pôles) ; des cartes du monde en images | D9 | chaque point est dans sa tolérance (sommets : exacts une fois épinglés ; relief : ±15 m ; fonds marins : ±200 m) |
+| **D3** (fait le 22 décembre 2026) | **Après le feu vert de Louis** : le téléchargement, qu'on peut reprendre, vérifié, puis copié dans l'archive ; les lecteurs (GeoTIFF, shapefile, netCDF) | D2 | chaque fichier a la bonne somme de contrôle ; un téléchargement coupé reprend où il s'était arrêté |
+| **D4** (fait le 22 décembre 2026) | Le masque terre-mer de toute la planète | D3 | une image du monde où les côtes sont justes, comparée à une carte connue |
+| **D5** (fait le 22 décembre 2026) | Le géoïde : le niveau de la mer à toute latitude et longitude | D3 | 10 points connus à quelques centimètres près |
+| **D6** (fait le 22 décembre 2026) | Le relief fusionné : GEDTM30, Copernicus pour l'Antarctique, GEBCO pour les mers, roche et épaisseur de glace de BedMachine, raccords | D4, D5 | aucune falaise de plus de 20 m dans les bandes de raccord ; tuiles écrites et compressées |
+| **D7** (fait le 22 décembre 2026) | La couverture du sol en tuiles ; les champs et le bâti marqués pour être remplacés par la nature ([fiche 05](05-surface.md)) | D3 | la surface de chaque classe est la même avant et après conversion, à 0,1 % près |
+| **D8** (fait le 22 décembre 2026) | Lacs et rivières : grille des lacs, niveaux, sorte (lac ou retenue), rivières avec leur débit | D6 | le Léman est à 372 m, la mer Morte à −430 m ; le Rhône, le Nil et l'Amazone sont continus de la source à la mer |
+| **D9** (fait le 22 décembre 2026) | Les petits calques (climats, roches, croûte, PREM, sommets), le manifeste et les crédits : **la recette v1 est complète** | D6, D7, D8 | le manifeste vérifie tous les fichiers ; la recette est en lecture seule |
+| **D10** (fait le 22 décembre 2026) | Les points de contrôle : cent lieux connus (sommets, lacs, côtes, mer Morte, fosse des Mariannes, pôles) ; des cartes du monde en images | D9 | chaque point est dans sa tolérance (sommets : exacts une fois épinglés ; relief : ±15 m ; fonds marins : ±200 m) |
 | **D11** | La pyramide de l'horizon : les niveaux grossiers du quadtree, calculés d'avance | D9, S1 | une photo de la Terre entière depuis l'espace, faite à partir de ces seules tuiles |
 
 **Les choix faits en programmant (D1 et D2) :**
@@ -193,13 +193,28 @@ Les deux courriers sont dans [courriers-licences.md](courriers-licences.md). **I
 | Disque | Ce qu'il garde | Taille |
 |---|---|---|
 | Dev, `/Volumes/Dev/PlaneteArchive/brut/` | le brut, une seule copie : archive et source de la conversion | 625 Go |
-| SSD, `/Volumes/Gdisk 500to/planete/recette/v1/` | la recette convertie, la seule que lit le jeu | 80 à 150 Go |
+| SSD, `/Volumes/Gdisk 500to/planete/recette/v1/` | la recette convertie, la seule que lit le jeu | 175 Go |
 | SSD, `/Volumes/Gdisk 500to/planete/horizon/v1/` | l'horizon grossier | quelques Go |
 | SSD, `/Volumes/Gdisk 500to/planete/travail/` | les fichiers intermédiaires de la conversion, effacés à la fin | jusqu'à 200 Go |
 
 Le dossier `/Volumes/Gdisk 500to/planete/brut/` reste vide. Le téléchargement (D3) attend toujours le feu vert de Louis sur le chiffre : 625,47 Go.
 
 ## 7. La conversion
+
+> **Faite le 22 décembre 2026.** La recette v1 est complète, contrôlée et en lecture seule. Lots D3 à D10 faits ; D11 (l'horizon) attend S1, à l'étape 4.
+
+| Lot | Résultat |
+|---|---|
+| D3 | 625 Go téléchargés et vérifiés, sans échec |
+| D4 | la carte du monde tirée de la recette est juste ; 20 points de côte sur 20 |
+| D5 | 4 points d'essai de la NGA à 1 cm près (la fiche en voulait 10 : seuls ces 4 étaient sûrs) |
+| D6 | 64 800 tuiles sur 64 800 ; le critère des 20 m n'est pas tenu à la lettre, voir « Les limites connues » |
+| D7 | 23 859 tuiles relues : chaque classe a exactement le même nombre de cases que dans la source |
+| D8 | 13 lacs sur 13 au bon niveau ; Rhône, Nil, Amazone, Danube, Mississippi et Yangtsé continus jusqu'à la mer |
+| D9 | manifeste, empreintes et crédits écrits ; tout est relu et en lecture seule |
+| D10 | 115 points de contrôle sur 115, avec `planete-prep controle` |
+
+**La refaire** : décompresser GEBCO, HydroLAKES, HydroRIVERS, Köppen-Geiger, GLiM, CRUST1.0 et EGM2008 dans `travail/`, puis lancer `analyse`, `couverture` (1 h 20), `fautes`, `relief` (2 h 45), `rivieres`, `petits`, `controle`, `manifeste`. Chaque étape reprend où elle a été coupée. `travail/` est gardé tant que la v1 peut se corriger.
 
 ### Le format écrit
 
@@ -216,6 +231,8 @@ Il remplace le tableau de la section 3 là où les deux diffèrent. Tout est sou
 | `glace/` | roche, épaisseur et masque de BedMachine, dans leurs grilles polaires d'origine |
 | `credits.txt`, `empreintes.txt`, `manifeste.json` | les textes à afficher, la somme de chaque fichier, la description |
 
+**175,02 Go en 168 144 fichiers** : relief 92,9 Go, couverture 80,9 Go, eau 0,7 Go, glaces 0,2 Go, rivières 0,2 Go, le reste moins de 0,1 Go. C'est plus que les 80 à 150 Go estimés : à 10 m, la couverture se compresse à peine mieux que sa source.
+
 - Une tuile est coupée en blocs compressés à part (zstd) : lire un point ne décompresse qu'un bloc.
 - Le nom d'une tuile est son coin sud-ouest. Sa première case est au nord-ouest ; sa dernière rangée et sa dernière colonne sont à ses voisines.
 - Vers les pôles, le pas en longitude s'élargit (2″ à 60°, 3″ à 70°, 5″ à 80°, 10″ à 85°) : la distance au sol reste de 30 m ou moins. Une tuile de pleine mer n'a que 480 × 480 points, ce que GEBCO contient.
@@ -228,6 +245,10 @@ Il remplace le tableau de la section 3 là où les deux diffèrent. Tout est sou
 - **Ses aperçus réduits perdent des îles entières** (Guadalcanal, les Fidji), que la pleine résolution a bien : on ne lit que celle-ci. Une terre que WorldCover voit et que GEDTM30 n'a pas prend la hauteur de GEBCO.
 - **GEDTM30 borde les côtes d'une bande à zéro exactement**, qui comblait les fjords. La mer est donc ce qu'il laisse vide ou à zéro **et** où WorldCover voit de l'eau. La couverture se convertit avant le relief.
 
+- **GEBCO a des sondes ratées** : 1 396 cases de mer à plus de 500 m de voisines d'accord entre elles, dont un puits de 8 km au bord des îles Vierges. `planete-prep fautes` leur donne la médiane de leurs voisines.
+- **BedMachine donne une surface sans l'air de la neige tassée** (environ 33 m au centre de l'Antarctique). Le dessus de la glace se lit donc dans `relief/`, le dessous dans `glace/…-roche` : l'épaisseur à creuser est leur différence, pas `glace/…-epaisseur`.
+- **L'altitude publiée d'un aéroport** est celle du point le plus haut de ses pistes, et l'altitude souvent citée du Dôme C (3 233 m) est au-dessus de l'ellipsoïde : deux pièges pour qui contrôle.
+
 ### Les règles de la fusion
 
 - La mer rejoint la côte sur 900 m ; une rive rejoint son lac sur 2 km.
@@ -236,3 +257,11 @@ Il remplace le tableau de la section 3 là où les deux diffèrent. Tout est sou
 - La mer remonte dans un estuaire de 60 points au plus, là où GEDTM30 est au ras de l'eau.
 - Un lac connu prend son niveau officiel (`NIVEAUX` dans `analyse.rs`), les autres celui que GEDTM30 mesure.
 - Son fond vient de GEBCO au-dessus de 2 000 km², sinon d'une cuvette tirée de la profondeur moyenne d'HydroLAKES.
+
+### Les limites connues
+
+- **Les sommets pointus sont rabotés** par une grille de 30 m : l'Everest est à 8 741 m, le Cervin à 4 322 m. `sommets.tsv` garde leur altitude officielle, que la génération épinglera.
+- **L'Etna manque à la liste des sommets** : Wikidata le range dans une classe plus fine que les trois demandées (montagne, sommet, volcan). D'autres stratovolcans sont sans doute dans ce cas ; il faudrait une requête de plus.
+- **Des côtes de l'Antarctique tombent à pic** : aux îles Balleny et à l'île de l'Éléphant, Copernicus passe de 800 m à la mer en un point. C'est dans la source.
+- **Les fonds des fjords sont raides** : plus de 20 m entre deux points voisins, soit 33°. L'essentiel vient de la vraie pente ; le raccord sur 900 m peut l'accentuer. Le critère « aucune marche de plus de 20 m » du lot D6 n'est donc pas tenu à la lettre.
+- **La mer d'Aral** a le contour d'HydroLAKES, plus grand que ce qu'il en reste.

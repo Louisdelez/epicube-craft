@@ -2,7 +2,7 @@
 
 > Un nouveau monde : la vraie planète, ronde, à sa vraie taille, du centre jusqu'à l'espace, sans rien de ce que l'homme a construit.
 >
-> Plan écrit le 21 décembre 2026 en lisant le code au commit `da81a319`. **Rien n'est programmé.** Les sources de données ont été vérifiées le même jour sur leurs pages officielles, sans rien télécharger. Les nombres dits « estimés » n'ont pas été mesurés.
+> Plan écrit le 21 décembre 2026 en lisant le code au commit `da81a319`. Étapes 1, 2 et 3 faites au 22 décembre 2026. Les sources de données ont été vérifiées le même jour sur leurs pages officielles, sans rien télécharger. Les nombres dits « estimés » n'ont pas été mesurés.
 
 ## En bref
 
@@ -10,7 +10,7 @@
 - **Ronde, avec la vraie gravité.** On marche partout normalement, jamais la tête en bas. Le haut, c'est toujours « loin du centre ».
 - **Des cubes, comme aujourd'hui.** Chaque colonne de blocs pointe vers le centre. Sous les pieds du joueur, le monde est une grille de cubes avec Y en haut.
 - **La Terre nue** : relief, mers, lacs, rivières, glaces, forêts, déserts. Ni villes, ni routes, ni champs, ni barrages.
-- **Une recette, pas un monde stocké** : des données réelles figées, environ 80 à 150 Go une fois converties, plus des règles et une petite seed. La planète n'est jamais chargée en entier. On ne sauvegarde que ce que les joueurs changent.
+- **Une recette, pas un monde stocké** : des données réelles figées, 175 Go une fois converties, plus des règles et une petite seed. La planète n'est jamais chargée en entier. On ne sauvegarde que ce que les joueurs changent.
 - **Léger pour le joueur** : le serveur a la recette et génère, le joueur ne reçoit que ce qu'il voit.
 - **Les vraies coordonnées** : on copie un point de Google Maps, et `/tp` y pose le joueur.
 - **60 lots, en sept étapes.** Dès la première, on fait le tour d'une petite planète.
@@ -57,7 +57,7 @@ Pour chaque bloc, le jeu lit les calques de haut en bas. Le premier qui dit quel
 |---|---|---|---|
 | **1. La mini-planète** | Le tour d'une planète de 150 m de rayon, à pied ; jour et nuit sur la boule | P1 à P7 | 7 |
 | **2. Les chunks cubiques** | Rien ne change pour le joueur des pays ; le moteur n'a plus de plafond | C1 à C8 | 8 |
-| **3. La recette** (en même temps que l'étape 2) | Rien encore en jeu ; des cartes du monde tirées de la recette | D1 à D10 | 10 |
+| **3. La recette** (faite le 22 décembre 2026) | Rien encore en jeu ; des cartes du monde tirées de la recette | D1 à D10 | 10 |
 | **4. La Terre nue** | La vraie Terre à taille réelle, en roche, terre, sable, eau et glace ; l'horizon jusqu'à l'espace ; `/tp` en coordonnées | S1 à S8, D11 | 9 |
 | **5. La surface vivante** | Forêts, déserts, toundra, lacs, rivières, glaciers, roches du sous-sol | V1 à V8 | 8 |
 | **6. L'intérieur et le ciel** | Descendre jusqu'au centre ; le vrai soleil, la lune, les étoiles, l'atmosphère | I1 à I4, K1 à K6 | 10 |
@@ -80,7 +80,7 @@ On peut s'arrêter après chaque étape : le jeu reste entier. Les étapes 5 et 
 |---|---|---|
 | Le code | le dépôt, sur le disque Dev | — |
 | Les données brutes | `/Volumes/Dev/PlaneteArchive/brut/` (tranché le 21 décembre 2026 : une seule copie, sur Dev) | **625 Go** mesurés, dont 432 Go pour le relief GEDTM30 |
-| La recette convertie | `/Volumes/Gdisk 500to/planete/recette/v1/` | 80 à 150 Go |
+| La recette convertie | `/Volumes/Gdisk 500to/planete/recette/v1/` | **175 Go** mesurés |
 | L'horizon grossier | `/Volumes/Gdisk 500to/planete/horizon/v1/` | quelques Go |
 
 L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne tient pas sur le SSD de 466 Go** avec la recette. Tranché le 21 décembre 2026 : le brut une seule fois sur Dev (2,7 To libres), le SSD pour la recette, l'horizon et les fichiers de travail. Aucune donnée n'entre dans git. Le détail est dans [la fiche 03](plan-terre/03-recette.md).
@@ -97,7 +97,7 @@ L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne ti
 | **Le relief GEDTM30 déçoit** : c'est une version récente, dite « pour essai » | Cent points de contrôle (D10) ; sinon, décision 1 |
 | **Une source disparaît ou change de version** | Copie de sécurité du brut sur Dev, manifeste avec sommes de contrôle |
 | **Une licence pose problème** : Köppen-Geiger et CRUST1.0 sont incertaines, HydroRIVERS ne se distribue qu'intégrée | On écrit aux auteurs (D2) ; en attendant, des règles simples à leur place |
-| **Le SSD se remplit ou se débranche** | la recette seule, 80 à 150 Go sur 466, si le brut va sur Dev ; le jeu refuse proprement d'ouvrir la Terre si la recette manque ou ne correspond pas au manifeste |
+| **Le SSD se remplit ou se débranche** | la recette seule, 175 Go sur 500, si le brut va sur Dev ; le jeu refuse proprement d'ouvrir la Terre si la recette manque ou ne correspond pas au manifeste |
 | **Une Terre immense et vide** | Bêtes de chaque région (J1), puis le calque contenu ; trains et bateaux existants, portails vers les pays |
 | **Le service coûte cher** quand les joueurs sont nombreux | Horizon en cache web, cubes populaires en cache, essais de charge avant toute mise en ligne (J7) |
 
