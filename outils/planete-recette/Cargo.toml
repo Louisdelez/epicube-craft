@@ -1,0 +1,13 @@
+[package]
+name = "planete-recette"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Le format de la recette de la Terre (fiche docs/plan-terre/03-recette.md, section 3) : ecrire et lire ses tuiles.
+# `planete-prep` l'ecrit ; le service Terre (lot S4) le lira.
+
+[dependencies]
+zstd = "0.13"
+
+[workspace]

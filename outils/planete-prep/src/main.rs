@@ -6,14 +6,40 @@
 //                             suivi d'ids de jeux, seulement ceux-la (les jeux NASA Earthdata lisent le jeton
 //                             EPICUBE_PLANETE_ARCHIVE/earthdata-jeton.txt)
 //
+// Puis la recette, dans cet ordre (lots D4 a D10) :
+//
+//   planete-prep analyse          la hauteur de chaque lac dans GEDTM30
+//   planete-prep couverture       la couverture du sol
+//   planete-prep relief [s n o e] le relief fusionne et l'eau, partout ou dans une region
+//   planete-prep rivieres         les rivieres
+//   planete-prep petits [nom]     geoide, climat, roches, interieur, glace, lacs, sommets
+//   planete-prep controle         les points de controle
+//   planete-prep manifeste        empreintes, credits, lecture seule ; verifie-recette relit tout
+//
+// Pour regarder : point, carte, coupe, sonde, cotes, compare, entete.
+//
 // Les donnees vivent sous EPICUBE_PLANETE (par defaut "/Volumes/Gdisk 500to/planete") et la copie de securite
 // du brut sous EPICUBE_PLANETE_ARCHIVE (par defaut "/Volumes/Dev/PlaneteArchive"). Le programme n'ecrit nulle
 // part ailleurs.
 
+mod analyse;
+mod carte;
+mod controle;
+mod couverture;
+mod distance;
+mod gebco;
 mod inventaire;
 mod jeux;
+mod lacs;
+mod manifeste;
+mod petits;
+mod relief;
 mod reseau;
+mod rivieres;
+mod shp;
+mod sonde;
 mod telecharge;
+mod tiff;
 mod verifie;
 
 use std::path::PathBuf;
@@ -87,7 +113,10 @@ fn aide() {
          usage :\n  \
          planete-prep verifie      dossiers, place libre, jeux presents dans brut/ (n'ecrit rien)\n  \
          planete-prep inventaire   taille exacte de chaque fichier, lue sur les serveurs sans telecharger\n  \
-         planete-prep telecharge   le brut requis vers l'archive, reprenable, verifie (lot D3)\n\n\
+         planete-prep telecharge   le brut requis vers l'archive, reprenable, verifie (lot D3)\n  \
+         planete-prep analyse, couverture, relief, rivieres, petits, controle, manifeste, verifie-recette\n                            \
+         la recette, dans cet ordre (lots D4 a D10)\n  \
+         planete-prep point, carte, coupe, sonde, cotes, compare, entete   pour regarder les donnees\n\n\
          EPICUBE_PLANETE         racine des donnees (defaut : \"{RACINE_DEFAUT}\")\n\
          EPICUBE_PLANETE_ARCHIVE copie de securite du brut (defaut : \"{ARCHIVE_DEFAUT}\")"
     );
@@ -100,6 +129,21 @@ fn main() {
         "verifie" => verifie::lance(&dossiers),
         "inventaire" => inventaire::lance(&dossiers),
         "telecharge" => telecharge::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "analyse" => analyse::lance(&dossiers),
+        "compare" => sonde::compare(&dossiers),
+        "relief" => relief::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "couverture" => couverture::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "rivieres" => rivieres::lance(&dossiers),
+        "entete" => sonde::entete(&std::env::args().skip(2).collect::<Vec<_>>()),
+        "cotes" => sonde::cotes(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "coupe" => sonde::coupe(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "petits" => petits::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "point" => controle::point(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "carte" => carte::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "controle" => controle::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "manifeste" => manifeste::fermer(&dossiers),
+        "verifie-recette" => manifeste::verifier(&dossiers),
+        "sonde" => sonde::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         _ => {
             aide();
             std::process::exit(2);

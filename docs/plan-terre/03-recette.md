@@ -70,7 +70,8 @@ Données **standard** uniquement : pas de lidar.
 ## 4. Les outils de préparation
 
 - **Un programme Rust à part**, dans `outils/planete-prep/`, hors du jeu : télécharger, vérifier, convertir, contrôler.
-- **GDAL en ligne de commande**, installé avec Homebrew, **pour la préparation seulement**, jamais dans le jeu. Il sert à lire le netCDF-4 de BedMachine et à reprojeter ses grilles polaires. Voir la [décision 12](../plan-terre.md#les-décisions-à-prendre).
+- **Pas de GDAL.** Les GeoTIFF, les shapefiles et le netCDF-4 de BedMachine se lisent en Rust pur (`netcdf-reader` pour le dernier). Les grilles polaires restent dans leur projection : la recette sait y lire un point.
+- **Une bibliothèque de lecture**, `outils/planete-recette/` : le format, l'écriture et la lecture. Le service Terre s'en servira telle quelle.
 - **Les crédits.** Les licences demandent de citer les sources : Copernicus, ESA WorldCover, GEBCO, HydroSHEDS et les autres. Le manifeste garde leurs textes exacts, et le jeu les affiche dans un écran « Données de la Terre ».
 
 ## 5. Les lots
@@ -79,7 +80,7 @@ Données **standard** uniquement : pas de lidar.
 |---|---|---|---|
 | **D1** (fait le 21 décembre 2026) | Les dossiers du SSD et de l'archive, la variable `EPICUBE_PLANETE`, le programme `outils/planete-prep` vide | — | `planete-prep verifie` dit ce qui manque, sans rien écrire hors de ses dossiers |
 | **D2** (fait le 21 décembre 2026 ; courriers prêts, pas envoyés) | L'inventaire exact : la liste de chaque fichier, sa taille et sa somme de contrôle, lue sur les serveurs **sans rien télécharger** ; écrire aux auteurs de Köppen-Geiger et de CRUST1.0 pour la licence | D1 | le total exact est écrit dans cette fiche ; Louis a de quoi dire oui ou non |
-| **D3** | **Après le feu vert de Louis** : le téléchargement, qu'on peut reprendre, vérifié, puis copié dans l'archive ; les lecteurs (GeoTIFF, shapefile, GDAL pour le reste) | D2 | chaque fichier a la bonne somme de contrôle ; un téléchargement coupé reprend où il s'était arrêté |
+| **D3** | **Après le feu vert de Louis** : le téléchargement, qu'on peut reprendre, vérifié, puis copié dans l'archive ; les lecteurs (GeoTIFF, shapefile, netCDF) | D2 | chaque fichier a la bonne somme de contrôle ; un téléchargement coupé reprend où il s'était arrêté |
 | **D4** | Le masque terre-mer de toute la planète | D3 | une image du monde où les côtes sont justes, comparée à une carte connue |
 | **D5** | Le géoïde : le niveau de la mer à toute latitude et longitude | D3 | 10 points connus à quelques centimètres près |
 | **D6** | Le relief fusionné : GEDTM30, Copernicus pour l'Antarctique, GEBCO pour les mers, roche et épaisseur de glace de BedMachine, raccords | D4, D5 | aucune falaise de plus de 20 m dans les bandes de raccord ; tuiles écrites et compressées |
@@ -197,3 +198,41 @@ Les deux courriers sont dans [courriers-licences.md](courriers-licences.md). **I
 | SSD, `/Volumes/Gdisk 500to/planete/travail/` | les fichiers intermédiaires de la conversion, effacés à la fin | jusqu'à 200 Go |
 
 Le dossier `/Volumes/Gdisk 500to/planete/brut/` reste vide. Le téléchargement (D3) attend toujours le feu vert de Louis sur le chiffre : 625,47 Go.
+
+## 7. La conversion
+
+### Le format écrit
+
+Il remplace le tableau de la section 3 là où les deux diffèrent. Tout est sous `/Volumes/Gdisk 500to/planete/recette/v1/`.
+
+| Calque | Contenu |
+|---|---|
+| `relief/N46/E006.ept` | le sol solide (terre, fond de la mer, fond des lacs, dessus de la glace), en `i16` au demi-mètre, tuiles de 1° à une seconde d'arc (environ 30 m) |
+| `eau/` | même grille : 0 rien, 1 la mer, sinon le numéro HydroLAKES + 1 |
+| `couverture/` | les classes de WorldCover à 10 m, tuiles de 1° ; pas de fichier en pleine mer |
+| `rivieres/*.epr` | les tronçons, leur débit, et le numéro du tronçon en aval |
+| `lacs.bin`, `lacs-noms.tsv` | niveau, profondeur, surface, sorte ; les noms |
+| `geoide.ept`, `climat.ept`, `roches.ept`, `croute.ept`, `prem.csv`, `sommets.tsv` | une grille ou une table chacun |
+| `glace/` | roche, épaisseur et masque de BedMachine, dans leurs grilles polaires d'origine |
+| `credits.txt`, `empreintes.txt`, `manifeste.json` | les textes à afficher, la somme de chaque fichier, la description |
+
+- Une tuile est coupée en blocs compressés à part (zstd) : lire un point ne décompresse qu'un bloc.
+- Le nom d'une tuile est son coin sud-ouest. Sa première case est au nord-ouest ; sa dernière rangée et sa dernière colonne sont à ses voisines.
+- Vers les pôles, le pas en longitude s'élargit (2″ à 60°, 3″ à 70°, 5″ à 80°, 10″ à 85°) : la distance au sol reste de 30 m ou moins. Une tuile de pleine mer n'a que 480 × 480 points, ce que GEBCO contient.
+
+### Ce que les données ont appris
+
+- **GEDTM30 et GEBCO s'accordent** : 75 % des cases à moins de 10 m, 98 % à moins de 60 m.
+- **On ne corrige pas GEDTM30 par GEBCO.** Essayé, puis rejeté : contre les altitudes de 13 000 lacs, GEDTM30 seul se trompe d'environ 5 m, et la correction montait l'erreur entre 13 et 54 m.
+- **GEDTM30 coupe tout sous −320 m** (mer Morte). Sous −315 m, on passe à GEBCO.
+- **Ses aperçus réduits perdent des îles entières** (Guadalcanal, les Fidji), que la pleine résolution a bien : on ne lit que celle-ci. Une terre que WorldCover voit et que GEDTM30 n'a pas prend la hauteur de GEBCO.
+- **GEDTM30 borde les côtes d'une bande à zéro exactement**, qui comblait les fjords. La mer est donc ce qu'il laisse vide ou à zéro **et** où WorldCover voit de l'eau. La couverture se convertit avant le relief.
+
+### Les règles de la fusion
+
+- La mer rejoint la côte sur 900 m ; une rive rejoint son lac sur 2 km.
+- Une terre qui touche l'eau reste au moins 0,5 m au-dessus d'elle.
+- Un canal fermé au milieu d'un polder n'est pas la mer : il prend la hauteur de ses rives.
+- La mer remonte dans un estuaire de 60 points au plus, là où GEDTM30 est au ras de l'eau.
+- Un lac connu prend son niveau officiel (`NIVEAUX` dans `analyse.rs`), les autres celui que GEDTM30 mesure.
+- Son fond vient de GEBCO au-dessus de 2 000 km², sinon d'une cuvette tirée de la profondeur moyenne d'HydroLAKES.

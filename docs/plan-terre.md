@@ -116,7 +116,7 @@ L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne ti
 | 9 | Où naît-on sur la Terre ? | Au hasard sur la terre ferme, dans une région tempérée, loin des pôles et des hautes montagnes ; un réglage pour choisir sur une carte du monde | Comme le pays de départ aujourd'hui : au hasard par défaut |
 | 10 | Que deviennent les champs et les villes ? | La végétation naturelle du climat | Terre nue : rien de l'homme |
 | 11 | Et les lacs de barrage, les carrières ? | Les lacs restent, comme des lacs naturels, et leur mur devient de la roche. Les grandes carrières restent | Le terrain d'avant n'est pas connu ; vider un lac laisserait un trou sans données |
-| 12 | Peut-on utiliser GDAL pour préparer les données ? | Oui, pour la préparation seulement, jamais dans le jeu | Il lit et reprojette les formats polaires de BedMachine, que Rust lit mal |
+| 12 | Peut-on utiliser GDAL pour préparer les données ? | **Pas besoin** (22 décembre 2026) : tout se lit en Rust | `netcdf-reader` lit BedMachine, dont les grilles restent dans leur projection |
 | 13 | Que fait la chaleur en profondeur ? | Des dégâts qui commencent vers 5 km sous la surface et augmentent ; un équipement à inventer plus tard pour descendre ; rien en mode créatif | Vrai et jouable : on peut tout de même aller au centre |
 | 14 | Jouer sans internet ? | Non au début ; des packs de régions facultatifs plus tard, si Louis le demande | Le choix de départ est de ne pas faire télécharger la planète au joueur |
 | 15 | Où héberger le service Terre ? | Décider à l'étape 7, chiffres de J7 en main ; rien n'est mis en service sans demande | On saura alors ce qu'il consomme vraiment |
