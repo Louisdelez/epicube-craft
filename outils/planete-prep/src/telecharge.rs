@@ -24,7 +24,10 @@ use std::time::{Duration, Instant};
 /// Au-dessus de cette taille, sans somme a verifier, un fichier se telecharge en morceaux paralleles.
 const GROS: u64 = 16_000_000_000;
 const MORCEAU: u64 = 256 * 1024 * 1024;
-const OUVRIERS: usize = 8;
+/// Les telechargements en meme temps. Le brut va sur un disque dur USB : a 8, leurs ecritures et leurs
+/// synchronisations le saturaient (4,5 Mo/s, puis plus rien) ; 3 suffisent a remplir la ligne. `EPICUBE_OUVRIERS`
+/// le change.
+const OUVRIERS: usize = 3;
 const ESSAIS: u32 = 12;
 
 struct Fichier {
@@ -239,7 +242,9 @@ pub fn lance(dossiers: &Dossiers, seulement: &[String]) -> Result<(), String> {
         })
     };
 
-    let ouvriers: Vec<_> = (0..OUVRIERS)
+    let n = std::env::var("EPICUBE_OUVRIERS").ok().and_then(|v| v.parse().ok()).filter(|n| (1..=32).contains(n)).unwrap_or(OUVRIERS);
+    etat.note(&format!("{n} ouvriers"));
+    let ouvriers: Vec<_> = (0..n)
         .map(|_| {
             let etat = etat.clone();
             std::thread::spawn(move || loop {
