@@ -34,7 +34,9 @@ struct Sommet {
     hausse: f32,
     n: [i8; 4],
     n_gros: [i8; 4],
+    /// L'aspect de la tuile puis celui de la tuile du dessus : les deux plus presents, et la part du premier.
     m: [u8; 4],
+    m_gros: [u8; 4],
 }
 const SOMMET: u64 = std::mem::size_of::<Sommet>() as u64;
 
@@ -53,7 +55,16 @@ struct Reglages {
     droite: [f32; 4],
     haut: [f32; 4],
     avant: [f32; 4],
-    matieres: [[f32; 4]; 8],
+    aspects: Aspects,
+}
+
+/// Ce que montre chaque aspect du sol (voir `shared::planete::milieu::Aspect`) : sa couleur vue de loin et sa tuile, puis
+/// la couleur moyenne de cette tuile.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Aspects {
+    pub vus: [[f32; 4]; 256],
+    pub tuiles: [[f32; 4]; 256],
 }
 
 /// Une tuile prete : ses donnees (ses enfants s'y accrochent), sa place dans la carte, son centre et ses axes.
@@ -128,7 +139,7 @@ pub struct Vue {
     pub soleil: DVec3,
     /// La portee des vrais chunks.
     pub vue: i32,
-    pub matieres: [[f32; 4]; 8],
+    pub aspects: Box<Aspects>,
 }
 
 pub struct Horizon {
@@ -188,7 +199,7 @@ impl Horizon {
             ],
         });
         let pl = m.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("horizon"), bind_group_layouts: &[m.scene, m.deja, &layout], push_constant_ranges: &[] });
-        const SOMMETS_ATTRS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Snorm8x4, 3 => Snorm8x4, 4 => Uint8x4];
+        const SOMMETS_ATTRS: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Snorm8x4, 3 => Snorm8x4, 4 => Uint8x4, 9 => Uint8x4];
         const INSTANCE_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4];
         let pipe = |label: &str, vs: &str, fs: &str, sol: bool, n: u32| {
             let tampons = [
@@ -264,7 +275,7 @@ impl Horizon {
             let retour = self.faites.0.clone();
             let travail = move || {
                 // Une tuile illisible (un serveur abime) se montre comme une mer plate plutot que de se redemander sans fin.
-                let d = Donnees::deballer(&b).unwrap_or_else(|| Donnees { h: vec![0; shared::planete::horizon::L.pow(2)], m: vec![[0, 255]; shared::planete::horizon::L.pow(2)] });
+                let d = Donnees::deballer(&b).unwrap_or_else(|| Donnees { h: vec![0; shared::planete::horizon::L.pow(2)], m: vec![[0, 0, 255]; shared::planete::horizon::L.pow(2)] });
                 let _ = retour.send(faire(t, Arc::new(d), gros.as_deref()));
             };
             if !shared::fils::confier(shared::fils::Urgence::Proche, travail) {
@@ -394,7 +405,7 @@ impl Horizon {
             droite: (droite * vue.champ[0]).extend(0.0).to_array(),
             haut: (haut * vue.champ[1]).extend(0.0).to_array(),
             avant: avant.extend(0.0).to_array(),
-            matieres: vue.matieres,
+            aspects: *vue.aspects,
         };
         queue.write_buffer(&self.reglages, 0, bytemuck::bytes_of(&r));
     }
@@ -536,7 +547,7 @@ fn faire(t: Tuile, d: Arc<Donnees>, gros: Option<&Donnees>) -> Faite {
                 ng = (pente(g, a.0, a.1, pas * 2.0) + pente(g, b.0, b.1, pas * 2.0)).normalize();
                 mg = g.m[pi(a.0, a.1)];
             }
-            s.push(Sommet { pos: p.as_vec3().to_array(), hausse, n: court(np, 0), n_gros: court(ng, 0), m: [m[0], m[1], mg[0], mg[1]] });
+            s.push(Sommet { pos: p.as_vec3().to_array(), hausse, n: court(np, 0), n_gros: court(ng, 0), m: [m[0], m[1], m[2], 0], m_gros: [mg[0], mg[1], mg[2], 0] });
         }
     }
     for b in 0..4 {
@@ -560,7 +571,7 @@ mod tests {
     use super::*;
 
     fn plate(h: i16) -> Donnees {
-        Donnees { h: vec![h; shared::planete::horizon::L.pow(2)], m: vec![[0, 255]; shared::planete::horizon::L.pow(2)] }
+        Donnees { h: vec![h; shared::planete::horizon::L.pow(2)], m: vec![[0, 0, 255]; shared::planete::horizon::L.pow(2)] }
     }
 
     /// Le repere du joueur est droit, son haut s'eloigne du centre, et la forme de la grille y est presque une rotation.

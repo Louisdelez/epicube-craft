@@ -17,7 +17,8 @@ pub const PLANTED: u32 = 1 << 31;
 /// `ServerMsg::Toit`).
 /// 64 : lot C8, le toit voyage emballe (`cube::toit_emballer`).
 /// 65 : lot S6, les tuiles d'horizon (`ClientMsg::Horizon`, `ServerMsg::Horizon`).
-pub const PROTOCOL_VERSION: u32 = 65;
+/// 66 : lot V1, les milieux de la Terre dans `ServerMsg::Toit`, et des tuiles d'horizon qui disent leur sol.
+pub const PROTOCOL_VERSION: u32 = 66;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -1000,8 +1001,8 @@ pub enum ServerMsg {
     CubesOublies { list: Vec<(i32, i32, i32)> },
     /// Le toit d'une colonne d'un monde cubique : pour chaque case (z * 16 + x), la plus haute qui n'est pas de l'air ;
     /// au-dessus, le plein ciel. Il arrive avant les cubes de la colonne, et de nouveau quand il change. Emballe par
-    /// `cube::toit_emballer`.
-    Toit { cx: i32, cz: i32, toit: Vec<u8> },
+    /// `cube::toit_emballer`. `milieux` : sur la Terre, le milieu de chaque case de 4 x 4 (seize) ; vide ailleurs.
+    Toit { cx: i32, cz: i32, toit: Vec<u8>, milieux: Vec<u8> },
     /// Lot S6 du plan de la Terre : des tuiles d'horizon demandees (`planete::horizon::Donnees::deballer`).
     Horizon { list: Vec<(crate::planete::horizon::Tuile, Vec<u8>)> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre

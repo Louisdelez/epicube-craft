@@ -4,17 +4,19 @@
 use crate::planete::globe;
 use crate::{controle, Dossiers};
 use crate::planete::horizon::{pi, Avance, Donnees, Tuile, AVANCE, L, MAGIE, N};
-use planete_recette::terrain::{Colonne, Loupe, Matiere, Terrain};
+use planete_recette::milieu::{self, Matiere};
+use planete_recette::terrain::{Colonne, Loupe, Terrain};
 use rayon::prelude::*;
 use std::io::{Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
-/// Une tuile en cours : ses hauteurs, et la part de chaque matiere (sur 1).
+/// Une tuile en cours : ses hauteurs, et la part de chaque aspect (sur 1).
 struct Brute {
     h: Vec<f32>,
-    p: Vec<[f32; 8]>,
+    /// Les aspects de chaque point et leurs parts, le plus present d'abord.
+    p: Vec<Vec<(u8, f32)>>,
 }
 
 fn colonne(l: &mut Loupe, t: Tuile, i: i32, j: i32) -> Result<Colonne, String> {
@@ -26,10 +28,8 @@ fn colonne(l: &mut Loupe, t: Tuile, i: i32, j: i32) -> Result<Colonne, String> {
 
 fn emballer(b: &Brute) -> Vec<u8> {
     let m = b.p.iter().map(|p| {
-        let mut o: Vec<usize> = (0..8).collect();
-        o.sort_by(|a, b| p[*b].total_cmp(&p[*a]));
-        let (a, c) = (p[o[0]], p[o[1]]);
-        [(o[0] | o[1] << 4) as u8, (a / (a + c) * 255.0).round() as u8]
+        let (a, c) = (p[0], p.get(1).copied().unwrap_or((p[0].0, 0.0)));
+        [a.0, c.0, (a.1 / (a.1 + c.1) * 255.0).round() as u8]
     });
     Donnees { h: b.h.iter().map(|h| h.round() as i16).collect(), m: m.collect() }.emballer()
 }
@@ -41,13 +41,15 @@ struct Sortie {
 }
 
 fn faire(t: Tuile, te: &Terrain, l: &mut Loupe, s: &[Sortie], faites: &AtomicUsize) -> Result<Brute, String> {
-    let mut b = Brute { h: vec![0.0; L * L], p: vec![[0.0; 8]; L * L] };
+    let mut b = Brute { h: vec![0.0; L * L], p: vec![Vec::new(); L * L] };
     if t.niveau == AVANCE {
         for j in -1..=N as i32 + 1 {
             for i in -1..=N as i32 + 1 {
                 let c = colonne(l, t, i, j)?;
-                b.h[pi(i, j)] = c.haut as f32;
-                b.p[pi(i, j)][c.dessus() as usize] = 1.0;
+                let (part, haut) = c.arbres();
+                let part = part as f32 / 100.0;
+                b.h[pi(i, j)] = c.haut as f32 + part * haut as f32;
+                b.p[pi(i, j)] = if part > 0.0 { vec![(milieu::foret(c.milieu), part), (c.aspect(), 1.0 - part)] } else { vec![(c.aspect(), 1.0)] };
             }
         }
         l.vider();
@@ -74,11 +76,22 @@ fn faire(t: Tuile, te: &Terrain, l: &mut Loupe, s: &[Sortie], faites: &AtomicUsi
                         let w = [1.0, 2.0, 1.0][(dx + 1) as usize] * [1.0, 2.0, 1.0][(dz + 1) as usize];
                         total += w;
                         b.h[pi(i, j)] += w * q.h[pi(px, pz)];
-                        (0..8).for_each(|k| b.p[pi(i, j)][k] += w * q.p[pi(px, pz)][k]);
+                        let ici = &mut b.p[pi(i, j)];
+                        for &(m, v) in &q.p[pi(px, pz)] {
+                            match ici.iter_mut().find(|e| e.0 == m) {
+                                Some(e) => e.1 += w * v,
+                                None => ici.push((m, w * v)),
+                            }
+                        }
                     }
                 }
                 b.h[pi(i, j)] /= total;
-                (0..8).for_each(|k| b.p[pi(i, j)][k] /= total);
+                // Les plus presents d'abord ; les autres ne se verraient pas.
+                let ici = &mut b.p[pi(i, j)];
+                ici.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+                ici.truncate(12);
+                let total: f32 = ici.iter().map(|e| e.1).sum();
+                ici.iter_mut().for_each(|e| e.1 /= total);
             }
         }
     }
@@ -148,8 +161,96 @@ pub fn lance(d: &Dossiers, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// La couleur de chaque matiere, vue de loin.
-const COULEURS: [[f64; 3]; 8] = [[22.0, 52.0, 110.0], [38.0, 80.0, 130.0], [122.0, 120.0, 116.0], [118.0, 88.0, 60.0], [214.0, 198.0, 146.0], [136.0, 128.0, 122.0], [240.0, 244.0, 250.0], [176.0, 206.0, 240.0]];
+/// La couleur d'un aspect, vue de loin : les images de `espace` et de `vue`, pas celles du jeu.
+fn couleur(a: u8) -> [f64; 3] {
+    use Matiere::*;
+    if a >= milieu::ASPECTS {
+        let (m, foret) = ((a - milieu::ASPECTS) / 2, a % 2 == 1);
+        let v: [f64; 3] = match m {
+            _ if milieu::desert(m) => [150.0, 140.0, 80.0],
+            milieu::AMAZONIE | milieu::CONGO | milieu::JUNGLE_ASIE | milieu::MATA => [70.0, 145.0, 45.0],
+            milieu::SAVANE | milieu::CERRADO | milieu::MOUSSON | milieu::SAVANE_AUSTRALE | milieu::DECCAN => [160.0, 155.0, 70.0],
+            milieu::SAHEL | milieu::BUSH | milieu::STEPPE | milieu::GRANDES_PLAINES | milieu::PATAGONIE => [165.0, 155.0, 85.0],
+            milieu::MEDITERRANEE | milieu::CALIFORNIE => [135.0, 145.0, 75.0],
+            _ if milieu::froid(m) => [115.0, 135.0, 85.0],
+            _ => [95.0, 150.0, 65.0],
+        };
+        return if foret { v.map(|c| c * 0.55) } else { v };
+    }
+    match milieu::MATIERES[a as usize] {
+        Mer => [22.0, 52.0, 110.0],
+        Lac => [38.0, 80.0, 130.0],
+        Terre | Humus => [112.0, 84.0, 56.0],
+        Sable | GresCreme => [214.0, 198.0, 146.0],
+        Gravier => [136.0, 128.0, 122.0],
+        Neige => [240.0, 244.0, 250.0],
+        Glace => [176.0, 206.0, 240.0],
+        GlaceBleue => [130.0, 175.0, 235.0],
+        Mousse => [100.0, 122.0, 52.0],
+        Vase | Tourbe => [70.0, 60.0, 54.0],
+        Argile => [150.0, 156.0, 168.0],
+        TerreRouge | SableRouge | GresRouge => [186.0, 98.0, 50.0],
+        TerreAride => [156.0, 126.0, 88.0],
+        Sel | Gypse | Marbre => [232.0, 230.0, 224.0],
+        Calcaire | CalcaireJaune | Molasse => [186.0, 180.0, 160.0],
+        Basalte | ArdoiseNoire => [70.0, 70.0, 76.0],
+        _ => [128.0, 124.0, 120.0],
+    }
+}
+
+fn image(sortie: &str, l: usize, h: usize, pixels: &[u8]) -> Result<(), String> {
+    let f = std::fs::File::create(sortie).map_err(|e| e.to_string())?;
+    let mut e = png::Encoder::new(std::io::BufWriter::new(f), l as u32, h as u32);
+    e.set_color(png::ColorType::Rgb);
+    e.set_depth(png::BitDepth::Eight);
+    e.write_header().and_then(|mut w| w.write_image_data(pixels)).map_err(|e| e.to_string())
+}
+
+/// `vue lat lon metres image.png [coupe]` : le terrain du jeu vu du ciel, ou sa coupe d'ouest en est.
+pub fn vue(d: &Dossiers, args: &[String]) -> Result<(), String> {
+    let v: Vec<f64> = args.iter().take(3).filter_map(|a| a.parse().ok()).collect();
+    let ([lat, lon, metres], Some(sortie)) = (&v[..], args.get(3)) else { return Err("vue lat lon metres image.png [coupe]".into()) };
+    let t = Terrain::ouvrir(&d.recette).map_err(|e| e.to_string())?;
+    let n = 900usize;
+    let c = globe::direction_latlon(*lat, *lon);
+    let est = glam::DVec3::Z.cross(c).normalize();
+    let nord = c.cross(est);
+    let pas = metres / n as f64;
+    let col = |l: &mut Loupe, x: f64, y: f64| -> Colonne {
+        let q = (c * globe::RAYON + est * x + nord * y).normalize();
+        let (la, lo) = globe::latlon(q);
+        l.colonne(la, lo, (q * globe::RAYON).to_array()).expect("recette illisible")
+    };
+    let debut = Instant::now();
+    if args.get(4).is_some() {
+        let mut l = t.loupe();
+        let cols: Vec<Colonne> = (0..n).map(|x| col(&mut l, (x as f64 - n as f64 / 2.0) * pas, 0.0)).collect();
+        let haut = cols.iter().map(|c| c.haut).max().unwrap() as f64 + 8.0 * pas;
+        let pixels: Vec<u8> = (0..600 * n).flat_map(|k| cols[k % n].matiere((haut - (k / n) as f64 * pas).floor() as i32).map_or([170, 205, 240], |m| couleur(m as u8).map(|c| c as u8))).collect();
+        return image(sortie, n, 600, &pixels);
+    }
+    let lignes: Vec<Vec<Colonne>> = (0..n).into_par_iter().map(|y| { let mut l = t.loupe(); (0..n).map(|x| col(&mut l, (x as f64 - n as f64 / 2.0) * pas, (n as f64 / 2.0 - y as f64) * pas)).collect() }).collect();
+    let mut compte: std::collections::BTreeMap<(u8, u8), usize> = Default::default();
+    let pixels: Vec<u8> = (0..n * n)
+        .flat_map(|k| {
+            let (x, y) = (k % n, k / n);
+            let c = &lignes[y][x];
+            *compte.entry((c.milieu, c.dessus() as u8)).or_default() += 1;
+            let h = |x: usize, y: usize| lignes[y.min(n - 1)][x.min(n - 1)].haut as f64;
+            let ombre = (1.0 + ((h(x + 1, y) - h(x.max(1) - 1, y)) - (h(x, y + 1) - h(x, y.max(1) - 1))) / (4.0 * pas.max(1.0))).clamp(0.45, 1.5);
+            let (part, _) = c.arbres();
+            let (a, f) = (couleur(c.aspect()), couleur(milieu::foret(c.milieu)));
+            let arbre = (x * 7919 + y * 104_729 + x * y * 31) % 100 < part as usize;
+            std::array::from_fn::<u8, 3, _>(|i| (if arbre { f[i] } else { a[i] } * ombre).clamp(0.0, 255.0) as u8)
+        })
+        .collect();
+    let mut compte: Vec<_> = compte.into_iter().collect();
+    compte.sort_by_key(|c| std::cmp::Reverse(c.1));
+    println!("{lat} {lon} : {:.1} s ; {}", debut.elapsed().as_secs_f64(), compte.iter().take(9).map(|((m, d), k)| format!("milieu {m} {:?} {} %", milieu::MATIERES[*d as usize], k * 100 / (n * n))).collect::<Vec<_>>().join(", "));
+    let hauts = lignes.iter().flatten().map(|c| c.haut);
+    println!("hauteurs de {} a {}", hauts.clone().min().unwrap(), hauts.max().unwrap());
+    image(sortie, n, n, &pixels)
+}
 
 /// `espace lat lon km image.png` : la Terre vue de cette hauteur au-dessus de ce point, avec les seules tuiles de
 /// l'horizon calculees d'avance.
@@ -195,7 +296,8 @@ pub fn espace(d: &Dossiers, args: &[String]) -> Result<(), String> {
             });
             let (i, j) = ((u % N as u32) as i32, (w % N as u32) as i32);
             let m = dn.m[pi(i, j)];
-            let part = m[1] as f64 / 255.0;
+            let part = m[2] as f64 / 255.0;
+            let (ca, cb) = (couleur(m[0]), couleur(m[1]));
             // La pente eclaire le relief, comme le jeu le fera.
             let h = |i, j| dn.h[pi(i, j)] as f64;
             let (gx, gz) = ((h(i + 1, j) - h(i - 1, j)) / (2.0 * t.pas()), (h(i, j + 1) - h(i, j - 1)) / (2.0 * t.pas()));
@@ -205,18 +307,34 @@ pub fn espace(d: &Dossiers, args: &[String]) -> Result<(), String> {
             let air = (1.0 - p.dot(-r)).powi(3) * 0.75;
             let mut o = [0u8; 3];
             for k in 0..3 {
-                let base = COULEURS[(m[0] & 15) as usize][k] * part + COULEURS[(m[0] >> 4) as usize][k] * (1.0 - part);
+                let base = ca[k] * part + cb[k] * (1.0 - part);
                 let bleu = [120.0, 170.0, 235.0][k] * p.dot(soleil).clamp(0.0, 1.0);
                 o[k] = ((base * jour) * (1.0 - air) + bleu * air).clamp(0.0, 255.0) as u8;
             }
             o
         })
         .collect();
-    let f = std::fs::File::create(sortie).map_err(|e| e.to_string())?;
-    let mut e = png::Encoder::new(std::io::BufWriter::new(f), n as u32, n as u32);
-    e.set_color(png::ColorType::Rgb);
-    e.set_depth(png::BitDepth::Eight);
-    e.write_header().and_then(|mut w| w.write_image_data(&pixels)).map_err(|e| e.to_string())
+    image(sortie, n, n, &pixels)
+}
+
+/// `cours lat lon` : les lits qui passent a moins d'un kilometre et demi, et le relief sous leur trace.
+pub fn cours(d: &Dossiers, args: &[String]) -> Result<(), String> {
+    let v: Vec<f64> = args.iter().filter_map(|a| a.parse().ok()).collect();
+    let [lat, lon] = v[..] else { return Err("cours lat lon".into()) };
+    let r = planete_recette::Recette::ouvrir(&d.recette);
+    let racine = std::env::var_os("EPICUBE_LITS").map_or(d.lits.clone(), Into::into);
+    let nom = planete_recette::nom(lat.floor() as i32, lon.floor() as i32).replace(".ept", ".epl");
+    for l in planete_recette::lits::lire(&racine.join(nom)).map_err(|e| e.to_string())? {
+        if !l.guide.iter().any(|p| (p.1 as f64 * 1e-6 - lat).abs() < 0.013 && (p.0 as f64 * 1e-6 - lon).abs() < 0.016) {
+            continue;
+        }
+        let h = Instant::now();
+        let t = planete_recette::lits::tracer(&r, &l).map_err(|e| e.to_string())?;
+        let ms = h.elapsed().as_secs_f64() * 1000.0;
+        let pts: Vec<String> = t.iter().step_by((t.len() / 8).max(1)).map(|p| format!("{:.0}/{:.0}", p.eau, r.relief(p.lat, p.lon).unwrap())).collect();
+        println!("{} : {:.1} m3/s, {:?} (ligne {:?}) {} -> {}, {} points en {ms:.1} ms, eau/sol {}", l.id, l.debit as f64 / 1000.0, l.de, l.guide[0], l.haut as f64 / 10.0, l.bas as f64 / 10.0, t.len(), pts.join(" "));
+    }
+    Ok(())
 }
 
 pub fn colonnes(d: &Dossiers, args: &[String]) -> Result<(), String> {
@@ -225,7 +343,7 @@ pub fn colonnes(d: &Dossiers, args: &[String]) -> Result<(), String> {
     for p in v.chunks_exact(2) {
         let q = globe::direction_latlon(p[0], p[1]) * globe::RAYON;
         let c = t.loupe().colonne(p[0], p[1], q.to_array()).map_err(|e| e.to_string())?;
-        println!("{} {} : haut {}, {:?}, pics {:?}", p[0], p[1], c.haut, c.couches(), t.pics_pres(p[0], p[1], 600.0).map_err(|e| e.to_string())?);
+        println!("{} {} : colonne {:.0?}, haut {}, {:?}, pics {:?}", p[0], p[1], globe::colonne_de(p[0], p[1]), c.haut, c.couches(), t.pics_pres(p[0], p[1], 600.0).map_err(|e| e.to_string())?);
     }
     if !v.is_empty() {
         return Ok(());

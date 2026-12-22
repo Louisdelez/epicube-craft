@@ -3383,8 +3383,11 @@ impl App {
                     self.unload_chunks(gfx, &[key]);
                 }
                 // Lot C5 : un monde cubique. Le toit d'une colonne vient avant son premier cube (et a chaque changement).
-                ServerMsg::Toit { cx, cz, toit } => {
+                ServerMsg::Toit { cx, cz, toit, milieux } => {
                     let key = self.loc_chunk(cx, cz);
+                    if let Ok(m) = milieux.try_into() {
+                        shared::planete::source::noter_milieux(cx, cz, m);
+                    }
                     let Some(mut t) = shared::cube::toit_deballer(&toit) else { continue };
                     for d in t.iter_mut() {
                         *d = d.saturating_sub(self.fenetre);
@@ -4510,19 +4513,60 @@ impl App {
         bas >= 0 && haut < H as i32 && (bas / 16..=haut / 16).all(|y| c.presents.get(y as usize) == Some(&true))
     }
 
-    /// La couleur moyenne (celle des cartes) et la tuile de chaque matiere du terrain, dans l'ordre de `planete_recette::terrain::Matiere`.
-    fn matieres_de_la_terre(eau: u8) -> [[f32; 4]; 8] {
-        use shared::blocks::*;
-        // L'eau, telle qu'on la voit de loin au-dessus d'un fond profond (`fs_trans`) : translucide sur du sombre, ou
-        // assombrie par la profondeur.
-        let a = ezu::opacite_de_l_eau();
-        // Les derniers facteurs : l'ecart mesure a l'ecran avec les vrais blocs.
-        let fond = [(0.3, 1.24), (0.5, 1.09), (0.62, 1.03)].map(|(f, k): (f32, f32)| if eau > 1 { 0.35 + 0.65 * f } else { (a + (1.0 - a) * f) * k });
-        [WATER, WATER, STONE, DIRT, SAND, GRAVEL, SNOW_BLOCK, shared::kori::ASSHUKU].map(|b| {
-            let c = ezu::color(b).map(|v| v as f32 / 255.0);
-            let c = if b == WATER { [c[0] * fond[0], c[1] * fond[1], c[2] * fond[2]] } else { c };
-            [c[0], c[1], c[2], tile(b, 0, 2) as f32]
-        })
+    /// Ce que montre chaque aspect du sol de la Terre, vu de loin : la couleur moyenne de son bloc (celle des cartes), sous
+    /// la teinte de son milieu, et sa tuile. L'eau prend la teinte d'ici, comme celle des vrais blocs tout pres.
+    fn aspects_de_la_terre(&self, eau: u8, oeil: Vec3) -> Box<horizon::Aspects> {
+        use shared::blocks::WATER;
+        use shared::gen::Pays;
+        use shared::planete::{contrees, milieu, source};
+        let mut a = Box::new(horizon::Aspects { vus: [[0.0; 4]; 256], tuiles: [[0.0; 4]; 256] });
+        let couleur = |b: B| ezu::color(b).map(|v| v as f32 / 255.0);
+        let teinter = |c: [f32; 3], t: [u8; 3], r: [u8; 3]| std::array::from_fn::<f32, 3, _>(|k| (c[k] * (t[k] as f32 / r[k].max(1) as f32).min(2.0)).min(1.0));
+        let mut mettre = |k: u8, vu: [f32; 3], tuile: [f32; 3], t: blocks::Tile| {
+            a.vus[k as usize] = [vu[0], vu[1], vu[2], t as f32];
+            a.tuiles[k as usize] = [tuile[0], tuile[1], tuile[2], 0.0];
+        };
+        for (k, m) in milieu::MATIERES.iter().enumerate() {
+            let b = contrees::bloc(*m);
+            let c = couleur(b);
+            let vu = if b == WATER {
+                // L'eau, telle qu'on la voit de loin au-dessus d'un fond profond (`fs_trans`) : translucide sur du sombre, ou
+                // assombrie par la profondeur. Les derniers facteurs : l'ecart mesure a l'ecran avec les vrais blocs.
+                let o = ezu::opacite_de_l_eau();
+                let fond = [(0.3, 1.24), (0.5, 1.09), (0.62, 1.03)].map(|(f, k): (f32, f32)| if eau > 1 { 0.35 + 0.65 * f } else { (o + (1.0 - o) * f) * k });
+                let p = self.abs(oeil);
+                let mut t = [0.0f32; 3];
+                for q in 0..9 {
+                    let e = contrees::pays(source::milieu_de(p[0].floor() as i32 + (q % 3 - 1) * 24, p[2].floor() as i32 + (q / 3 - 1) * 24)).water_color();
+                    t = std::array::from_fn(|k| t[k] + e[k] as f32 / 9.0);
+                }
+                let c = teinter(c, t.map(|v| v as u8), Pays::Plains.water_color());
+                [c[0] * fond[0], c[1] * fond[1], c[2] * fond[2]]
+            } else {
+                c
+            };
+            mettre(k as u8, vu, c, blocks::tile(b, 0, 2));
+        }
+        for m in 0..milieu::MILIEUX as u8 {
+            let p = contrees::pays(m);
+            let c = couleur(blocks::GRASS);
+            mettre(milieu::herbe(m), teinter(c, p.grass_color(), Pays::Plains.grass_color()), c, blocks::tile(blocks::GRASS, 0, 2));
+            // La foret : le melange des feuillages de ses arbres, sous la tuile du plus repandu.
+            let arbres = contrees::flore(m).foret.1;
+            let (mut vu, mut total) = ([0.0f32; 3], 0.0f32);
+            for (f, n) in arbres {
+                let b = shared::trees::leaf(*f);
+                let c = couleur(b);
+                let c = if mesh::tint_kind(b).is_some() { teinter(c, p.foliage_color(), Pays::Plains.foliage_color()) } else { c };
+                vu = std::array::from_fn(|k| vu[k] + c[k] * *n as f32);
+                total += *n as f32;
+            }
+            let Some((f, _)) = arbres.iter().max_by_key(|f| f.1) else { continue };
+            let b = shared::trees::leaf(*f);
+            // Entre les feuilles, l'ombre des houppiers.
+            mettre(milieu::foret(m), vu.map(|v| v / total * 0.86), couleur(b), blocks::tile(b, 0, 2));
+        }
+        a
     }
 
     /// Le debit recu du serveur, en kbit/s, moyenne sur dix secondes.
@@ -5414,7 +5458,11 @@ impl App {
                         shared::gen::Cavern::Kurayami => Some("abime"),
                         shared::gen::Cavern::Plain => None,
                     }).flatten();
-                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| if shared::suisse::contrees::rang(p).is_some() { format!("{:?}", p.family()).to_lowercase() } else { format!("{p:?}").to_lowercase() }, |m| format!("{}/{m}", shared::usa::contrees::theme(self.graine(), p, bx, bz))), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
+                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| if shared::suisse::contrees::rang(p).is_some() { format!("{:?}", p.family()).to_lowercase() } else {
+                        // Les milieux de la Terre : la musique de leur famille.
+                        let p = if shared::terre::globe(self.dim) { shared::gen::Pays::of_family(p.family()) } else { p };
+                        format!("{p:?}").to_lowercase()
+                    }, |m| format!("{}/{m}", shared::usa::contrees::theme(self.graine(), p, bx, bz))), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
                 }
                 shared::terre::YOMI => (Some(format!("{:?}", shared::gen::yomi_biome(self.graine(), bx, bz)).to_lowercase()), false),
                 _ => (None, false),
@@ -9147,7 +9195,7 @@ impl App {
             oeil_plat: eye,
             soleil: horizon::Lieu::soleil(self.time as f64),
             vue: st.view,
-            matieres: Self::matieres_de_la_terre(st.water),
+            aspects: self.aspects_de_la_terre(st.water, eye),
         });
         if self.recus.back().is_none_or(|d| self.clock - d.0 >= 1.0 || self.clock < d.0) {
             if self.recus.back().is_some_and(|d| self.clock < d.0) {

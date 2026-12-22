@@ -344,6 +344,13 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("bureau des guides", "Guides' Office", "山岳案内所"),
     ("carte des cols", "Mountain Pass Map", "峠の地図"),
     ("cerisier", "Wild Cherry", "西洋実桜"),
+    // Les arbres du reste du monde, pour la Terre.
+    ("palmier", "Palm", "ヤシ"),
+    ("acacia", "Acacia", "アカシア"),
+    ("baobab", "Baobab", "バオバブ"),
+    ("fromager", "Kapok", "カポック"),
+    ("eucalyptus", "Eucalyptus", "ユーカリ"),
+    ("olivier", "Olive", "オリーブ"),
     ("châtaignier", "Sweet Chestnut", "欧州栗"),
     ("chevalet de forestier", "Forester's Sawhorse", "森番の木挽き台"),
     ("colis postal", "Parcel", "小包"),

@@ -132,6 +132,8 @@ pub struct Recette {
     id: usize,
     racine: PathBuf,
     lacs: OnceLock<Vec<Lac>>,
+    /// Les lacs de barrage, du sud au nord.
+    retenues: OnceLock<Vec<Lac>>,
     glaces: OnceLock<[Option<Polaire>; 2]>,
     tuiles: Mutex<Reserve<(u8, i32, i32), Option<Arc<Tuile>>>>,
     blocs: Mutex<Reserve<Cle, Bloc>>,
@@ -174,6 +176,7 @@ impl Recette {
             id: NUMERO.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             racine: racine.to_path_buf(),
             lacs: OnceLock::new(),
+            retenues: OnceLock::new(),
             glaces: OnceLock::new(),
             tuiles: Mutex::new(Reserve::new(TUILES)),
             blocs: Mutex::new(Reserve::new(memoire)),
@@ -409,6 +412,27 @@ impl Recette {
             let _ = self.lacs.set(v);
         }
         Ok(eau.checked_sub(2).and_then(|k| self.lacs.get().unwrap().get(k as usize)).copied())
+    }
+
+    /// Le niveau de la retenue dont le barrage est a moins de `metres` d'ici, s'il y en a une.
+    pub fn retenue(&self, lat: f64, lon: f64, metres: f64) -> io::Result<Option<f64>> {
+        self.lac(2)?;
+        let v = self.retenues.get_or_init(|| {
+            let mut v: Vec<Lac> = self.lacs.get().unwrap().iter().filter(|l| l.sorte >= 2).copied().collect();
+            v.sort_by(|a, b| a.lat.total_cmp(&b.lat).then(a.lon.total_cmp(&b.lon)));
+            v
+        });
+        let m = metres / 111_195.0;
+        let cos = libm::cos(lat.to_radians()).max(0.02);
+        let i = v.partition_point(|l| (l.lat as f64) < lat - m);
+        Ok(v[i..]
+            .iter()
+            .take_while(|l| l.lat as f64 <= lat + m)
+            .find(|l| {
+                let (y, x) = (l.lat as f64 - lat, (l.lon as f64 - lon) * cos);
+                x * x + y * y < m * m
+            })
+            .map(|l| l.niveau as f64))
     }
 
     /// L'altitude de la surface de l'eau, s'il y en a.

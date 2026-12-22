@@ -54,17 +54,17 @@ pub fn pi(i: i32, j: i32) -> usize {
     (j + 1) as usize * L + (i + 1) as usize
 }
 
-/// Ce que dit une tuile en chaque point : la hauteur (metres), et de quoi il est fait : deux matieres
-/// (`planete_recette::terrain::Matiere`, quatre bits chacune) et la part de la premiere (sur 255).
+/// Ce que dit une tuile en chaque point : la hauteur (metres), et de quoi il est fait : deux aspects
+/// (`milieu::Aspect` : une matiere, ou l'herbe ou la foret d'un milieu) et la part du premier (sur 255).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Donnees {
     pub h: Vec<i16>,
-    pub m: Vec<[u8; 2]>,
+    pub m: Vec<[u8; 3]>,
 }
 
 impl Donnees {
     pub fn emballer(&self) -> Vec<u8> {
-        let mut o = Vec::with_capacity(L * L * 4);
+        let mut o = Vec::with_capacity(L * L * 5);
         let mut haut = Vec::with_capacity(L * L);
         for k in 0..L * L {
             // L'ecart avec ce que disent les voisines de gauche et du dessus.
@@ -84,13 +84,14 @@ impl Donnees {
         o.extend(haut);
         o.extend(self.m.iter().map(|m| m[0]));
         o.extend(self.m.iter().map(|m| m[1]));
+        o.extend(self.m.iter().map(|m| m[2]));
         miniz_oxide::deflate::compress_to_vec(&o, 6)
     }
 
     pub fn deballer(b: &[u8]) -> Option<Donnees> {
         let n = L * L;
-        let o = miniz_oxide::inflate::decompress_to_vec_with_limit(b, n * 4).ok()?;
-        if o.len() != n * 4 {
+        let o = miniz_oxide::inflate::decompress_to_vec_with_limit(b, n * 5).ok()?;
+        if o.len() != n * 5 {
             return None;
         }
         let mut h = vec![0i16; n];
@@ -106,13 +107,13 @@ impl Donnees {
             };
             h[k] = p.wrapping_add(e);
         }
-        Some(Donnees { h, m: (0..n).map(|k| [o[2 * n + k], o[3 * n + k]]).collect() })
+        Some(Donnees { h, m: (0..n).map(|k| [o[2 * n + k], o[3 * n + k], o[4 * n + k]]).collect() })
     }
 }
 
-/// Le fichier d'un niveau calcule d'avance : `"EPH1"`, le niveau (`u32`), puis pour chaque tuile, dans l'ordre de `rang`,
+/// Le fichier d'un niveau calcule d'avance : `"EPH2"`, le niveau (`u32`), puis pour chaque tuile, dans l'ordre de `rang`,
 /// sa place et sa longueur (`u64` : 40 bits et 24 bits), puis les tuiles emballees, dans n'importe quel ordre.
-pub const MAGIE: &[u8; 4] = b"EPH1";
+pub const MAGIE: &[u8; 4] = b"EPH2";
 
 pub fn nom(niveau: u8) -> String {
     format!("niveau-{niveau}.eph")
@@ -159,7 +160,7 @@ mod tests {
 
     #[test]
     fn une_tuile_relue_est_la_meme() {
-        let d = Donnees { h: (0..L * L).map(|k| ((k * k) % 9000) as i16 - 430).collect(), m: (0..L * L).map(|k| [(k % 119) as u8, (k % 256) as u8]).collect() };
+        let d = Donnees { h: (0..L * L).map(|k| ((k * k) % 9000) as i16 - 430).collect(), m: (0..L * L).map(|k| [(k % 119) as u8, (k % 7) as u8, (k % 256) as u8]).collect() };
         assert_eq!(Donnees::deballer(&d.emballer()).unwrap(), d);
         assert!(Donnees::deballer(&d.emballer()[..40]).is_none());
     }

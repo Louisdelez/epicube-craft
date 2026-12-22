@@ -9,7 +9,8 @@ struct HU {
     droite: vec4<f32>,      // les rayons de la vue, pour le ciel : la droite (longue comme le demi-champ), le haut, l'avant
     haut: vec4<f32>,
     avant: vec4<f32>,
-    matieres: array<vec4<f32>, 8>, // rgb = leur couleur moyenne, w = leur tuile
+    vus: array<vec4<f32>, 256>,    // chaque aspect du sol : sa couleur vue de loin, w = sa tuile
+    tuiles: array<vec4<f32>, 256>, // la couleur moyenne de cette tuile, sans la teinte du lieu
 };
 @group(2) @binding(1) var<uniform> hu: HU;
 
@@ -94,12 +95,11 @@ struct HV {
     @location(5) l: vec3<f32>,       // vers le soleil, de meme
 };
 
-fn matiere(m: vec2<u32>) -> vec4<f32> {
-    let a = m.x & 7u;
-    let b = (m.x >> 4u) & 7u;
-    let k = f32(m.y) / 255.0;
-    let c = mix(hu.matieres[b].rgb, hu.matieres[a].rgb, k);
-    return vec4<f32>(c, mix(f32(b < 2u), f32(a < 2u), k));
+// Deux aspects et la part du premier.
+fn aspect(m: vec4<u32>) -> vec4<f32> {
+    let k = f32(m.z) / 255.0;
+    let c = mix(hu.vus[m.y].rgb, hu.vus[m.x].rgb, k);
+    return vec4<f32>(c, mix(f32(m.y < 2u), f32(m.x < 2u), k));
 }
 
 @vertex
@@ -112,6 +112,7 @@ fn vs_horizon(
     @location(5) ix: vec4<f32>,
     @location(6) iy: vec4<f32>,
     @location(7) iz: vec4<f32>,
+    @location(9) mats_gros: vec4<u32>,
     @location(8) io: vec4<f32>, // xy = de quand a quand le sommet rejoint la tuile du dessous ; z = la profondeur des jupes
     ) -> HV {
     var o: HV;
@@ -121,15 +122,12 @@ fn vs_horizon(
     let d0 = length(p);
     let k = clamp((d0 - io.x) / max(io.y - io.x, 1.0), 0.0, 1.0);
     let haut = normalize(p - hu.centre.xyz);
-    o.couleur = mix(matiere(mats.xy), matiere(mats.zw), k);
+    o.couleur = mix(aspect(mats), aspect(mats_gros), k);
     // L'eau s'arrete un huitieme de bloc plus bas, comme de pres.
     p += haut * (hausse * k - n0.w * io.z - 0.125 * o.couleur.w);
     o.pos = hu.vp * vec4<f32>(p, 1.0);
     o.p = p;
-    o.mat = mats.x & 7u;
-    if (mats.y < 128u) {
-        o.mat = (mats.x >> 4u) & 7u;
-    }
+    o.mat = select(mats.x, mats.y, mats.z < 128u);
     let n = normalize(mix(n0.xyz, n1.xyz, k));
     // Les axes du lieu : le haut, et ceux de la tuile couches dessus.
     let ax = normalize(tourne[0] - haut * dot(tourne[0], haut));
@@ -144,7 +142,7 @@ fn vs_horizon(
 
 // La texture d'un bloc, repetee tous les metres dans le plan `q`, ou sa couleur moyenne au loin.
 fn grain(m: u32, q: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
-    let tuile = u32(hu.matieres[m].w);
+    let tuile = u32(hu.vus[m].w);
     let o = vec2<f32>(f32(tuile % 32u) / 32.0, f32(tuile / 32u) / 32.0);
     let inset = 0.5 / atlas_size() * 32.0;
     return tex_d(o + clamp(fract(q), vec2<f32>(inset), vec2<f32>(1.0 - inset)) / 32.0, dx / 32.0, dy / 32.0).rgb;
@@ -200,7 +198,7 @@ fn fs_horizon(i: HV) -> @location(0) vec4<f32> {
             qx = dx.xy;
             qy = dy.xy;
         }
-        let g = grain(i.mat, q, qx, qy) / max(hu.matieres[i.mat].rgb, vec3<f32>(0.02));
+        let g = grain(i.mat, q, qx, qy) / max(hu.tuiles[i.mat].rgb, vec3<f32>(0.02));
         base *= mix(vec3<f32>(1.0), g, pres);
     }
     var col = base * lit * mix(k, 1.0, eau);
@@ -260,7 +258,7 @@ fn fs_air(i: AV) -> @location(0) vec4<f32> {
     let c = mix(sol, couleur_de_l_air(d * t), haut);
     // Tout pres, sous la mer et rien derriere : le fond n'est pas charge, l'eau translucide se pose sur du sombre.
     if (e < 0.0 && hu.soleil.w > 0.0 && hu.soleil.w < -d.y * 4096.0) {
-        return vec4<f32>(hu.matieres[0].rgb * vec3<f32>(0.4, 0.6, 0.7) * lumiere(hu.soleil.y), 0.0);
+        return vec4<f32>(hu.vus[0].rgb * vec3<f32>(0.4, 0.6, 0.7) * lumiere(hu.soleil.y), 0.0);
     }
     return vec4<f32>(c * voile(d), 0.0);
 }

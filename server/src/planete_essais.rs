@@ -118,7 +118,7 @@ fn empreinte_et_temps() {
     }
     println!("empreinte {h:016x} ; un cube : {:.3} ms, tuiles en memoire", temps.as_secs_f64());
     // Celle du Mac, avec la recette v1. Un autre systeme, ou une regle changee par megarde, en donnerait une autre.
-    assert_eq!(h, 0x7e95_2a5c_e70a_469e);
+    assert_eq!(h, 0x075d_5c11_9dd0_435a);
 }
 
 /// Le terrain ne se calcule qu'avec des operations exactes d'un systeme a l'autre : les fonctions (sinus, racine
@@ -132,12 +132,199 @@ fn le_terrain_ne_prend_aucune_fonction_du_systeme() {
         ("lib", include_str!("../../outils/planete-recette/src/lib.rs")),
         ("globe", include_str!("../../shared/src/planete/globe.rs")),
         ("horizon", include_str!("../../shared/src/planete/horizon.rs")),
+        ("milieu", include_str!("../../shared/src/planete/milieu.rs")),
+        ("contrees", include_str!("../../shared/src/planete/contrees.rs")),
+        ("cours", include_str!("../../outils/planete-recette/src/cours.rs")),
+        ("lits", include_str!("../../outils/planete-recette/src/lits.rs")),
         ("planete", include_str!("planete.rs")),
+        ("planete_vie", include_str!("planete_vie.rs")),
     ];
     for (nom, texte) in fichiers {
         let jeu = texte.split("#[cfg(test)]").next().unwrap();
         for f in ["sin", "cos", "tan", "sin_cos", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "exp", "exp2", "ln", "log2", "log10", "powf", "powi", "cbrt", "hypot"] {
             assert!(!jeu.contains(&format!(".{f}(")), "{nom} : `.{f}()` vient du systeme, prendre `libm::{f}`");
         }
+    }
+}
+
+/// Ce qu'on trouve sous un carre de 5 x 5 chunks, de `bas` a `haut` metres sous et sur le sol : chaque bloc et son nombre.
+fn compter(lat: f64, lon: f64, bas: i32, haut: i32) -> HashMap<shared::blocks::B, usize> {
+    let s = source::source().unwrap();
+    let (x, z) = globe::colonne_de(lat, lon);
+    let (cx, cz) = (x.floor() as i32 >> 4, z.floor() as i32 >> 4);
+    let y = s.sol(x.floor() as i32, z.floor() as i32).0;
+    let mut n = HashMap::new();
+    for (i, j) in (0..25).map(|k| (cx + k % 5, cz + k / 5)) {
+        for cy in (y - bas).div_euclid(16)..=(y + haut).div_euclid(16) {
+            let c = s.cube(i, cy, j);
+            for k in 0..4096 {
+                *n.entry(c.get(k & 15, k >> 8, k >> 4 & 15).0).or_default() += 1;
+            }
+        }
+    }
+    n
+}
+
+/// V6 et V7 : la bonne roche sous le Jura et sous l'Islande, et les arbres du pays ou l'on est.
+#[test]
+fn chaque_pays_a_ses_roches_et_ses_arbres() {
+    if !prete() {
+        return;
+    }
+    use shared::woods::{self as w, log};
+    let part = |n: &HashMap<shared::blocks::B, usize>, b: &[shared::blocks::B]| b.iter().map(|b| n.get(b).copied().unwrap_or(0)).sum::<usize>();
+    let calcaires = [shared::ishi::CALCAIRE, shared::ishi::CALCAIRE_JAUNE].map(shared::ishi::block);
+    let jura = compter(46.9, 6.7, 200, 0);
+    let islande = compter(64.3, -20.2, 200, 0);
+    let roches = |n: &HashMap<shared::blocks::B, usize>| n.values().sum::<usize>() - part(n, &[AIR]);
+    assert!(part(&jura, &calcaires) * 10 > roches(&jura) * 7, "le Jura : {jura:?}");
+    assert!(part(&islande, &[blocks::BASALT]) * 10 > roches(&islande) * 7, "l'Islande : {islande:?}");
+    for (nom, lat, lon, siens, jamais) in [
+        ("Amazonie", -3.1, -60.05, vec![w::KUSU, w::FROMAGER], vec![w::EPICEA, w::MELEZE, w::ACACIA]),
+        ("Siberie", 62.0, 100.0, vec![w::MELEZE], vec![w::KUSU, w::PALMIER, w::ACACIA, w::CHENE_BLANC]),
+        ("Foret Noire", 48.55, 8.22, vec![w::EPICEA, w::SAPIN_BLANC], vec![w::KUSU, w::PALMIER, w::SUGI, w::DOUGLAS]),
+        ("Serengeti", -2.33, 34.83, vec![w::ACACIA], vec![w::EPICEA, w::HETRE, w::EUCALYPTUS]),
+        ("Olympic", 47.86, -123.9, vec![w::DOUGLAS], vec![w::EPICEA, w::KUSU, w::ACACIA]),
+    ] {
+        let n = compter(lat, lon, 4, 60);
+        let troncs = |v: &[w::Essence]| v.iter().map(|e| part(&n, &[log(*e)])).sum::<usize>();
+        assert!(troncs(&siens) > 20, "{nom} : {} troncs", troncs(&siens));
+        assert_eq!(troncs(&jamais), 0, "{nom}");
+    }
+}
+
+/// La vie sous l'eau : des coraux dans les mers chaudes, pas le long des cotes froides ; du varech en Californie.
+#[test]
+fn les_recifs_et_le_varech() {
+    if !prete() {
+        return;
+    }
+    use shared::sango::{block, Form};
+    let (mut coraux, mut froids) = (Vec::new(), 0);
+    let compte = |lat: f64, lon: f64| {
+        let n = compter(lat, lon, 4, 30);
+        [Form::Block, Form::Plant, Form::Fan].iter().flat_map(|f| (0..5).map(|c| block(*f, c, false))).map(|b| n.get(&b).copied().unwrap_or(0)).sum::<usize>()
+    };
+    for (lat, lon) in [(-16.40, 145.80), (-16.38, 145.57), (24.7, -80.95)] {
+        coraux.push(compte(lat, lon));
+    }
+    for (lat, lon) in [(-13.83, -76.26), (-12.07, -77.17)] {
+        froids += compte(lat, lon);
+    }
+    println!("coraux : {coraux:?} ; cotes froides : {froids}");
+    assert!(coraux.iter().all(|n| *n > 100), "{coraux:?}");
+    assert_eq!(froids, 0);
+    let varech: usize = [(36.60, -121.97), (36.62, -121.90), (34.0, -118.82)]
+        .iter()
+        .map(|p| {
+            let s = source::source().unwrap();
+            let (x, z) = globe::colonne_de(p.0, p.1);
+            let (cx, cz) = (x.floor() as i32 >> 4, z.floor() as i32 >> 4);
+            (0..25).flat_map(|k| (-3..1).map(move |cy| (cx + k % 5, cy, cz + k / 5))).map(|(i, cy, j)| {
+                let c = s.cube(i, cy, j);
+                (0..4096).filter(|k| { let (b, m) = c.get(k & 15, k >> 8, k >> 4 & 15); b == blocks::WATER && m >= blocks::KELP }).count()
+            }).sum::<usize>()
+        })
+        .sum();
+    println!("varech : {varech}");
+    assert!(varech > 200, "{varech}");
+}
+
+/// Le meme cube demande par morceaux ou dans un autre ordre est le meme : aucun arbre ne depend de qui le demande.
+#[test]
+fn un_arbre_est_entier_d_un_cube_a_l_autre() {
+    if !prete() {
+        return;
+    }
+    let s = source::source().unwrap();
+    let (x, z) = globe::colonne_de(-3.1, -60.05);
+    let (cx, cz) = (x.floor() as i32 >> 4, z.floor() as i32 >> 4);
+    let y = s.sol(x.floor() as i32, z.floor() as i32).0;
+    // Chaque feuille a, a six pas au plus, un tronc : dans ce chunk ou dans le voisin.
+    let mut troncs = std::collections::HashSet::new();
+    let mut feuilles = Vec::new();
+    for (i, j) in (0..9).map(|k| (cx - 1 + k % 3, cz - 1 + k / 3)) {
+        for cy in y.div_euclid(16) - 1..=y.div_euclid(16) + 5 {
+            let c = s.cube(i, cy, j);
+            for k in 0..4096usize {
+                let p = [i * 16 + (k & 15) as i32, cy * 16 + (k >> 8) as i32, j * 16 + (k >> 4 & 15) as i32];
+                let b = c.get(k & 15, k >> 8, k >> 4 & 15).0;
+                if shared::woods::is_leaves(b) && (i, j) == (cx, cz) {
+                    feuilles.push(p);
+                } else if shared::woods::of(b).is_some() && !shared::woods::is_leaves(b) {
+                    troncs.insert(p);
+                }
+            }
+        }
+    }
+    assert!(feuilles.len() > 100, "{} feuilles", feuilles.len());
+    let seules = feuilles.iter().filter(|f| !troncs.iter().any(|t| (0..3).map(|k| (f[k] - t[k]).abs()).sum::<i32>() <= 8)).count();
+    assert!(seules * 100 <= feuilles.len(), "{seules} feuilles sans tronc sur {}", feuilles.len());
+}
+
+/// V4 et V5 : les lacs a leur niveau, et la glace de l'Antarctique, bloc par bloc, de sa neige a sa roche.
+#[test]
+fn les_lacs_et_les_glaces_ont_leur_taille() {
+    if !prete() {
+        return;
+    }
+    let s = source::source().unwrap();
+    for (nom, lat, lon, niveau, tol) in [("Leman", 46.45, 6.6, 372, 1), ("Titicaca", -15.8, -69.4, 3812, 5), ("Caspienne", 41.0, 51.0, -28, 3), ("Baikal", 53.5, 108.2, 456, 3), ("Superieur", 47.7, -87.5, 183, 3)] {
+        let (x, z) = globe::colonne_de(lat, lon);
+        let (y, eau) = s.sol(x.floor() as i32, z.floor() as i32);
+        assert!(eau && (y - niveau).abs() <= tol, "{nom} : {y} pour {niveau}");
+    }
+    // Le bassin de l'Astrolabe, la ou elle est la plus epaisse : on cherche le plus profond des environs.
+    let glace = |lat: f64, lon: f64| {
+        let (x, z) = globe::colonne_de(lat, lon);
+        let (x, z) = (x.floor() as i32, z.floor() as i32);
+        let y = s.sol(x, z).0;
+        let en = |y: i32| s.cube(x >> 4, y >> 4, z >> 4).get((x & 15) as usize, (y & 15) as usize, (z & 15) as usize).0;
+        (4..).step_by(16).take_while(|d| [shared::kori::ASSHUKU, shared::kori::AOGORI].contains(&en(y - d))).last().unwrap_or(0)
+    };
+    let (mut mieux, mut ou) = (0, (0.0, 0.0));
+    for (pas, n) in [(0.5, 8), (0.1, 5), (0.02, 5)] {
+        let (la, lo) = if mieux == 0 { (-69.5, 137.0) } else { ou };
+        for i in -n..=n {
+            for j in -n..=n {
+                let p = (la + i as f64 * pas, lo + j as f64 * pas * 2.0);
+                let g = glace(p.0, p.1);
+                if g > mieux {
+                    (mieux, ou) = (g, p);
+                }
+            }
+        }
+    }
+    assert!(mieux > 4000, "{mieux} blocs de glace a {ou:?}");
+}
+
+/// Le temps d'un cube quand on avance (`--ignored --nocapture`), et la part de creux dans chaque roche.
+#[test]
+#[ignore]
+fn temps_d_un_paysage() {
+    assert!(prete(), "il faut la recette");
+    let s = source::source().unwrap();
+    for (nom, lat, lon) in [("Amazonie", -3.4, -61.2), ("Jura", 46.9, 6.7), ("Islande", 64.3, -20.2), ("Bretagne", 48.3, -4.6), ("Grand Canyon", 36.1, -112.1), ("Sahara", 25.5, 9.0), ("Ardennes", 50.0, 5.5)] {
+        let (x, z) = globe::colonne_de(lat, lon);
+        let (cx, cz) = (x.floor() as i32 >> 4, z.floor() as i32 >> 4);
+        let y = s.sol(x.floor() as i32, z.floor() as i32).0.div_euclid(16);
+        let t = std::time::Instant::now();
+        let (mut n, mut creux, mut sous) = (0, 0, 0);
+        for (i, j) in (0..400).map(|k| (cx + k % 20, cz + k / 20)) {
+            let sol: [i32; 256] = std::array::from_fn(|k| s.sol(i * 16 + k as i32 % 16, j * 16 + k as i32 / 16).0);
+            for cy in y - 5..y + 5 {
+                let c = s.cube(i, cy, j);
+                n += 1;
+                if cy < y - 1 {
+                    for k in 0..4096usize {
+                        if cy * 16 + ((k >> 8) as i32) < sol[k & 255] - 14 {
+                            sous += 1;
+                            creux += (c.get(k & 15, k >> 8, k >> 4 & 15).0 == AIR) as usize;
+                        }
+                    }
+                }
+            }
+        }
+        println!("{nom} : {:.3} ms par cube ; {:.2} % de creux", t.elapsed().as_secs_f64() * 1000.0 / n as f64, creux as f64 * 100.0 / sous.max(1) as f64);
     }
 }

@@ -2,7 +2,7 @@
 
 > Un nouveau monde : la vraie planète, ronde, à sa vraie taille, du centre jusqu'à l'espace, sans rien de ce que l'homme a construit.
 >
-> Plan écrit le 21 décembre 2026 en lisant le code au commit `da81a319`. Étapes 1 à 4 faites au 22 décembre 2026. Les sources de données ont été vérifiées le même jour sur leurs pages officielles, sans rien télécharger. Les nombres dits « estimés » n'ont pas été mesurés.
+> Plan écrit le 21 décembre 2026 en lisant le code au commit `da81a319`. Étapes 1 à 4 faites au 22 décembre 2026 ; de l'étape 5, il reste les photos de contrôle (V8). Les sources de données ont été vérifiées le même jour sur leurs pages officielles, sans rien télécharger. Les nombres dits « estimés » n'ont pas été mesurés.
 
 ## En bref
 

@@ -2,7 +2,7 @@
 
 > La Terre nue de [la fiche 04](04-terre-nue.md) n'a que de la roche, de la terre, du sable et de l'eau. Ici, elle prend ses couleurs : forêts, prairies, déserts, toundra, marais, glaciers, lacs, rivières et plages, là où ils sont vraiment. Et rien de ce que l'homme a fait.
 >
-> Rien n'est programmé. Les textures suivent le style du jeu : pixel art net, façon Minecraft.
+> **État : les lots V1 à V7 sont faits (décembre 2026) ; les vingt photos de V8 restent à prendre, puis Louis juge.** Ce qui a été fait, et ce qui s'écarte de cette fiche, est à la section 8. Les textures suivent le style du jeu : pixel art net, façon Minecraft.
 
 ## 1. D'où vient chaque bloc de surface
 
@@ -91,3 +91,43 @@ Pour chaque colonne, le service Terre combine cinq choses :
 | **V8** | Vingt lieux de contrôle photographiés, à juger : Sahara, Amazonie, Himalaya, Islande, Groenland, Sibérie, Grande Barrière, Cervin, Grand Canyon, Fuji… | V2 à V7 | les photos sont prêtes pour Louis |
 
 **À la fin de V8, troisième moment pour juger en jeu** : la Terre a ses couleurs, et l'on reconnaît une région à son sol et à ses arbres.
+
+## 8. Ce qui a été fait
+
+### Où c'est
+
+| Fichier | Ce qu'il fait |
+|---|---|
+| `shared/src/planete/milieu.rs` | les 56 **milieux** (climat, région, altitude), les 36 matières, les piles de roches ; sans dépendance, lu aussi par les outils |
+| `shared/src/planete/contrees.rs` | pour chaque milieu : son nom, ses couleurs, ses arbres et ses plantes ; pour chaque matière, son bloc |
+| `outils/planete-recette/src/terrain.rs` | la colonne d'un mètre : hauteur, eau, sol, sous-sol, glace |
+| `outils/planete-recette/src/cours.rs`, `lits.rs` | les rivières : leur lit, tracé au fond des vallées, et le niveau de leur eau |
+| `server/src/planete_vie.rs` | arbres, plantes, coraux, varech, grottes et minerais, cube par cube |
+| `planete-prep lits`, `vue`, `cours` | le calcul des niveaux des rivières, et des images du terrain vu du ciel ou en coupe, sans lancer le jeu |
+
+Les niveaux des rivières sont sur le SSD, à côté de la recette : `planete/lits/v1` (309 Mo, 22 minutes de calcul). Sans ce dossier, la Terre s'ouvre, mais sans ses petites rivières. L'horizon (`planete/horizon/v1`) a changé de format (`EPH2`) : il se recalcule avec `planete-prep horizon`.
+
+### V1 : les blocs à dessiner
+
+**Aucun sol ni aucune roche ne manquait** : les 36 matières ont toutes leur bloc dans le jeu. Il manquait **six arbres**, ajoutés avec leurs planches et leurs feuillages : palmier, acacia, baobab, fromager, eucalyptus et olivier.
+
+### Les écarts avec la fiche
+
+- **La roche vient d'une carte à un demi-degré** (une cinquantaine de kilomètres). Ses bords sont brouillés, et deux règles la corrigent : pas de sol meuble dans une montagne, et le Jura est en calcaire. Ailleurs, une petite région peut avoir la roche de sa voisine.
+- **Les rivières** : 8,5 millions de tronçons, aucun ne remonte. Sur 0,1 % des bouts, l'eau se trouve à plus de 100 m sous le fond de vallée que donne le relief : une petite rivière y disparaît sous terre, une grande y taille une gorge.
+- **Les récifs** poussent dans toutes les mers chaudes peu profondes, sauf le long des côtes à eau froide (Pérou, Mauritanie, Namibie) : aucune carte des récifs n'est dans la recette.
+- **Les arbres à cheval sur une arête** du cube ne poussent pas : ils se verraient coupés.
+- **Les grottes et les minerais** s'arrêtent à 300 m sous le sol. Plus bas, la roche est pleine jusqu'à l'étape du dessous de la Terre.
+- **Le climat n'a pas encore de météo** : pluie et neige viennent à l'étape 6. Les bêtes viennent à l'étape 7.
+
+### Mesures
+
+| Sujet | Mesure |
+|---|---|
+| Temps d'un cube, en avançant | de 0,15 ms (Bretagne) à 0,6 ms (Grand Canyon) ; la limite du plan est de 2 ms |
+| Antarctique | plus de 4 000 blocs de glace au bassin de l'Astrolabe |
+| Lacs | Léman 372 m, Titicaca 3 812 m, Caspienne −28 m, Baïkal 456 m, Supérieur 183 m : à leur niveau, à quelques mètres près |
+| Roches | plus de 70 % de calcaire sous le Jura, plus de 70 % de basalte sous l'Islande |
+| Part de creux sous le sol | 7 % dans le calcaire du Jura, 1 % dans le basalte d'Islande, rien dans les sols meubles |
+| Empreinte de mille cubes | `075d5c119dd0435a` sur Mac ; pas encore comparée sur Linux |
+| Arrivée en survie | sans dégât en Amazonie, dans les Alpes, au Sahara, en Antarctique, en plein océan et dans une mangrove |

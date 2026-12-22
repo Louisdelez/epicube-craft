@@ -1,0 +1,471 @@
+//! Ce qui fait vivre la Terre (etape 5 du plan, `docs/plan-terre/05-surface.md`) : les arbres et les plantes de chaque
+//! milieu (lot V6), les coraux et les algues (V3), les grottes et les minerais selon la roche (V7). Tout se tire au sort
+//! de la place seule : le meme cube est toujours le meme, sur toute machine.
+use super::*;
+use planete_recette::milieu::*;
+use planete_recette::terrain::bruit;
+use shared::apport as ap;
+use shared::blocks::*;
+use shared::planete::contrees::{self, choisir, flore};
+use shared::trees::{self as tr, Cell, Forme};
+use shared::util::{hash, noise2, Rng};
+
+/// Un bloc qui n'est ni le sol ni la roche : sa place (`x`, `z` dans le carre dont il part, ou autour), et sa force :
+/// un tronc prend la place d'un feuillage, qui prend celle d'une herbe.
+#[derive(Clone, Copy)]
+pub(super) struct Case {
+    pub b: B,
+    pub y: i16,
+    pub x: i8,
+    pub z: i8,
+    pub m: u8,
+    pub force: u8,
+}
+const HERBE: u8 = 0;
+const FEUILLE: u8 = 1;
+const TRONC: u8 = 2;
+
+/// Tout ce qui pousse sur un carre, du bas vers le haut, et son toit : le plus haut bloc de chaque colonne.
+pub(super) struct Vert {
+    pub cases: Vec<Case>,
+    pub toit: [i32; 256],
+}
+
+/// Un pied d'arbre.
+#[derive(Clone, Copy)]
+struct Pied {
+    x: i32,
+    z: i32,
+    y: i32,
+    forme: Forme,
+    /// Le plus fort de deux voisins trop serres pousse, l'autre non.
+    rang: u32,
+}
+
+/// Une place d'arbre tous les cinq blocs, dans les deux sens.
+const MAILLE: i32 = 5;
+/// Le tirage des arbres et des plantes, le meme pour toutes les parties : il n'y a qu'une Terre.
+const SEL: u32 = 0x7e44_1ea5;
+/// Plus bas sous le sol, plus de grottes ni de minerais : la roche pleine (l'etape 6 la travaillera).
+const PROFOND: i32 = 300;
+
+/// Les carres autour d'un endroit, lus une fois chacun.
+struct Voisins<'a> {
+    s: &'a Service,
+    vus: std::cell::RefCell<HashMap<(i32, i32), Arc<Carre>>>,
+}
+
+impl Voisins<'_> {
+    fn colonne(&self, x: i32, z: i32) -> Colonne {
+        let k = (x >> 4, z >> 4);
+        self.vus.borrow_mut().entry(k).or_insert_with(|| self.s.carre(k.0, k.1)).c[((z & 15) * 16 + (x & 15)) as usize]
+    }
+}
+
+/// Un recif de corail ne vit pas le long des cotes ou remonte une eau froide.
+fn eau_a_corail(lat: f64, lon: f64) -> bool {
+    lat.abs() < 30.0 && !((-28.0..-2.0).contains(&lat) && (-90.0..-69.0).contains(&lon) || (8.0..30.0).contains(&lat) && (-32.0..-8.0).contains(&lon) || (-30.0..-4.0).contains(&lat) && (5.0..20.0).contains(&lon))
+}
+
+/// Le bloc d'une matiere. La recette et le jeu lisent le meme fichier (`milieu.rs`), chacun de son cote : un rang pour
+/// passer de l'un a l'autre.
+fn bloc(m: Matiere) -> B {
+    contrees::bloc(shared::planete::milieu::MATIERES[m as usize])
+}
+
+impl Service {
+    fn voisins(&self) -> Voisins<'_> {
+        Voisins { s: self, vus: Default::default() }
+    }
+
+    /// L'arbre qui voudrait pousser a cette place de la grille.
+    fn pied(&self, v: &Voisins, gx: i32, gz: i32) -> Option<Pied> {
+        let r = hash(gx, 0x71, gz, SEL);
+        let (x, z) = (gx * MAILLE + (r % 5) as i32, gz * MAILLE + (r / 5 % 5) as i32);
+        if !globe::sur_face(x, z) {
+            return None;
+        }
+        let c = v.colonne(x, z);
+        let f = flore(c.milieu);
+        let (part, sortes) = match c.couvert {
+            Couvert::Foret => f.foret,
+            Couvert::Fourre => f.fourre,
+            Couvert::Herbe | Couvert::Marais => f.isoles,
+            Couvert::Mangrove => (74, &[(tr::HIRUGI, 3), (tr::TALL_HIRUGI, 2)][..]),
+            _ => return None,
+        };
+        if r / 25 % 100 >= part || c.dessus().eau() {
+            return None;
+        }
+        let dessous = bloc(c.dessus());
+        let forme = choisir(sortes, hash(gx, 0x72, gz, SEL))?;
+        // Un palmier vient aussi sur le sable.
+        if !(is_dirt(dessous) || matches!(dessous, GRASS | MOSS) || dessous == SAND && tr::essence(forme) == shared::woods::PALMIER) {
+            return None;
+        }
+        Some(Pied { x, z, y: c.haut, forme, rang: hash(gx, 0x73, gz, SEL) })
+    }
+
+    /// Les arbres dont le pied est dans ce carre, en blocs ; ils debordent sur les carres voisins.
+    fn pousses(&self, cx: i32, cz: i32) -> Arc<Vec<Case>> {
+        if let Some(p) = self.pousses.lire(&(cx, cz)) {
+            return p;
+        }
+        let v = self.voisins();
+        let (x0, z0) = (cx * 16, cz * 16);
+        const AUTOUR: i32 = 2;
+        let (ga, gb) = (x0.div_euclid(MAILLE) - AUTOUR, z0.div_euclid(MAILLE) - AUTOUR);
+        let n = (x0 + 15).div_euclid(MAILLE) + AUTOUR - ga + 1;
+        let m = (z0 + 15).div_euclid(MAILLE) + AUTOUR - gb + 1;
+        let mut out = Vec::new();
+        // Rien ne pousse ici : inutile de regarder autour.
+        let ici = self.carre(cx, cz);
+        if ici.c.iter().any(|c| matches!(c.couvert, Couvert::Foret | Couvert::Fourre | Couvert::Herbe | Couvert::Marais | Couvert::Mangrove)) {
+            let pieds: Vec<Option<Pied>> = (0..n * m).map(|k| self.pied(&v, ga + k % n, gb + k / n)).collect();
+            for j in AUTOUR..m - AUTOUR {
+                for i in AUTOUR..n - AUTOUR {
+                    let Some(p) = pieds[(j * n + i) as usize] else { continue };
+                    if (p.x >> 4, p.z >> 4) != (cx, cz) {
+                        continue;
+                    }
+                    let serre = (-AUTOUR..=AUTOUR).flat_map(|a| (-AUTOUR..=AUTOUR).map(move |b| (a, b))).filter(|d| *d != (0, 0)).any(|(a, b)| {
+                        pieds[((j + b) * n + i + a) as usize].is_some_and(|q| {
+                            let d = (p.x - q.x).pow(2) + (p.z - q.z).pow(2);
+                            // Deux houppiers se touchent, sans se confondre.
+                            let r = (tr::crown(p.forme) + tr::crown(q.forme)) * 5;
+                            (q.rang, q.x, q.z) > (p.rang, p.x, p.z) && d * 64 < r * r
+                        })
+                    });
+                    if !serre {
+                        self.planter(&v, p, (x0, z0), &mut out);
+                    }
+                }
+            }
+        }
+        self.pousses.garder((cx, cz), out)
+    }
+
+    fn planter(&self, v: &Voisins, p: Pied, (x0, z0): (i32, i32), out: &mut Vec<Case>) {
+        // Un arbre a cheval sur une arete de la Terre se verrait coupe : il ne pousse pas.
+        let r = tr::reach(p.forme);
+        if !globe::sur_face(p.x - r, p.z - r) || !globe::sur_face(p.x + r, p.z + r) {
+            return;
+        }
+        let sol = |q: [i32; 3]| v.colonne(p.x + q[0], p.z + q[2]).matiere(p.y + q[1]);
+        let at = |q: [i32; 3]| match sol(q) {
+            None => Cell::Air,
+            Some(m) if m.eau() => Cell::Water,
+            Some(Matiere::Vase) => Cell::Mud,
+            Some(_) => Cell::Hard,
+        };
+        let mut rng = Rng::new((hash(p.x, 0x74, p.z, SEL) as u64) << 32 | hash(p.z, 0x75, p.x, SEL) as u64);
+        // Les formes se dressent dans un monde de 384 blocs : on les y pose a une hauteur ordinaire.
+        let Some(t) = tr::build(p.forme, &mut rng, 100, 384, &at) else { return };
+        let mut mettre = |q: [i32; 3], b: B, m: u8, force: u8| {
+            let (x, z) = (p.x + q[0] - x0, p.z + q[2] - z0);
+            if (-16..32).contains(&x) && (-16..32).contains(&z) {
+                out.push(Case { b, y: (p.y + q[1]) as i16, x: x as i8, z: z as i8, m, force });
+            }
+        };
+        for q in &t.soil {
+            if sol(*q).is_some_and(|m| !m.eau() && t.turns_soil(bloc(m))) {
+                mettre(*q, t.soil_block(), 0, TRONC);
+            }
+        }
+        for q in &t.leaves {
+            if at(*q) == Cell::Air {
+                mettre(*q, t.leaf(), shared::woods::LEAF_WILD, FEUILLE);
+            }
+        }
+        for (q, axe) in &t.logs {
+            if matches!(at(*q), Cell::Air | Cell::Water) {
+                mettre(*q, t.log(), *axe, TRONC);
+            }
+        }
+        for (q, b, m) in &t.extra {
+            let libre = match *b {
+                DORO_NE => at(*q) == Cell::Mud,
+                MOSS_CARPET | ap::MOUSSE_ESPAGNOLE => at(*q) == Cell::Air,
+                _ => matches!(at(*q), Cell::Air | Cell::Water),
+            };
+            if libre {
+                mettre(*q, *b, *m, if *b == DORO_NE { TRONC } else { FEUILLE });
+            }
+        }
+        for (q, m) in tr::vines(&t, &mut rng, false, &|q| at(q) == Cell::Air) {
+            mettre(q, TSUTA, m, HERBE);
+        }
+    }
+
+    /// Tout ce qui pousse sur un carre d'une face.
+    pub(super) fn vert(&self, cx: i32, cz: i32) -> Arc<Vert> {
+        if let Some(v) = self.verts.lire(&(cx, cz)) {
+            return v;
+        }
+        let ici = self.carre(cx, cz);
+        let mut t: std::collections::BTreeMap<(i16, i8, i8), Case> = Default::default();
+        // Les arbres d'ici et des carres voisins, toujours dans le meme ordre : deux carres voisins montrent le meme arbre.
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                for c in self.pousses(cx + dx, cz + dz).iter() {
+                    let (x, z) = (c.x as i32 + dx * 16, c.z as i32 + dz * 16);
+                    if (0..16).contains(&x) && (0..16).contains(&z) {
+                        let c = Case { x: x as i8, z: z as i8, ..*c };
+                        t.entry((c.y, c.z, c.x)).and_modify(|d| if c.force > d.force { *d = c }).or_insert(c);
+                    }
+                }
+            }
+        }
+        let (lat, lon) = globe::latlon_de(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0);
+        let corail = eau_a_corail(lat, lon);
+        for (k, c) in ici.c.iter().enumerate() {
+            let (x, z) = (k as i32 % 16, k as i32 / 16);
+            let mut poser = |y: i32, b: B, m: u8| {
+                let c = Case { b, y: y as i16, x: x as i8, z: z as i8, m, force: HERBE };
+                t.entry((c.y, c.z, c.x)).or_insert(c);
+            };
+            let (gx, gz) = (cx * 16 + x, cz * 16 + z);
+            if c.dessus().eau() {
+                sous_l_eau(c, (gx, gz), corail, &mut poser);
+                continue;
+            }
+            // Un tronc est la, ou la racine d'un arbre.
+            if t.get(&(c.haut as i16, z as i8, x as i8)).is_some() {
+                continue;
+            }
+            let seul = |b: B| b != CACTUS || [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|d| {
+                let (a, b) = (x + d.0, z + d.1);
+                (0..16).contains(&a) && (0..16).contains(&b) && ici.c[(b * 16 + a) as usize].haut <= c.haut && !t.contains_key(&(c.haut as i16, b as i8, a as i8))
+            });
+            let Some((b, m, n)) = plante(c, gx, gz).filter(|p| seul(p.0)) else { continue };
+            for i in 0..n {
+                let c = Case { b, y: (c.haut + i) as i16, x: x as i8, z: z as i8, m: if i == 1 && shared::kusa::double(b) { shared::flowers::UPPER } else { m }, force: HERBE };
+                t.entry((c.y, c.z, c.x)).or_insert(c);
+            }
+        }
+        let mut toit: [i32; 256] = std::array::from_fn(|k| ici.c[k].haut - 1);
+        for c in t.values() {
+            let h = &mut toit[c.z as usize * 16 + c.x as usize];
+            *h = (*h).max(c.y as i32);
+        }
+        self.verts.garder((cx, cz), Vert { cases: t.into_values().collect(), toit })
+    }
+
+    /// Un cube de la Terre, arbres, grottes et minerais compris.
+    pub(super) fn cube_vivant(&self, cx: i32, cy: i32, cz: i32) -> Cube {
+        if !globe::sur_face(cx * 16, cz * 16) {
+            // Au-dela d'une arete : les colonnes de la face voisine, telles qu'elles sont la-bas.
+            let mut vrais: HashMap<(i32, i32), Cube> = HashMap::new();
+            let places: Vec<_> = (0..256).map(|k| globe::bloc(cx * 16 + k % 16, cz * 16 + k / 16)).collect();
+            for (x, z) in places.iter().flatten() {
+                vrais.entry((x >> 4, z >> 4)).or_insert_with(|| self.cube_vivant(x >> 4, cy, z >> 4));
+            }
+            return Cube::de(|x, y, z| places[z * 16 + x].map_or((AIR, 0), |(a, b)| vrais[&(a >> 4, b >> 4)].get((a & 15) as usize, y, (b & 15) as usize)));
+        }
+        let ici = self.carre(cx, cz);
+        let (y0, y1) = (cy * 16, cy * 16 + 16);
+        let (bas, haut) = ici.c.iter().fold((i32::MAX, i32::MIN), |(a, b), c| (a.min(c.fond()), b.max(c.haut)));
+        if y1 <= bas - ROCHES {
+            return Cube::Uniforme { b: STONE, m: 0 };
+        }
+        // Les plus grands arbres font une soixantaine de blocs.
+        if y0 >= haut + 100 {
+            return Cube::AIR;
+        }
+        let vert = self.vert(cx, cz);
+        if y0 > vert.toit.iter().copied().max().unwrap_or(i32::MIN) {
+            return Cube::AIR;
+        }
+        let mut t = vec![(AIR, 0u8); 4096];
+        for (k, c) in ici.c.iter().enumerate() {
+            for y in y0..y1.min(c.haut) {
+                if let Some(m) = c.matiere(y) {
+                    t[((y - y0) as usize) << 8 | k] = (bloc(m), 0);
+                }
+            }
+        }
+        if y0 < haut && y1 > bas - PROFOND {
+            minerais(&ici, [cx, cy, cz], &mut t);
+            self.grottes(&ici, [cx, cy, cz], &mut t);
+        }
+        let de = vert.cases.partition_point(|c| (c.y as i32) < y0);
+        for c in vert.cases[de..].iter().take_while(|c| (c.y as i32) < y1) {
+            t[((c.y as i32 - y0) as usize) << 8 | (c.z as usize) << 4 | c.x as usize] = (c.b, c.m);
+        }
+        Cube::de(|x, y, z| t[y << 8 | z << 4 | x])
+    }
+
+    /// Les grottes (V7) : de vastes salles et beaucoup de galeries dans le calcaire, de rares boyaux dans le granit et le
+    /// basalte, rien dans le sel ni le sol meuble ; jamais pres du fond d'une eau, qui s'y viderait.
+    fn grottes(&self, ici: &Carre, [cx, cy, cz]: [i32; 3], t: &mut [(B, u8)]) {
+        if ici.c.iter().all(|c| c.dessus().eau()) {
+            return;
+        }
+        let (y0, x0, z0) = (cy * 16, cx * 16, cz * 16);
+        let sec = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))).map(|(i, j)| self.carre(cx + i, cz + j).eau).min().unwrap_or(i32::MAX).saturating_sub(10);
+        if y0 >= sec {
+            return;
+        }
+        // Trois champs de bruit dans l'espace (ils n'ont donc pas de couture), lus tous les quatre blocs et adoucis entre.
+        const N: usize = 5;
+        let mut champ = [[0f32; N * N * N]; 3];
+        for k in 0..N * N {
+            let d = globe::direction((x0 + (k % N) as i32 * 4) as f64, (z0 + (k / N) as i32 * 4) as f64);
+            for y in 0..N {
+                let p = (d * (globe::RAYON + (y0 + y as i32 * 4) as f64)).to_array();
+                for (i, (onde, sel)) in [(33.0, 0x61), (33.0, 0x62), (61.0, 0x63)].into_iter().enumerate() {
+                    champ[i][y * N * N + k] = bruit(p.map(|v| v / onde), sel) as f32;
+                }
+            }
+        }
+        let lire = |i: usize, x: usize, y: usize, z: usize| {
+            let (a, b, c) = (x / 4, y / 4, z / 4);
+            let (u, v, w) = ((x % 4) as f32 / 4.0, (y % 4) as f32 / 4.0, (z % 4) as f32 / 4.0);
+            let g = |x: usize, y: usize, z: usize| champ[i][y * N * N + z * N + x];
+            let l = |p: f32, q: f32, t: f32| p + (q - p) * t;
+            let bas = l(l(g(a, b, c), g(a + 1, b, c), u), l(g(a, b, c + 1), g(a + 1, b, c + 1), u), w);
+            let haut = l(l(g(a, b + 1, c), g(a + 1, b + 1, c), u), l(g(a, b + 1, c + 1), g(a + 1, b + 1, c + 1), u), w);
+            l(bas, haut, v)
+        };
+        for (k, c) in ici.c.iter().enumerate() {
+            // La largeur des galeries, et le seuil des salles.
+            let (galerie, salle) = match c.pile {
+                CARBONATES => (0.105, 0.62),
+                EVAPORITES | MEUBLE | FOND_MARIN => continue,
+                CANYON | MIXTE => (0.075, 0.76),
+                GRANITES | BASALTES | GABBROS | DIORITES => (0.05, 2.0),
+                _ => (0.06, 0.82),
+            };
+            // Sous la foret, et partout ailleurs qu'aux entrees, le plafond tient.
+            let ouvert = matches!(c.couvert, Couvert::Rien | Couvert::Herbe | Couvert::Nu) && c.couches().iter().all(|m| !matches!(m.0, Matiere::Glace | Matiere::Neige));
+            for y in y0..(y0 + 16).min(c.haut).min(sec) {
+                let sous = c.haut - y;
+                if sous > PROFOND || sous < 7 && !ouvert {
+                    continue;
+                }
+                let (x, h, z) = (k % 16, (y - y0) as usize, k / 16);
+                let etroit = if sous < 14 { 0.7 } else { 1.0 } * if sous > PROFOND - 24 { (PROFOND - sous) as f32 / 24.0 } else { 1.0 };
+                let creux = lire(0, x, h, z).abs() < galerie * etroit && lire(1, x, h, z).abs() < galerie * etroit || sous > 14 && lire(2, x, h, z) > salle + (1.0 - etroit);
+                if creux {
+                    t[h << 8 | k] = (AIR, 0);
+                }
+            }
+        }
+    }
+}
+
+/// Les minerais d'un cube (V7) : des amas tires au sort, dans la roche qui les porte et a la profondeur ou on les trouve.
+fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], t: &mut [(B, u8)]) {
+    let c = &ici.c[8 * 16 + 8];
+    let sous = c.haut - (cy * 16 + 8);
+    if c.dessus().eau() && sous > 60 {
+        return;
+    }
+    let sedimentaire = matches!(c.pile, MEUBLE | GRES | CANYON | MIXTE | CARBONATES | ROUGE);
+    let cristallin = matches!(c.pile, GRANITES | GNEISS | DIORITES | RHYOLITES);
+    let volcanique = matches!(c.pile, BASALTES | ANDESITES | GABBROS);
+    // (minerai, amas pour cent cubes, taille, de telle a telle profondeur)
+    let sortes: [(B, u32, i32, i32, i32); 8] = [
+        (COAL_ORE, if c.pile == CARBONATES { 90 } else if sedimentaire { 230 } else { 0 }, 16, 0, 260),
+        (IRON_ORE, if volcanique || c.pile == ROUGE { 230 } else { 160 }, 9, 0, 300),
+        (COPPER_ORE, if volcanique || c.pile == DIORITES { 170 } else { 60 }, 10, 0, 200),
+        (GOLD_ORE, if cristallin { 45 } else { 12 }, 8, 40, 300),
+        (GUNJO_ORE, if matches!(c.pile, GNEISS | CARBONATES) { 40 } else { 14 }, 7, 40, 260),
+        (VOLT_ORE, 110, 8, 130, 300),
+        (DIAMOND_ORE, if matches!(c.pile, GNEISS | GABBROS) { 45 } else { 16 }, 6, 170, 300),
+        (shared::maizokin::MAIZOKIN, if cristallin && c.haut > 1200 { 60 } else { 0 }, 3, 10, 300),
+    ];
+    for (s, (b, part, taille, de, a)) in sortes.into_iter().enumerate() {
+        if part == 0 || sous + 8 < de || sous - 8 > a {
+            continue;
+        }
+        let mut rng = Rng::new((hash(cx, cy, cz, SEL + 0x100 + s as u32) as u64) << 32 | hash(cz, cx, cy, SEL + 0x200) as u64);
+        for _ in 0..part / 100 + (rng.range(0, 100) < (part % 100) as i32) as u32 {
+            // Un amas marche au hasard depuis son coeur, sans sortir du cube.
+            let mut p = [rng.range(1, 15), rng.range(1, 15), rng.range(1, 15)];
+            for _ in 0..taille * 2 {
+                let k = (p[2] * 16 + p[0]) as usize;
+                let (c, y) = (&ici.c[k], cy * 16 + p[1]);
+                let sous = c.haut - y;
+                if y < c.fond() && (de..=a).contains(&sous) {
+                    let sombre = matches!(c.roche(y), Matiere::Basalte | Matiere::ArdoiseNoire | Matiere::ArdoiseBleue);
+                    t[(p[1] as usize) << 8 | k] = (b, sombre as u8);
+                }
+                let i = rng.range(0, 3) as usize;
+                p[i] = (p[i] + rng.range(0, 2) * 2 - 1).clamp(0, 15);
+            }
+        }
+    }
+}
+
+/// La plante d'une colonne : son bloc, sa meta et sa hauteur.
+fn plante(c: &Colonne, x: i32, z: i32) -> Option<(B, u8, i32)> {
+    let f = flore(c.milieu);
+    let dessous = bloc(c.dessus());
+    let (part, sortes) = match (c.couvert, dessous) {
+        (Couvert::Mangrove, _) => return None,
+        (_, SAND | AKASUNA | GRAVEL) if c.couvert != Couvert::Rien => f.sec,
+        (Couvert::Foret, _) => f.sousbois,
+        (Couvert::Fourre, _) => f.buissons,
+        (Couvert::Marais, _) => (520, &[(ap::QUENOUILLE, 5), (TALLGRASS, 6), (KAYA, 3)][..]),
+        (Couvert::Herbe | Couvert::Toundra, _) => f.pre,
+        (Couvert::Nu, _) => (f.pre.0 / 5, f.pre.1),
+        _ => return None,
+    };
+    let (r, r2) = (hash(x, 0x81, z, SEL), hash(x, 0x82, z, SEL));
+    // Les fleurs et les hautes herbes viennent par taches.
+    let tache = noise2(x as f64 * 0.045, z as f64 * 0.045, SEL + 3);
+    if (r % 1000) as f32 >= part as f32 * (1.0 + 0.6 * tache) {
+        return None;
+    }
+    let total: u32 = sortes.iter().map(|s| s.1).sum();
+    let n = if r2 % 3 == 0 { ((noise2(x as f64 * 0.09, z as f64 * 0.09, SEL + 4) * 0.5 + 0.5).clamp(0.0, 0.999) * total as f32) as u32 } else { r2 / 3 };
+    let b = choisir(sortes, n)?;
+    if !shared::items::support_ok(b, dessous) {
+        return None;
+    }
+    Some(match b {
+        CACTUS => (b, 0, 1 + (r2 >> 8) as i32 % 3),
+        _ if shared::kusa::double(b) => (b, 0, 2),
+        _ => (b, if ap::agee(b) { 2 + (r2 >> 9 & 1) as u8 } else { 0 }, 1),
+    })
+}
+
+/// Ce qui vit dans l'eau : les recifs des mers chaudes, les forets de varech des mers froides, les herbiers, les lotus.
+fn sous_l_eau(c: &Colonne, (x, z): (i32, i32), corail: bool, poser: &mut dyn FnMut(i32, B, u8)) {
+    use shared::sango::{block, place, Coral, Form};
+    let (sol, fond) = (c.sol(), c.haut - c.sol());
+    let (r, r2) = (hash(x, 0x91, z, SEL), hash(x, 0x92, z, SEL));
+    let bruit = |onde: f64, s: u32| noise2(x as f64 / onde, z as f64 / onde, SEL + s);
+    if c.dessus() != Matiere::Mer {
+        if chaud(c.milieu) && fond <= 2 && r % 9 == 0 {
+            poser(c.haut, LOTUS, 0);
+        } else if (2..8).contains(&fond) && r % 9 == 0 && bruit(23.0, 5) > 0.1 {
+            poser(sol, WATER, AMAMO_SHORT);
+        }
+        return;
+    }
+    match c.milieu {
+        MER_CHAUDE if corail && (2..=24).contains(&fond) && bruit(47.0, 6) + 0.5 * bruit(13.0, 7) > 0.18 => {
+            // Le recif : des bosses de corail, plus hautes au milieu, et des eventails.
+            let couleur = (hash(x >> 2, 0x93, z >> 2, SEL) % 5) as u8;
+            let n = ((r % 3) as i32 + (bruit(9.0, 8) * 3.0) as i32).clamp(0, fond - 2);
+            for y in sol..sol + n {
+                poser(y, block(Form::Block, couleur, false), 0);
+            }
+            if r2 % 3 != 0 {
+                let (b, m) = place(Coral { form: if r2 % 2 == 0 { Form::Plant } else { Form::Fan }, color: (couleur + (r2 >> 4) as u8 % 2) % 5, dead: false, wall: None, wet: true });
+                poser(sol + n, b, m);
+            }
+        }
+        MER_TEMPEREE | MER_FROIDE if (5..=30).contains(&fond) && r % 5 == 0 && bruit(61.0, 9) > 0.2 => {
+            let haut = c.haut - 1 - (r2 % 3) as i32;
+            for y in sol..=haut {
+                poser(y, WATER, KELP + if y == haut { 20 } else { (r2 % 20) as u8 });
+            }
+        }
+        MER_POLAIRE => {}
+        _ if (1..=16).contains(&fond) && r % 3 == 0 && bruit(31.0, 10) > 0.15 => poser(sol, WATER, AMAMO_SHORT),
+        _ => {}
+    }
+}

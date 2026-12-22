@@ -5,43 +5,74 @@
 //! `relief`, `eau`...), et `EPICUBE_HORIZON` ou sont les niveaux calcules d'avance ; a defaut, le SSD de Louis. Sans
 //! elle, on ne va pas sur la Terre.
 use super::*;
-use planete_recette::terrain::{Colonne, Matiere, Terrain};
-use shared::blocks::{self, B};
+use planete_recette::milieu::{self, Couvert, Matiere};
+use planete_recette::terrain::{Colonne, Terrain, ROCHES};
+use shared::blocks;
 use shared::cube::Cube;
 use shared::planete::globe;
 use shared::planete::horizon::{self, Avance, Donnees, Tuile};
 use shared::planete::source::{self, Source};
 use std::sync::{Arc, Mutex, OnceLock};
 
+#[path = "planete_vie.rs"]
+mod vie;
+
 const RECETTE: &str = "/Volumes/Gdisk 500to/planete/recette/v1";
 const HORIZON: &str = "/Volumes/Gdisk 500to/planete/horizon/v1";
-/// Les carres de 16 x 16 colonnes gardes en memoire (12 Ko chacun).
-const CARRES: usize = 3000;
+/// Les carres de 16 x 16 colonnes gardes en memoire, avec ce qui y pousse (une vingtaine de Ko chacun).
+const CARRES: usize = 4000;
 /// Les tuiles d'horizon fines gardees (quelques Ko chacune).
 const TUILES: usize = 6000;
 
-type Carre = [Colonne; 256];
+/// Seize colonnes sur seize, et le bas de leur eau (`i32::MAX` : il n'y en a pas).
+struct Carre {
+    c: [Colonne; 256],
+    eau: i32,
+}
 
 struct Service {
     terrain: Terrain,
     avance: Option<Avance>,
-    carres: Mutex<HashMap<(i32, i32), Arc<Carre>>>,
-    tuiles: Mutex<HashMap<Tuile, Arc<Vec<u8>>>>,
+    carres: Garde<(i32, i32), Carre>,
+    pousses: Garde<(i32, i32), Vec<vie::Case>>,
+    verts: Garde<(i32, i32), vie::Vert>,
+    tuiles: Garde<Tuile, Vec<u8>>,
 }
 
-fn bloc_de(m: Matiere) -> B {
-    match m {
-        Matiere::Mer | Matiere::Lac => blocks::WATER,
-        Matiere::Roche => blocks::STONE,
-        Matiere::Terre => blocks::DIRT,
-        Matiere::Sable => blocks::SAND,
-        Matiere::Gravier => blocks::GRAVEL,
-        Matiere::Neige => blocks::SNOW_BLOCK,
-        Matiere::Glace => shared::kori::ASSHUKU,
+/// Ce qu'on a deja calcule, partage entre les fils ; trop plein, il en oublie la moitie.
+struct Garde<K, V> {
+    max: usize,
+    table: Mutex<HashMap<K, Arc<V>>>,
+}
+
+impl<K: std::hash::Hash + Eq, V> Garde<K, V> {
+    fn new(max: usize) -> Garde<K, V> {
+        Garde { max, table: Default::default() }
+    }
+    fn lire(&self, k: &K) -> Option<Arc<V>> {
+        self.table.lock().unwrap_or_else(|e| e.into_inner()).get(k).cloned()
+    }
+    fn garder(&self, k: K, v: V) -> Arc<V> {
+        let v = Arc::new(v);
+        let mut m = self.table.lock().unwrap_or_else(|e| e.into_inner());
+        if m.len() >= self.max {
+            // Une moitie au hasard s'en va : l'ordre d'une table de hachage.
+            let mut un = false;
+            m.retain(|_, _| {
+                un = !un;
+                un
+            });
+        }
+        m.insert(k, v.clone());
+        v
     }
 }
 
 impl Service {
+    fn new(terrain: Terrain, avance: Option<Avance>) -> Service {
+        Service { terrain, avance, carres: Garde::new(CARRES), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), tuiles: Garde::new(TUILES) }
+    }
+
     fn colonne(&self, l: &mut planete_recette::terrain::Loupe, x: f64, z: f64) -> Colonne {
         let d = globe::direction(x, z);
         let (lat, lon) = globe::latlon(d);
@@ -54,33 +85,24 @@ impl Service {
     }
 
     fn carre(&self, cx: i32, cz: i32) -> Arc<Carre> {
-        if let Some(c) = self.carres.lock().unwrap_or_else(|e| e.into_inner()).get(&(cx, cz)) {
-            return c.clone();
+        if let Some(c) = self.carres.lire(&(cx, cz)) {
+            return c;
         }
         let mut l = self.terrain.loupe();
-        let c: Arc<Carre> = Arc::new(std::array::from_fn(|k| {
+        let c: [Colonne; 256] = std::array::from_fn(|k| {
             // Au-dela d'une arete, la colonne de la face voisine, telle qu'elle est la-bas.
             match globe::bloc(cx * 16 + (k % 16) as i32, cz * 16 + (k / 16) as i32) {
                 Some((x, z)) => self.colonne(&mut l, x as f64 + 0.5, z as f64 + 0.5),
                 None => Colonne::mer(),
             }
-        }));
-        let mut m = self.carres.lock().unwrap_or_else(|e| e.into_inner());
-        if m.len() >= CARRES {
-            // Une moitie au hasard s'en va : l'ordre d'une table de hachage.
-            let mut k = false;
-            m.retain(|_, _| {
-                k = !k;
-                k
-            });
-        }
-        m.insert((cx, cz), c.clone());
-        c
+        });
+        let eau = c.iter().flat_map(|c| c.couches()).filter(|c| c.0.eau()).map(|c| c.1).min().unwrap_or(i32::MAX);
+        self.carres.garder((cx, cz), Carre { c, eau })
     }
 
     fn tuile(&self, t: Tuile) -> Vec<u8> {
         let mut l = self.terrain.loupe();
-        let mut d = Donnees { h: vec![0; horizon::L * horizon::L], m: vec![[0; 2]; horizon::L * horizon::L] };
+        let mut d = Donnees { h: vec![0; horizon::L * horizon::L], m: vec![[0; 3]; horizon::L * horizon::L] };
         let n = horizon::N as i32;
         for j in -1..=n + 1 {
             for i in -1..=n + 1 {
@@ -88,8 +110,19 @@ impl Service {
                 // La colonne de blocs ou tombe le point, comme les cubes la font.
                 let (x, z) = globe::bloc(x.floor() as i32, z.floor() as i32).unwrap_or((x as i32, z as i32));
                 let c = self.colonne(&mut l, x as f64 + 0.5, z as f64 + 0.5);
-                d.h[horizon::pi(i, j)] = c.haut as i16;
-                d.m[horizon::pi(i, j)] = [c.dessus() as u8 * 17, 255];
+                let (part, haut) = c.arbres();
+                let (sol, bois) = (c.aspect(), milieu::foret(c.milieu));
+                let (h, m) = if part == 0 {
+                    (0, [sol, sol, 255])
+                } else if t.pas() < 10.0 {
+                    // De pres, des houppiers un par un ; de loin, leur part du sol.
+                    let r = shared::util::hash(x.div_euclid(6), 0x9a1, z.div_euclid(6), 0x7e44);
+                    if r % 100 < part as u32 { (haut as i32 * (75 + (r >> 8) as i32 % 50) / 100, [bois, bois, 255]) } else { (0, [sol, sol, 255]) }
+                } else {
+                    (haut as i32 * part as i32 / 100, [bois, sol, (part as u32 * 255 / 100) as u8])
+                };
+                d.h[horizon::pi(i, j)] = (c.haut + h) as i16;
+                d.m[horizon::pi(i, j)] = m;
             }
         }
         d.emballer()
@@ -107,30 +140,27 @@ impl Source for Service {
         if y1 < -11_500 {
             return roche;
         }
-        let c = self.carre(cx, cz);
-        if c.iter().all(|c| c.haut as i64 <= y0) {
-            return Cube::AIR;
-        }
-        if c.iter().all(|c| c.fond() as i64 >= y1) {
-            return roche;
-        }
-        Cube::de(|x, y, z| {
-            let (c, y) = (&c[z * 16 + x], y0 as i32 + y as i32);
-            if y >= c.haut {
-                return (blocks::AIR, 0);
-            }
-            (c.couches().iter().find(|k| y >= k.1).map_or(blocks::STONE, |k| bloc_de(k.0)), 0)
-        })
+        self.cube_vivant(cx, cy, cz)
     }
 
     fn toit(&self, cx: i32, cz: i32) -> [i32; 256] {
-        let c = self.carre(cx, cz);
-        std::array::from_fn(|k| c[k].haut - 1)
+        if !globe::sur_face(cx * 16, cz * 16) {
+            return std::array::from_fn(|k| {
+                let Some((x, z)) = globe::bloc(cx * 16 + (k % 16) as i32, cz * 16 + (k / 16) as i32) else { return i32::MIN };
+                self.vert(x >> 4, z >> 4).toit[((z & 15) * 16 + (x & 15)) as usize]
+            });
+        }
+        self.vert(cx, cz).toit
     }
 
     fn sol(&self, x: i32, z: i32) -> (i32, bool) {
-        let c = &self.carre(x >> 4, z >> 4)[((z & 15) * 16 + (x & 15)) as usize];
+        let c = &self.carre(x >> 4, z >> 4).c[((z & 15) * 16 + (x & 15)) as usize];
         (c.haut, matches!(c.dessus(), Matiere::Mer | Matiere::Lac))
+    }
+
+    fn milieux(&self, cx: i32, cz: i32) -> [u8; 16] {
+        let c = self.carre(cx, cz);
+        std::array::from_fn(|k| c.c[(k / 4 * 4 + 2) * 16 + k % 4 * 4 + 2].milieu)
     }
 
     fn horizon(&self, t: Tuile) -> Option<Vec<u8>> {
@@ -142,20 +172,10 @@ impl Source for Service {
                 return Some(b);
             }
         }
-        if let Some(b) = self.tuiles.lock().unwrap_or_else(|e| e.into_inner()).get(&t) {
+        if let Some(b) = self.tuiles.lire(&t) {
             return Some(b.to_vec());
         }
-        let b = self.tuile(t);
-        let mut m = self.tuiles.lock().unwrap_or_else(|e| e.into_inner());
-        if m.len() >= TUILES {
-            let mut k = false;
-            m.retain(|_, _| {
-                k = !k;
-                k
-            });
-        }
-        m.insert(t, Arc::new(b.clone()));
-        Some(b)
+        Some(self.tuiles.garder(t, self.tuile(t)).to_vec())
     }
 
     fn naissance(&self, n: u64) -> (f64, f64) {
@@ -193,7 +213,7 @@ pub fn prete() -> bool {
             }
         };
         let avance = Avance::ouvrir(&lire("EPICUBE_HORIZON", HORIZON)).map_err(|e| eprintln!("l'horizon de la Terre sera fait a la demande : {e}")).ok();
-        source::brancher(Arc::new(Service { terrain, avance, carres: Default::default(), tuiles: Default::default() }));
+        source::brancher(Arc::new(Service::new(terrain, avance)));
         true
     })
 }
@@ -247,8 +267,9 @@ impl Server {
         }
         let s = source::source().ok_or("La Terre n'est pas là")?;
         let (x, z) = globe::colonne_de(lat, lon);
-        let y = s.sol(x.floor() as i32, z.floor() as i32).0;
-        let pos = [x, y as f64 + 0.05, z];
+        let (x, z) = place_libre(s.as_ref(), x.floor() as i32, z.floor() as i32);
+        let y = s.sol(x, z).0;
+        let pos = [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5];
         self.enter(shared::terre::GLOBE);
         if self.dim != shared::terre::GLOBE {
             return Err("La Terre ne s'ouvre pas".into());
@@ -266,6 +287,23 @@ impl Server {
         let (lat, lon) = source::source().ok_or("La Terre n'est pas là")?.naissance(self.world.full as u64);
         self.sur_terre(id, lat, lon)
     }
+}
+
+/// La colonne la plus proche ou se tenir debout : ni dans un tronc, ni dans un cactus ; a defaut, celle-ci.
+fn place_libre(s: &dyn Source, x: i32, z: i32) -> (i32, i32) {
+    let mut autour: Vec<(i32, i32)> = (-6..=6).flat_map(|i| (-6..=6).map(move |j| (i, j))).collect();
+    autour.sort_by_key(|(i, j)| i * i + j * j);
+    let mut cubes: HashMap<[i32; 3], Cube> = HashMap::new();
+    let mut libre = |x: i32, y: i32, z: i32| {
+        let c = cubes.entry([x >> 4, y >> 4, z >> 4]).or_insert_with(|| s.cube(x >> 4, y >> 4, z >> 4));
+        let (b, m) = c.get((x & 15) as usize, (y & 15) as usize, (z & 15) as usize);
+        !blocks::solid(b, m) && b != blocks::CACTUS
+    };
+    let place = autour.into_iter().map(|(i, j)| (x + i, z + j)).find(|(x, z)| {
+        let y = s.sol(*x, *z).0;
+        libre(*x, y, *z) && libre(*x, y + 1, *z)
+    });
+    place.unwrap_or((x, z))
 }
 
 /// `45.9763 7.6586`, tel que Google Maps le donne (la virgule entre les deux ne gene pas) : latitude et longitude.

@@ -105,7 +105,7 @@ const fn octets(c: u32) -> [u8; 3] {
 fn fiches() -> &'static [Option<&'static Contree>] {
     static T: std::sync::OnceLock<Vec<Option<&'static Contree>>> = std::sync::OnceLock::new();
     T.get_or_init(|| {
-        let toutes = || crate::terre::NATIONS.iter().flat_map(|n| n.contrees);
+        let toutes = || crate::terre::NATIONS.iter().flat_map(|n| n.contrees).chain(&crate::planete::contrees::CONTREES);
         let n = toutes().map(|c| c.numero - crate::registre::PAYS + 1).max().unwrap_or(0);
         let mut v = vec![None; n as usize];
         for c in toutes() {

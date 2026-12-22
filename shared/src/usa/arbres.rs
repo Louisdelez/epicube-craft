@@ -57,6 +57,9 @@ pub fn portee(kind: Forme) -> i32 {
         (w::PACANIER | w::MESQUITE | w::CYPRES, _) | (w::CHATAIGNIER | w::NOYER, _) => 6,
         (w::EPICEA | w::SAPIN_BLANC, 1) => 7,
         (w::CHENE_BLANC, _) | (w::SEQUOIA, 1) => 7,
+        (w::FROMAGER, _) => 9,
+        (w::ACACIA | w::BAOBAB | w::EUCALYPTUS, _) => 7,
+        (w::PALMIER, _) => 6,
         _ => 5,
     }
 }
@@ -88,6 +91,11 @@ pub fn taille(kind: Forme) -> (i32, i32) {
         w::SYCOMORE => if grand { (14, 6) } else { (11, 4) },
         w::CHATAIGNIER | w::NOYER => (10, 5),
         w::BOULEAU_PAPIER | w::TREMBLE => (10, 2),
+        w::FROMAGER => (30, 7),
+        w::EUCALYPTUS => (17, 4),
+        w::BAOBAB => (13, 5),
+        w::PALMIER => (9, 3),
+        w::ACACIA => (6, 5),
         _ => (6, 3),
     }
 }
@@ -101,7 +109,9 @@ pub fn houppier(kind: Forme) -> i32 {
         (w::CHATAIGNIER | w::NOYER, _) => 4,
         (w::MELEZE | w::PIN_SYLVESTRE, _) | (w::EPICEA, 0) => 2,
         (w::SEQUOIA | w::SEQUOIA_COTIER, 1) => 5,
-        (w::BOULEAU_PAPIER | w::TREMBLE | w::PIN_LONG | w::CORNOUILLER, _) | (w::PONDEROSA | w::DOUGLAS, 1) => 2,
+        (w::FROMAGER, _) => 6,
+        (w::ACACIA | w::BAOBAB, _) => 5,
+        (w::BOULEAU_PAPIER | w::TREMBLE | w::PIN_LONG | w::CORNOUILLER | w::OLIVIER, _) | (w::PONDEROSA | w::DOUGLAS, 1) => 2,
         _ => 3,
     }
 }
@@ -221,6 +231,11 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
         (w::FRENE, _) => 9 + rng.range(0, 4),
         (w::CHATAIGNIER | w::NOYER, _) => 6 + rng.range(0, 3),
         (w::CERISIER, _) => 4 + rng.range(0, 2),
+        (w::PALMIER, _) => 6 + rng.range(0, 5),
+        (w::ACACIA, _) => 4 + rng.range(0, 3),
+        (w::BAOBAB, _) => 8 + rng.range(0, 5),
+        (w::FROMAGER, _) => 23 + rng.range(0, 11),
+        (w::EUCALYPTUS, _) => 12 + rng.range(0, 8),
         _ => 3 + rng.range(0, 2),
     };
     let gros = large(kind) as i32;
@@ -331,6 +346,96 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
                     }
                 }
             }
+        }
+        w::PALMIER => {
+            // Des palmes qui montent un peu puis retombent, tout en haut d'un fut nu.
+            for (x, z) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+                for (d, y) in [(1, 0), (2, 0), (3, 0), (4, 0), (4, -1)] {
+                    c.feuille([x * d, h - 1 + y, z * d]);
+                }
+            }
+            for (x, z) in [(1, 1), (-1, 1), (-1, -1), (1, -1)] {
+                for (d, f, y) in [(1, 1, 0), (2, 1, 0), (2, 2, 0), (2, 2, -1), (3, 2, -1)] {
+                    c.feuille([x * d, h - 1 + y, z * f]);
+                }
+            }
+            c.feuille([0, h, 0]);
+        }
+        w::ACACIA => {
+            // Un parasol : des branches qui montent en biais vers un houppier tout plat.
+            let a0 = sens(rng);
+            for k in 0..4 {
+                let d = vers(a0 + k as f32 * 1.57 + rng.f() * 0.4, 2.6 + rng.f());
+                let bas = h - 1 - rng.range(0, 2);
+                c.branche(rng, [0, bas, 0], [d[0], h + 1, d[1]], (0.6, 0.6));
+                let r = 2 + rng.range(0, 2);
+                c.disque(rng, [d[0], h + 1, d[1]], r, 0);
+            }
+            c.buche([0, h, 0], 0);
+            c.disque(rng, [0, h + 1, 0], 3, 0);
+            c.disque(rng, [0, h + 2, 0], 3, 0);
+        }
+        w::BAOBAB => {
+            // Un tronc enorme, qui se serre en haut, et de courtes branches presque nues.
+            for (x, z) in (-1..=1).flat_map(|x: i32| (-1..=1).map(move |z: i32| (x, z))).filter(|p| *p != (0, 0)) {
+                c.arbre.soil.push([x, -1, z]);
+                let haut = if x * z == 0 { h - 1 } else { h - 3 };
+                for y in (-3..haut).rev() {
+                    if !c.buche([x, y, z], 0) {
+                        break;
+                    }
+                }
+            }
+            let a0 = sens(rng);
+            for k in 0..7 {
+                let d = vers(a0 + k as f32 * 0.9, 3.4 + rng.f());
+                let y = h - 1 - k % 2;
+                let monte = 2 + rng.range(0, 2);
+                c.branche(rng, [0, y, 0], [d[0], y + monte, d[1]], (1.6, 0.9));
+            }
+            c.boule(rng, [0, h + 1, 0], 1.6, 1.0);
+        }
+        w::FROMAGER => {
+            // Un geant des forets humides : des contreforts, un fut nu, un vaste houppier plat au-dessus des autres.
+            for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] {
+                c.arbre.soil.push([d[0], -1, d[1]]);
+                for y in (-3..h - 5).rev() {
+                    if !c.buche([d[0], y, d[1]], 0) {
+                        break;
+                    }
+                }
+                for y in (-3..2 + rng.range(0, 3)).rev() {
+                    if !c.buche([d[0] * 2, y, d[1] * 2], 0) {
+                        break;
+                    }
+                }
+            }
+            let a0 = sens(rng);
+            for k in 0..8 {
+                let d = vers(a0 + k as f32 * 0.8, 3.6 + (k % 2) as f32 * 1.6);
+                let y = h - 4 + k % 3;
+                c.branche(rng, [0, y, 0], [d[0], y + 3, d[1]], (2.9, 1.6));
+            }
+            c.boule(rng, [0, h, 0], 3.2, 1.9);
+        }
+        w::EUCALYPTUS => {
+            // Un long fut pale, des bouquets legers au bout de branches dressees.
+            let a0 = sens(rng);
+            for k in 0..6 {
+                let d = vers(a0 + k as f32 * 1.9, 2.4 + rng.f() * 1.4);
+                let y = h - 2 - k;
+                c.branche(rng, [0, y, 0], [d[0], y + 3, d[1]], (1.8, 1.2));
+            }
+            c.boule(rng, [0, h, 0], 2.0, 1.5);
+        }
+        w::OLIVIER => {
+            // Un tronc court qui se fend, une tete ronde et grise.
+            let a = sens(rng);
+            for k in 0..2 {
+                let d = vers(a + k as f32 * 3.1, 1.3);
+                c.branche(rng, [0, h - 2, 0], [d[0], h, d[1]], (1.9, 1.4));
+            }
+            c.boule(rng, [0, h, 0], 1.8, 1.4);
         }
         w::CORNOUILLER => {
             // Des etages plats, en plateaux.

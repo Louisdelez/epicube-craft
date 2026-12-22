@@ -7,7 +7,12 @@
 //! `"EPT1"`, sorte (1 octet), 3 octets nuls, largeur, hauteur, cote d'un bloc (`u32`), puis la place de chaque bloc
 //! (`u64`, un de plus que de blocs), puis les blocs. Tout est petit-boutiste. Le premier octet d'un bloc dit son codage.
 
+pub mod cours;
 mod lecture;
+pub mod lits;
+/// Les milieux de la Terre : le meme fichier que celui du jeu.
+#[path = "../../../shared/src/planete/milieu.rs"]
+pub mod milieu;
 pub mod rivieres;
 pub mod terrain;
 pub use lecture::{nom, Glace, Lac, Point, Recette, LAC};

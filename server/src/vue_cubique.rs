@@ -15,6 +15,12 @@ fn centre_vrai(dim: shared::terre::Terre, k: [i32; 3]) -> Vec3 {
     }
 }
 
+/// Les milieux de la colonne, sur la Terre : le client en tire ses couleurs.
+fn milieux(dim: shared::terre::Terre, cx: i32, cz: i32) -> Vec<u8> {
+    let s = shared::planete::source::source().filter(|_| shared::terre::globe(dim));
+    s.map_or(Vec::new(), |s| s.milieux(cx, cz).to_vec())
+}
+
 impl Server {
     pub(crate) fn vue_cubique(&mut self, id: u32, view: i32, ghost: bool) {
         let dim = self.dim;
@@ -26,7 +32,7 @@ impl Server {
         let changes: Vec<(i32, i32)> = self.world.cubes.toits_changes.iter().filter(|k| c.toits.contains(k)).copied().collect();
         for k in changes {
             let t = self.world.toit(k.0, k.1);
-            self.clients[&id].send(ServerMsg::Toit { cx: k.0, cz: k.1, toit: shared::cube::toit_emballer(&t) });
+            self.clients[&id].send(ServerMsg::Toit { cx: k.0, cz: k.1, toit: shared::cube::toit_emballer(&t), milieux: milieux(dim, k.0, k.1) });
         }
         // La sphere voulue, du plus proche au plus loin : mesuree de nouveau quand il a bouge de plus de quatre blocs.
         let refaire = match &c.sphere {
@@ -125,7 +131,7 @@ impl Server {
             if !self.clients[&id].toits.contains(&col) {
                 let c = self.clients.get_mut(&id).unwrap();
                 c.toits.insert(col);
-                c.send(ServerMsg::Toit { cx: col.0, cz: col.1, toit: shared::cube::toit_emballer(&t) });
+                c.send(ServerMsg::Toit { cx: col.0, cz: col.1, toit: shared::cube::toit_emballer(&t), milieux: milieux(dim, col.0, col.1) });
             }
             // Lot C8 : un cube tout entier au-dessus du toit n'est que de l'air, ou le client voit deja le plein ciel : il
             // est charge ici (les corps s'y meuvent), compte comme envoye, mais ne part pas.
@@ -186,7 +192,7 @@ mod tests {
                     assert!(shared::cube::deballer(&data).is_some());
                     cubes.push([cx, cy, cz]);
                 }
-                ServerMsg::Toit { cx, cz, toit } => {
+                ServerMsg::Toit { cx, cz, toit, .. } => {
                     assert!(shared::cube::toit_deballer(&toit).is_some());
                     assert!(toit.len() < 300, "le toit voyage emballe : {} octets", toit.len());
                     toits.push((cx, cz));

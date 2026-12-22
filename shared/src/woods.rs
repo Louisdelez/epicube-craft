@@ -104,7 +104,19 @@ pub static NEUVES: &[Neuve] = &[
     Neuve { teinte: true, ..ch(neuf("erable_sycomore", "érable sycomore", [0x7A6E62, 0x9C8E80, 0xB8AC9C], [0xE6D6BA, 0xF0E4CE, 0xFAF2E4], [0x386A26, 0x528634, 0x70A248], 3)) },
     Neuve { teinte: true, ..ch(neuf("frene", "frêne", [0x5E5C54, 0x7C7A70, 0x9A988C], [0xD8C8A4, 0xE6D8BA, 0xF2E8D4], [0x427628, 0x5E9236, 0x80AE4C], 0)) },
     ch(neuf("cerisier", "cerisier", [0x5A3634, 0x784A46, 0x96625C], [0xB2704E, 0xC68862, 0xD8A07C], [0x30602A, 0x487C36, 0x66984A], 1)),
+    // Les six essences du reste du monde, pour la Terre (lot V6 du plan de la Terre).
+    monde(neuf("palmier", "palmier", [0x6A5640, 0x8A7354, 0xA68E6C], [0xA87C4C, 0xC09660, 0xD4AE7A], [0x3C7A2C, 0x58993A, 0x7CB850], 2)),
+    Neuve { teinte: true, ..monde(neuf("acacia", "acacia", [0x4E4234, 0x6C5C48, 0x88765E], [0x9A4A28, 0xB66038, 0xCC7A4C], [0x5C7A2C, 0x78963A, 0x98B452], 0)) },
+    monde(neuf("baobab", "baobab", [0x7A6C62, 0x9C8C80, 0xB8A89A], [0xC4A884, 0xD6BE9C, 0xE6D2B4], [0x4C7830, 0x68943E, 0x88B256], 1)),
+    Neuve { teinte: true, ..monde(neuf("fromager", "fromager", [0x6E6C62, 0x908E80, 0xACAA9A], [0xCDB79A, 0xDECBB0, 0xECDEC8], [0x2E6E24, 0x468C30, 0x64AA44], 1)) },
+    monde(neuf("eucalyptus", "eucalyptus", [0x8C7C6C, 0xC4B8A4, 0xE0D6C4], [0xA85C44, 0xC07458, 0xD48E70], [0x4C6E54, 0x668A6A, 0x86A886], 1)),
+    monde(neuf("olivier", "olivier", [0x5C554A, 0x7A7262, 0x989080], [0xA08448, 0xBCA060, 0xD4BA7C], [0x5A6E4C, 0x788C64, 0x9CAE86], 0)),
 ];
+
+/// Une essence d'aucun des pays du jeu : elle ne pousse que sur la Terre.
+const fn monde(n: Neuve) -> Neuve {
+    Neuve { pays: "monde", ..n }
+}
 
 /// Une essence de la Suisse.
 const fn ch(n: Neuve) -> Neuve {
@@ -140,6 +152,12 @@ pub const TILLEUL: Essence = 41;
 pub const SYCOMORE: Essence = 42;
 pub const FRENE: Essence = 43;
 pub const CERISIER: Essence = 44;
+pub const PALMIER: Essence = 45;
+pub const ACACIA: Essence = 46;
+pub const BAOBAB: Essence = 47;
+pub const FROMAGER: Essence = 48;
+pub const EUCALYPTUS: Essence = 49;
+pub const OLIVIER: Essence = 50;
 
 /// Les blocs des essences des autres pays : `FORMS` places par essence, l'une apres l'autre.
 pub const NEUVES_START: B = crate::apport::BOIS;

@@ -19,8 +19,11 @@
 //
 // Et l'horizon du jeu (docs/plan-terre/04-terre-nue.md) :
 //
+//   planete-prep lits [s n o e]   l'altitude de l'eau de chaque riviere, dans lits/v1 (lot V4 ; un essai sur une region)
 //   planete-prep coins            la rotation du cube qui met ses coins en mer (lot S1 ; deja figee dans globe.rs)
 //   planete-prep horizon          les niveaux grossiers de l'horizon (lot D11), dans horizon/v1
+//   planete-prep cours lat lon    les rivieres de l'endroit : debit, niveaux, trace
+//   planete-prep vue lat lon metres image.png [coupe]    le terrain du jeu vu du ciel, ou en coupe d'ouest en est
 //   planete-prep espace lat lon km image.png    la Terre vue de l'espace, faite de ces niveaux seuls
 //   planete-prep colonnes         le terrain du jeu : points de controle, et temps
 //
@@ -42,6 +45,7 @@ mod horizon;
 mod inventaire;
 mod jeux;
 mod lacs;
+mod lits;
 mod manifeste;
 mod petits;
 mod relief;
@@ -67,6 +71,7 @@ pub struct Dossiers {
     pub brut: PathBuf,
     pub recette: PathBuf,
     pub horizon: PathBuf,
+    pub lits: PathBuf,
     pub travail: PathBuf,
     pub archive: PathBuf,
     pub archive_brut: PathBuf,
@@ -83,6 +88,7 @@ impl Dossiers {
             brut: racine.join("brut"),
             recette: racine.join("recette").join("v1"),
             horizon: racine.join("horizon").join("v1"),
+            lits: racine.join("lits").join("v1"),
             travail: racine.join("travail"),
             archive_brut: archive.join("brut"),
             racine,
@@ -148,11 +154,14 @@ fn main() {
         "relief" => relief::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "couverture" => couverture::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "rivieres" => rivieres::lance(&dossiers),
+        "lits" => lits::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "entete" => sonde::entete(&std::env::args().skip(2).collect::<Vec<_>>()),
         "cotes" => sonde::cotes(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "coupe" => sonde::coupe(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "petits" => petits::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "horizon" => horizon::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "cours" => horizon::cours(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "vue" => horizon::vue(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "espace" => horizon::espace(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "colonnes" => horizon::colonnes(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "point" => controle::point(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
