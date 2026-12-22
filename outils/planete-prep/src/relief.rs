@@ -52,6 +52,22 @@ pub fn pas_lon(lat: i32) -> usize {
     }
 }
 
+/// Le temps passe dans chaque phase, tous ouvriers ensemble, en millisecondes.
+static TEMPS: [AtomicUsize; 6] = [const { AtomicUsize::new(0) }; 6];
+const PHASES: [&str; 6] = ["lecture", "lacs peints", "cotes", "raccord mer", "raccord lacs", "ecriture"];
+
+struct Chrono(std::time::Instant);
+
+impl Chrono {
+    fn new() -> Chrono {
+        Chrono(std::time::Instant::now())
+    }
+    fn phase(&mut self, k: usize) {
+        TEMPS[k].fetch_add(self.0.elapsed().as_millis() as usize, Ordering::Relaxed);
+        self.0 = std::time::Instant::now();
+    }
+}
+
 fn doux(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -350,7 +366,6 @@ impl Fusion {
     /// Separe la mer des terres : apres, `NaN` veut dire « la mer ». Rend les points de terre pris dans GEBCO.
     fn cotes(&self, f: &Grille, h: &mut [f32]) -> usize {
         let sol = self.classes(f);
-        let mut bord: Vec<usize> = Vec::new();
         let mut iles = 0;
         let large: Vec<bool> = h.iter().map(|v| v.is_nan()).collect();
         for k in 0..h.len() {
@@ -374,17 +389,23 @@ impl Fusion {
                     iles += 1;
                 }
             }
-            if h[k].is_nan() {
-                bord.push(k);
-            }
         }
         // La mer entre dans les estuaires : l'eau de WorldCover que GEDTM30 met au ras de la mer, de proche en proche.
-        for _ in 0..REMONTEE {
+        let monte = |h: &[f32], c: usize| sol[c] == 80 && h[c] > -0.5 && h[c] < 2.0;
+        let mut bord: Vec<usize> = (0..h.len())
+            .filter(|&c| {
+                let (x, y) = (c % f.l, c / f.l);
+                monte(h, c)
+                    && ((x > 0 && h[c - 1].is_nan()) || (x + 1 < f.l && h[c + 1].is_nan()) || (y > 0 && h[c - f.l].is_nan()) || (y + 1 < f.h && h[c + f.l].is_nan()))
+            })
+            .collect();
+        bord.iter().for_each(|&c| h[c] = f32::NAN);
+        for _ in 1..REMONTEE {
             let mut suite = Vec::new();
             for &k in &bord {
                 let (x, y) = (k % f.l, k / f.l);
                 for (c, bon) in [(k.wrapping_sub(1), x > 0), (k + 1, x + 1 < f.l), (k.wrapping_sub(f.l), y > 0), (k + f.l, y + 1 < f.h)] {
-                    if bon && sol[c] == 80 && h[c] > -0.5 && h[c] < 2.0 {
+                    if bon && monte(h, c) {
                         h[c] = f32::NAN;
                         suite.push(c);
                     }
@@ -396,34 +417,42 @@ impl Fusion {
             bord = suite;
         }
         // Les canaux d'un polder ne sont pas la mer : une petite eau fermee, entouree de terres plus basses que la mer.
-        let mut vu = vec![false; h.len()];
+        // On part d'une rive sous la mer ; une eau qui rejoint le large ou depasse la marge s'abandonne aussitot.
+        let mut ouverte: HashSet<usize> = HashSet::new();
         for depart in 0..h.len() {
-            if vu[depart] || !h[depart].is_nan() {
+            let (x, y) = (depart % f.l, depart / f.l);
+            if !h[depart].is_nan() || large[depart] || x == 0 || y == 0 || x + 1 == f.l || y + 1 == f.h {
                 continue;
             }
-            vu[depart] = true;
+            if !(h[depart - 1] < 0.0 || h[depart + 1] < 0.0 || h[depart - f.l] < 0.0 || h[depart + f.l] < 0.0) || ouverte.contains(&depart) {
+                continue;
+            }
+            let mut dedans: HashSet<usize> = HashSet::from([depart]);
             let mut amas = vec![depart];
-            let (mut x0, mut x1, mut y0, mut y1) = (f.l, 0, f.h, 0);
-            let (mut ouvert, mut somme, mut rive, mut q) = (false, 0.0, 0, 0);
-            while q < amas.len() {
+            let (mut x0, mut x1, mut y0, mut y1) = (x, x, y, y);
+            let (mut somme, mut rive, mut q, mut ouvert) = (0.0f64, 0, 0, false);
+            while q < amas.len() && !ouvert {
                 let k = amas[q];
                 q += 1;
                 let (x, y) = (k % f.l, k / f.l);
                 (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
-                ouvert |= large[k] || x == 0 || y == 0 || x + 1 == f.l || y + 1 == f.h;
-                for (c, bon) in [(k.wrapping_sub(1), x > 0), (k + 1, x + 1 < f.l), (k.wrapping_sub(f.l), y > 0), (k + f.l, y + 1 < f.h)] {
-                    if !bon {
-                    } else if !h[c].is_nan() {
+                // Pas plus large que la marge : la tuile voisine en juge donc de meme.
+                ouvert = large[k] || x == 0 || y == 0 || x + 1 == f.l || y + 1 == f.h || x1 - x0 >= f.mx || y1 - y0 >= f.my || ouverte.contains(&k);
+                if ouvert {
+                    break;
+                }
+                for c in [k - 1, k + 1, k - f.l, k + f.l] {
+                    if !h[c].is_nan() {
                         somme += h[c] as f64;
                         rive += 1;
-                    } else if !vu[c] {
-                        vu[c] = true;
+                    } else if dedans.insert(c) {
                         amas.push(c);
                     }
                 }
             }
-            // Pas plus large que la marge : la tuile voisine en juge donc de meme.
-            if !ouvert && rive > 0 && somme < 0.0 && x1 - x0 < f.mx && y1 - y0 < f.my {
+            if ouvert {
+                ouverte.extend(amas);
+            } else if somme < 0.0 {
                 let v = (somme / rive as f64) as f32;
                 amas.iter().for_each(|&k| h[k] = v);
             }
@@ -431,28 +460,49 @@ impl Fusion {
         iles
     }
 
+    /// Rien d'autre que la mer autour de cette tuile : aucune source de terre n'y a de donnees.
+    fn large(&self, f: &Grille) -> bool {
+        // Au-dela de WorldCover, il faut chercher les iles dans GEBCO.
+        if f.lat >= 81 || !self.terres.besoin(f).is_empty() {
+            return false;
+        }
+        let voisins = || (-1..=1).flat_map(|a| (-1..=1).map(move |b| (f.lat + a, (f.lon + b + 180).rem_euclid(360) - 180)));
+        // Le relief s'arrete au sud de 60 deg S pour GEDTM30 ; une fenetre deborde de moins d'une tuile.
+        voisins().all(|c| !self.copernicus.noms.contains(&c) && !self.couverture.join(recette::nom(c.0, c.1)).exists() && !self.lacs.presents(c))
+    }
+
+    /// GEBCO tel quel.
+    fn pleine_mer(&self, lat: i32, lon: i32) -> (Vec<u8>, Vec<u8>, Bilan) {
+        let v: Vec<i16> = (0..MER * MER)
+            .map(|k| self.gebco.a((lat + 1) as f64 - (k / MER) as f64 / MER as f64, lon as f64 + (k % MER) as f64 / MER as f64))
+            .map(|v| (v.min(-1.0) * 2.0).round() as i16)
+            .collect();
+        (recette::ecrire(&v, MER, MER, BLOC, 3), recette::ecrire_unie(1u32, MER, MER), Bilan { mer: 1, ..Bilan::default() })
+    }
+
     /// Le relief et l'eau d'une tuile de 1 degre, encodes.
     fn tuile(&self, lat: i32, lon: i32) -> (Vec<u8>, Vec<u8>, Bilan) {
         let f = Grille::new(lat, lon);
+        if self.large(&f) {
+            return self.pleine_mer(lat, lon);
+        }
+        let mut chrono = Chrono::new();
         let mut h = self.brut(&f);
+        chrono.phase(0);
         let mut eau = vec![0u32; h.len()];
         let des_lacs = self.lacs.peindre(&f.fenetre(), &mut eau);
         eau.iter_mut().filter(|e| **e > 0).for_each(|e| *e += 1);
+        chrono.phase(1);
         let mut bilan = Bilan::default();
         // Seule une fenetre qui touche la mer a besoin de ses cotes.
         if h.iter().any(|v| v.is_nan() || *v == 0.0) {
             bilan.gebco = self.cotes(&f, &mut h);
         }
+        chrono.phase(2);
 
         let des_terres = h.iter().any(|v| !v.is_nan());
         if !des_terres && !des_lacs {
-            // Pleine mer : GEBCO tel quel.
-            let v: Vec<i16> = (0..MER * MER)
-                .map(|k| self.gebco.a((lat + 1) as f64 - (k / MER) as f64 / MER as f64, lon as f64 + (k % MER) as f64 / MER as f64))
-                .map(|v| (v.min(-1.0) * 2.0).round() as i16)
-                .collect();
-            bilan.mer = 1;
-            return (recette::ecrire(&v, MER, MER, BLOC, 3), recette::ecrire_unie(1u32, MER, MER), bilan);
+            return self.pleine_mer(lat, lon);
         }
 
         let milieu = f.degres(0, f.h / 2).0;
@@ -490,6 +540,7 @@ impl Fusion {
             }
         }
 
+        chrono.phase(3);
         if des_lacs {
             let lac = |k: usize| eau[k] > 1;
             let (dedans, _) = proches(|k| !lac(k), f.l, f.h, dx, METRES, RACCORD_LAC);
@@ -520,6 +571,7 @@ impl Fusion {
             }
         }
 
+        chrono.phase(4);
         let n = N / f.pas;
         let (mut r, mut e) = (Vec::with_capacity(n * N), Vec::with_capacity(n * N));
         for j in f.my..f.my + N {
@@ -529,7 +581,9 @@ impl Fusion {
         }
         bilan.mer = e.iter().filter(|e| **e == 1).count();
         bilan.lac = e.iter().filter(|e| **e > 1).count();
-        (recette::ecrire(&r, n, N, BLOC, 3), recette::ecrire(&e, n, N, BLOC, 9), bilan)
+        let t = (recette::ecrire(&r, n, N, BLOC, 3), recette::ecrire(&e, n, N, BLOC, 9), bilan);
+        chrono.phase(5);
+        t
     }
 
     fn niveau(&self, n: usize) -> (f32, f32) {
@@ -647,6 +701,8 @@ pub fn lance(d: &Dossiers, args: &[String]) -> Result<(), String> {
             );
         }
     }
+    let t: Vec<String> = PHASES.iter().zip(&TEMPS).map(|(n, t)| format!("{n} {:.0} s", t.load(Ordering::Relaxed) as f64 / 1000.0)).collect();
+    println!("temps des ouvriers : {}", t.join(", "));
     println!("relief et eau finis en {:.0?}", depart.elapsed());
     Ok(())
 }

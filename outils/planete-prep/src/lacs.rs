@@ -78,6 +78,11 @@ impl Lacs {
         Ok(Lacs { formes, lacs, cadres, cases })
     }
 
+    /// Y a-t-il un lac dans cette case de 1 degre ?
+    pub fn presents(&self, c: (i32, i32)) -> bool {
+        self.cases.contains_key(&c)
+    }
+
     /// Ecrit `1 + rang` du lac dans chaque point de la fenetre couvert par un lac. Rend vrai s'il y en a.
     pub fn peindre(&self, f: &Fenetre, sur: &mut [u32]) -> bool {
         let (sud, est) = (f.lat - f.h as f64 * f.py, f.lon + f.l as f64 * f.px);
