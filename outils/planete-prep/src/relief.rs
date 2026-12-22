@@ -196,7 +196,9 @@ impl Copernicus {
             let nom = format!("Copernicus_DSM_COG_10_{n}{:02}_00_{e}{:03}_00_DEM.tif", c.0.abs(), c.1.abs());
             let t = Tiff::ouvrir(&self.dossier.join(&nom)).expect("tuile de Copernicus");
             let im = &t.images[0];
-            assert!(im.point && im.hauteur == N && im.origine == (c.1 as f64, (c.0 + 1) as f64), "{nom} : forme inattendue");
+            // L'origine de quelques tuiles est arrondie : -127,99999999999999.
+            let juste = (im.origine.0 - c.1 as f64).abs() < 1e-9 && (im.origine.1 - (c.0 + 1) as f64).abs() < 1e-9;
+            assert!(im.point && im.hauteur == N && juste, "{nom} : forme inattendue");
             let mut v = vec![0f32; im.largeur * im.hauteur];
             for ty in 0..im.rangees() {
                 for tx in 0..im.colonnes() {
