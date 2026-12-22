@@ -873,6 +873,8 @@ fn la_terre_ne_tue_pas() {
     }
     let mut srv = lab();
     let _rx = joueur(&mut srv, 1, dedans(&ici()));
+    // Minuit, et les naissances permises : aucun monstre ne vient pour autant.
+    (srv.spawning, srv.time) = (true, 0.75);
     let c = srv.clients.get_mut(&1).unwrap();
     (c.mode, c.ready) = (shared::rules::SURVIVAL, true);
     for (nom, lat, lon) in [("le Cervin", 45.9763, 7.7086), ("la mer Morte", 31.5000, 35.4300), ("la vallee de la Mort", 36.2300, -116.8300), ("Tokyo", 35.6900, 139.7500), ("le Dome C", -75.1000, 123.3500)] {
@@ -882,6 +884,7 @@ fn la_terre_ne_tue_pas() {
         }
         let c = &srv.clients[&1];
         assert_eq!(c.dim, terre::GLOBE);
+        assert!(srv.mobs.iter().all(|m| m.dead), "{nom} : la Terre est nue");
         assert!(!c.dead && c.hp >= 19.0, "{nom} : {} points, cause {:?}", c.hp, c.pos);
         srv.clients.get_mut(&1).unwrap().hp = 20.0;
     }

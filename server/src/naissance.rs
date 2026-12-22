@@ -465,6 +465,11 @@ fn is_creature(kind: shared::mobs::Espece) -> bool {
 impl Server {
     /// Un tick de naissances naturelles (monde d'en haut).
     pub(crate) fn natural_spawn(&mut self) {
+        // La Terre est nue, sans betes ni monstres, jusqu'a l'etape 7 de son plan (`docs/plan-terre/07-jeu-et-service.md`).
+        if shared::terre::globe(self.dim) {
+            self.world.new_chunks.clear();
+            return;
+        }
         if !self.spawning || shared::terre::vide(self.dim) || !self.game.on(shared::gamerules::SPAWN_MOBS) {
             return;
         }

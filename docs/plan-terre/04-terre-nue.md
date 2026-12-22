@@ -116,4 +116,4 @@ Chaque bloc a une latitude, une longitude et une altitude (WGS84, le système du
 
 - Deux joueurs de part et d'autre d'une arête, chacun sur sa face, ne se voient pas.
 - L'horizon ne montre pas ce que les joueurs bâtissent, ni les grottes.
-- Pas de météo ni de créatures sur la Terre : c'est pour les étapes suivantes.
+- Pas de météo ni de créatures sur la Terre : la météo vient avec le climat (étape 5), les bêtes à l'étape 7.
