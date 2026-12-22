@@ -103,7 +103,7 @@ impl Server {
                     self.repos(id, 10);
                     let dit = self.rive(id).map_or("Aucun portail entre pays dans ce pays".to_string(), |(p, vers)| {
                         let d = self.clients.get(&id).map_or(0.0, |c| (Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64) - Vec3::from(c.pos)).length());
-                        format!("Portail vers {} : {d:.0} blocs", terre::nation(vers).map_or("un autre monde", |n| n.nom))
+                        format!("Portail vers {} : {d:.0} blocs", terre::nom(vers))
                     });
                     self.info(id, &dit);
                 }

@@ -8,7 +8,7 @@ use crate::pixels::natif::Art;
 use crate::pixels::objets::{px, pxh, shape, P, G};
 use shared::blocks::Tile;
 use shared::portail as pt;
-use shared::terre::{Nation, JAPON, NATIONS, SUISSE, USA};
+use shared::terre::{Terre, GLOBE, JAPON, SUISSE, USA};
 
 /// Le cote du dessin, comme les blocs du jeu.
 const N: usize = 32;
@@ -17,9 +17,9 @@ const N: usize = 32;
 pub fn pixels(tile: Tile) -> Option<Vec<u8>> {
     let art = if tile == pt::TUILE_PASSAGE {
         passage()
-    } else if let Some(n) = NATIONS.iter().find(|n| pt::tile(n.voile) == Some(tile)) {
+    } else if let Some(n) = pt::mondes().find(|d| pt::voile_vers(*d).and_then(pt::tile) == Some(tile)) {
         voile(n)
-    } else if let Some(n) = NATIONS.iter().find(|n| pt::icon(n.sceau) == Some(tile)) {
+    } else if let Some(n) = (pt::SCEAU_JAPON..pt::ITEMS_END).find(|s| pt::icon(*s) == Some(tile)).and_then(pt::ouvre) {
         sceau(n)
     } else if let Some(a) = crate::pixel_suisse_ferme::art(tile) {
         a
@@ -68,13 +68,13 @@ fn passage() -> Art {
 }
 
 /// Le voile d'un pays : des remous lents dans ses couleurs, quelques eclats.
-fn voile(n: &Nation) -> Art {
-    let [fond, remous, eclat] = n.couleurs;
-    shape(N, 4201 + n.terre, true, move |x, y| {
+fn voile(terre: Terre) -> Art {
+    let [fond, remous, eclat] = pt::couleurs(terre).unwrap_or_default();
+    shape(N, 4201 + terre, true, move |x, y| {
         let (u, v) = (x / 32.0, y / 32.0);
         let tau = std::f32::consts::TAU;
         let onde = ((u * tau).sin() * 3.0 + v * 16.0 + ((v * 2.0 + u) * tau).cos() * 3.0).rem_euclid(8.0);
-        if noise(u, v, 16, 4301 + n.terre) > 0.87 {
+        if noise(u, v, 16, 4301 + terre) > 0.87 {
             px(eclat, G::Flat)
         } else if onde < 2.6 {
             px(remous, G::Glow)
@@ -91,9 +91,9 @@ fn moitie(a: u32, b: u32) -> u32 {
 }
 
 /// Le sceau d'un pays : un disque d'akagane cercle de laiton, l'email du pays au milieu, son embleme dessus.
-fn sceau(n: &Nation) -> Art {
-    let [fond, _, eclat] = n.couleurs;
-    shape(N, 4401 + n.terre, false, move |x, y| {
+fn sceau(terre: Terre) -> Art {
+    let [fond, _, eclat] = pt::couleurs(terre).unwrap_or_default();
+    shape(N, 4401 + terre, false, move |x, y| {
         let (dx, dy) = (x - 16.0, y - 16.0);
         let r = (dx * dx + dy * dy).sqrt();
         if r > 13.4 {
@@ -114,16 +114,26 @@ fn sceau(n: &Nation) -> Art {
         if r > 8.2 {
             return pxh(0x5A2E16, G::Flat, 0.35, 0.0);
         }
-        if let Some(c) = coeur(n.terre).filter(|_| r < 2.4) {
+        if let Some(c) = coeur(terre).filter(|_| if terre == GLOBE { terres(dx, dy, r) } else { r < 2.4 }) {
             return px(c, G::Fine).map(|p: P| P { h: 0.5, s: 0.3, ..p });
         }
-        embleme(n.terre, dx, dy, r).then(|| px(eclat, G::Flat)).unwrap_or_else(|| px(fond, G::Fine)).map(|p: P| P { h: 0.5, s: 0.3, ..p })
+        embleme(terre, dx, dy, r).then(|| px(eclat, G::Flat)).unwrap_or_else(|| px(fond, G::Fine)).map(|p: P| P { h: 0.5, s: 0.3, ..p })
     })
 }
 
 /// La couleur du milieu de l'embleme, s'il n'est pas tout blanc : les fleurons de l'edelweiss sont jaunes.
 fn coeur(terre: u32) -> Option<u32> {
-    (terre == SUISSE).then_some(0xE8B83A)
+    match terre {
+        SUISSE => Some(0xE8B83A),
+        GLOBE => Some(0x5DB85A),
+        _ => None,
+    }
+}
+
+/// Les continents du petit globe, sur le sceau de la Terre : l'Europe et l'Afrique, un bout d'Amerique.
+fn terres(dx: f32, dy: f32, r: f32) -> bool {
+    let ile = |x: f32, y: f32, a: f32, b: f32| ((dx - x) / a).powi(2) + ((dy - y) / b).powi(2) < 1.0;
+    r < 6.2 && (ile(1.6, -3.4, 2.6, 1.5) || ile(1.4, 1.2, 2.6, 2.0) || ile(2.2, 3.4, 1.4, 2.2) || ile(-4.6, 0.6, 1.6, 2.8))
 }
 
 /// Le signe d'un pays, en blanc sur son email : le disque du soleil, une etoile a cinq branches, un
@@ -148,6 +158,8 @@ fn embleme(terre: u32, dx: f32, dy: f32, r: f32) -> bool {
             let ecart = ((tour - tour.round()) * std::f32::consts::TAU / 7.0 * r).abs();
             r < 2.8 || r < 8.0 && ecart < (1.75 * (1.0 - ((r - 4.6) / 3.4).powi(2)).max(0.0).sqrt()).max(0.1)
         }
+        // Le globe, cercle d'air : ses terres sont vertes (voir `terres`).
+        GLOBE => (6.2..7.3).contains(&r),
         // Un pays dont l'embleme n'est pas encore dessine : un losange.
         _ => dx.abs() + dy.abs() < 5.5,
     }

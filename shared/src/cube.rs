@@ -55,6 +55,19 @@ impl Cube {
         }
     }
 
+    /// Un cube fait case par case : (bloc, metadonnee) de (x, y, z).
+    pub fn de(f: impl Fn(usize, usize, usize) -> (B, u8)) -> Cube {
+        let (mut b, mut m) = (vec![AIR; SECTION], vec![0u8; SECTION]);
+        for y in 0..16 {
+            for z in 0..16 {
+                for x in 0..16 {
+                    (b[ci(x, y, z)], m[ci(x, y, z)]) = f(x, y, z);
+                }
+            }
+        }
+        Cube::replie(Contenu { b: Sections::from_vec(b), m: Sections::from_vec(m), art: BTreeMap::new(), text: BTreeMap::new() })
+    }
+
     /// Le bloc et la metadonnee de tout le cube, s'il est uniforme.
     pub fn uniforme(&self) -> Option<(B, u8)> {
         match self {
@@ -424,6 +437,10 @@ pub fn colonne_generee(dim: crate::terre::Terre, seed: crate::gen::Seed, cx: i32
 /// Lot C3 : le cube (cx, cy, cz) tel que la generation le donne. Un monde fait de colonnes de 384 blocs (les pays,
 /// la mini-planete) le coupe dans sa colonne ; au-dessus et au-dessous, l'air.
 pub fn generer(dim: crate::terre::Terre, seed: crate::gen::Seed, cx: i32, cy: i32, cz: i32) -> Cube {
+    // La Terre : le service (lot S4), a n'importe quelle hauteur.
+    if crate::terre::globe(dim) {
+        return crate::planete::source::source().map_or(Cube::AIR, |s| s.cube(cx, cy, cz));
+    }
     if !(0..CUBES_PAYS).contains(&cy) {
         return Cube::AIR;
     }
@@ -433,6 +450,9 @@ pub fn generer(dim: crate::terre::Terre, seed: crate::gen::Seed, cx: i32, cy: i3
 /// Le toit genere de la colonne (x, z) : pour chaque case (indice z * 16 + x), la plus haute qui n'est pas de l'air
 /// (au-dessus, le plein ciel) ; `i32::MIN` si toute la colonne est vide.
 pub fn toit_genere(dim: crate::terre::Terre, seed: crate::gen::Seed, cx: i32, cz: i32) -> [i32; 256] {
+    if crate::terre::globe(dim) {
+        return crate::planete::source::source().map_or([i32::MIN; 256], |s| s.toit(cx, cz));
+    }
     let c = colonne_generee(dim, seed, cx, cz);
     let mut t = [i32::MIN; 256];
     for (k, h) in t.iter_mut().enumerate() {

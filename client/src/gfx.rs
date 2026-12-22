@@ -1331,6 +1331,10 @@ pub struct Gfx {
     pub fade_secs: f32,
     t0: web_time::Instant,
     pub improved: bool,
+    /// Lot S6 du plan de la Terre : l'horizon, fait a la premiere visite.
+    pub horizon: Option<Box<crate::horizon::Horizon>>,
+    /// Les chunks qui le cachent, tels qu'ils sont dans `near_tex`.
+    couverts: Vec<(i32, i32)>,
     pipe_trans_depth: wgpu::RenderPipeline,
     ctx: TargetCtx,
     ubuf: wgpu::Buffer,
@@ -3046,6 +3050,8 @@ impl Gfx {
             far_slots_sent: 0,
             far_u,
             near_tex,
+            horizon: None,
+            couverts: Vec::new(),
             far_bind: None,
             far_layout: far_ok.then_some(far_layout),
             near_view,
@@ -4081,6 +4087,50 @@ impl Gfx {
         }
     }
 
+    /// Lot S6 du plan de la Terre : l'horizon de cette image, None hors de la Terre. `a_jour` dit si les cubes de la
+    /// surface d'un chunk sont tous la : l'horizon s'y efface alors, sinon il reste derriere.
+    pub fn horizon_frame(&mut self, vue: Option<crate::horizon::Vue>, a_jour: impl Fn((i32, i32)) -> bool) {
+        if vue.is_none() && self.horizon.is_none() {
+            return;
+        }
+        let Some(view) = &self.near_view else { return };
+        if self.horizon.is_none() {
+            self.horizon = Some(Box::new(crate::horizon::Horizon::new(&crate::horizon::Moteur {
+                device: &self.device,
+                scene: &self.layout,
+                deja: &self.ctx.scene_layout,
+                format: self.config.format,
+                profondeur: DEPTH_FORMAT,
+                quatre: self.ms_pipes.is_some(),
+                vrais_chunks: view,
+                cache: None,
+            })));
+        }
+        if vue.is_some() {
+            let mut couverts: Vec<(i32, i32)> = self.meshes.keys().copied().filter(|k| a_jour(*k)).collect();
+            couverts.sort_unstable();
+            if couverts != self.couverts {
+                let g = NEAR_GRID as i32;
+                let mut grid = vec![0u8; (NEAR_GRID * NEAR_GRID) as usize];
+                for &(cx, cz) in &couverts {
+                    grid[(cz.rem_euclid(g) * g + cx.rem_euclid(g)) as usize] = 255;
+                }
+                if let Some(tex) = &self.near_tex {
+                    self.queue.write_texture(
+                        wgpu::ImageCopyTexture { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                        &grid,
+                        wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(NEAR_GRID), rows_per_image: Some(NEAR_GRID) },
+                        wgpu::Extent3d { width: NEAR_GRID, height: NEAR_GRID, depth_or_array_layers: 1 },
+                    );
+                }
+                self.couverts = couverts;
+            }
+            // Le terrain lointain des pays refera la sienne a son retour.
+            self.near_at = (u64::MAX as _, self.near_at.1);
+        }
+        self.horizon.as_mut().unwrap().image(&self.device, &self.queue, vue);
+    }
+
     pub fn clear_meshes(&mut self) {
         self.sync();
         self.meshes.clear();
@@ -4908,6 +4958,9 @@ impl Gfx {
             // capture, comme a l'ecran).
             if self.pano.as_ref().is_none_or(|p| p.shown.is_some()) {
                 self.draw_far(&mut pass);
+                if let Some(h) = &self.horizon {
+                    h.dessiner(&mut pass, ms.is_some(), self.multi_draw);
+                }
             }
             if timed {
                 drop(pass);
@@ -5441,7 +5494,8 @@ mod tests {
 
     #[test]
     fn the_shaders_validate() {
-        for (name, src) in [("shader.wgsl", include_str!("shader.wgsl")), ("post.wgsl", include_str!("post.wgsl"))] {
+        let horizon = crate::horizon::source();
+        for (name, src) in [("shader.wgsl", include_str!("shader.wgsl")), ("post.wgsl", include_str!("post.wgsl")), ("horizon.wgsl", horizon.as_str())] {
             let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{name} : {}", e.emit_to_string(src)));
             naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
                 .validate(&module)

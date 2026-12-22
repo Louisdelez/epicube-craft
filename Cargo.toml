@@ -2,7 +2,8 @@
 resolver = "2"
 members = ["shared", "server", "client", "modkit", "annuaire"]
 # Les mods d'exemple se compilent a part, en WebAssembly.
-exclude = ["exemples"]
+# Les outils de la Terre ont leur propre espace de travail ; le serveur prend seulement le lecteur de la recette.
+exclude = ["exemples", "outils"]
 
 [profile.dev]
 opt-level = 2

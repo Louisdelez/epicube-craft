@@ -18,6 +18,19 @@ pub struct Net {
     /// Vague 6 : l'enregistrement de la partie (la relecture), s'il y en a un : le fil de lecture y copie ce qui
     /// arrive.
     pub rec: crate::relecture::Branche,
+    /// Les octets recus du serveur depuis la connexion (l'ecran F3 en tire le debit).
+    pub recus: Arc<std::sync::atomic::AtomicU64>,
+}
+
+/// Le flux du serveur, qui compte ce qui en sort.
+struct Compte<R>(R, Arc<std::sync::atomic::AtomicU64>);
+
+impl<R: std::io::Read> std::io::Read for Compte<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.0.read(buf)?;
+        self.1.fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
+        Ok(n)
+    }
 }
 
 impl Net {
@@ -50,8 +63,10 @@ impl Net {
         let note = why.clone();
         let rec: crate::relecture::Branche = Default::default();
         let branche = rec.clone();
+        let recus: Arc<std::sync::atomic::AtomicU64> = Default::default();
+        let compte = recus.clone();
         thread::spawn(move || {
-            let mut r = BufReader::new(read_half);
+            let mut r = BufReader::new(Compte(read_half, compte));
             loop {
                 let mut msg = match read_msg::<_, ServerMsg>(&mut r) {
                     Ok(msg) => msg,
@@ -112,7 +127,7 @@ impl Net {
             }
         });
 
-        Ok(Net { tx: out_tx, rx: in_rx, pong_at, decoded: Some(dec_rx), why, rec })
+        Ok(Net { tx: out_tx, rx: in_rx, pong_at, decoded: Some(dec_rx), why, rec, recus })
     }
 
     pub fn send(&self, msg: ClientMsg) {

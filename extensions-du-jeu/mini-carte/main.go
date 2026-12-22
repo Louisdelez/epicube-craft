@@ -123,16 +123,22 @@ func init() {
 			shadow := client.Black.Alpha(0.85)
 			client.Quad(turn(1.45), [4]client.Color{shadow, shadow, shadow, shadow})
 			client.Quad(turn(1), [4]client.Color{client.White, gold, gold, gold})
-			// Le nord, et la position dessous.
-			client.Rect(math.Floor(cx-4), y0, 8, 9, client.Black.Alpha(0.55))
-			client.Text(math.Floor(cx-client.TextWidth("N")/2), y0+1, "N", client.RGBA(1, 0.35, 0.3, 1))
+			// Le nord, au bord de la carte (en haut, sauf sur la Terre), et la position dessous.
+			ns, nc := math.Sincos(client.North() * math.Pi / 180)
+			bord := (size/2 - 4.5) / math.Max(math.Abs(ns), math.Abs(nc))
+			nx, ny := cx+ns*bord, cy-nc*bord
+			client.Rect(math.Floor(nx-4), math.Floor(ny-4.5), 8, 9, client.Black.Alpha(0.55))
+			client.Text(math.Floor(nx-client.TextWidth("N")/2), math.Floor(ny-3.5), "N", client.RGBA(1, 0.35, 0.3, 1))
 			below := 2 / t
 			if client.Flag("coordonnees") {
 				line := strconv.Itoa(int(math.Floor(px))) + " " + strconv.Itoa(int(math.Floor(py))) + " " + strconv.Itoa(int(math.Floor(pz)))
 				tw := client.TextWidth(line)
 				ly := y0 + size + 4
-				client.Rect(math.Floor(cx-tw/2-3), ly, tw+6, 10, client.Shadow)
-				client.Text(math.Floor(cx-tw/2), ly+1.5, line, client.White)
+				// Les adresses de la Terre sont longues : la ligne reste sur l'écran.
+				w, _ := client.Screen()
+				lx := math.Max(math.Min(math.Floor(cx-tw/2), w-tw-4), 4)
+				client.Rect(lx-3, ly, tw+6, 10, client.Shadow)
+				client.Text(lx, ly+1.5, line, client.White)
 				below = 14
 			}
 			if cave {

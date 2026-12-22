@@ -16,7 +16,8 @@ pub const PLANTED: u32 = 1 << 31;
 /// 63 : lot C4 du plan de la Terre, les mondes cubiques (`ServerMsg::Cube`, `ServerMsg::CubesOublies`,
 /// `ServerMsg::Toit`).
 /// 64 : lot C8, le toit voyage emballe (`cube::toit_emballer`).
-pub const PROTOCOL_VERSION: u32 = 64;
+/// 65 : lot S6, les tuiles d'horizon (`ClientMsg::Horizon`, `ServerMsg::Horizon`).
+pub const PROTOCOL_VERSION: u32 = 65;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -590,6 +591,8 @@ pub enum ClientMsg {
     Trade { index: u8 },
     /// Le client s'est trop eloigne de son origine d'affichage : il demande a tout recevoir de nouveau.
     Rebase,
+    /// Lot S6 du plan de la Terre : les tuiles d'horizon qui manquent, les plus utiles d'abord.
+    Horizon { list: Vec<crate::planete::horizon::Tuile> },
     /// Mesure du delai reseau : le serveur renvoie `t` tel quel, aussitot recu.
     Ping { t: u64 },    /// Demande un morceau d'un mod du serveur, a partir de l'octet `offset`.
     ModWant { hash: crate::mods::Hash, offset: u32 },
@@ -999,6 +1002,8 @@ pub enum ServerMsg {
     /// au-dessus, le plein ciel. Il arrive avant les cubes de la colonne, et de nouveau quand il change. Emballe par
     /// `cube::toit_emballer`.
     Toit { cx: i32, cz: i32, toit: Vec<u8> },
+    /// Lot S6 du plan de la Terre : des tuiles d'horizon demandees (`planete::horizon::Donnees::deballer`).
+    Horizon { list: Vec<(crate::planete::horizon::Tuile, Vec<u8>)> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

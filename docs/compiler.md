@@ -86,6 +86,7 @@ Le jeu laisse le monde se charger, mesure pendant dix secondes en cadence libre,
 | `EPICUBE_REGARD=<lacet>,<tangage>` | oriente le regard au départ, en degrés (`0,-20` : droit devant, un peu vers le bas) |
 | `EPICUBE_PHOTO=<fichier.png>` | enregistre l'image du jeu après `EPICUBE_PHOTO_DELAI` secondes (10 par défaut), puis quitte |
 | `EPICUBE_BENCH=<secondes>` | mode mesure (voir ci-dessus) |
+| `EPICUBE_DEBIT=1` | écrit chaque seconde le débit reçu du serveur (moyenne sur dix secondes) ; avec `EPICUBE_SOLO_RESEAU=1`, une partie seule passe tout par le réseau, comme en ligne |
 | `EPICUBE_FULL=1` | avec la mesure : passe en plein écran |
 | `EPICUBE_CHRONO_SERVEUR=1` | toutes les 200 ticks, le serveur écrit le temps moyen de chaque étape de son tick, et combien de créatures vivent dans la distance de simulation |
 | `EPICUBE_TICK_PARTAGE=1` (ou `0`) | partage la boucle des créatures entre plusieurs fils (ou jamais), quoi que dise le réglage « Tick partagé » ; seul moyen de l'activer pour un serveur seul. Le résultat est le même sur un fil ou sur plusieurs |

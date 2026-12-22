@@ -7,10 +7,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// Le nombre de blocs decodes gardes (un bloc de relief pese 115 Ko).
-const BLOCS: usize = 4096;
+/// Les octets de blocs decodes gardes, si `ouvrir` n'en dit rien (un bloc de relief pese 115 Ko).
+const MEMOIRE: usize = 384 << 20;
 /// Le nombre de tuiles ouvertes gardees.
 const TUILES: usize = 1024;
+/// Les blocs et les tuiles que chaque fil garde a portee, sans attendre les autres.
+const A_PORTEE: usize = 64;
 
 /// Ce que la recette dit d'un point.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,16 +28,28 @@ pub struct Point {
 type Cle = (u8, i32, i32, u32);
 type Bloc = Arc<dyn Any + Send + Sync>;
 
-/// Une reserve bornee : quand elle deborde, on jette la moitie la plus ancienne.
+thread_local! {
+    /// (le numero de la recette, la cle, le bloc), range par hachage.
+    static BLOCS_DU_FIL: std::cell::RefCell<Vec<Option<(usize, Cle, Bloc)>>> = const { std::cell::RefCell::new(Vec::new()) };
+    static TUILES_DU_FIL: std::cell::RefCell<Vec<Option<(usize, (u8, i32, i32), Option<Arc<Tuile>>)>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn rang(c: u8, a: i32, b: i32, k: u32) -> usize {
+    let n = (c as u64) ^ (a as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (b as u64).wrapping_mul(0xd1b5_4a32_d192_ed03) ^ (k as u64 | (c as u64) << 32).wrapping_mul(0x8cb9_2ba7_2f3d_8dd7);
+    (n >> 40) as usize % A_PORTEE
+}
+
+/// Une reserve bornee (la somme des poids) : quand elle deborde, on jette la moitie la plus ancienne.
 struct Reserve<K, V> {
-    m: HashMap<K, (V, u64)>,
+    m: HashMap<K, (V, u64, usize)>,
     max: usize,
+    poids: usize,
     heure: u64,
 }
 
 impl<K: std::hash::Hash + Eq + Copy, V: Clone> Reserve<K, V> {
     fn new(max: usize) -> Self {
-        Reserve { m: HashMap::new(), max, heure: 0 }
+        Reserve { m: HashMap::new(), max, poids: 0, heure: 0 }
     }
     fn prendre(&mut self, k: &K) -> Option<V> {
         self.heure += 1;
@@ -45,15 +59,19 @@ impl<K: std::hash::Hash + Eq + Copy, V: Clone> Reserve<K, V> {
             e.0.clone()
         })
     }
-    fn ranger(&mut self, k: K, v: V) {
-        if self.m.len() >= self.max {
+    fn ranger(&mut self, k: K, v: V, poids: usize) {
+        if self.poids + poids > self.max && !self.m.is_empty() {
             let mut h: Vec<u64> = self.m.values().map(|e| e.1).collect();
             let milieu = h.len() / 2;
             let seuil = *h.select_nth_unstable(milieu).1;
             self.m.retain(|_, e| e.1 > seuil);
+            self.poids = self.m.values().map(|e| e.2).sum();
         }
         self.heure += 1;
-        self.m.insert(k, (v, self.heure));
+        self.poids += poids;
+        if let Some(e) = self.m.insert(k, (v, self.heure, poids)) {
+            self.poids -= e.2;
+        }
     }
 }
 
@@ -98,17 +116,20 @@ fn polaire(lat: f64, lon: f64) -> (f64, f64) {
     let e = 0.081_819_190_842_622f64;
     let (vrai, meridien) = if lat < 0.0 { (71f64, 0f64) } else { (70.0, -45.0) };
     let t = |p: f64| {
-        let s = e * p.sin();
-        (std::f64::consts::FRAC_PI_4 - p / 2.0).tan() / ((1.0 - s) / (1.0 + s)).powf(e / 2.0)
+        let s = e * libm::sin(p);
+        libm::tan(std::f64::consts::FRAC_PI_4 - p / 2.0) / libm::pow((1.0 - s) / (1.0 + s), e / 2.0)
     };
     let c = vrai.to_radians();
-    let m = c.cos() / (1.0 - (e * c.sin()).powi(2)).sqrt();
+    let es = e * libm::sin(c);
+    let m = libm::cos(c) / (1.0 - es * es).sqrt();
     let r = 6_378_137.0 * m * t(lat.abs().to_radians()) / t(c);
     let a = (lon - meridien).to_radians();
-    (r * a.sin(), if lat < 0.0 { r * a.cos() } else { -r * a.cos() })
+    (r * libm::sin(a), if lat < 0.0 { r * libm::cos(a) } else { -r * libm::cos(a) })
 }
 
 pub struct Recette {
+    /// Son numero dans ce programme : les fils y reconnaissent leurs blocs.
+    id: usize,
     racine: PathBuf,
     lacs: OnceLock<Vec<Lac>>,
     glaces: OnceLock<[Option<Polaire>; 2]>,
@@ -143,16 +164,37 @@ pub fn nom(lat: i32, lon: i32) -> String {
 
 impl Recette {
     pub fn ouvrir(racine: &Path) -> Recette {
+        Recette::ouvrir_avec(racine, MEMOIRE)
+    }
+
+    /// Avec tant d'octets de memoire pour les blocs decodes.
+    pub fn ouvrir_avec(racine: &Path, memoire: usize) -> Recette {
+        static NUMERO: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         Recette {
+            id: NUMERO.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             racine: racine.to_path_buf(),
             lacs: OnceLock::new(),
             glaces: OnceLock::new(),
             tuiles: Mutex::new(Reserve::new(TUILES)),
-            blocs: Mutex::new(Reserve::new(BLOCS)),
+            blocs: Mutex::new(Reserve::new(memoire)),
         }
     }
 
     fn tuile(&self, c: u8, lat: i32, lon: i32) -> io::Result<Option<Arc<Tuile>>> {
+        let r = rang(c, lat, lon, 0);
+        let pris = TUILES_DU_FIL.with_borrow(|v| v.get(r).and_then(|e| e.as_ref()).filter(|e| e.0 == self.id && e.1 == (c, lat, lon)).map(|e| e.2.clone()));
+        if let Some(t) = pris {
+            return Ok(t);
+        }
+        let t = self.tuile_commune(c, lat, lon)?;
+        TUILES_DU_FIL.with_borrow_mut(|v| {
+            v.resize_with(A_PORTEE, || None);
+            v[r] = Some((self.id, (c, lat, lon), t.clone()));
+        });
+        Ok(t)
+    }
+
+    fn tuile_commune(&self, c: u8, lat: i32, lon: i32) -> io::Result<Option<Arc<Tuile>>> {
         if let Some(t) = self.tuiles.lock().unwrap().prendre(&(c, lat, lon)) {
             return Ok(t);
         }
@@ -163,7 +205,7 @@ impl Recette {
             Err(e) if e.kind() == io::ErrorKind::NotFound && c == 2 => None,
             Err(e) => return Err(io::Error::new(e.kind(), format!("{} {} : {e}", CALQUES[c as usize], nom(lat, lon)))),
         };
-        self.tuiles.lock().unwrap().ranger((c, lat, lon), t.clone());
+        self.tuiles.lock().unwrap().ranger((c, lat, lon), t.clone(), 1);
         Ok(t)
     }
 
@@ -171,21 +213,34 @@ impl Recette {
     fn grille<V: Valeur>(&self, c: u8, lat: i32, lon: i32, t: &Tuile, x: usize, y: usize) -> io::Result<V> {
         let (bx, by) = (x / t.bloc, y / t.bloc);
         let cle = (c, lat, lon, (by * t.colonnes() + bx) as u32);
+        let i = (y % t.bloc) * t.taille(bx, by).0 + x % t.bloc;
+        let lire = |b: &Bloc| b.downcast_ref::<Vec<V>>().expect("un calque n'a qu'une sorte de valeurs")[i];
+        let r = rang(c, lat, lon, cle.3);
+        let ici = BLOCS_DU_FIL.with_borrow(|v| v.get(r).and_then(|e| e.as_ref()).filter(|e| e.0 == self.id && e.1 == cle).map(|e| lire(&e.2)));
+        if let Some(v) = ici {
+            return Ok(v);
+        }
         let pris = self.blocs.lock().unwrap().prendre(&cle);
         let b = match pris {
             Some(b) => b,
             None => {
-                let b: Bloc = Arc::new(t.bloc::<V>(bx, by)?);
-                self.blocs.lock().unwrap().ranger(cle, b.clone());
+                let v = t.bloc::<V>(bx, by)?;
+                let poids = v.len() * V::TAILLE;
+                let b: Bloc = Arc::new(v);
+                self.blocs.lock().unwrap().ranger(cle, b.clone(), poids);
                 b
             }
         };
-        let b = b.downcast_ref::<Vec<V>>().expect("un calque n'a qu'une sorte de valeurs");
-        Ok(b[(y % t.bloc) * t.taille(bx, by).0 + x % t.bloc])
+        let v = lire(&b);
+        BLOCS_DU_FIL.with_borrow_mut(|f| {
+            f.resize_with(A_PORTEE, || None);
+            f[r] = Some((self.id, cle, b));
+        });
+        Ok(v)
     }
 
     /// La tuile de 1 degre qui contient un point, et la place du point dedans, comptee depuis son coin nord-ouest.
-    fn place(lat: f64, lon: f64) -> (i32, i32, f64, f64) {
+    pub(crate) fn place(lat: f64, lon: f64) -> (i32, i32, f64, f64) {
         let lon = (lon + 180.0).rem_euclid(360.0) - 180.0;
         // La rangee du haut appartient a la tuile : une latitude entiere est tout en haut de celle d'en dessous.
         let la = ((lat.clamp(-90.0, 90.0)).ceil() as i32 - 1).clamp(-90, 89);
@@ -218,6 +273,24 @@ impl Recette {
             }
         }
         Ok(h)
+    }
+
+    /// La taille de la grille de relief (et d'eau) d'une tuile : largeur, hauteur.
+    pub(crate) fn grille_du_relief(&self, la: i32, lo: i32) -> io::Result<(usize, usize)> {
+        let t = self.tuile(0, la, lo)?.unwrap();
+        Ok((t.largeur, t.hauteur))
+    }
+
+    /// Le relief et l'eau d'un point de la grille d'une tuile.
+    pub(crate) fn point_de_grille(&self, la: i32, lo: i32, i: usize, j: usize) -> io::Result<(f64, u32)> {
+        let (t, e) = (self.tuile(0, la, lo)?.unwrap(), self.tuile(1, la, lo)?.unwrap());
+        Ok((self.grille::<i16>(0, la, lo, &t, i, j)? as f64 / 2.0, self.grille(1, la, lo, &e, i * e.largeur / t.largeur, j * e.hauteur / t.hauteur)?))
+    }
+
+    /// D'un point a son voisin de l'est, en degres.
+    pub(crate) fn pas_est(&self, lat: f64, lon: f64) -> io::Result<f64> {
+        let (la, lo, _, _) = Self::place(lat, lon);
+        Ok(1.0 / self.grille_du_relief(la, lo)?.0 as f64)
     }
 
     /// Le point de grille le plus proche (l'eau), ou la case qui contient le point (la couverture).

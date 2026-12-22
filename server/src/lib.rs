@@ -126,6 +126,7 @@ mod wagons;
 mod world;
 mod cubes;
 mod vue_cubique;
+mod planete;
 mod ordres;
 mod executer;
 mod tableau;
@@ -704,6 +705,7 @@ fn weight(msg: &ServerMsg) -> usize {
     64 + match msg {
         ServerMsg::Chunk { data, .. } | ServerMsg::FarChunk { data, .. } | ServerMsg::ModPart { data, .. } | ServerMsg::PlayerSkin { data, .. } => data.len(),
         ServerMsg::Encoded(f) => f.len(),
+        ServerMsg::Horizon { list } => list.iter().map(|t| t.1.len()).sum(),
         _ => 0,
     }
 }
@@ -1095,6 +1097,8 @@ struct Server {
     naissance: Terre,
     /// Les portails entre pays (voir `portail`) : leurs paires, ce qui est arrive dans un voile sans en etre
     /// encore sorti, les mondes tout juste ouverts, et s'il faut sauver d'un bloc.
+    /// Lot S6 du plan de la Terre : les tuiles d'horizon demandees (voir `planete`).
+    horizon: planete::Demandes,
     portails: portail::Paires,
     pub(crate) vie: vie::Vie,
     /// Les automates en mouvement, les cors qui ont sonne (voir `horlogerie`, `cordee`).
@@ -1388,6 +1392,7 @@ impl Server {
             seve: Default::default(),
             weather_cycle: true,
             naissance,
+            horizon: Default::default(),
             portails: portail::Paires::lire(&save_dir),
             vie: vie::Vie::lire(&save_dir),
             atelier: Default::default(),
@@ -3309,6 +3314,7 @@ impl Server {
             }
             ClientMsg::Trade { index } => self.trade(id, index),
             ClientMsg::Rebase => self.resync(id),
+            ClientMsg::Horizon { list } => self.demander_horizon(id, list),
             ClientMsg::Ping { .. } | ClientMsg::SameProcess { .. } | ClientMsg::ChunkAck { .. } => {}
             ClientMsg::Glide(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
@@ -3773,6 +3779,18 @@ impl Server {
             Ok("zenith") => self.travel(id, 2),
             // EPICUBE_DEMO=planete : la mini-planete du plan Terre.
             Ok("planete") => self.travel(id, shared::terre::PLANETE),
+            // EPICUBE_DEMO=terre : la Terre a 1:1 ; EPICUBE_LIEU="45.9763 7.6586" dit ou.
+            Ok("terre") => {
+                let lieu = std::env::var("EPICUBE_LIEU").unwrap_or_default();
+                let gps = lieu.split_whitespace().collect::<Vec<_>>();
+                let r = match gps[..] {
+                    [a, b, ..] => planete::lire_gps(a, b).map(|(a, b)| self.sur_terre(id, a, b)),
+                    _ => None,
+                };
+                if let Err(e) = r.unwrap_or_else(|| self.naitre_sur_terre(id)) {
+                    self.info(id, &e);
+                }
+            }
             _ => {}
         }
     }
@@ -3782,6 +3800,34 @@ impl Server {
         if !pos.iter().all(|v| v.is_finite()) || !yaw.is_finite() || !pitch.is_finite() {
             return;
         }
+        // La Terre : loin au-dela d'une arete, le joueur passe sur la face voisine, la ou il est deja. Son client recoit
+        // tout de nouveau autour de cette place (comme pour `Rebase`) et tourne avec elle ; ce qu'il avait envoye avant se
+        // lit encore sur l'ancienne face.
+        let pos = match self.clients.get(&id).filter(|c| shared::terre::globe(c.dim)).map(|c| Vec3::from(c.pos)) {
+            None => pos,
+            Some(a) => {
+                use shared::planete::globe;
+                let b = Vec3::from(pos);
+                let meme = globe::face_de_x(a.x) == globe::face_de_x(b.x);
+                if !meme && (globe::monde(a) - globe::monde(b)).length() <= 200.0 {
+                    // Encore l'ancienne face, ou deja la nouvelle : la case vraie, sur la face ou elle est.
+                    let (x, z) = globe::colonne(globe::direction(b.x, b.z));
+                    if globe::face_de_x(x) == globe::face_de_x(a.x) {
+                        let c = self.clients.get_mut(&id).unwrap();
+                        (c.pos, c.prev, c.pitch, c.moved) = ([x, b.y, z], [x, b.y, z], pitch, true);
+                        return;
+                    }
+                }
+                if let Some(t) = globe::traverser(b, globe::JEU).filter(|_| meme && (a - b).length() <= 200.0) {
+                    let c = self.clients.get_mut(&id).unwrap();
+                    c.pos = t.pos.to_array();
+                    (c.prev, c.yaw, c.pitch, c.moved) = (c.pos, t.lacet(yaw), pitch, true);
+                    self.resync(id);
+                    return;
+                }
+                pos
+            }
+        };
         // La mini-planete : passer une arete fait sauter le joueur d'un carre a l'autre du monde plat, mais ce n'est
         // qu'un pas sur la boule. Le pas est cru tel quel ; la garde reprend au suivant.
         if let Some(c) = self.clients.get_mut(&id).filter(|c| shared::terre::planete(c.dim)) {
@@ -3883,8 +3929,9 @@ impl Server {
             return;
         }
         // Bordure du monde : on ne la franchit pas.
-        if pos[0].abs() > shared::WORLD_BORDER || pos[2].abs() > shared::WORLD_BORDER {
-            let b = shared::WORLD_BORDER - 0.5;
+        let bord = shared::terre::bord(c.dim);
+        if pos[0].abs() > bord || pos[2].abs() > bord {
+            let b = bord - 0.5;
             c.pos = [pos[0].clamp(-b, b), c.pos[1], pos[2].clamp(-b, b)];
             c.send(ServerMsg::Teleport { pos: c.pos });
             return;
@@ -4019,7 +4066,7 @@ impl Server {
         let mut r = match self.parked.remove(&dim) {
             Some(r) => r,
             // Premiere visite : le monde se lit sur le disque, ou nait.
-            None if shared::terre::existe(dim) => {
+            None if shared::terre::existe(dim) && (!shared::terre::globe(dim) || planete::prete()) => {
                 self.ouverts.insert(dim);
                 Realm::new(World::open(self.world.seed, self.save_dir.clone(), dim))
             }
@@ -5295,6 +5342,14 @@ impl Server {
     fn travel(&mut self, id: u32, to: Terre) {
         // La regle entree_dans_yomi ferme les torii.
         if to == YOMI && !self.game.on(shared::gamerules::ALLOW_ENTERING_YOMI) {
+            return;
+        }
+        // La Terre : on y nait en terre temperee.
+        if shared::terre::globe(to) {
+            self.close_window(id);
+            if let Err(e) = self.naitre_sur_terre(id) {
+                self.info(id, &e);
+            }
             return;
         }
         let from = self.dim;
@@ -7730,6 +7785,20 @@ impl Server {
     /// voisine, comme le joueur (voir `shared::planete::mini::traverser`).
     fn planete_tick(&mut self) {
         use shared::planete::mini;
+        if shared::terre::globe(self.dim) {
+            use shared::planete::globe::traverser;
+            for m in &mut self.mobs {
+                if let Some(t) = traverser(m.pos, 4.0) {
+                    (m.pos, m.vel, m.yaw) = (t.pos, t.m * m.vel, t.lacet(m.yaw));
+                }
+            }
+            for d in &mut self.drops {
+                if let Some(t) = traverser(d.pos, 4.0) {
+                    (d.pos, d.vel) = (t.pos, t.m * d.vel);
+                }
+            }
+            return;
+        }
         if !shared::terre::planete(self.dim) {
             return;
         }
@@ -8119,6 +8188,7 @@ impl Server {
         }
         self.world.far_changed.clear();
         self.world.cubes.toits_changes.clear();
+        self.envoyer_horizon();
 
         if self.tick % TPS as u64 == 0 {
             let clients = &self.clients;

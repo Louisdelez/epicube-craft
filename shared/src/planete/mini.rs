@@ -6,6 +6,7 @@
 //! Dans ce monde plat, `y` est la distance au centre de la planete. Le jeu y marche, saute, creuse et coule comme
 //! partout ; seuls l'image (`monde`), le repere du joueur (`repere`) et le passage d'une face a l'autre
 //! (`traverser`, `bloc`) savent que c'est une boule.
+pub use super::grille::Passage;
 use super::grille::PROJECTION;
 use crate::blocks::*;
 use crate::chunk::Chunk;
@@ -113,23 +114,6 @@ pub fn refletes_par() -> &'static std::collections::HashMap<(i32, i32), Vec<(i32
         }
         t
     })
-}
-
-/// Le passage d'une face a l'autre d'un corps (joueur, bete, objet) sorti de la sienne.
-#[derive(Clone, Copy, Debug)]
-pub struct Passage {
-    /// Sa place sur la face ou il entre.
-    pub pos: DVec3,
-    /// Ce que deviennent ses vecteurs (vitesse, regard) d'un monde plat a l'autre.
-    pub m: DMat3,
-}
-
-impl Passage {
-    /// Le lacet (0 vers +Z, un quart de tour vers +X) une fois passe : le regard garde sa direction dans l'espace.
-    pub fn lacet(&self, yaw: f64) -> f64 {
-        let v = self.m * DVec3::new(yaw.sin(), 0.0, yaw.cos());
-        v.x.atan2(v.z)
-    }
 }
 
 /// Si ce corps est sorti de sa face, ou il entre : sa place sur la face voisine, et de quoi tourner ses vecteurs.

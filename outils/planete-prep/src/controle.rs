@@ -21,7 +21,7 @@ pub fn point(d: &Dossiers, args: &[String]) -> Result<(), String> {
 
 /// Des terrains plats et connus. Pour un aeroport, l'altitude publiee est celle du point le plus haut de ses pistes : le
 /// point peut etre plus bas, et c'est GEBCO, une source independante, qui dit de combien.
-const TERRES: &[(&str, f64, f64, f64)] = &[
+pub const TERRES: &[(&str, f64, f64, f64)] = &[
     ("Geneve", 46.2381, 6.1090, 430.0),
     ("Zurich", 47.4647, 8.5492, 432.0),
     ("Paris-Charles-de-Gaulle", 49.0097, 2.5479, 119.0),
@@ -77,7 +77,7 @@ const TERRES: &[(&str, f64, f64, f64)] = &[
 ];
 
 /// Les fonds : le plus profond a 0,15 degre a la ronde.
-const FONDS: &[(&str, f64, f64, f64)] = &[
+pub const FONDS: &[(&str, f64, f64, f64)] = &[
     ("Challenger Deep, Mariannes", 11.373, 142.592, -10_935.0),
     ("Horizon Deep, Tonga", -23.258, -174.727, -10_800.0),
     ("Fosse de Porto Rico", 19.710, -67.310, -8_376.0),
@@ -87,7 +87,7 @@ const FONDS: &[(&str, f64, f64, f64)] = &[
 ];
 
 /// Le niveau des lacs.
-const LACS: &[(&str, f64, f64, f64)] = &[
+pub const LACS: &[(&str, f64, f64, f64)] = &[
     ("Leman", 46.45, 6.55, 372.0),
     ("Mer Morte", 31.50, 35.48, -430.0),
     ("Constance", 47.60, 9.45, 395.0),
@@ -104,7 +104,7 @@ const LACS: &[(&str, f64, f64, f64)] = &[
 ];
 
 /// Des points dont on sait s'ils sont dans la mer.
-const COTES: &[(&str, f64, f64, bool)] = &[
+pub const COTES: &[(&str, f64, f64, bool)] = &[
     ("detroit de Gibraltar", 35.95, -5.60, true),
     ("rocher de Gibraltar", 36.13, -5.345, false),
     ("Sognefjord", 61.10, 5.35, true),

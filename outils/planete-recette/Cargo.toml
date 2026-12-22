@@ -9,5 +9,6 @@ publish = false
 
 [dependencies]
 zstd = "0.13"
+libm = "0.2"
 
 [workspace]

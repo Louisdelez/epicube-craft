@@ -2,7 +2,7 @@
 
 > La grille de la mini-planète passe à 6 371 km de rayon, et le relief vient des données réelles. À la fin de cette fiche, on marche sur la vraie Terre, nue : roche, terre, sable, eau de mer et glace, partout sur la planète, avec l'horizon jusqu'à la courbure.
 >
-> Rien n'est programmé. Les nombres sont calculés, pas mesurés.
+> Programmée le 22 décembre 2026 : ce qui a été fait, mesuré et choisi est à la section 8.
 
 ## 1. Les nombres de la grille
 
@@ -75,3 +75,43 @@ Chaque bloc a une latitude, une longitude et une altitude (WGS84, le système du
 | **S8** | Mesures : temps par cube, mémoire, débit par joueur à pied et en vol, place sur le SSD | S6 | chiffres écrits dans cette fiche ; un joueur à pied demande moins de 1 Mbit/s |
 
 **À la fin de S8, deuxième moment pour juger en jeu** : marcher au Cervin, longer le Grand Canyon, regarder le Fuji depuis la mer, voler au-dessus des Alpes. La Terre est nue et sans végétation, mais elle est à sa vraie taille.
+
+## 8. Ce qui est fait (22 décembre 2026)
+
+**Pour y aller** : `/tp 45.9763 7.6586` depuis n'importe quel pays (triche permise), un portail au **sceau de la Terre**, ou `EPICUBE_DEMO=terre` au lancement (avec `EPICUBE_LIEU="45.97 7.65"` pour choisir le lieu). Il faut le SSD branché : la recette et l'horizon y sont (`EPICUBE_RECETTE` et `EPICUBE_HORIZON` donnent d'autres dossiers). Sans eux, le jeu le dit et rien d'autre ne change.
+
+| Lot | État | Mesure ou preuve |
+|---|---|---|
+| S1 | fait | les 8 coins sont à 148 km au moins de toute terre ; rotation figée dans `shared/src/planete/globe.rs`, gardée par un essai |
+| S2 | fait | hauteur d'un bloc : 1 m ± 1 mm en cent endroits |
+| S3 | fait | aller-retour à moins de 10 cm ; `/tp` en degrés ; GPS, cap et heure du soleil sur l'écran F3 ; boussole, hōi-ban et mini-carte montrent le vrai nord |
+| S4 | fait, sauf Linux | 0,02 ms par cube, tuiles de la recette déjà en mémoire (la première lecture sur le SSD n'est pas comptée) ; empreinte de mille cubes `7e952a5ce70a469e` sur Mac. **Pas encore comparée sur Linux** ; un essai interdit déjà toute fonction mathématique du système dans le terrain |
+| S5 | fait | 95 points de contrôle sur 95 ; sommets vérifiés dans les blocs (Cervin 4 478 m à 3 m près, Everest 8 849 m à 3 m près) |
+| D11 | fait | 524 000 tuiles, 630 Mo, 51 minutes de calcul ; la Terre entière vue de 20 000 km, tirée de ces seules tuiles |
+| S6 | fait | photos au sol, à 1 000 m, à 9 500 m, à 400 km, au Grand Canyon, au Fuji depuis la mer, à l'aube et de nuit |
+| S7 | fait | essai de l'aller-retour Japon ↔ Terre, puis Terre → USA ; l'empreinte des USA et celle des vieux mondes n'ont pas bougé |
+| S8 | fait | tableau ci-dessous |
+
+| Mesure | Valeur |
+|---|---|
+| Débit d'un joueur à pied (4,3 m/s) | **45 kbit/s**, vingt fois sous la limite |
+| Débit en vol à 72 km/h | 200 kbit/s |
+| À l'arrivée dans un lieu | jusqu'à 8 Mbit/s, pendant une douzaine de secondes, environ 7,5 Mo |
+| Images par seconde (Radeon Pro 5500M, 1280 × 720, vue de 12 chunks) | 430 à 670 sans synchro verticale |
+| Place sur le SSD | recette 163 Go, horizon 0,6 Go |
+
+### Les choix
+
+- **La Terre est le monde n° 7** (`terre::GLOBE`). La mini-planète reste le n° 6.
+- **Près du joueur, le monde reste plat dans le moteur** ; la caméra lui donne la forme exacte de la grille à cet endroit. L'horizon, lui, est dessiné sur la vraie boule.
+- **Six faces côte à côte** dans l'axe X. Au-delà d'une arête, les cubes montrent ceux de la face voisine ; un bloc posé s'écrit sur sa vraie face et sur chaque copie. Le joueur change de face 32 blocs plus loin, sans le sentir.
+- **Les tuiles d'horizon ont 64 × 64 cases**, sur 18 niveaux : les 9 premiers sont calculés d'avance, les autres à la demande. Chaque sommet glisse vers la tuile plus grosse avec la distance, donc rien ne saute.
+- **L'heure est celle du soleil** : midi arrive à Greenwich puis file vers l'ouest. `/heure midi` veut dire midi là où l'on est.
+- **Les portails** : depuis un pays, on arrive à son vrai endroit, Fujiyoshida au pied du Fuji, le bord sud du Grand Canyon, Zermatt. Depuis la Terre, le sceau d'un pays mène à ce pays, d'où que l'on parte. Le sceau de la Terre se fait avec une boussole, de l'akagane et de la terre.
+- **La naissance** sans lieu choisi se fait sur une terre basse et tempérée, toujours la même pour une partie.
+
+### Les limites connues
+
+- Deux joueurs de part et d'autre d'une arête, chacun sur sa face, ne se voient pas.
+- L'horizon ne montre pas ce que les joueurs bâtissent, ni les grottes.
+- Pas de météo ni de créatures sur la Terre : c'est pour les étapes suivantes.

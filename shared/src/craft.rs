@@ -1118,6 +1118,7 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["FAF", "AHA", "FAF"], &[('F', FEATHER), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_USA, 1);
     add(v, &["RAR", "AHA", "RAR"], &[('R', VOLT_DUST), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_JAPON, 1);
     add(v, &["SAS", "AHA", "SAS"], &[('S', STRING), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_SUISSE, 1);
+    add(v, &["TAT", "AHA", "TAT"], &[('T', DIRT as Id), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_TERRE, 1);
     add(v, &["SSS", "SIS", "SSS"], &[('S', crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE) as Id), ('I', IRON_INGOT)], crate::hoiban::JISHAKU as Id, 1);
     // Le palais de Ryugu (D15b) : quatre eclats en carre, neuf, huit autour d'une teinture noire ; la lanterne.
     square(v, RYUGU_KAKERA, b(RYUGU), 1);

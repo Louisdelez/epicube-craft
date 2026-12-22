@@ -31,6 +31,8 @@ pub const NATION: Nation = Nation {
     mot: "suisse",
     nom: "Suisse",
     avec_article: "la Suisse",
+    // Zermatt, au pied du Cervin.
+    foyer: (46.0207, 7.7491),
     sceau: crate::portail::SCEAU_SUISSE,
     voile: crate::portail::VOILE_SUISSE,
     couleurs: [0xC8102E, 0xE8586A, 0xFFFFFF],

@@ -791,3 +791,62 @@ fn les_betes_suisses_passent_les_deux_portails() {
         }
     }
 }
+
+/// Lot S7 du plan de la Terre : le portail d'un pays mene a ce pays sur la Terre, sur son vrai sol, et ramene ; le sceau
+/// d'un autre pays, pose la-bas, mene a cet autre pays. Sans la recette, l'essai ne dit rien.
+#[test]
+fn le_portail_de_la_terre_mene_au_pays_et_ramene() {
+    use shared::planete::{globe, source};
+    use shared::terre::GLOBE;
+    if !crate::planete::prete() {
+        return;
+    }
+    let mut srv = lab();
+    let b = ici();
+    let _rx = joueur(&mut srv, 1, dedans(&b));
+    cadre(&mut srv, &b);
+    assert!(sceau(&mut srv, 1, pt::SCEAU_TERRE, &b));
+    assert_eq!(voiles(&srv, &b), vec![Some(GLOBE); 6]);
+    srv.preparer_passage(dedans(&b));
+    assert_eq!(srv.dim, JAPON);
+    srv.franchir(1);
+    assert_eq!(srv.clients[&1].dim, GLOBE);
+    let j = srv.portails.jumeau(&b).unwrap();
+    srv.enter(GLOBE);
+    assert!(srv.debout(&j, JAPON));
+    // Au Japon de la Terre, pose sur le vrai sol.
+    let (lat, lon) = globe::latlon_de(j.o[0] as f64, j.o[2] as f64);
+    let foyer = terre::nation(JAPON).unwrap().foyer;
+    assert!((lat - foyer.0).abs() < 0.02 && (lon - foyer.1).abs() < 0.02, "{lat} {lon}");
+    let sol = source::source().unwrap().sol(j.case(1, 0, 0)[0], j.case(1, 0, 0)[2]).0;
+    assert!((j.o[1] - sol).abs() <= 1 && sol > 400, "le seuil en {}, le sol en {sol}", j.o[1]);
+    let p = srv.clients[&1].pos;
+    assert!((0..3).all(|k| (p[k] - j.o[k] as f64).abs() < 4.0), "{p:?} pres de {:?}", j.o);
+    // Le retour ramene au meme portail.
+    srv.franchir(1);
+    assert_eq!(srv.clients[&1].dim, JAPON);
+    srv.enter(JAPON);
+    assert!(srv.debout(&b, GLOBE));
+    assert_eq!((srv.portails.len(), srv.portails.jumeau(&j)), (1, Some(b)));
+    // Les paires de la Terre se relisent : ses adresses sont grandes.
+    let mut relues = Paires::default();
+    for l in srv.portails.texte().lines() {
+        assert_eq!(l.split_whitespace().count(), 14);
+        relues.lier(b, j);
+    }
+    assert_eq!(relues.texte(), srv.portails.texte());
+    // Sur la Terre, le meme cadre s'ouvre vers les USA, et mene chez eux.
+    srv.franchir(1);
+    srv.enter(GLOBE);
+    assert!(sceau(&mut srv, 1, pt::SCEAU_TERRE, &j), "le sceau de la Terre, sur la Terre, ne fait rien");
+    assert!(srv.debout(&j, JAPON));
+    assert!(sceau(&mut srv, 1, pt::SCEAU_USA, &j));
+    srv.clients.get_mut(&1).unwrap().pos = dedans(&j);
+    srv.franchir(1);
+    assert_eq!(srv.clients[&1].dim, USA);
+    let u = srv.portails.jumeau(&j).unwrap();
+    srv.enter(USA);
+    assert!(srv.debout(&u, GLOBE));
+    srv.enter(JAPON);
+    assert!(voiles(&srv, &b).iter().all(|v| v.is_none()), "l'ancien jumeau s'est eteint");
+}

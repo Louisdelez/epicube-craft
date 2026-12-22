@@ -17,6 +17,13 @@
 //   planete-prep controle         les points de controle
 //   planete-prep manifeste        empreintes, credits, lecture seule ; verifie-recette relit tout
 //
+// Et l'horizon du jeu (docs/plan-terre/04-terre-nue.md) :
+//
+//   planete-prep coins            la rotation du cube qui met ses coins en mer (lot S1 ; deja figee dans globe.rs)
+//   planete-prep horizon          les niveaux grossiers de l'horizon (lot D11), dans horizon/v1
+//   planete-prep espace lat lon km image.png    la Terre vue de l'espace, faite de ces niveaux seuls
+//   planete-prep colonnes         le terrain du jeu : points de controle, et temps
+//
 // Pour regarder : point, carte, raccords, coupe, sonde, cotes, compare, entete.
 //
 // Les donnees vivent sous EPICUBE_PLANETE (par defaut "/Volumes/Gdisk 500to/planete") et la copie de securite
@@ -25,11 +32,13 @@
 
 mod analyse;
 mod carte;
+mod coins;
 mod controle;
 mod couverture;
 mod distance;
 mod fautes;
 mod gebco;
+mod horizon;
 mod inventaire;
 mod jeux;
 mod lacs;
@@ -43,6 +52,9 @@ mod sonde;
 mod telecharge;
 mod tiff;
 mod verifie;
+
+#[allow(dead_code)]
+mod planete;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -140,8 +152,12 @@ fn main() {
         "cotes" => sonde::cotes(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "coupe" => sonde::coupe(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "petits" => petits::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "horizon" => horizon::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "espace" => horizon::espace(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "colonnes" => horizon::colonnes(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "point" => controle::point(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "carte" => carte::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "coins" => coins::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "controle" => controle::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "fautes" => fautes::lance(&dossiers),
         "raccords" => controle::raccords(&dossiers),

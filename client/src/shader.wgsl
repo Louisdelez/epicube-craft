@@ -339,6 +339,12 @@ fn vs_sky(
     var t = tint;
     if (code == DOME_LOW || code == DOME_HIGH) {
         c = vec4<f32>(select(u.zenith.rgb, u.horizon.rgb, code == DOME_LOW), 1.0);
+        // Sur la Terre, `horizon.wgsl` peint l'air lui-meme.
+        if (u.planete.w > 0.5) {
+            var o: VO;
+            o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+            return o;
+        }
         // Sur la planete, la voute suit le haut du joueur.
         if (boule) {
             p = u.plan_x.xyz * pos.x + u.plan_y.xyz * pos.y + u.plan_z.xyz * pos.z;
@@ -348,13 +354,22 @@ fn vs_sky(
         if (code == STAR) {
             let i = tint.r * 255.0 + tint.g * 255.0 * 256.0;
             let tw = 0.75 + 0.25 * sin(u.cam.w * 2.0 + i);
-            c.a = c.a * u.sky.z * tw;
+            // Sur la Terre, planete.z dit combien on est deja dans l'espace : les etoiles y brillent en plein jour.
+            c.a = c.a * max(u.sky.z, u.planete.z * u.planete.w) * tw;
             // Sous l'horizon, l'etoile ne se voit pas.
-            if (select(p.y, dot(p, u.plan_y.xyz), boule) < -0.05 * 95.0) {
+            if (u.planete.w < 0.5 && select(p.y, dot(p, u.plan_y.xyz), boule) < -0.05 * 95.0) {
                 c.a = 0.0;
             }
         } else {
             c.a = c.a * (1.0 - u.sky.w);
+        }
+        // La voute de la Terre tourne autour de l'axe des poles.
+        if (u.planete.w > 0.5) {
+            p = u.plan_x.xyz * p.x + u.plan_y.xyz * p.y + u.plan_z.xyz * p.z;
+            // Sous l'horizon vrai (planete.x : de combien il baisse), rien ne se voit a travers la mer toute proche.
+            if (normalize(p).y < -u.planete.x - 0.12) {
+                c.a = 0.0;
+            }
         }
         t = NEUTRAL;
     }

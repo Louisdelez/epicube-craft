@@ -1143,13 +1143,13 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
             Ok(match code {
                 eop::FPS => vec![n(app.fps.round())],
                 eop::PING => vec![n(app.ping_ms.round())],
-                eop::TIME => vec![n((app.time * 24.0 + 6.0) % 24.0)],
+                eop::TIME => vec![n((app.heure_ici() as f32 * 24.0 + 6.0) % 24.0)],
                 eop::DIMENSION => vec![n(app.dim as f32)],
                 eop::MODE => vec![n(app.mode as f32)],
                 eop::DEBUG => vec![Val::Bool(app.debug)],
                 eop::HEALTH => vec![n(app.hp), Val::Num(app.attr(false, app.me, shared::zokusei::MAX_HEALTH, 20.0))],
                 eop::FOOD => vec![n(app.hunger)],
-                eop::LOOK => vec![n(bearing(app.yaw)), n(app.pitch.to_degrees())],
+                eop::LOOK => vec![n(bearing(app.yaw)), n(app.pitch.to_degrees()), n(app.vrai_nord())],
                 eop::HELD => item_vals(app.inv.get(app.sel).copied().flatten()),
                 eop::OFFHAND => item_vals(app.offhand),
                 eop::ARMOR => {
@@ -1531,7 +1531,7 @@ fn bare(label: &str) -> String {
 }
 
 /// Le cap, en degres : 0 au nord (-Z), 90 a l'est (+X), comme les boussoles.
-fn bearing(yaw: f32) -> f32 {
+pub(crate) fn bearing(yaw: f32) -> f32 {
     yaw.sin().atan2(-yaw.cos()).to_degrees().rem_euclid(360.0)
 }
 

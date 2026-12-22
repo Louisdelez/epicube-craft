@@ -205,7 +205,7 @@ impl Server {
                 }
             }
             // Pendant que l'on attend dans un portail, l'autre cote se prepare.
-            if shared::terre::nation(dim).is_some() {
+            if shared::portail::relie(dim) {
                 for p in attend {
                     self.preparer_passage(p);
                 }

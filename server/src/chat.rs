@@ -276,7 +276,12 @@ impl Server {
                 self.announce(&format!("Difficulté : {}", rules::difficulty_name(d).to_lowercase()), chat::INFO);
                 Ok(String::new())
             }
-            "heure" => self.cmd_time(args),
+            "heure" => {
+                // Sur la Terre, l'heure est celle du lieu : « midi », c'est midi ici.
+                let src = self.source(id);
+                let avance = if shared::terre::globe(src.dim) { shared::planete::globe::latlon_de(src.pos[0], src.pos[2]).1 / 360.0 } else { 0.0 };
+                self.cmd_time(args, avance)
+            }
             "tp" => self.cmd_tp(id, args),
             "donner" => self.cmd_give(id, args),
             "enchanter" => self.cmd_enchant(id, args),

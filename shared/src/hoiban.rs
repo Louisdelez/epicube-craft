@@ -87,6 +87,8 @@ pub fn needle(id: crate::items::Id, (art, plus): (u64, u32), pos: [f64; 3], yaw:
     use crate::items::{HOIBAN, TAMASHII_HOIBAN, WADOKEI};
     match id {
         WADOKEI => Some(if crate::terre::jour(dim) { clock(time) } else { spin(t) }),
+        // Sur la Terre, une boussole montre le vrai nord (lot S3 du plan) ; aimantee, sa pierre.
+        HOIBAN if crate::terre::globe(dim) && lodestone_of(art, plus).is_none() => Some(yaw - crate::planete::globe::nord(pos[0], pos[2])),
         HOIBAN | TAMASHII_HOIBAN => Some(match target(id, art, plus, spawn, death) {
             Some((p, d)) if d == dim => bearing(pos, yaw, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5]),
             _ => spin(t),

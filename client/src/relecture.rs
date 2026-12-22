@@ -742,7 +742,7 @@ pub fn ouvrir(chemin: &Path, depart: u64) -> Result<(Net, Arc<Mutex<Pilote>>, En
     let ctl = pilote.clone();
     let (nom, duree) = (entete.joueur.clone(), entete.duree_ms);
     std::thread::Builder::new().name("relecture-lecture".into()).spawn(move || lire(lecteur, &nom, duree, ctl, in_tx, dec_tx))?;
-    let net = Net { tx: out_tx, rx: in_rx, pong_at: Arc::new(Mutex::new(None)), decoded: Some(dec_rx), why: Arc::new(Mutex::new(None)), rec: Default::default() };
+    let net = Net { tx: out_tx, rx: in_rx, pong_at: Arc::new(Mutex::new(None)), decoded: Some(dec_rx), why: Arc::new(Mutex::new(None)), rec: Default::default(), recus: Default::default() };
     Ok((net, pilote, entete))
 }
 

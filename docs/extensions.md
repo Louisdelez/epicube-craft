@@ -198,6 +198,7 @@ Pour lire ce que voit le joueur :
 | `PlayerPos()` | x, y, z |
 | `Health()`, `Food()` | vie et vie maximale ; faim, de 0 à 20 |
 | `Look()` | cap en degrés (0 nord, 90 est), inclinaison |
+| `North()` | cap du vrai nord : 0 dans les pays ; sur la Terre, la grille n'y est pas alignée |
 | `Held()`, `Offhand()`, `Armor(i)` | l'objet tenu, celui de la main gauche, la pièce d'armure `i` (1 tête, 2 torse, 3 jambes, 4 pieds) : `Name`, `Count`, `Wear` (usure restante), `MaxWear` (0 s'il ne s'use pas), `ID` ; faux si rien |
 | `CountOf(numéro)` | combien le joueur en porte |
 | `FPS()`, `Ping()` | images par seconde, latence en ms |

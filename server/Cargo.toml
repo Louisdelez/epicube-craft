@@ -27,6 +27,9 @@ ureq = { version = "2", features = ["json"] }
 rustc-hash = "2"
 # Ctrl-C arrete proprement le serveur dedie.
 ctrlc = "3"
+# La recette de la Terre (docs/plan-terre/03-recette.md) : ses tuiles et le terrain qu'on en tire.
+planete-recette = { path = "../outils/planete-recette" }
+libm = "0.2"
 
 [dev-dependencies]
 zip = { version = "2", default-features = false, features = ["deflate"] }

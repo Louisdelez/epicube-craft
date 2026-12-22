@@ -325,7 +325,7 @@ impl World {
         if self.cube_a_portee(k) || self.cubes.demandes.contains(&k) {
             return;
         }
-        let lot: Vec<Cle> = if (0..cube::CUBES_PAYS).contains(&k[1]) {
+        let lot: Vec<Cle> = if (0..cube::CUBES_PAYS).contains(&k[1]) && !shared::terre::globe(self.dim) {
             (0..cube::CUBES_PAYS).map(|cy| [k[0], cy, k[2]]).filter(|c| !self.cube_a_portee(*c) && !self.cubes.demandes.contains(c)).collect()
         } else {
             vec![k]
@@ -372,12 +372,13 @@ impl World {
             Some(c) => c,
             None => self.cube_du_disque(k),
         };
+        let c = if self.copie(k) { self.recopier_les_changes(k, c) } else { c };
         self.toit(k[0], k[2]);
         let top = self.cubes.toits[&(k[0], k[2])].iter().copied().max().unwrap_or(0);
         // Lot C5 : un cube de la hauteur d'un pays (0 a 384, toute la mini-planete) se range dans une colonne de 24 cubes qui
         // commence au cube 0, comme celle d'un pays : le code qui lit `i / 256` comme la hauteur y reste juste. Les
         // autres (un monde sans bornes) dans une colonne qui ne garde que ses cubes.
-        let fenetre = (0..cube::CUBES_PAYS).contains(&k[1]);
+        let fenetre = (0..cube::CUBES_PAYS).contains(&k[1]) && !shared::terre::globe(self.dim);
         let col = self.chunks.entry((k[0], k[2])).or_insert_with(|| SChunk { c: if fenetre { shared::chunk::Chunk::fenetre_vide() } else { shared::chunk::Chunk::vide() }, modified: false, top });
         col.c.poser_cube(k[1], &c);
         // Les circuits et les lieux du cube (comme `ensure` pour une colonne).
@@ -400,6 +401,28 @@ impl World {
         }
     }
 
+    /// La Terre : ce cube est au-dela d'une arete, la copie de ce qu'il y a sur la face voisine. Il ne se sauve pas.
+    fn copie(&self, k: Cle) -> bool {
+        shared::terre::globe(self.dim) && !shared::planete::globe::sur_face(k[0] * 16, k[2] * 16)
+    }
+
+    /// Une copie montre aussi ce que les joueurs ont change dans les vraies cases.
+    fn recopier_les_changes(&mut self, k: Cle, c: Cube) -> Cube {
+        let vraies: Vec<Option<(i32, i32)>> = (0..256).map(|i| shared::planete::globe::bloc(k[0] * 16 + i % 16, k[2] * 16 + i / 16)).collect();
+        let mut cles: Vec<Cle> = vraies.iter().flatten().map(|q| [q.0 >> 4, k[1], q.1 >> 4]).collect();
+        cles.sort_unstable();
+        cles.dedup();
+        cles.retain(|q| self.cubes.changes.contains(q) || self.base().is_some_and(|b| b.place(q).is_some()));
+        if cles.is_empty() {
+            return c;
+        }
+        let changes: HashMap<Cle, Cube> = cles.into_iter().map(|q| (q, self.chunks.get(&(q[0], q[2])).and_then(|s| s.c.cube(q[1])).unwrap_or_else(|| self.cube_du_disque(q)))).collect();
+        Cube::de(|x, y, z| match vraies[z * 16 + x].and_then(|q| Some((q, changes.get(&[q.0 >> 4, k[1], q.1 >> 4])?))) {
+            Some((q, v)) => v.get((q.0 & 15) as usize, y, (q.1 & 15) as usize),
+            None => c.get(x, y, z),
+        })
+    }
+
     /// Le cube `k` emballe pour le reseau, charge au besoin.
     pub fn octets_cube(&mut self, k: Cle) -> Arc<Vec<u8>> {
         if let Some(e) = self.cubes.emballes.get(&k) {
@@ -416,6 +439,14 @@ impl World {
     pub fn toit(&mut self, cx: i32, cz: i32) -> Arc<[i32; 256]> {
         if let Some(t) = self.cubes.toits.get(&(cx, cz)) {
             return t.clone();
+        }
+        if self.copie([cx, 0, cz]) {
+            let t = Arc::new(std::array::from_fn(|i| {
+                let Some((x, z)) = shared::planete::globe::bloc(cx * 16 + (i % 16) as i32, cz * 16 + (i / 16) as i32) else { return i32::MIN };
+                self.toit(x >> 4, z >> 4)[((z & 15) * 16 + (x & 15)) as usize]
+            }));
+            self.cubes.toits.insert((cx, cz), t);
+            return self.cubes.toits[&(cx, cz)].clone();
         }
         let t = Arc::new(cube::toit_genere(self.dim, self.graine(), cx, cz));
         self.cubes.toits.insert((cx, cz), t.clone());
@@ -467,6 +498,9 @@ impl World {
         }
         let (dim, seed) = (self.dim, self.graine());
         for k in changes {
+            if self.copie(k) {
+                continue;
+            }
             let Some(ici) = self.chunks.get(&(k[0], k[2])).and_then(|c| c.c.cube(k[1])) else { continue };
             let genere = cube::generer(dim, seed, k[0], k[1], k[2]);
             let d = difference(&genere, &ici);

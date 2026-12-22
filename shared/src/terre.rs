@@ -23,6 +23,9 @@ pub const USA: Terre = 4;
 pub const SUISSE: Terre = 5;
 /// La mini-planete d'essai du plan Terre (`docs/plan-terre.md`) : une boule de 150 m de rayon, hors du tirage.
 pub const PLANETE: Terre = 6;
+/// La Terre a 1:1 (`docs/plan-terre/04-terre-nue.md`, `planete::globe`) : ronde, sans plafond ni plancher, son relief vient
+/// des donnees du monde reel, que seul le serveur a. Hors du tirage des pays.
+pub const GLOBE: Terre = 7;
 /// Les mondes que numerote la partie elle-meme (mods, paquets) : a partir d'ici.
 pub const LIBRES: Terre = crate::registre::LIBRE;
 
@@ -172,6 +175,8 @@ pub struct Nation {
     pub pont: Option<(crate::woods::Essence, &'static str)>,
     /// Ce que ses betes de ferme donnent a la main : le lait, la laine (voir `ferme`).
     pub ferme: Option<&'static crate::ferme::Ferme>,
+    /// Ou il est sur la vraie Terre (lot S7 du plan de la Terre) : la latitude et la longitude ou mene son portail.
+    pub foyer: (f64, f64),
 }
 
 impl Nation {
@@ -218,6 +223,7 @@ pub const VIERGE: Nation = Nation {
     lignes: false,
     pont: None,
     ferme: None,
+    foyer: (0.0, 0.0),
 };
 
 /// Les pays du jeu.
@@ -231,6 +237,8 @@ pub static NATIONS: &[Nation] = &[
         voile: crate::portail::VOILE_JAPON,
         couleurs: [0xB8202A, 0xE8505A, 0xFFF4EC],
         pret: true,
+        // Fujiyoshida, au pied du mont Fuji.
+        foyer: (35.4600, 138.8000),
         ..VIERGE
     },
     crate::usa::NATION,
@@ -248,14 +256,30 @@ pub fn sol(d: Terre) -> Option<&'static Sol> {
     match d {
         JAPON => None,
         PLANETE => Some(&crate::planete::mini::SOL),
+        GLOBE => Some(&crate::planete::source::SOL),
         _ => nation(d)?.sol.as_ref(),
     }
 }
 
-/// Ce monde est-il une planete ronde (`planete`) ?
+/// Ce monde est-il la mini-planete, que le shader courbe tout entiere ? La vraie Terre (`globe`) est plate autour du joueur.
 #[inline]
 pub fn planete(d: Terre) -> bool {
     d == PLANETE
+}
+
+/// Ce monde est-il la Terre a 1:1 ?
+#[inline]
+pub fn globe(d: Terre) -> bool {
+    d == GLOBE
+}
+
+/// Jusqu'ou va ce monde en X et en Z, depuis zero. Les six faces de la Terre sont cote a cote : elle va plus loin.
+pub fn bord(d: Terre) -> f64 {
+    if d == GLOBE {
+        crate::planete::globe::PAS as f64 * 6.0
+    } else {
+        crate::WORLD_BORDER
+    }
 }
 
 /// Lot C3 du plan de la Terre : ce monde se charge-t-il cube par cube, sans plafond ni plancher (voir `cube`) ? Les
@@ -263,7 +287,7 @@ pub fn planete(d: Terre) -> bool {
 /// de l'etape 2 (`CUBIQUE_PLANETE`).
 #[inline]
 pub fn cubique(d: Terre) -> bool {
-    d == PLANETE && CUBIQUE_PLANETE
+    (d == PLANETE && CUBIQUE_PLANETE) || d == GLOBE
 }
 
 /// La mini-planete charge-t-elle ses cubes un par un ?
@@ -347,7 +371,8 @@ pub fn fiche(d: Terre) -> Fiche {
         YOMI => SOUTERRAIN,
         TAKAMA => CELESTE,
         // Ni pluie ni nuages : ils tombent a plat, et la planete est ronde.
-        PLANETE => Fiche { meteo: false, ..SURFACE },
+        // La Terre aura sa meteo avec son climat (fiche 05).
+        PLANETE | GLOBE => Fiche { meteo: false, ..SURFACE },
         _ if nation(d).is_some() => SURFACE,
         _ => crate::mods::with_terre(d, TerreDef::fiche).unwrap_or(SURFACE),
     }
@@ -396,7 +421,7 @@ pub fn echelle(d: Terre) -> i32 {
 
 /// Ce monde existe-t-il dans la partie ?
 pub fn existe(d: Terre) -> bool {
-    d <= TAKAMA || d == PLANETE || nation(d).is_some() || crate::mods::with_terre(d, |_| ()).is_some()
+    d <= TAKAMA || d == PLANETE || d == GLOBE || nation(d).is_some() || crate::mods::with_terre(d, |_| ()).is_some()
 }
 
 /// Les mondes de la partie : ceux du Japon, les autres pays, puis ceux des mods.
@@ -410,6 +435,7 @@ pub fn nom(d: Terre) -> String {
         YOMI => "Yomi".into(),
         TAKAMA => "Takamagahara".into(),
         PLANETE => "Mini-planète".into(),
+        GLOBE => "Terre".into(),
         _ => match nation(d) {
             Some(n) => n.nom.into(),
             None => crate::mods::with_terre(d, |t| t.name.clone()).unwrap_or_else(|| "ce monde".into()),
@@ -423,6 +449,7 @@ pub fn nom_long(d: Terre) -> String {
         YOMI => "Yomi, le pays des morts".into(),
         TAKAMA => "Takamagahara, la plaine céleste".into(),
         PLANETE => "la mini-planète".into(),
+        GLOBE => "la Terre".into(),
         _ => nation(d).map_or_else(|| nom(d), |n| n.avec_article.into()),
     }
 }
@@ -434,6 +461,7 @@ pub fn mot(d: Terre) -> String {
         YOMI => "yomi".into(),
         TAKAMA => "takama".into(),
         PLANETE => "planete".into(),
+        GLOBE => "terre".into(),
         _ => match nation(d) {
             Some(n) => n.mot.into(),
             None => crate::mods::with_terre(d, |t| t.key.clone()).unwrap_or_else(|| d.to_string()),
@@ -448,6 +476,7 @@ pub fn du_mot(mot: &str) -> Option<Terre> {
         "yomi" | "the_nether" => Some(YOMI),
         "takama" | "takamagahara" | "the_end" => Some(TAKAMA),
         "planete" | "miniplanete" | "mini-planete" => Some(PLANETE),
+        "terre" | "earth" => Some(GLOBE),
         _ => depart(mot).or_else(|| crate::mods::content().terres.iter().find(|t| t.key == mot).map(|t| t.id)),
     }
 }

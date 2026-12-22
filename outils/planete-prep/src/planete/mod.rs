@@ -1,0 +1,7 @@
+//! La grille de la Terre, telle que le jeu l'a (`shared/src/planete`).
+#[path = "../../../../shared/src/planete/globe.rs"]
+pub mod globe;
+#[path = "../../../../shared/src/planete/grille.rs"]
+pub mod grille;
+#[path = "../../../../shared/src/planete/horizon.rs"]
+pub mod horizon;

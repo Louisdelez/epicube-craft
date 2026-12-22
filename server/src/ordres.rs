@@ -604,6 +604,27 @@ impl Server {
     pub(crate) fn cmd_tp(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
         let coordish = |w: &str| w.starts_with('~') || w.starts_with('^') || w.parse::<f64>().is_ok();
         let src = self.source(id);
+        // Lot S3 du plan de la Terre : /tp <latitude> <longitude>, d'ou que l'on soit, pose sur la Terre.
+        let gps = match args {
+            [a, b] => crate::planete::lire_gps(a, b).map(|g| (None, g)),
+            [q, a, b] if !coordish(q) => crate::planete::lire_gps(a, b).map(|g| (Some(*q), g)),
+            _ => None,
+        };
+        if let Some((qui, (lat, lon))) = gps {
+            let qui = self.entities(id, qui)?;
+            let mut n = 0;
+            for e in &qui {
+                if let Ent::Player(p) = e {
+                    self.sur_terre(*p, lat, lon)?;
+                    n += 1;
+                }
+            }
+            if n == 0 {
+                return Err("Seul un joueur va sur la Terre par ses coordonnées GPS".into());
+            }
+            self.ordres.value = Some(n);
+            return Ok(format!("{} : {}", self.ent_names(&qui), shared::planete::globe::ecrit(lat, lon)));
+        }
         let (who, rest): (Vec<Ent>, &[&str]) = match args.len() {
             1 => (self.entities(id, None)?, args),
             3 if args.iter().all(|w| coordish(w)) => (self.entities(id, None)?, args),
@@ -618,7 +639,7 @@ impl Server {
             return Ok(format!("{} téléporté(s) vers {}", self.ent_names(&who), self.ent_name(dest)));
         }
         let to = self.pos3(&src, rest.get(..3).ok_or("/tp <cibles> <x y z> [lacet tangage]")?)?;
-        let b = shared::WORLD_BORDER - 1.0;
+        let b = shared::terre::bord(src.dim) - 1.0;
         if to[0].abs() > b || to[2].abs() > b || !(-20_000_000.0..=20_000_000.0).contains(&to[1]) {
             return Err("Ces coordonnées sont hors du monde".into());
         }
@@ -756,9 +777,10 @@ impl Server {
     /// /heure [fixer] <moment|duree> ; /heure ajouter <duree> ; /heure lire journee|temps|jour (TimeCommand) : un jour
     /// dure 24 000 ticks et commence a 6 h ; les durees s'ecrivent `20`, `20t`, `5s`, `2d`, ou `12h` (une heure du
     /// jour).
-    pub(crate) fn cmd_time(&mut self, args: &[&str]) -> Result<String, String> {
+    pub(crate) fn cmd_time(&mut self, args: &[&str], avance: f64) -> Result<String, String> {
         let day_ticks = 24000.0;
-        let daytime = (self.time * day_ticks).round() as i64;
+        // `avance` : de combien l'heure du lieu devance celle du serveur, en jours (0 dans un pays).
+        let daytime = ((self.time + avance).rem_euclid(1.0) * day_ticks).round() as i64;
         let op = cmd::plain(args[0]);
         let (op, w) = match op.as_str() {
             "fixer" | "set" | "ajouter" | "add" | "lire" | "query" => (op, args.get(1).copied()),
@@ -797,12 +819,13 @@ impl Server {
         if target >= day_ticks as i64 {
             self.day += (target / day_ticks as i64) as u64;
         }
-        self.time = (target as f64 / day_ticks).rem_euclid(1.0);
+        self.time = (target as f64 / day_ticks - avance).rem_euclid(1.0);
         self.world.time = self.time;
         self.dire_l_heure();
-        let t = (self.time * day_ticks).round() as i64;
+        let ici = (self.time + avance).rem_euclid(1.0);
+        let t = (ici * day_ticks).round() as i64;
         self.ordres.value = Some(t as i32);
-        let hour = (self.time * 24.0 + 6.0) % 24.0;
+        let hour = (ici * 24.0 + 6.0) % 24.0;
         Ok(format!("Heure : {t} ({:02}h{:02})", hour.floor() as u32, ((hour.fract() * 60.0) as u32).min(59)))
     }
 

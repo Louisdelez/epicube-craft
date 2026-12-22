@@ -1349,6 +1349,26 @@ impl World {
     }
 
     pub fn set(&mut self, p: [i32; 3], b: blocks::B, m: u8) -> bool {
+        // La Terre, pres d'une arete : la case s'ecrit sur sa face, et partout ou les voisines la montrent.
+        if shared::terre::globe(self.dim) && shared::planete::globe::pres_du_bord(p[0] >> 4, p[2] >> 4, shared::planete::globe::MARGE / 16) {
+            use shared::planete::globe;
+            let Some((x, z)) = globe::bloc(p[0], p[2]) else { return false };
+            let vraie = [x, p[1], z];
+            if vraie != p {
+                self.charger_cube(crate::cubes::cle_de(vraie));
+            }
+            let fait = self.set_ici(vraie, b, m);
+            for (x, z) in globe::reflets(x, z) {
+                if self.cube_charge(crate::cubes::cle_de([x, p[1], z])) {
+                    self.set_ici([x, p[1], z], b, m);
+                }
+            }
+            return fait;
+        }
+        self.set_ici(p, b, m)
+    }
+
+    fn set_ici(&mut self, p: [i32; 3], b: blocks::B, m: u8) -> bool {
         // La roche-mere d'un pays (y = 0) ne se change pas ; un monde cubique n'a pas de fond.
         if p[1] < 1 && !self.cubique {
             return false;

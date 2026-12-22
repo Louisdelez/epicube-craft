@@ -4,7 +4,7 @@
 //!
 //! Le jumeau a la meme taille et le meme sens. Il se dresse au meme endroit du monde d'arrivee, sur le sol (ou dans une
 //! salle creusee si l'on part de sous terre, sur un ponton si c'est la mer), et il ne remplace jamais que de l'air et
-//! du terrain intact : devant une construction, il se decale, jusqu'a trente-deux blocs, sinon il se pose au-dessus.
+//! du terrain intact (la Terre a 1:1 : au foyer du pays, voir `portail::en_face`) : devant une construction, il se decale, jusqu'a trente-deux blocs, sinon il se pose au-dessus.
 //!
 //! Ce qui passe passe d'un bloc : le vehicule ou la monture, tous ceux qu'il porte, les betes tenues en laisse, les
 //! compagnons debout a huit pas. Les creatures changent de monde telles quelles, sans etre refaites : rien ne s'oublie.
@@ -140,6 +140,8 @@ struct Intact {
     terre: Terre,
     graine: gen::Seed,
     chunks: HashMap<(i32, i32), shared::chunk::Chunk>,
+    /// Sur la Terre, cube par cube.
+    cubes: HashMap<crate::cubes::Cle, shared::cube::Cube>,
 }
 
 /// Ce dont le sol d'un pays est fait, et ce qui y pousse : terres, roches, minerais, glaces, arbres, plantes, liquides.
@@ -149,22 +151,48 @@ fn du_terrain(b: B) -> bool {
         && (shared::creatif::natural(b)
             || shared::ishi::natural(b)
             || shared::haigoke::replaceable(b)
-            || matches!(b, WATER | LAVA | SLATE | shared::kori::ASSHUKU | shared::kori::AOGORI))
+            || matches!(b, WATER | LAVA | SLATE | SNOW_BLOCK | shared::kori::ASSHUKU | shared::kori::AOGORI))
 }
 
 impl Intact {
     /// Cette case n'a jamais change, et c'est du terrain (ni maison, ni coffre).
     fn terrain(&mut self, p: [i32; 3], b: B) -> bool {
-        if !(0..H as i32).contains(&p[1]) || !du_terrain(b) {
+        if terre::bornes(self.terre).is_some_and(|(bas, haut)| !(bas..haut).contains(&p[1])) || !du_terrain(b) {
             return false;
         }
         let (terre, graine) = (self.terre, self.graine);
+        if terre::globe(terre) {
+            let k = crate::cubes::cle_de(p);
+            let c = self.cubes.entry(k).or_insert_with(|| shared::cube::generer(terre, graine, k[0], k[1], k[2]));
+            return c.get((p[0] & 15) as usize, (p[1] & 15) as usize, (p[2] & 15) as usize).0 == b;
+        }
         let c = self.chunks.entry((p[0] >> 4, p[2] >> 4)).or_insert_with(|| gen::generate(terre, graine, p[0] >> 4, p[2] >> 4));
         c.get((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize) == b
     }
 }
 
+/// La derniere couche pleine de ce monde en (x, z), ou celle de l'eau qui la couvre.
+fn sol_de(graine: gen::Seed, x: i32, z: i32) -> i32 {
+    if terre::globe(graine.terre) {
+        return shared::planete::source::source().map_or(0, |s| s.sol(x, z).0) - 1;
+    }
+    gen::column_pays(graine, x, z).0.max(graine.sea())
+}
+
 impl Server {
+    /// Charge les abords d'un portail, a `r` blocs : ses colonnes, ou les seuls cubes qu'il touche sur la Terre.
+    fn abords(&mut self, b: &Bout, r: i32) {
+        for k in b.chunks(r) {
+            if terre::globe(self.dim) {
+                for cy in (b.o[1] - 4) >> 4..=(b.o[1] + b.h + 4) >> 4 {
+                    self.world.charger_cube([k.0, cy, k.1]);
+                }
+            } else {
+                self.world.ensure(k);
+            }
+        }
+    }
+
     fn bloc(&self, p: [i32; 3]) -> B {
         self.world.get(p).map_or(AIR, |x| x.0)
     }
@@ -201,9 +229,7 @@ impl Server {
 
     /// Ce portail est debout : son cadre tient, et son voile mene a `vers`.
     fn debout(&mut self, b: &Bout, vers: Terre) -> bool {
-        for k in b.chunks(1) {
-            self.world.ensure(k);
-        }
+        self.abords(b, 1);
         b.ouverture().all(|c| pt::mene(self.bloc(c)) == Some(vers)) && self.cadre_autour(b.o) == Some(*b)
     }
 
@@ -214,12 +240,16 @@ impl Server {
             return false;
         }
         // Un portail relie deux pays : il ne s'ouvre ni a Yomi, ni a Takamagahara, ni sur le pays ou l'on est.
-        if terre::nation(self.dim).is_none() {
+        if !pt::relie(self.dim) {
             self.info(id, "Aucun portail ne s'ouvre ici : il faut être dans un pays");
             return true;
         }
+        if terre::globe(vers) && !crate::planete::prete() {
+            self.info(id, "La Terre n'est pas là : ses données (la recette) ne sont pas branchées");
+            return true;
+        }
         if vers == self.dim {
-            self.info(id, "C'est le sceau du pays où vous êtes : il faut celui d'un autre pays");
+            self.info(id, if terre::globe(vers) { "Vous êtes déjà sur la Terre : il faut le sceau d'un pays" } else { "C'est le sceau du pays où vous êtes : il faut celui d'un autre pays" });
             return true;
         }
         // L'ouverture, d'ou que l'on touche la pierre : la case visee, ou celle que borde la pierre.
@@ -254,17 +284,15 @@ impl Server {
 
     /// Remplit l'ouverture du voile de `vers`.
     fn lever(&mut self, b: &Bout, vers: Terre) {
-        let Some(n) = terre::nation(vers) else { return };
+        let Some(voile) = pt::voile_vers(vers) else { return };
         for c in b.ouverture() {
-            self.world.set(c, n.voile, LEVE | b.axe);
+            self.world.set(c, voile, LEVE | b.axe);
         }
     }
 
     /// Le voile de ce portail tombe, s'il mene a `vers`.
     fn eteindre(&mut self, b: &Bout, vers: Terre) {
-        for k in b.chunks(1) {
-            self.world.ensure(k);
-        }
+        self.abords(b, 1);
         for c in b.ouverture() {
             if pt::mene(self.bloc(c)) == Some(vers) {
                 self.world.set(c, AIR, 0);
@@ -306,8 +334,11 @@ impl Server {
     /// monde d'arrivee est actif au retour.
     pub(crate) fn jumeau(&mut self, de: &Bout, vers: Terre) -> Option<Bout> {
         let seed = self.world.graine();
-        let sol = gen::column_pays(seed, de.o[0], de.o[2]).0;
-        let dessous = de.o[1] + de.h < sol;
+        // Sous la mer de la Terre, on n'est pas sous terre.
+        let mer = terre::globe(de.terre) && shared::planete::source::source().is_some_and(|s| s.sol(de.o[0], de.o[2]).1);
+        let sol = if terre::globe(de.terre) { sol_de(seed, de.o[0], de.o[2]) } else { gen::column_pays(seed, de.o[0], de.o[2]).0 };
+        let dessous = de.o[1] + de.h < sol && !mer;
+        let (fond, ici) = (sol - de.o[1], *de);
         let connu = self.portails.jumeau(de).filter(|j| j.terre == vers);
         self.enter(vers);
         if self.dim != vers {
@@ -318,14 +349,21 @@ impl Server {
                 return Some(j);
             }
         }
-        let mut intact = Intact { terre: vers, graine: self.world.graine(), chunks: HashMap::new() };
+        let mut intact = Intact { terre: vers, graine: self.world.graine(), chunks: HashMap::new(), cubes: HashMap::new() };
+        // Vers la Terre et depuis elle, on arrive ailleurs, et les hauteurs n'ont plus rien de commun : sous terre, c'est
+        // la profondeur que l'on garde.
+        let mut de = ici;
+        (de.o[0], de.o[2]) = pt::en_face(ici.terre, vers, ici.o[0], ici.o[2]);
+        if terre::globe(vers) || terre::globe(ici.terre) {
+            de.o[1] = sol_de(intact.graine, de.o[0], de.o[2]) - fond;
+        }
         // A sa place d'avant s'il y tient encore, sinon au plus pres de la case de depart.
         let place = match connu.filter(|j| self.place_libre(j, false, true, &mut intact)) {
             Some(j) => j,
-            None => self.chercher(de, vers, dessous, &mut intact)?,
+            None => self.chercher(&de, vers, dessous, &mut intact)?,
         };
-        self.dresser(&place, de.terre, &mut intact);
-        self.portails.lier(*de, place);
+        self.dresser(&place, ici.terre, &mut intact);
+        self.portails.lier(ici, place);
         Some(place)
     }
 
@@ -339,9 +377,9 @@ impl Server {
             let bord = s.border_in(vers);
             bord.holds(a) && bord.holds(c)
         };
-        let haut = H as i32 - de.h - 2;
+        let (bas, haut) = terre::bornes(vers).map_or((i32::MIN, i32::MAX), |(b, h)| (b + 6, h - de.h - 2));
         // D'abord sur du plat, tout pres ; sinon la ou l'on peut.
-        let plat = |b: &Bout, sol: i32| (-2..=2).all(|k| [-1, b.w / 2, b.w].iter().all(|i| (gen::column_pays(graine, b.case(*i, 0, k)[0], b.case(*i, 0, k)[2]).0.max(graine.sea()) - sol).abs() <= 1));
+        let plat = |b: &Bout, sol: i32| (-2..=2).all(|k| [-1, b.w / 2, b.w].iter().all(|i| (sol_de(graine, b.case(*i, 0, k)[0], b.case(*i, 0, k)[2]) - sol).abs() <= 1));
         for (passe, &(dx, dz)) in [true, false].into_iter().flat_map(|p| autour.iter().map(move |a| (p, a))) {
             if passe && (dessous || dx * dx + dz * dz > 100) {
                 continue;
@@ -349,8 +387,8 @@ impl Server {
             let mut b = Bout { terre: vers, o: [de.o[0] + dx, 0, de.o[2] + dz], ..*de };
             let m = b.case(b.w / 2, 0, 0);
             // Sous terre, a la meme hauteur ; sinon sur le sol, ou sur l'eau.
-            let sol = gen::column_pays(graine, m[0], m[2]).0.max(graine.sea());
-            b.o[1] = if dessous { de.o[1].min(sol - de.h - 4).max(6) } else { sol + 1 }.min(haut);
+            let sol = sol_de(graine, m[0], m[2]);
+            b.o[1] = if dessous { de.o[1].min(sol - de.h - 4).max(bas) } else { sol + 1 }.min(haut);
             if passe && !plat(&b, sol) {
                 continue;
             }
@@ -362,10 +400,17 @@ impl Server {
         let mut mieux: Option<Bout> = None;
         for &(dx, dz) in autour.iter().filter(|(x, z)| x % 4 == 0 && z % 4 == 0) {
             let mut b = Bout { terre: vers, o: [de.o[0] + dx, 0, de.o[2] + dz], ..*de };
-            for k in b.chunks(2) {
-                self.world.ensure(k);
-            }
-            let top = (-1..=b.w).flat_map(|i| (-1..=1).map(move |k| (i, k))).filter_map(|(i, k)| self.top_solid_any(b.case(i, 0, k)[0], b.case(i, 0, k)[2])).max().unwrap_or(graine.sea());
+            let cases: Vec<[i32; 3]> = (-1..=b.w).flat_map(|i| (-1..=1).map(move |k| b.case(i, 0, k))).collect();
+            let top = if terre::globe(vers) {
+                // Le toit de la colonne compte aussi ce qu'on y a bati.
+                cases.iter().map(|c| self.world.toit(c[0] >> 4, c[2] >> 4)[((c[2] & 15) * 16 + (c[0] & 15)) as usize]).max()
+            } else {
+                for k in b.chunks(2) {
+                    self.world.ensure(k);
+                }
+                cases.iter().filter_map(|c| self.top_solid_any(c[0], c[2])).max()
+            };
+            let top = top.unwrap_or(graine.sea());
             b.o[1] = top + 2;
             if b.o[1] <= haut && dans(self, &b) && mieux.is_none_or(|m| b.o[1] < m.o[1]) {
                 mieux = Some(b);
@@ -377,12 +422,10 @@ impl Server {
     /// Le portail tient-il en `b` sans rien remplacer que de l'air et du terrain intact ? `sec` : dans une salle creusee,
     /// aucun liquide ne doit toucher ses abords. `refaire` : c'est sa place d'avant, ce qui reste de lui ne gene pas.
     fn place_libre(&mut self, b: &Bout, sec: bool, refaire: bool, intact: &mut Intact) -> bool {
-        if b.o[1] < 2 || b.o[1] + b.h + 1 >= H as i32 {
+        if terre::bornes(b.terre).is_some_and(|(bas, haut)| b.o[1] < bas + 2 || b.o[1] + b.h + 1 >= haut) {
             return false;
         }
-        for k in b.chunks(3) {
-            self.world.ensure(k);
-        }
+        self.abords(b, 3);
         // Pas dans un village ni un donjon : leurs blocs sont intacts, mais ce n'est pas du terrain.
         let (p, q) = (b.case(-2, -2, -2), b.case(b.w + 1, b.h + 1, 2));
         let touche = |x: &shared::haichi::Placed| (0..3).all(|k| x.lo[k] <= q[k] && x.hi[k] >= p[k]);
@@ -477,12 +520,21 @@ impl Server {
     /// fond.
     pub(crate) fn preparer_passage(&mut self, pos: [f64; 3]) {
         let Some((b, vers)) = self.dans_un_voile(Vec3::from(pos)) else { return };
-        let j = self.portails.jumeau(&b).filter(|j| j.terre == vers).unwrap_or(b);
+        let j = self.portails.jumeau(&b).filter(|j| j.terre == vers);
         let ici = self.dim;
         self.enter(vers);
         if self.dim == vers {
+            let (x, z) = j.map_or_else(|| pt::en_face(b.terre, vers, b.o[0], b.o[2]), |j| (j.o[0], j.o[2]));
+            let (cx, cz) = (x >> 4, z >> 4);
+            if terre::globe(vers) {
+                self.world.ranger_cubes();
+                let cy = j.map_or_else(|| sol_de(self.world.graine(), x, z), |j| j.o[1]) >> 4;
+                for k in (-4..=4).flat_map(|x| (-4..=4).flat_map(move |z| (-1..=1).map(move |y| [cx + x, cy + y, cz + z]))) {
+                    self.world.demander_cube(k);
+                }
+                return self.enter(ici);
+            }
             self.world.take_generated();
-            let (cx, cz) = (j.o[0] >> 4, j.o[2] >> 4);
             for k in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (cx + x, cz + z))) {
                 if !self.world.at_hand(k) {
                     self.world.ask(k);
@@ -497,7 +549,7 @@ impl Server {
         self.oublier_les_paires_brisees();
         for dim in self.opened() {
             let frais = self.ouverts.remove(&dim);
-            if terre::nation(dim).is_none() {
+            if !pt::relie(dim) {
                 continue;
             }
             let realm = if dim == self.dim { Some((&self.world, &self.mobs, &self.drops)) } else { self.parked.get(&dim).map(|r| (&r.world, &r.mobs, &r.drops)) };

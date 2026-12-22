@@ -23,6 +23,8 @@ func init() {
 			x0, y0 := math.Floor((w-bw)/2), 2.0
 			cx := math.Floor(w / 2)
 			cap, _ := client.Look()
+			// Le cap depuis le vrai nord : sur la Terre, la grille n'y est pas alignée.
+			cap = math.Mod(cap-client.North()+360, 360)
 			// On voit 140 degrés de part et d'autre ; tout pâlit vers les bords.
 			const span = 140.0
 			ppd := bw / span

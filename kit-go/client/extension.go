@@ -42,6 +42,12 @@ func Look() (heading, pitch float64) {
 	return epicube.At(v, 0).Float(), epicube.At(v, 1).Float()
 }
 
+// North rend le cap du vrai nord, en degrés : 0 dans les pays, dont le nord est vers -Z ; sur la Terre, la grille n'y
+// est pas alignée. Le cap depuis le vrai nord est donc Look() - North().
+func North() float64 {
+	return epicube.At(call(epicube.OpELook), 2).Float()
+}
+
 // PlayerPos rend la position exacte du joueur.
 func PlayerPos() (x, y, z float64) {
 	v := call(epicube.OpEPlayerPos)

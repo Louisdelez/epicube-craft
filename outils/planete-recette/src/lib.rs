@@ -9,11 +9,11 @@
 
 mod lecture;
 pub mod rivieres;
+pub mod terrain;
 pub use lecture::{nom, Glace, Lac, Point, Recette, LAC};
 
 use std::fs::File;
 use std::io;
-use std::os::unix::fs::FileExt;
 use std::path::Path;
 
 const MAGIE: &[u8; 4] = b"EPT1";
@@ -32,10 +32,20 @@ pub trait Valeur: Copy + PartialEq + Default + Send + Sync + 'static {
     fn de_i16(_: i16) -> Self {
         Self::default()
     }
+    /// `n` valeurs rangees par poids d'octet : tous les octets faibles, puis les suivants.
+    fn de_plans(d: Vec<u8>, n: usize) -> Vec<Self> {
+        let mut c = [0u8; 8];
+        (0..n)
+            .map(|i| {
+                (0..Self::TAILLE).for_each(|k| c[k] = d[k * n + i]);
+                Self::lire(&c)
+            })
+            .collect()
+    }
 }
 
 macro_rules! valeur {
-    ($t:ty, $s:expr) => {
+    ($t:ty, $s:expr $(, $plans:item)?) => {
         impl Valeur for $t {
             const SORTE: u8 = $s;
             const TAILLE: usize = std::mem::size_of::<$t>();
@@ -45,12 +55,18 @@ macro_rules! valeur {
             fn lire(b: &[u8]) -> Self {
                 Self::from_le_bytes(b[..Self::TAILLE].try_into().unwrap())
             }
+            $($plans)?
         }
     };
 }
-valeur!(u8, 1);
+valeur!(u8, 1, fn de_plans(d: Vec<u8>, _: usize) -> Vec<u8> { d });
 valeur!(u16, 2);
-valeur!(u32, 4);
+valeur!(u32, 4, fn de_plans(d: Vec<u8>, n: usize) -> Vec<u32> {
+    let (a, r) = d.split_at(n);
+    let (b, r) = r.split_at(n);
+    let (c, e) = r.split_at(n);
+    a.iter().zip(b).zip(c).zip(e).map(|(((a, b), c), e)| u32::from_le_bytes([*a, *b, *c, *e])).collect()
+});
 impl Valeur for i16 {
     const SORTE: u8 = 3;
     const TAILLE: usize = 2;
@@ -142,29 +158,52 @@ fn decoder<V: Valeur>(b: &[u8], l: usize, n: usize) -> io::Result<Vec<V>> {
     if codage == UNI {
         return if corps.len() == V::TAILLE { Ok(vec![V::lire(corps); n]) } else { Err(casse("bloc uni mal forme")) };
     }
-    let d = zstd::bulk::decompress(corps, n * V::TAILLE.max(3))?;
+    // Chaque fil garde son decodeur : en refaire un par bloc coute autant que de decoder.
+    thread_local!(static DECODEUR: std::cell::RefCell<Option<zstd::bulk::Decompressor<'static>>> = const { std::cell::RefCell::new(None) });
+    let d = DECODEUR.with_borrow_mut(|z| -> io::Result<Vec<u8>> {
+        if z.is_none() {
+            *z = Some(zstd::bulk::Decompressor::new()?);
+        }
+        z.as_mut().unwrap().decompress(corps, n * V::TAILLE.max(3))
+    })?;
     match codage {
         PLAN | MEDIAN if V::SORTE == i16::SORTE && d.len() >= n => {
             let mut grands = d[n..].chunks_exact(2);
+            // Les ecarts d'abord, puis chaque rangee depuis celle du dessus.
             let mut r = vec![0i16; n];
-            for i in 0..n {
-                let z = match d[i] {
+            for (r, z) in r.iter_mut().zip(&d) {
+                let z = match z {
                     255 => grands.next().map(|c| u16::from_le_bytes([c[0], c[1]])).ok_or_else(|| casse("bloc coupe"))?,
-                    z => z as u16,
+                    z => *z as u16,
                 };
-                r[i] = predire(&r, l, i, codage).wrapping_add((z >> 1) as i16 ^ -((z & 1) as i16));
+                *r = (z >> 1) as i16 ^ -((z & 1) as i16);
+            }
+            for i in 1..l.min(n) {
+                r[i] = r[i].wrapping_add(r[i - 1]);
+            }
+            for y in 1..n / l {
+                let (avant, reste) = r.split_at_mut(y * l);
+                let (haut, ligne) = (&avant[(y - 1) * l..], &mut reste[..l]);
+                ligne[0] = ligne[0].wrapping_add(haut[0]);
+                let (mut g, mut coin) = (ligne[0], haut[0]);
+                for (v, &h) in ligne[1..].iter_mut().zip(&haut[1..]) {
+                    let plan = g.wrapping_add(h).wrapping_sub(coin);
+                    let p = if codage == PLAN {
+                        plan
+                    } else if coin >= g.max(h) {
+                        g.min(h)
+                    } else if coin <= g.min(h) {
+                        g.max(h)
+                    } else {
+                        plan
+                    };
+                    *v = v.wrapping_add(p);
+                    (g, coin) = (*v, h);
+                }
             }
             Ok(r.into_iter().map(V::de_i16).collect())
         }
-        OCTETS if d.len() == n * V::TAILLE => {
-            let mut c = [0u8; 8];
-            Ok((0..n)
-                .map(|i| {
-                    (0..V::TAILLE).for_each(|k| c[k] = d[k * n + i]);
-                    V::lire(&c)
-                })
-                .collect())
-        }
+        OCTETS if d.len() == n * V::TAILLE => Ok(V::de_plans(d, n)),
         _ => Err(casse("codage de bloc inconnu")),
     }
 }
@@ -211,6 +250,23 @@ fn assembler<V: Valeur>(blocs: &[Vec<u8>], largeur: usize, hauteur: usize, bloc:
     o
 }
 
+/// Lit a une place du fichier, sans deplacer celle des autres fils.
+fn lire_a(f: &File, b: &mut [u8], place: u64) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::FileExt::read_exact_at(f, b, place);
+    #[cfg(windows)]
+    {
+        let mut n = 0;
+        while n < b.len() {
+            match std::os::windows::fs::FileExt::seek_read(f, &mut b[n..], place + n as u64)? {
+                0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+                k => n += k,
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Une tuile ouverte : son en-tete en memoire, ses blocs lus a la demande.
 #[derive(Debug)]
 pub struct Tuile {
@@ -226,14 +282,14 @@ impl Tuile {
     pub fn ouvrir(chemin: &Path) -> io::Result<Tuile> {
         let f = File::open(chemin)?;
         let mut t = [0u8; TETE];
-        f.read_exact_at(&mut t, 0)?;
+        lire_a(&f, &mut t, 0)?;
         let n = |k: usize| u32::from_le_bytes(t[k..k + 4].try_into().unwrap()) as usize;
         let (largeur, hauteur, bloc) = (n(8), n(12), n(16));
         if &t[..4] != MAGIE || largeur == 0 || hauteur == 0 || bloc == 0 || largeur > 1 << 20 || hauteur > 1 << 20 {
             return Err(casse("pas une tuile de la recette"));
         }
         let mut p = vec![0u8; (largeur.div_ceil(bloc) * hauteur.div_ceil(bloc) + 1) * 8];
-        f.read_exact_at(&mut p, TETE as u64)?;
+        lire_a(&f, &mut p, TETE as u64)?;
         let places: Vec<u64> = p.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
         if places.windows(2).any(|w| w[0] > w[1]) || places.last() != Some(&f.metadata()?.len()) {
             return Err(casse("tuile coupee"));
@@ -256,7 +312,7 @@ impl Tuile {
         }
         let k = by * self.colonnes() + bx;
         let mut b = vec![0u8; (self.places[k + 1] - self.places[k]) as usize];
-        self.f.read_exact_at(&mut b, self.places[k])?;
+        lire_a(&self.f, &mut b, self.places[k])?;
         let (l, h) = self.taille(bx, by);
         decoder(&b, l, l * h)
     }

@@ -58,7 +58,7 @@ fn inside(m: (f32, f32), x: f32, y: f32, size: f32) -> bool {
 
 /// Case en creux : bord sombre en haut a gauche.
 /// G21 : les lignes de l'ecran F3 que l'on peut regler (F3 + F6) : leur nom et le debut de leur texte.
-pub(crate) const DEBUG_ENTRIES: [(&str, &str); 21] = [
+pub(crate) const DEBUG_ENTRIES: [(&str, &str); 24] = [
     ("Images par seconde", "Epicube Craft"),
     ("Rendu", "Rendu :"),
     ("Chunks affichés", "Chunks :"),
@@ -80,6 +80,9 @@ pub(crate) const DEBUG_ENTRIES: [(&str, &str); 21] = [
     ("Objet tenu", "Tenu :"),
     ("Effets", "Effets :"),
     ("Bloc visé", "Bloc visé :"),
+    ("Débit du réseau", "Réseau :"),
+    ("Position GPS", "GPS :"),
+    ("Cap et soleil", "Cap :"),
 ];
 /// Chaque ligne : 0 avec F3, 1 toujours, 2 jamais.
 pub(crate) const DEBUG_STATES: [&str; 3] = ["avec F3", "toujours", "jamais"];
@@ -1624,6 +1627,20 @@ impl App {
             format!("Regard : {facing} - lacet {:.1}, tangage {:.1}", self.yaw.to_degrees().rem_euclid(360.0), self.pitch.to_degrees()),
             format!("Lumière : ciel {}, blocs {}", light[0] / 17, light[1] / 17),
         ];
+        // La Terre (lot S3 du plan) : ou l'on est vraiment, l'altitude au-dessus de la mer, le cap depuis le vrai nord.
+        if shared::terre::globe(self.dim) {
+            use shared::planete::globe;
+            let (lat, lon) = globe::latlon_de(p[0], p[2]);
+            let cap = (self.yaw as f64 - globe::nord(p[0], p[2])).to_degrees().rem_euclid(360.0);
+            // Le lacet tourne vers la gauche : le cap, vers l'est.
+            let cap = (360.0 - cap).rem_euclid(360.0);
+            let vents = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"];
+            let h = crate::horizon::Lieu::new(p.into()).heure_ici(self.time as f64) * 24.0 + 6.0;
+            let (gardees, dessinees, attendues) = self.compte_horizon;
+            left.push(format!("GPS : {} - altitude {:.0} m", globe::ecrit(lat, lon), p[1]));
+            left.push(format!("Cap : {:.0}° ({}) - heure du soleil {:02}h{:02}", cap, vents[(cap / 45.0).round() as usize % 8], h as u32 % 24, (h.fract() * 60.0) as u32));
+            left.push(format!("Horizon : {dessinees} tuiles dessinées, {gardees} gardées, {attendues} en route"));
+        }
         match self.dim {
             d if d != shared::terre::YOMI && !shared::terre::vide(d) => {
                 let (ground, _) = gen::column_pays(self.graine(), bx, bz);
@@ -1655,7 +1672,7 @@ impl App {
         left.push(format!("Origine d'affichage : {} {}", self.origin[0], self.origin[1]));
         // La regle `informations_reduites` : ni lieu, ni contree, ni graine (DebugScreenOverlay, reducedDebugInfo).
         if self.reduced() {
-            left.retain(|l| !["XYZ", "Bloc", "Chunk", "Regard", "Lumière", "Biome", "Sous-sol", "Structure", "Contrée", "Graine", "Origine"].iter().any(|k| l.starts_with(k)));
+            left.retain(|l| !["XYZ", "GPS", "Cap", "Bloc", "Chunk", "Regard", "Lumière", "Biome", "Sous-sol", "Structure", "Contrée", "Graine", "Origine"].iter().any(|k| l.starts_with(k)));
         }
 
         let names: Vec<&str> = self.others.values().map(|r| r.name.as_str()).collect();
@@ -1663,6 +1680,7 @@ impl App {
         let mut right = vec![
             format!("Ping : {:.1} ms", self.ping_ms),
             format!("Serveur : {:.1} ticks/s - {:.2} ms par tick", self.server_tps, self.server_mspt),
+            format!("Réseau : {:.0} kbit/s reçus", self.debit()),
             format!("Autres joueurs : {} {}", names.len(), names.join(", ")),
             String::new(),
             format!("Vie {:.0} / 20 - faim {:.0} / 20", self.hp, self.hunger),
@@ -1889,7 +1907,7 @@ impl App {
         let Some(a) = &self.arrivee else { return };
         let (w, h) = (ui.w, ui.h);
         let rgb = |c: u32, k: f32| [(c >> 16 & 255) as f32 / 255.0 * k, (c >> 8 & 255) as f32 / 255.0 * k, (c & 255) as f32 / 255.0 * k];
-        let c = shared::terre::nation(a.terre).map_or(0x181420, |n| n.couleurs[0]);
+        let c = shared::portail::couleurs(a.terre).map_or(0x181420, |c| c[0]);
         let [r, g, b] = rgb(c, 0.22);
         ui.rect(0.0, 0.0, w, h, [r, g, b, a.voile()]);
         let k = a.nom();
@@ -1901,10 +1919,10 @@ impl App {
         let (x, y) = (((w - Ui::text_width(&nom, gros)) / 2.0).floor(), (h * 0.36).floor());
         ui.text(x + gros * 0.5, y + gros * 0.5, gros, &nom, [0.0, 0.0, 0.0, 0.6 * k]);
         ui.text(x, y, gros, &nom, [1.0, 1.0, 1.0, k]);
-        if let Some(n) = shared::terre::nation(a.terre) {
+        if let Some(couleurs) = shared::portail::couleurs(a.terre) {
             // Un filet aux couleurs du pays, qui se deplie sous son nom.
             let l = Ui::text_width(&nom, gros) * 0.6 * (a.t / 0.8).min(1.0);
-            let [r, g, b] = rgb(n.couleurs[1], 1.0);
+            let [r, g, b] = rgb(couleurs[1], 1.0);
             ui.rect((w - l) / 2.0, y + gros * 9.5, l, (s * 1.5).max(1.0), [r, g, b, k]);
         }
     }

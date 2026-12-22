@@ -12,6 +12,7 @@ mod invitations;
 mod assets;
 mod panorama;
 mod relight;
+mod horizon;
 mod lointain;
 mod lointain_disque;
 mod lumiere;
@@ -2330,6 +2331,10 @@ pub struct App {
     pub fenetre: i32,
     /// Les toits des colonnes d'un monde cubique (voir `shared::cube`), en coordonnees locales, recus avant leurs cubes.
     toits: HashMap<(i32, i32), Arc<[i32; 256]>>,
+    /// L'horizon de la Terre : tuiles gardees, dessinees, attendues (l'ecran de mise au point).
+    compte_horizon: (usize, usize, usize),
+    /// (l'heure, les octets recus) des dernieres dix secondes, un point par seconde.
+    recus: std::collections::VecDeque<(f32, u64)>,
     /// Lot C5 : l'heure (`clock`) du dernier cube arrive dans chaque colonne. Ses 24 cubes arrivent l'un apres l'autre :
     /// elle n'est maillee qu'une fois le calme revenu, pas a chaque cube.
     calme: HashMap<(i32, i32), f32>,
@@ -2867,6 +2872,8 @@ impl App {
             origin: [0, 0],
             fenetre: 0,
             toits: HashMap::new(),
+            compte_horizon: (0, 0, 0),
+            recus: Default::default(),
             calme: HashMap::new(),
             rebasing: false,
             step_n: 0,
@@ -3317,7 +3324,7 @@ impl App {
                     self.pos = self.loc(spawn);
                     self.time = time as f32;
                     self.joined = true;
-                    if shared::terre::nation(dim).is_some() {
+                    if shared::portail::relie(dim) {
                         self.arrivee = Some(Arrivee::new(dim, false));
                     }
                     demarrage::note("accueilli par le serveur");
@@ -3404,6 +3411,11 @@ impl App {
                         col.poser_cube(cy, &cube);
                         self.relever(key);
                         self.cube_change(key);
+                    }
+                }
+                ServerMsg::Horizon { list } => {
+                    if let Some(h) = gfx.horizon.as_mut() {
+                        h.recevoir(list);
                     }
                 }
                 ServerMsg::CubesOublies { list } => {
@@ -4139,12 +4151,24 @@ impl App {
                 ServerMsg::Dimension { dim, pos } => {
                     // Nouveau monde, ou nouvelle origine d'affichage : on oublie tout ce qui etait charge.
                     let arrived = dim != self.dim;
+                    // La Terre : le serveur nous passe d'une face a la voisine ; le regard et l'elan tournent avec la grille.
+                    let mut elan = Vec3::ZERO;
+                    if !arrived && shared::terre::globe(dim) {
+                        elan = self.vel;
+                        let avant = glam::DVec3::from(self.abs(self.pos));
+                        if shared::planete::globe::face_de_x(avant.x) != shared::planete::globe::face_de_x(pos[0]) {
+                            if let Some(t) = shared::planete::globe::traverser(avant, 0.0) {
+                                elan = (t.m * elan.as_dvec3()).as_vec3();
+                                self.yaw = t.lacet(self.yaw as f64) as f32;
+                            }
+                        }
+                    }
                     self.dim = dim;
                     self.world.planete = shared::terre::planete(dim);
                     self.set_origin(pos);
                     self.rebasing = false;
                     self.pos = self.loc(pos);
-                    self.vel = Vec3::ZERO;
+                    self.vel = elan;
                     shared::fils::jeter((std::mem::take(&mut self.world.chunks), std::mem::take(&mut self.light)));
                     self.banners.clear();
                     self.signs.clear();
@@ -4193,7 +4217,7 @@ impl App {
                         audio::play("gong", 0.9);
                         audio::arrivee();
                         self.arrivee = Some(Arrivee::new(dim, true));
-                        if shared::terre::nation(dim).is_none() {
+                        if !shared::portail::relie(dim) {
                             self.info = Some((format!("Vous entrez dans {}", shared::terre::nom_long(dim)), 4.0));
                         }
                     }
@@ -4479,10 +4503,58 @@ impl App {
         Vec3::new((p[0] - self.origin[0] as f64) as f32, (p[1] - self.fenetre as f64) as f32, (p[2] - self.origin[1] as f64) as f32)
     }
 
+    /// Lot S6 : tous les cubes que traverse la surface de cette colonne sont charges ; l'horizon peut s'y effacer.
+    fn surface_la(&self, k: (i32, i32)) -> bool {
+        let (Some(t), Some(c)) = (self.toits.get(&k), self.world.chunks.get(&k)) else { return false };
+        let (bas, haut) = t.iter().fold((i32::MAX, i32::MIN), |(a, b), h| (a.min(*h), b.max(*h)));
+        bas >= 0 && haut < H as i32 && (bas / 16..=haut / 16).all(|y| c.presents.get(y as usize) == Some(&true))
+    }
+
+    /// La couleur moyenne (celle des cartes) et la tuile de chaque matiere du terrain, dans l'ordre de `planete_recette::terrain::Matiere`.
+    fn matieres_de_la_terre(eau: u8) -> [[f32; 4]; 8] {
+        use shared::blocks::*;
+        // L'eau, telle qu'on la voit de loin au-dessus d'un fond profond (`fs_trans`) : translucide sur du sombre, ou
+        // assombrie par la profondeur.
+        let a = ezu::opacite_de_l_eau();
+        // Les derniers facteurs : l'ecart mesure a l'ecran avec les vrais blocs.
+        let fond = [(0.3, 1.24), (0.5, 1.09), (0.62, 1.03)].map(|(f, k): (f32, f32)| if eau > 1 { 0.35 + 0.65 * f } else { (a + (1.0 - a) * f) * k });
+        [WATER, WATER, STONE, DIRT, SAND, GRAVEL, SNOW_BLOCK, shared::kori::ASSHUKU].map(|b| {
+            let c = ezu::color(b).map(|v| v as f32 / 255.0);
+            let c = if b == WATER { [c[0] * fond[0], c[1] * fond[1], c[2] * fond[2]] } else { c };
+            [c[0], c[1], c[2], tile(b, 0, 2) as f32]
+        })
+    }
+
+    /// Le debit recu du serveur, en kbit/s, moyenne sur dix secondes.
+    fn debit(&self) -> f32 {
+        match (self.recus.front(), self.recus.back()) {
+            (Some(a), Some(b)) if b.0 > a.0 => (b.1 - a.1) as f32 * 8.0 / 1000.0 / (b.0 - a.0),
+            _ => 0.0,
+        }
+    }
+
+    /// Le cap du vrai nord dans la grille, en degres : 0 dans les pays, ou le nord est vers -Z.
+    fn vrai_nord(&self) -> f32 {
+        if !shared::terre::globe(self.dim) {
+            return 0.0;
+        }
+        let p = self.abs(self.pos);
+        extensions::bearing(shared::planete::globe::nord(p[0], p[2]) as f32)
+    }
+
+    /// L'heure du jour ici : sur la Terre, celle du soleil a cette longitude.
+    fn heure_ici(&self) -> f64 {
+        if shared::terre::globe(self.dim) {
+            horizon::Lieu::new(self.abs(self.pos).into()).heure_ici(self.time as f64)
+        } else {
+            self.time as f64
+        }
+    }
+
     /// Position locale -> position du monde.
     /// Ce que lisent les aiguilles des hōi-ban et du wadokei.
     fn dials(&self) -> ui::Dials {
-        ui::Dials { pos: self.abs(self.pos), yaw: self.yaw as f64, dim: self.dim, spawn: self.bearings.0, death: self.bearings.1, rive: self.rive, time: self.time as f64, t: self.clock as f64 }
+        ui::Dials { pos: self.abs(self.pos), yaw: self.yaw as f64, dim: self.dim, spawn: self.bearings.0, death: self.bearings.1, rive: self.rive, time: self.heure_ici(), t: self.clock as f64 }
     }
 
     pub fn abs(&self, p: Vec3) -> [f64; 3] {
@@ -8846,6 +8918,9 @@ impl App {
         // La planete (lot P4 du plan Terre) : le jeu reste dans son monde plat ; la camera est posee a sa place sur la
         // boule, et son regard tourne comme le monde plat s'y courbe. Le haut est celui du joueur, loin du centre.
         let boule = shared::terre::planete(self.dim);
+        // La Terre (lot S6) : autour du joueur, le monde plat garde la forme de la grille ici (`s`, presque une rotation) ;
+        // le regard, l'horizon et le ciel sont dans le repere droit du joueur.
+        let lieu = shared::terre::globe(self.dim).then(|| horizon::Lieu::new(self.abs(eye).into()));
         let (eye_g, dir_g, right_g, up_g, haut, repere) = if boule {
             use shared::planete::mini;
             let p = eye.as_dvec3();
@@ -8868,11 +8943,23 @@ impl App {
             _ => haut,
         };
         let view = Mat4::look_to_rh(eye_g, dir_g, Quat::from_axis_angle(dir_g, roll) * up_hint);
+        let regard_terre = lieu.map(|l| {
+            let s = l.s.as_mat3();
+            let d = (s * dir).normalize();
+            let h = Quat::from_axis_angle(d, roll) * if pano.is_some() { s * up_hint } else { Vec3::Y };
+            let r = d.cross(h).normalize_or(s * right);
+            [r, r.cross(d), d]
+        });
+        let view = match (&lieu, regard_terre) {
+            (Some(l), Some([_, h, d])) => Mat4::look_to_rh(Vec3::ZERO, d, h) * Mat4::from_mat3(l.s.as_mat3()) * Mat4::from_translation(-eye),
+            _ => view,
+        };
 
         // Ciel : 0 = lever du soleil, 0.25 = midi, 0.5 = coucher, 0.75 = minuit.
         let ang = self.time * std::f32::consts::TAU;
         // Sur la planete, l'heure est celle du lieu : le soleil vu d'ici.
-        let sn = if boule { haut.dot(Vec3::new(ang.cos(), ang.sin(), 0.25).normalize()) } else { ang.sin() };
+        let soleil_terre = lieu.map(|l| (l.axes.transpose() * horizon::Lieu::soleil(self.time as f64)).as_vec3());
+        let sn = if let Some(s) = soleil_terre { s.y } else if boule { haut.dot(Vec3::new(ang.cos(), ang.sin(), 0.25).normalize()) } else { ang.sin() };
         let day = (sn * 3.0 + 0.5).clamp(0.0, 1.0);
         let dusk = 1.0 - (sn.abs() * 4.0).min(1.0);
         // G60 : a la surface, le ciel de jour de la contree (sa temperature, comme Minecraft), lisse sur les contrees
@@ -9010,7 +9097,7 @@ impl App {
             fog_end = fog_end.min(90.0);
         }
         // n° 45 a 54 : le terrain lointain, a la surface : le brouillard recule jusqu'a son bord.
-        let far_on = shared::terre::jour(self.dim) && !boule && st.far_view > st.view && !self.world.chunks.is_empty() && std::env::var("EPICUBE_LOINTAIN").map_or(true, |v| v != "non");
+        let far_on = shared::terre::jour(self.dim) && !boule && lieu.is_none() && st.far_view > st.view && !self.world.chunks.is_empty() && std::env::var("EPICUBE_LOINTAIN").map_or(true, |v| v != "non");
         if far_on {
             let far = st.far_view as f32 * 16.0;
             (fog[3], fog_end) = (fog[3].max(far * 0.45), far - 16.0);
@@ -9018,6 +9105,10 @@ impl App {
         // La mini-planete est chargee entiere : on la voit d'un bout a l'autre, meme de tout en haut.
         if boule {
             (fog[3], fog_end) = (700.0, 1100.0);
+        }
+        // Sur la Terre, l'air voile l'horizon lui-meme (`horizon.wgsl`) ; de pres, il ne se voit pas.
+        if lieu.is_some() {
+            (fog[3], fog_end) = (1.0e6, 2.0e6);
         }
         // Les tempetes d'Amerique ferment la vue ; sous un toit, on y voit plus clair.
         if let Some(v) = temps_ici.vue() {
@@ -9048,6 +9139,36 @@ impl App {
             eye.to_array(),
             proj * view,
         );
+        let vue = lieu.zip(regard_terre).map(|(lieu, regard)| horizon::Vue {
+            lieu,
+            proj,
+            regard,
+            champ: [1.0 / proj.x_axis.x, 1.0 / proj.y_axis.y],
+            oeil_plat: eye,
+            soleil: horizon::Lieu::soleil(self.time as f64),
+            vue: st.view,
+            matieres: Self::matieres_de_la_terre(st.water),
+        });
+        if self.recus.back().is_none_or(|d| self.clock - d.0 >= 1.0 || self.clock < d.0) {
+            if self.recus.back().is_some_and(|d| self.clock < d.0) {
+                self.recus.clear();
+            }
+            self.recus.push_back((self.clock, self.net.recus.load(std::sync::atomic::Ordering::Relaxed)));
+            if self.recus.len() > 11 {
+                self.recus.pop_front();
+            }
+            if std::env::var_os("EPICUBE_DEBIT").is_some() {
+                println!("debit {:.0} kbit/s", self.debit());
+            }
+        }
+        gfx.horizon_frame(vue, |k| self.surface_la(k));
+        if let Some(h) = gfx.horizon.as_mut().filter(|h| h.actif) {
+            let list = h.demandes();
+            if !list.is_empty() {
+                self.net.send(ClientMsg::Horizon { list });
+            }
+            self.compte_horizon = h.compte();
+        }
         prof::mark("scene");
         if blind {
             (fog[3], fog_end) = (0.0, 5.0);
@@ -9091,7 +9212,11 @@ impl App {
         }
         // La lumiere du ciel vient du soleil, ou de la lune la nuit (plus faible) : elle donne au relief, aux reflets de
         // l'eau et aux ombres portees leur direction. Rien dans l'Abime ; a Zenith, un crepuscule fige.
-        let sun_dir = Vec3::new(ang.cos(), ang.sin(), 0.25).normalize();
+        // Sur la Terre, sa direction dans le monde plat d'ici.
+        let sun_dir = match (soleil_terre, &lieu) {
+            (Some(s), Some(l)) => (l.s.inverse().as_mat3() * s).normalize(),
+            _ => Vec3::new(ang.cos(), ang.sin(), 0.25).normalize(),
+        };
         let rise = |d: Vec3| ((d.dot(haut) - 0.02) / 0.25).clamp(0.0, 1.0);
         let (light_dir, light_k) = match self.dim {
             d if shared::terre::jour(d) => {
@@ -9123,6 +9248,14 @@ impl App {
             let snap = Mat4::from_translation(Vec3::new((o.x * half).round() / half - o.x, (o.y * half).round() / half - o.y, 0.0));
             snap * vp
         };
+        // La voute du ciel : tournee avec le joueur sur la mini-planete, autour des poles sur la Terre.
+        let voute = match &lieu {
+            Some(l) => {
+                let m = (l.s.inverse() * l.axes.transpose()).as_mat3();
+                [m.y_axis, m.x_axis, m.z_axis]
+            }
+            None => repere,
+        };
         let rich = gfx.rich;
         let shadows = if shadow_side > 0 && rich { 0.8 * light_k } else { 0.0 };
         let u = Uniforms {
@@ -9148,14 +9281,14 @@ impl App {
             // image) ; ceux construits d'avance au-dela attendent que la camera approche.
             right: [right_g.x, right_g.y, right_g.z, ((fog_end.min(st.cloud_dist as f32 * 16.0) / CLOUD_CELL).ceil() + 1.5) * CLOUD_CELL],
             // w : le terrain lointain se dessine (les chunks qui apparaissent s'y fondent en trame, n° 50).
-            up: [up_g.x, up_g.y, up_g.z, if far_on { 1.0 } else { 0.0 }],
+            up: [up_g.x, up_g.y, up_g.z, if far_on || lieu.is_some() { 1.0 } else { 0.0 }],
             // Les lampes portees sont dans le monde plat ; le shader les compare a des points deja courbes.
             lampes: if boule { [[0.0; 4]; 4] } else { self.lampes_portees(eye) },
-            planete: if boule { [1.0, shared::planete::mini::COTE as f32, shared::planete::mini::PAS as f32, 0.0] } else { [0.0; 4] },
+            planete: if boule { [1.0, shared::planete::mini::COTE as f32, shared::planete::mini::PAS as f32, 0.0] } else if let Some(l) = &lieu { [(1.0 - (1.0 + l.altitude.max(0.0) / 6_371_000.0).powi(-2)).sqrt() as f32, 0.0, ((l.altitude - 12_000.0) / 40_000.0).clamp(0.0, 1.0) as f32, 1.0] } else { [0.0; 4] },
             plan_sun: [sun_dir.x, sun_dir.y, sun_dir.z, 0.0],
-            plan_x: repere[0].extend(0.0).to_array(),
-            plan_y: repere[1].extend(0.0).to_array(),
-            plan_z: repere[2].extend(0.0).to_array(),
+            plan_x: voute[0].extend(0.0).to_array(),
+            plan_y: voute[1].extend(0.0).to_array(),
+            plan_z: voute[2].extend(0.0).to_array(),
             ..Default::default()
         };
         // La passe finale : le soleil a l'ecran (ses rayons), le halo, l'ambiance de la contree, les nuages en volume.
@@ -9164,7 +9297,7 @@ impl App {
             let on_screen = clip.w > 0.0;
             let ndc = clip.truncate() / clip.w.max(1e-4);
             let sun_k = rise(sun_dir) * (1.0 - self.rain);
-            let surface = shared::terre::jour(self.dim) && !boule && !self.underwater && !self.underlava && !self.underpowder;
+            let surface = shared::terre::jour(self.dim) && !boule && lieu.is_none() && !self.underwater && !self.underlava && !self.underpowder;
             let rays = if st.god_rays && surface && on_screen && pano.is_none() { 0.55 * sun_k } else { 0.0 };
             let target = if st.grading { self.grade_target(eye, day, dusk) } else { [1.0, 1.0, 1.0, 1.0, 1.0] };
             let k = 1.0 - (-dt * 1.2).exp();
@@ -10899,7 +11032,7 @@ impl App {
             }
         }
         // Sur la planete, pas de nuages : leur couche est plate.
-        if st.clouds && shared::terre::jour(self.dim) && !shared::terre::planete(self.dim) && !self.underwater && !vol_clouds {
+        if st.clouds && shared::terre::jour(self.dim) && !shared::terre::planete(self.dim) && !shared::terre::globe(self.dim) && !self.underwater && !vol_clouds {
             self.keep_clouds(gfx, eye, fog_end.min(st.cloud_dist as f32 * 16.0), st.cloud_fast);
         } else if self.kept_clouds.take().is_some() {
             gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);

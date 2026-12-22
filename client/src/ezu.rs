@@ -39,11 +39,13 @@ struct State {
     marks: HashMap<u32, Vec<[u8; 4]>>,
     slots: Vec<Option<Slot>>,
     palette: Palette,
+    /// L'opacite moyenne de l'eau (0 a 1), pour l'horizon de la Terre.
+    eau: f32,
     frame: u64,
 }
 
 thread_local! {
-    static STATE: RefCell<State> = RefCell::new(State { maps: HashMap::new(), marks: HashMap::new(), slots: (0..SLOTS).map(|_| None).collect(), palette: Palette::default(), frame: 0 });
+    static STATE: RefCell<State> = RefCell::new(State { maps: HashMap::new(), marks: HashMap::new(), slots: (0..SLOTS).map(|_| None).collect(), palette: Palette::default(), eau: 0.7, frame: 0 });
 }
 
 /// La couleur de chaque bloc sur les cartes : la moyenne du dessus de sa texture (les points opaques).
@@ -74,9 +76,16 @@ pub fn set_palette(img: &Img) {
             palette.insert(b, mean(blocks::tile(b, 0, 2)).or_else(|| mean(blocks::tile(b, 0, 0))).unwrap_or([128; 3]));
         }
     }
+    let tuile = blocks::tile(blocks::WATER, 0, 2);
+    let eau = crate::pages::fixe(tuile).then(|| {
+        let (tx, ty) = ((tuile % 32) as usize * TILE, (tuile / 32) as usize * TILE);
+        let somme: u64 = (0..TILE * TILE).filter_map(|k| img.0.get(((ty + k / TILE) * AT + tx + k % TILE) * 4 + 3)).map(|a| *a as u64).sum();
+        somme as f32 / (TILE * TILE * 255) as f32
+    });
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.palette = palette;
+        s.eau = eau.unwrap_or(s.eau);
         for slot in s.slots.iter_mut().flatten() {
             slot.painted = u32::MAX;
         }
@@ -92,6 +101,11 @@ fn teinte(palette: &mut Palette, b: blocks::B) -> [u8; 3] {
     let c = if b >= shared::registre::PAYS { [2, 0].into_iter().find_map(|f| crate::pages::moyenne(blocks::tile(b, 0, f))) } else { None }.unwrap_or([128; 3]);
     palette.insert(b, c);
     c
+}
+
+/// L'opacite moyenne de l'eau, de 0 a 1.
+pub fn opacite_de_l_eau() -> f32 {
+    STATE.with(|s| s.borrow().eau)
 }
 
 /// La couleur d'un bloc sur les cartes (celle de la mini-carte aussi).

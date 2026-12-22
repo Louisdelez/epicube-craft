@@ -7,7 +7,10 @@
 //!
 //! Plusieurs facons de gonfler le cube existent ; `Projection` les garde toutes pour les mesurer (`mesurer`), et
 //! `PROJECTION` est celle que les mesures ont choisie.
-use glam::DVec3;
+//!
+//! Les fonctions trigonometriques sont celles de `libm`, ecrites en Rust : la meme case tombe au meme endroit sur toutes
+//! les machines (lot S4).
+use glam::{DMat3, DVec3};
 
 /// Une face : son centre (la direction de son milieu), et ses deux axes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,7 +75,12 @@ fn bosse(t: f64) -> f64 {
 /// Pres d'un coin, l'autre pli etire deja la rangee en travers de l'arete (de `etirement`) : la pente l'est d'autant,
 /// pour que l'angle droit tienne jusqu'aux abords du coin.
 fn pente(s: f64) -> f64 {
-    (s * std::f64::consts::FRAC_PI_2).sin() * 0.5 * (1.0 - s.abs().min(1.0).powi(COINS)) * etirement(s)
+    // Les puissances par carres successifs : `powi` peut arrondir autrement d'une machine a l'autre.
+    let mut x = s.abs().min(1.0);
+    for _ in 0..COINS.trailing_zeros() {
+        x *= x;
+    }
+    libm::sin(s * std::f64::consts::FRAC_PI_2) * 0.5 * (1.0 - x) * etirement(s)
 }
 
 /// De combien le pli de l'arete voisine etire, sur l'arete, la rangee qui la traverse au parametre `s`.
@@ -134,7 +142,7 @@ impl Projection {
     fn axe(self, t: f64) -> f64 {
         match self {
             Projection::Gnomonique | Projection::Nowell => t,
-            Projection::Equiangulaire | Projection::Raccordee => (t * std::f64::consts::FRAC_PI_4).tan(),
+            Projection::Equiangulaire | Projection::Raccordee => libm::tan(t * std::f64::consts::FRAC_PI_4),
             Projection::Quadratique => {
                 // S2 : s de 0 a 1, u = (4s² - 1) / 3 au-dela de la moitie, en miroir en deca.
                 let s = (t + 1.0) * 0.5;
@@ -175,9 +183,9 @@ impl Projection {
         let (gu, gv) = (p.dot(fc.u), p.dot(fc.v));
         match self {
             Projection::Gnomonique => (f, gu, gv),
-            Projection::Equiangulaire => (f, gu.atan() / std::f64::consts::FRAC_PI_4, gv.atan() / std::f64::consts::FRAC_PI_4),
+            Projection::Equiangulaire => (f, libm::atan(gu) / std::f64::consts::FRAC_PI_4, libm::atan(gv) / std::f64::consts::FRAC_PI_4),
             Projection::Raccordee => {
-                let (a, b) = deplier(gu.atan() / std::f64::consts::FRAC_PI_4, gv.atan() / std::f64::consts::FRAC_PI_4);
+                let (a, b) = deplier(libm::atan(gu) / std::f64::consts::FRAC_PI_4, libm::atan(gv) / std::f64::consts::FRAC_PI_4);
                 (f, a, b)
             }
             Projection::Quadratique => (f, inverse_quadratique(gu), inverse_quadratique(gv)),
@@ -205,6 +213,45 @@ impl Projection {
                 (f, a, b)
             }
         }
+    }
+}
+
+impl Projection {
+    /// Les parametres d'une direction sur la face `f`, meme au-dela de ses aretes (|a| ou |b| un peu plus grand que 1).
+    /// None si elle en est loin (plus de 15 degres au-dela).
+    pub fn case_sur(self, f: usize, d: DVec3) -> Option<(f64, f64)> {
+        let fc = &FACES[f];
+        let h = d.dot(fc.c);
+        if h <= 0.0 {
+            return None;
+        }
+        let (gu, gv) = (d.dot(fc.u) / h, d.dot(fc.v) / h);
+        if gu.abs() > 1.732 || gv.abs() > 1.732 {
+            return None;
+        }
+        let (a, b) = (libm::atan(gu) / std::f64::consts::FRAC_PI_4, libm::atan(gv) / std::f64::consts::FRAC_PI_4);
+        match self {
+            Projection::Equiangulaire => Some((a, b)),
+            Projection::Raccordee => Some(deplier(a, b)),
+            _ => None,
+        }
+    }
+}
+
+/// Le passage d'une face a l'autre d'un corps (joueur, bete, objet) sorti de la sienne.
+#[derive(Clone, Copy, Debug)]
+pub struct Passage {
+    /// Sa place sur la face ou il entre.
+    pub pos: DVec3,
+    /// Ce que deviennent ses vecteurs (vitesse, regard) d'un monde plat a l'autre.
+    pub m: DMat3,
+}
+
+impl Passage {
+    /// Le lacet (0 vers +Z, un quart de tour vers +X) une fois passe : le regard garde sa direction dans l'espace.
+    pub fn lacet(&self, yaw: f64) -> f64 {
+        let v = self.m * DVec3::new(yaw.sin(), 0.0, yaw.cos());
+        v.x.atan2(v.z)
     }
 }
 

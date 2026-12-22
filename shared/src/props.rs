@@ -1256,6 +1256,7 @@ const ROWS: &[Row] = &[
     (crate::portail::VOILE_JAPON, "voile_du_japon", -1.0, 0.0, 11, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (crate::portail::VOILE_USA, "voile_des_usa", -1.0, 0.0, 11, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (crate::portail::VOILE_SUISSE, "voile_de_la_suisse", -1.0, 0.0, 11, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::portail::VOILE_TERRE, "voile_de_la_terre", -1.0, 0.0, 11, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (crate::kaseki::KASEKI_ITA, "kaseki_ita", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START7 + 0, "sekiei", 0.8, 0.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START7 + 1, "demi_sekiei", 0.8, 0.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
