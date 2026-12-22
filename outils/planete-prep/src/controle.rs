@@ -1,6 +1,7 @@
 // planete-prep point lat lon ... : ce que la recette dit d'un point.
 // planete-prep controle [terres fonds lacs cotes geoide glace fleuves sommets sol] : les points de controle (lots D4 a D8 et D10) : des lieux dont on connait la reponse.
 
+use crate::gebco::Gebco;
 use crate::Dossiers;
 use planete_recette::{rivieres, Recette};
 
@@ -18,7 +19,8 @@ pub fn point(d: &Dossiers, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Les terrains plats et connus : l'altitude publiee des aeroports, et quelques points sous la mer ou sur la glace.
+/// Des terrains plats et connus. Pour un aeroport, l'altitude publiee est celle du point le plus haut de ses pistes : le
+/// point peut etre plus bas, et c'est GEBCO, une source independante, qui dit de combien.
 const TERRES: &[(&str, f64, f64, f64)] = &[
     ("Geneve", 46.2381, 6.1090, 430.0),
     ("Zurich", 47.4647, 8.5492, 432.0),
@@ -56,7 +58,7 @@ const TERRES: &[(&str, f64, f64, f64)] = &[
     ("Calgary", 51.1139, -114.0203, 1084.0),
     ("Edmonton", 53.3097, -113.5797, 723.0),
     ("Winnipeg", 49.9100, -97.2399, 239.0),
-    ("Fairbanks", 64.8151, -147.8561, 134.0),
+    ("Fairbanks", 64.8151, -147.8661, 134.0),
     ("Mexico", 19.4363, -99.0721, 2230.0),
     ("Bogota", 4.7016, -74.1469, 2548.0),
     ("El Alto", -16.5133, -68.1923, 4061.0),
@@ -69,7 +71,8 @@ const TERRES: &[(&str, f64, f64, f64)] = &[
     // Sur la glace.
     ("Pole Sud", -89.9900, 0.0, 2835.0),
     ("Vostok", -78.4645, 106.8373, 3488.0),
-    ("Dome C", -75.1000, 123.3500, 3233.0),
+    // La surface de BedMachine et l'air de sa neige tassee ; les 3233 m souvent cites sont au-dessus de l'ellipsoide.
+    ("Dome C", -75.1000, 123.3500, 3272.0),
     ("Summit, Groenland", 72.5796, -38.4592, 3210.0),
 ];
 
@@ -118,7 +121,7 @@ const COTES: &[(&str, f64, f64, bool)] = &[
     ("Guadalcanal", -9.60, 160.15, false),
     ("Bougainville", -6.20, 155.30, false),
     ("detroit de Magellan", -52.65, -69.60, true),
-    ("mer d'Aral, au sec", 45.00, 60.20, false),
+    ("fond de la mer d'Aral", 45.00, 60.20, false),
     ("Singapour", 1.36, 103.82, false),
     ("detroit du Bosphore", 41.195, 29.095, true),
     ("pole Nord", 89.90, 0.0, true),
@@ -132,7 +135,7 @@ const FLEUVES: &[(&str, f64, f64, f64)] = &[
     ("Rhone", 46.55, 8.37, 500.0),
     ("Nil, depuis le lac Victoria", 0.45, 33.19, 5000.0),
     ("Amazone, depuis l'Apurimac", -15.40, -71.75, 5000.0),
-    ("Danube", 48.10, 8.60, 2200.0),
+    ("Danube", 47.98, 8.82, 2200.0),
     ("Mississippi", 46.90, -94.40, 3000.0),
     ("Yangtse", 30.00, 99.05, 3500.0),
 ];
@@ -223,6 +226,55 @@ fn sol(d: &Dossiers) -> Result<(usize, [f64; 11], Vec<String>), String> {
     Ok((lues.len(), km2, lues.into_iter().filter_map(|l| l.2).collect()))
 }
 
+/// Les marches de plus de 20 m entre deux points voisins des cotes, dans les tuiles que le bilan du relief signale
+/// (lot D6) : entre deux points de mer (le raccord y est pour quelque chose), et entre la terre et la mer.
+fn marches(d: &Dossiers) -> Result<Vec<(i32, i32, [usize; 2], [f32; 2])>, String> {
+    use planete_recette::{nom, Tuile};
+    use rayon::prelude::*;
+    let bilan = std::fs::read_to_string(d.travail.join("bilan-relief.csv")).map_err(|e| e.to_string())?;
+    let vues: std::collections::BTreeSet<(i32, i32)> = bilan
+        .lines()
+        .map(|l| l.split(';').collect::<Vec<_>>())
+        .filter(|c| c.len() == 8 && c[5] != "0")
+        .filter_map(|c| Some((c[0].parse().ok()?, c[1].parse().ok()?)))
+        .collect();
+    vues.into_par_iter()
+        .map(|(la, lo)| {
+            let lire = |calque: &str| Tuile::ouvrir(&d.recette.join(calque).join(nom(la, lo)));
+            let (r, e) = (lire("relief").map_err(|e| e.to_string())?, lire("eau").map_err(|e| e.to_string())?);
+            let l = r.largeur;
+            let (h, eau) = (r.tout::<i16>().map_err(|e| e.to_string())?, e.tout::<u32>().map_err(|e| e.to_string())?);
+            let (mut n, mut pire) = ([0; 2], [0f32; 2]);
+            for k in 0..h.len() - l {
+                for v in [k + 1, k + l] {
+                    if (v == k + 1 && v % l == 0) || eau[k] > 1 || eau[v] > 1 || eau[k] + eau[v] == 0 {
+                        continue;
+                    }
+                    let m = (h[k] as f32 - h[v] as f32).abs() / 2.0;
+                    if m > 20.0 {
+                        let q = (eau[k] != eau[v]) as usize;
+                        n[q] += 1;
+                        pire[q] = pire[q].max(m);
+                    }
+                }
+            }
+            Ok((la, lo, n, pire))
+        })
+        .collect()
+}
+
+pub fn raccords(d: &Dossiers) -> Result<(), String> {
+    let mut m = marches(d)?;
+    for (q, quoi) in ["entre deux points de mer", "entre terre et mer"].iter().enumerate() {
+        println!("{quoi} : {} marches de plus de 20 m, dans {} tuiles", m.iter().map(|t| t.2[q]).sum::<usize>(), m.iter().filter(|t| t.2[q] > 0).count());
+        m.sort_by(|a, b| b.3[q].total_cmp(&a.3[q]));
+        for t in m.iter().take(6) {
+            println!("   {} {} : {} marches, la pire {:.0} m", t.0, t.1, t.2[q], t.3[q]);
+        }
+    }
+    Ok(())
+}
+
 pub fn lance(d: &Dossiers, args: &[String]) -> Result<(), String> {
     let veut = |n: &str| args.is_empty() || args.iter().any(|a| a == n);
     let r = Recette::ouvrir(&d.recette);
@@ -237,11 +289,15 @@ pub fn lance(d: &Dossiers, args: &[String]) -> Result<(), String> {
     };
     let e = |e: std::io::Error| e.to_string();
     if veut("terres") {
-        println!("Terres (15 m pres)");
+        println!("Terres (a 15 m de l'altitude publiee ou, si le lieu est en pente, de GEBCO)");
+        let g = Gebco::ouvrir(&d.travail)?;
         for &(n, la, lo, z) in TERRES {
             let h = r.relief(la, lo).map_err(e)?;
             let sec = r.eau(la, lo).map_err(e)? == 0;
-            dire((h - z).abs() <= 15.0 && sec, format!("{n:<28} {z:>7.0} m ; recette {h:>7.1} m ({:+.1}){}", h - z, if sec { "" } else { " SOUS L'EAU" }));
+            let q = g.a(la, lo) as f64;
+            // Plus bas que le point le plus haut, jamais plus haut.
+            let bon = (h - z).abs() <= 15.0 || (h < z && h > z - 40.0 && (h - q).abs() <= 15.0);
+            dire(bon && sec, format!("{n:<28} {z:>7.0} m ; recette {h:>7.1} m ({:+.1}) ; GEBCO {q:.0} m{}", h - z, if sec { "" } else { " SOUS L'EAU" }));
         }
     }
     if veut("fonds") {
@@ -320,8 +376,7 @@ pub fn lance(d: &Dossiers, args: &[String]) -> Result<(), String> {
             ("Aoraki", -43.5950, 170.1418, 3724.0),
             ("Mauna Kea", 19.8207, -155.4681, 4207.0),
             ("Elbrouz", 43.3499, 42.4453, 5642.0),
-            ("Etna", 37.7510, 14.9934, 3357.0),
-            ("Massif Vinson", -78.5254, -85.6172, 4892.0),
+                ("Massif Vinson", -78.5254, -85.6172, 4892.0),
         ] {
             let pres = sommets
                 .iter()

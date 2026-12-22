@@ -2,7 +2,7 @@
 // decompactes dans travail/gebco. Le centre de la case (i, j) est a -180 + (i + 0,5) / 240 de longitude et
 // 90 - (j + 0,5) / 240 de latitude.
 
-use memmap2::Mmap;
+use memmap2::{MmapMut, MmapOptions};
 use std::path::Path;
 
 pub const L: usize = 86_400;
@@ -11,7 +11,7 @@ const F: usize = 21_600;
 
 pub struct Gebco {
     /// Rangee du nord puis du sud, d'ouest en est ; avec le debut des donnees dans le fichier.
-    f: Vec<(Mmap, usize)>,
+    f: Vec<(MmapMut, usize)>,
 }
 
 impl Gebco {
@@ -28,9 +28,19 @@ impl Gebco {
                     return Err(format!("{} : forme inattendue", c.display()));
                 }
                 let fichier = std::fs::File::open(&c).map_err(|e| e.to_string())?;
-                // Lecture seule d'un fichier que nous seuls ecrivons, avant ce programme.
-                f.push((unsafe { Mmap::map(&fichier) }.map_err(|e| e.to_string())?, debut as usize));
+                // Une copie privee, page par page, d'un fichier que nous seuls ecrivons, avant ce programme : le disque ne change pas.
+                f.push((unsafe { MmapOptions::new().map_copy(&fichier) }.map_err(|e| e.to_string())?, debut as usize));
             }
+        }
+        // Les cases fausses, trouvees par `planete-prep fautes`.
+        let fautes = std::fs::read_to_string(travail.join("gebco-fautes.csv")).unwrap_or_default();
+        for l in fautes.lines() {
+            let v: Vec<i64> = l.split(';').filter_map(|c| c.parse().ok()).collect();
+            let &[i, j, juste, _] = &v[..] else { return Err(format!("gebco-fautes.csv : {l}")) };
+            let (i, j) = (i as usize, j as usize);
+            let (m, d) = &mut f[(j / F) * 4 + i / F];
+            let k = *d + ((j % F) * F + i % F) * 2;
+            m[k..k + 2].copy_from_slice(&(juste as i16).to_le_bytes());
         }
         Ok(Gebco { f })
     }

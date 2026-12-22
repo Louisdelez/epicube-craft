@@ -10,13 +10,14 @@
 //
 //   planete-prep analyse          la hauteur de chaque lac dans GEDTM30
 //   planete-prep couverture       la couverture du sol
+//   planete-prep fautes           les cases fausses de GEBCO
 //   planete-prep relief [s n o e] le relief fusionne et l'eau, partout ou dans une region
 //   planete-prep rivieres         les rivieres
 //   planete-prep petits [nom]     geoide, climat, roches, interieur, glace, lacs, sommets
 //   planete-prep controle         les points de controle
 //   planete-prep manifeste        empreintes, credits, lecture seule ; verifie-recette relit tout
 //
-// Pour regarder : point, carte, coupe, sonde, cotes, compare, entete.
+// Pour regarder : point, carte, raccords, coupe, sonde, cotes, compare, entete.
 //
 // Les donnees vivent sous EPICUBE_PLANETE (par defaut "/Volumes/Gdisk 500to/planete") et la copie de securite
 // du brut sous EPICUBE_PLANETE_ARCHIVE (par defaut "/Volumes/Dev/PlaneteArchive"). Le programme n'ecrit nulle
@@ -27,6 +28,7 @@ mod carte;
 mod controle;
 mod couverture;
 mod distance;
+mod fautes;
 mod gebco;
 mod inventaire;
 mod jeux;
@@ -114,9 +116,9 @@ fn aide() {
          planete-prep verifie      dossiers, place libre, jeux presents dans brut/ (n'ecrit rien)\n  \
          planete-prep inventaire   taille exacte de chaque fichier, lue sur les serveurs sans telecharger\n  \
          planete-prep telecharge   le brut requis vers l'archive, reprenable, verifie (lot D3)\n  \
-         planete-prep analyse, couverture, relief, rivieres, petits, controle, manifeste, verifie-recette\n                            \
+         planete-prep analyse, couverture, fautes, relief, rivieres, petits, controle, manifeste, verifie-recette\n                            \
          la recette, dans cet ordre (lots D4 a D10)\n  \
-         planete-prep point, carte, coupe, sonde, cotes, compare, entete   pour regarder les donnees\n\n\
+         planete-prep point, carte, raccords, coupe, sonde, cotes, compare, entete   pour regarder les donnees\n\n\
          EPICUBE_PLANETE         racine des donnees (defaut : \"{RACINE_DEFAUT}\")\n\
          EPICUBE_PLANETE_ARCHIVE copie de securite du brut (defaut : \"{ARCHIVE_DEFAUT}\")"
     );
@@ -141,6 +143,8 @@ fn main() {
         "point" => controle::point(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "carte" => carte::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "controle" => controle::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "fautes" => fautes::lance(&dossiers),
+        "raccords" => controle::raccords(&dossiers),
         "manifeste" => manifeste::fermer(&dossiers),
         "verifie-recette" => manifeste::verifier(&dossiers),
         "sonde" => sonde::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
