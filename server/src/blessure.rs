@@ -60,6 +60,8 @@ pub(crate) enum Dmg {
     Freeze,
     /// Hors de la bordure, au-dela de sa marge (`outside_border`) : l'armure ne le retient pas.
     Border,
+    /// La chaleur des profondeurs de la Terre : un feu, que l'armure ne retient pas.
+    Chaleur,
     /// Degat sans genre (scripts des modes).
     #[default]
     Generic,
@@ -71,13 +73,13 @@ pub(crate) enum Dmg {
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::InWall | Dmg::Cramming)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::InWall | Dmg::Cramming)
     }
 
     /// La fatigue que coute la blessure (`exhaustion` des damage_type) : 0,1, sauf ce qui vient de soi ou du monde
     /// sans coup porte.
     fn exhaustion(self) -> f64 {
-        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::InWall | Dmg::Cramming) {
+        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::InWall | Dmg::Cramming) {
             0.0
         } else {
             0.1
@@ -94,7 +96,7 @@ impl Dmg {
     }
 
     pub(crate) fn is_fire(self) -> bool {
-        matches!(self, Dmg::Lava | Dmg::InFire | Dmg::OnFire | Dmg::HotFloor)
+        matches!(self, Dmg::Lava | Dmg::InFire | Dmg::OnFire | Dmg::HotFloor | Dmg::Chaleur)
     }
 
     /// Ce qui repousse (les autres genres sont dans `no_knockback`).

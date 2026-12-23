@@ -1635,10 +1635,22 @@ impl App {
             // Le lacet tourne vers la gauche : le cap, vers l'est.
             let cap = (360.0 - cap).rem_euclid(360.0);
             let vents = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"];
-            let h = crate::horizon::Lieu::new(p.into()).heure_ici(self.time as f64) * 24.0 + 6.0;
+            let ciel = self.ciel_terre();
+            let h = self.heure_ici() * 24.0 + 6.0;
+            let (an, mois, jour, tu) = shared::planete::astres::date(ciel.jd);
+            let t = self.temps_ici();
             let (gardees, dessinees, attendues) = self.compte_horizon;
-            left.push(format!("GPS : {} - altitude {:.0} m", globe::ecrit(lat, lon), p[1]));
+            use shared::planete::profondeur;
+            let ici = glam::DVec3::from(p);
+            let w = globe::monde(ici);
+            let (lat, lon) = if globe::au_coeur(p[2]) && w.length() > 1.0 { globe::latlon(w.normalize()) } else { (lat, lon) };
+            let y = profondeur::altitude(ici);
+            left.push(format!("GPS : {} - altitude {y:.0} m", globe::ecrit(lat, lon)));
+            if y < -500.0 {
+                left.push(format!("Profondeurs : {} - {:.0} °C, gravité à {:.0} % de la surface", profondeur::nom(y, 0.0).unwrap_or(""), profondeur::degres(-y), profondeur::gravite_en(ici) * 100.0));
+            }
             left.push(format!("Cap : {:.0}° ({}) - heure du soleil {:02}h{:02}", cap, vents[(cap / 45.0).round() as usize % 8], h as u32 % 24, (h.fract() * 60.0) as u32));
+            left.push(format!("Date : {jour:02}/{mois:02}/{an}, {:02}h{:02} à Greenwich - {:.0} °C, ciel couvert à {:.0} %", tu as u32, (tu.fract() * 60.0) as u32, t.degres, t.nuages * 100.0));
             left.push(format!("Horizon : {dessinees} tuiles dessinées, {gardees} gardées, {attendues} en route"));
         }
         match self.dim {

@@ -49,9 +49,8 @@ fn un_bloc_pose_passe_l_arete() {
     std::fs::create_dir_all(&d).unwrap();
     let mut w = monde(Some(d.clone())).unwrap();
     // Juste au-dela du bord droit de la premiere face, a une hauteur ou il n'y a que de l'air.
-    let ailleurs = (0..64).map(|i| [globe::COTE + 40, 9100, 3_000_000 + i]).find(|p| globe::bloc(p[0], p[2]).is_some_and(|q| globe::reflets(q.0, q.1).contains(&(p[0], p[2])))).unwrap();
-    let q = globe::bloc(ailleurs[0], ailleurs[2]).unwrap();
-    let vrai = [q.0, 9100, q.1];
+    let ailleurs = (0..64).map(|i| [globe::COTE + 40, 9100, 3_000_000 + i]).find(|p| globe::bloc(*p).is_some_and(|q| globe::reflets(q).contains(p))).unwrap();
+    let vrai = globe::bloc(ailleurs).unwrap();
     assert_ne!(vrai, ailleurs);
     w.charger_cube(crate::cubes::cle_de(ailleurs));
     assert!(w.set(ailleurs, blocks::STONE, 0));
@@ -370,5 +369,78 @@ fn temps_d_une_tuile() {
             }
         });
         println!("{nom}, niveau {niveau} : 64 tuiles en {:.1} s", t.elapsed().as_secs_f64());
+    }
+}
+
+/// Les blocs d'une colonne, de cette altitude a celle-la, par bandes : (altitude du haut, bloc).
+fn bandes(lat: f64, lon: f64, de: i32, a: i32, pas: i32) -> Vec<(i32, blocks::B)> {
+    let s = source::source().unwrap();
+    let mut v: Vec<(i32, blocks::B)> = Vec::new();
+    let mut y = de;
+    while y > a {
+        let d = globe::direction_latlon(lat, lon);
+        let p = globe::a_plat(d * globe::rayon(y as f64 + 0.5, globe::mer(d, 0.0))).floor().as_ivec3();
+        let c = s.cube(p.x >> 4, p.y >> 4, p.z >> 4);
+        let b = c.get((p.x & 15) as usize, (p.y & 15) as usize, (p.z & 15) as usize).0;
+        if v.last().is_none_or(|l| l.1 != b) {
+            v.push((y, b));
+        }
+        y -= pas;
+    }
+    v
+}
+
+/// I1 et I2 : la croute des Alpes est bien plus epaisse que celle du Pacifique ; dessous, le manteau, le fer liquide et la
+/// graine sont a leur profondeur.
+#[test]
+fn la_coupe_de_la_terre() {
+    if !prete() {
+        return;
+    }
+    use shared::ishi::{self, block};
+    let haut_de = |v: &[(i32, blocks::B)], f: usize| v.iter().find(|l| l.1 == block(f)).map(|l| l.0).unwrap_or_else(|| panic!("{f} : {v:?}"));
+    let (alpes, pacifique) = (bandes(46.3, 8.0, -5_000, -90_000, 50), bandes(0.0, -140.0, -5_000, -90_000, 50));
+    let (a, p) = (haut_de(&alpes, ishi::PERIDOTITE), haut_de(&pacifique, ishi::PERIDOTITE));
+    println!("le manteau : sous les Alpes a {a} m, sous le Pacifique a {p} m");
+    assert!((-60_000..-35_000).contains(&a) && (-16_000..-9_000).contains(&p));
+    assert!([ishi::GRANITE_GRIS, ishi::GNEISS, ishi::GABBRO].iter().all(|f| alpes.iter().any(|l| l.1 == block(*f))), "{alpes:?}");
+    assert!(pacifique.iter().any(|l| l.1 == blocks::BASALT));
+    let v = bandes(46.3, 8.0, -90_000, -6_371_000, 500);
+    let attendu = [(-90_000, block(ishi::PERIDOTITE)), (-410_000, block(ishi::RINGWOODITE)), (-660_000, block(ishi::BRIDGMANITE)), (-2_891_000, blocks::LAVA), (-5_149_500, block(ishi::FER_DU_NOYAU))];
+    assert_eq!(v.len(), attendu.len(), "{v:?}");
+    for (x, y) in v.iter().zip(attendu) {
+        assert!(x.1 == y.1 && (x.0 - y.0).abs() <= 1000, "{v:?}");
+    }
+    let c = globe::CENTRE;
+    let b = source::source().unwrap().cube(c[0] >> 4, c[1] >> 4, c[2] >> 4).get((c[0] & 15) as usize, (c[1] & 15) as usize, (c[2] & 15) as usize).0;
+    assert_eq!(b, block(ishi::CENTRE_DE_LA_TERRE));
+}
+
+/// I3 : un puits creuse a travers le bord d'une couche se voit des deux cotes, sans bloc oublie.
+#[test]
+fn un_puits_creuse_passe_le_bord_d_une_couche() {
+    let Some(mut w) = monde(None) else { return };
+    for couche in [1, 5, globe::COEUR] {
+        let bord = globe::PLAFONDS[couche];
+        let d = globe::direction_latlon(46.3, 8.0);
+        let (x, z) = globe::colonne_en(d, couche - 1);
+        let (x, z) = (x.floor() as i32, z.floor() as i32);
+        let places: Vec<[i32; 3]> = (-20..20).map(|n| [x, bord - n, z]).collect();
+        for p in &places {
+            w.charger_cube(crate::cubes::cle_de(*p));
+        }
+        for p in &places {
+            assert!(w.set(*p, AIR, 0) || w.get(*p).unwrap().0 == AIR, "couche {couche} : {p:?}");
+        }
+        for p in &places {
+            assert_eq!(w.get(*p).unwrap().0, AIR, "vu d'en haut, couche {couche}");
+            let q = globe::bloc(*p).unwrap();
+            assert_eq!(w.get(q).unwrap().0, AIR, "la vraie case, couche {couche}");
+            // De l'autre couche, on voit le meme trou.
+            for r in globe::reflets(q) {
+                w.charger_cube(crate::cubes::cle_de(r));
+                assert_eq!(w.get(r).unwrap().0, AIR, "vu d'ailleurs, couche {couche} : {q:?} en {r:?}");
+            }
+        }
     }
 }

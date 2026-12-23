@@ -1365,7 +1365,6 @@ impl Server {
         // Comme DaylightDetectorBlock : la lumiere du ciel sur le cadran moins l'assombrissement, ponderee par la
         // hauteur du soleil (l'angle ramene d'un cinquieme vers midi), ou son inverse en mode nuit.
         use std::f64::consts::{PI, TAU};
-        let (darken, angle) = (self.sky_darken() as i32, self.sun_angle());
         let list: Vec<([i32; 3], u8)> = self
             .world
             .signal
@@ -1376,6 +1375,12 @@ impl Server {
             })
             .collect();
         for (p, m) in list {
+            let (darken, angle) = if shared::terre::globe(self.dim) {
+                // Le soleil d'ici : son angle depuis le zenith.
+                (self.sky_darken_en(p) as i32, self.soleil_en(p).clamp(-1.0, 1.0).acos())
+            } else {
+                (self.sky_darken() as i32, self.sun_angle())
+            };
             let mut i = self.light_levels(p, true, 0).0 as i32 - darken;
             // Bit 4 : mode nuit, le cadran donne l'inverse.
             if m & 16 != 0 {

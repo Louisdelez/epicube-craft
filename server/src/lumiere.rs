@@ -287,7 +287,7 @@ impl Server {
     /// La lumiere de l'instant (getMaxLocalRawBrightness : le ciel assombri par l'heure et la pluie) atteint-elle
     /// `need` en `p` ?
     pub(crate) fn bright_now(&self, p: [i32; 3], need: u8) -> bool {
-        let want = need + self.sky_darken();
+        let want = need + self.sky_darken_en(p);
         // n° 120 : a ciel ouvert (l'herbe au soleil, le cas courant), le ciel tombe tout droit suffit : la lumiere
         // des blocs n'est pas cherchee (meme reponse, dans l'autre ordre).
         if want <= 15 && self.sky_straight(p) >= want {
@@ -308,6 +308,31 @@ impl Server {
         let d0 = (self.time.rem_euclid(1.0) - 0.25).rem_euclid(1.0);
         let d1 = 0.5 - (d0 * PI).cos() / 2.0;
         (d0 * 2.0 + d1) / 3.0 * TAU
+    }
+
+    /// Le soleil et la lune de la Terre, en ce moment (le monde actif est la Terre).
+    pub(crate) fn ciel_terre(&self) -> shared::planete::astres::Ciel {
+        shared::planete::astres::maintenant(self.day, self.time)
+    }
+
+    /// La hauteur du soleil sur l'horizon de ce lieu (son sinus) : sur la Terre, chaque lieu a la sienne.
+    pub(crate) fn soleil_en(&self, p: [i32; 3]) -> f64 {
+        if shared::terre::globe(self.dim) {
+            self.ciel_terre().hauteur(shared::planete::globe::direction(p[0] as f64 + 0.5, p[2] as f64 + 0.5))
+        } else {
+            self.sun_angle().cos()
+        }
+    }
+
+    /// L'assombrissement du ciel en ce lieu : `sky_darken`, avec le soleil et le temps d'ici sur la Terre.
+    pub(crate) fn sky_darken_en(&self, p: [i32; 3]) -> u8 {
+        if !shared::terre::globe(self.dim) {
+            return self.sky_darken();
+        }
+        let t = self.temps_terre(p);
+        let d2 = 0.5 + 2.0 * self.soleil_en(p).clamp(-0.25, 0.25);
+        let voile = (1.0 - t.pluie as u8 as f64 * 5.0 / 16.0) * (1.0 - (t.pluie && t.orage) as u8 as f64 * 5.0 / 16.0);
+        ((1.0 - d2 * voile) * 11.0) as u8
     }
 
     pub(crate) fn sky_darken(&self) -> u8 {

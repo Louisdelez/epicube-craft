@@ -119,6 +119,7 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("pousse_lianes", 7, "Les lianes poussent", "Les lianes s'étendent d'elles-mêmes."),
     ("extensions_agissantes", 4, "Extensions qui agissent", "Les extensions des joueurs peuvent trier, poser, pêcher à leur place ; sinon, elles et celles qui trichent sont coupées."),
     ("tempetes_destructrices", 7, "Les tornades cassent les maisons", "En Amérique, une tornade abîme aussi ce que les joueurs ont bâti ; sinon, elle n'arrache que l'herbe et les feuilles."),
+    ("duree_du_jour", 7, "Durée d'un jour", "Les minutes que durent un jour et une nuit : 10 d'ordinaire, 1440 pour le temps réel."),
 ];
 
 /// Une rangee de la page : quoi, ou, et son reglage.

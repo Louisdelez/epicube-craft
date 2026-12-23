@@ -41,6 +41,17 @@ impl Weather {
         ServerMsg::Weather { rain: self.rain, thunder: self.thunder && self.rain }
     }
 
+    /// Un tick du temps force par une commande, sur la Terre : quand il finit, chaque lieu retrouve le sien.
+    fn forcer(&mut self) -> bool {
+        let avant = self.rain;
+        self.clear_t = (self.clear_t - 1).max(0);
+        self.rain_t = (self.rain_t - 1).max(0);
+        self.thunder_t = (self.thunder_t - 1).max(0);
+        self.rain &= self.rain_t > 0;
+        self.thunder &= self.thunder_t > 0;
+        avant != self.rain
+    }
+
     /// Un tick. Vrai si le ciel a change.
     fn avancer(&mut self, rng: &mut Rng) -> bool {
         let before = (self.rain, self.thunder);
@@ -108,11 +119,15 @@ impl Server {
         if !self.rules_weather_cycle() {
             return;
         }
-        if self.weather.avancer(&mut self.rng) {
+        // Sur la Terre, le temps de chaque lieu se calcule (`planete::climat`) ; ne passe ici que celui qu'une commande force.
+        let terre = shared::terre::ciel(self.dim) == shared::terre::GLOBE;
+        if if terre { self.weather.forcer() } else { self.weather.avancer(&mut self.rng) } {
             self.send_weather();
         }
         for (pays, w) in &mut self.ciels {
-            if w.avancer(&mut self.rng) {
+            if *pays == shared::terre::GLOBE {
+                w.forcer();
+            } else if w.avancer(&mut self.rng) {
                 for c in self.clients.values().filter(|c| c.ready && shared::terre::ciel(c.dim) == *pays) {
                     c.send(w.msg());
                 }
@@ -150,8 +165,40 @@ impl Server {
         self.send_weather();
     }
 
+    /// Le temps qu'il fait en ce lieu de la Terre (le monde actif) : celui de son climat, ou celui qu'une commande force.
+    pub(crate) fn temps_terre(&self, p: [i32; 3]) -> shared::planete::climat::Temps {
+        let mut t = shared::planete::climat::temps_ici(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5, &self.ciel_terre());
+        let w = &self.weather;
+        if w.rain {
+            (t.pluie, t.orage, t.nuages) = (true, w.thunder, 1.0);
+        } else if w.clear_t > 0 || !self.rules_weather_cycle() {
+            (t.pluie, t.orage) = (false, false);
+        }
+        t
+    }
+
+    /// Dit a chaque joueur de la Terre le temps qu'il fait chez lui (une fois par seconde).
+    pub(crate) fn dire_le_temps_de_la_terre(&mut self) {
+        let la: Vec<(u32, [f64; 3])> = self.clients.iter().filter(|(_, c)| c.ready && shared::terre::globe(c.dim)).map(|(id, c)| (*id, c.pos)).collect();
+        if la.is_empty() {
+            return;
+        }
+        let ici = self.dim;
+        self.enter(shared::terre::GLOBE);
+        for (id, p) in la {
+            let t = self.temps_terre(p.map(|v| v.floor() as i32));
+            if let Some(c) = self.clients.get(&id) {
+                c.send(ServerMsg::Weather { rain: t.pluie, thunder: t.orage && t.pluie });
+            }
+        }
+        self.enter(ici);
+    }
+
     /// Le climat d'un point de la surface : froid (neige) ou sec (rien ne tombe).
     pub(crate) fn sky_kind(&self, x: i32, y: i32, z: i32) -> Precip {
+        if shared::terre::globe(self.dim) {
+            return if self.temps_terre([x, y, z]).neige { Precip::Snow } else { Precip::Rain };
+        }
         if !shared::terre::meteo(self.dim) {
             return Precip::None;
         }
@@ -160,7 +207,7 @@ impl Server {
 
     /// Ce qui tombe sur le point `p` en ce moment : rien hors de la pluie, sous un toit ou dans un climat sec.
     pub(crate) fn precip_at(&self, p: [i32; 3]) -> Precip {
-        if !self.weather.rain || !shared::terre::meteo(self.dim) {
+        if !shared::terre::meteo(self.dim) || !if shared::terre::globe(self.dim) { self.temps_terre(p).pluie } else { self.weather.rain } {
             return Precip::None;
         }
         let open = self.top_solid_any(p[0], p[2]).is_none_or(|top| top < p[1]);
@@ -185,9 +232,11 @@ impl Server {
         if !shared::terre::meteo(self.dim) {
             return;
         }
+        let terre = shared::terre::globe(self.dim);
         for &key in keys {
             // La foudre, pendant l'orage : une fois sur 100 000 ticks par chunk.
-            if self.weather.rain && self.weather.thunder && self.rng.range(0, 12_500) == 0 && self.rng.range(0, 8) < self.foudroie(key.0 * 16 + 8, key.1 * 16 + 8) {
+            let tonne = if terre { self.rng.range(0, 12_500) == 0 && self.temps_terre([key.0 * 16, 0, key.1 * 16]).orage } else { self.weather.rain && self.weather.thunder && self.rng.range(0, 12_500) == 0 };
+            if tonne && self.rng.range(0, 8) < self.foudroie(key.0 * 16 + 8, key.1 * 16 + 8) {
                 let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
                 if let Some(top) = self.top_solid_any(x, z) {
                     // Un hiraishin a 128 blocs l'attire ; sinon une creature sous le ciel, pres de la colonne.
@@ -214,6 +263,13 @@ impl Server {
             // Sous une couche de neige, c'est la case du dessous qui gele.
             let under = if self.world.get([x, top, z]).is_some_and(|(b, _)| b == blocks::SNOW_LAYER) { top - 1 } else { top };
             let p = [x, under, z];
+            if terre && self.degeler([x, top, z]) {
+                continue;
+            }
+            // La mer ne gele que par grand froid.
+            if terre && under < 0 && self.temps_terre(p).degres > -12.0 {
+                continue;
+            }
             if self.world.get(p) == Some((WATER, 0)) && self.sky_kind(x, under, z) == Precip::Snow && !self.block_lit(p, 10) {
                 let edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], under, z + d[1]]).is_some_and(|(b, _)| b != WATER));
                 if edge {
@@ -223,6 +279,28 @@ impl Server {
             // La neige qui se pose, la pluie qui remplit les kamas.
             self.precipitate(x, top, z);
         }
+    }
+
+    /// Sur la Terre, la neige et la glace d'un hiver fondent au printemps ; celles des glaciers et des cimes, que le terrain
+    /// a de lui-meme, restent. Vrai si le bloc a fondu.
+    fn degeler(&mut self, p: [i32; 3]) -> bool {
+        let Some((b, m)) = self.world.get(p).filter(|(b, _)| matches!(*b, blocks::SNOW_LAYER | blocks::ICE)) else { return false };
+        if self.temps_terre(p).degres < 4.0 {
+            return false;
+        }
+        let Some(s) = shared::planete::source::source() else { return false };
+        let ne = s.cube(p[0] >> 4, p[1] >> 4, p[2] >> 4).get((p[0] & 15) as usize, (p[1] & 15) as usize, (p[2] & 15) as usize);
+        if ne.0 == b {
+            return false;
+        }
+        if b == blocks::ICE {
+            self.world.set(p, WATER, 0);
+        } else if m & 7 > 0 {
+            self.world.set(p, b, m - 1);
+        } else {
+            self.world.set(p, AIR, 0);
+        }
+        true
     }
 
     /// La difficulte locale (DifficultyInstance) : la difficulte (1 a 3) fois 0,75, plus un quart a mesure que le

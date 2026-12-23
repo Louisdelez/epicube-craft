@@ -248,6 +248,18 @@ pub struct Passage {
 }
 
 impl Passage {
+    /// Le lacet et le tangage d'un regard une fois passe, et de combien la tete a l'air de pencher (a redresser doucement) :
+    /// au bord du coeur de la Terre, le haut lui-meme change.
+    pub fn regard(&self, lacet: f64, tangage: f64) -> (f64, f64, f64) {
+        let vise = |y: f64, p: f64| (DVec3::new(y.sin() * p.cos(), p.sin(), y.cos() * p.cos()), DVec3::new(-y.sin() * p.sin(), p.cos(), -y.cos() * p.sin()));
+        let (d, h) = vise(lacet, tangage);
+        let (d, h) = ((self.m * d).normalize(), self.m * h);
+        let (y, p) = (d.x.atan2(d.z), d.y.clamp(-1.0, 1.0).asin());
+        let (_, droit) = vise(y, p);
+        let h = (h - d * h.dot(d)).normalize();
+        (y, p, d.dot(droit.cross(h)).atan2(droit.dot(h)))
+    }
+
     /// Le lacet (0 vers +Z, un quart de tour vers +X) une fois passe : le regard garde sa direction dans l'espace.
     pub fn lacet(&self, yaw: f64) -> f64 {
         let v = self.m * DVec3::new(yaw.sin(), 0.0, yaw.cos());

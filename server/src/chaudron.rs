@@ -74,7 +74,8 @@ impl Server {
         // Une couche de neige n'arrete pas la chute : la case libre est la sienne.
         let on_snow = self.world.get([x, top, z]).is_some_and(|(b, _)| b == SNOW_LAYER);
         let (air, below) = if on_snow { ([x, top, z], [x, top - 1, z]) } else { ([x, top + 1, z], [x, top, z]) };
-        if !self.weather.rain {
+        let tombe = if shared::terre::globe(self.dim) { self.temps_terre(air).pluie } else { self.weather.rain };
+        if !tombe {
             return;
         }
         let max = self.game.get(shared::gamerules::MAX_SNOW_HEIGHT).clamp(0, 8) as u8;

@@ -878,7 +878,7 @@ fn la_terre_ne_tue_pas() {
     let c = srv.clients.get_mut(&1).unwrap();
     (c.mode, c.ready) = (shared::rules::SURVIVAL, true);
     for (nom, lat, lon) in [("le Cervin", 45.9763, 7.7086), ("la mer Morte", 31.5000, 35.4300), ("la vallee de la Mort", 36.2300, -116.8300), ("Tokyo", 35.6900, 139.7500), ("le Dome C", -75.1000, 123.3500)] {
-        srv.sur_terre(1, lat, lon).unwrap();
+        srv.sur_terre(1, lat, lon, None).unwrap();
         for _ in 0..60 {
             srv.tick();
         }
@@ -888,4 +888,49 @@ fn la_terre_ne_tue_pas() {
         assert!(!c.dead && c.hp >= 19.0, "{nom} : {} points, cause {:?}", c.hp, c.pos);
         srv.clients.get_mut(&1).unwrap().hp = 20.0;
     }
+}
+
+/// I4 : au centre de la Terre, un objet lache flotte ; au bord du noyau, il tombe un peu plus vite qu'en surface. Et la
+/// chaleur y tue vite qui n'est pas en mode creatif (decision 13).
+#[test]
+fn au_centre_de_la_terre_on_flotte() {
+    use shared::planete::globe;
+    if !crate::planete::prete() {
+        return;
+    }
+    let mut srv = lab();
+    let _rx = joueur(&mut srv, 1, dedans(&ici()));
+    srv.clients.get_mut(&1).unwrap().mode = shared::rules::CREATIVE;
+    srv.sur_terre(1, 46.3, 8.0, Some(-6_371_000.0)).unwrap();
+    srv.enter(terre::GLOBE);
+    let c = globe::CENTRE;
+    let chute = |srv: &mut Server, p: [i32; 3]| {
+        for i in 0..7 * 7 * 14 {
+            let q = [p[0] + i % 7 - 3, p[1] + i / 49 - 12, p[2] + i / 7 % 7 - 3];
+            srv.world.charger_cube(crate::cubes::cle_de(q));
+            srv.world.set(q, AIR, 0);
+        }
+        srv.drops.clear();
+        srv.spawn_drop(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5), Vec3::ZERO, Stack::new(STONE as shared::items::Id, 1), 100.0);
+        for _ in 0..12 {
+            srv.enter(terre::GLOBE);
+            srv.tick_drops();
+            srv.planete_tick();
+        }
+        p[1] as f64 + 0.5 - srv.drops[0].pos.y
+    };
+    let (x, z) = globe::colonne_de(46.3, 8.0);
+    let (x, z) = (x.floor() as i32, z.floor() as i32);
+    let centre = chute(&mut srv, [c[0], c[1] + 10, c[2]]);
+    let noyau = chute(&mut srv, [x, -2_890_900, z]);
+    let croute = chute(&mut srv, [x, -20_000, z]);
+    assert!(centre.abs() < 0.8, "au centre : {centre}");
+    assert!(noyau > croute * 1.03 && croute > 3.0, "au bord du noyau {noyau}, dans la croute {croute}");
+    // La chaleur.
+    srv.sur_terre(1, 46.3, 8.0, Some(-20_000.0)).unwrap();
+    assert!(srv.chaleur().is_empty(), "rien en mode creatif");
+    srv.clients.get_mut(&1).unwrap().mode = shared::rules::SURVIVAL;
+    assert!(srv.chaleur()[&1] > 4.0);
+    srv.sur_terre(1, 46.3, 8.0, Some(-1_000.0)).unwrap();
+    assert!(srv.chaleur().is_empty(), "rien a mille metres");
 }

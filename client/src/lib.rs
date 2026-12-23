@@ -109,7 +109,7 @@ use shared::mobs as mk;
 use shared::physics::{move_body, step_drop, BlockSource};
 use shared::proto::{ClientMsg, ServerMsg, WindowKind, PROTOCOL_VERSION};
 use shared::util::{fbm2, hash};
-use shared::{DAY_SECONDS, TPS};
+use shared::TPS;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::TryRecvError;
@@ -2066,6 +2066,12 @@ fn push_sky_quad(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32,
     }
 }
 
+/// Les huit phases de la lune, de la pleine a la nouvelle puis a rebours : leurs tuiles, eclairees a droite.
+const PHASES: [shared::blocks::Tile; 8] = [t::MOON, t::MOON_GIBBOUS, t::MOON_QUARTER, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_QUARTER, t::MOON_GIBBOUS];
+/// Le rayon du disque du soleil dessine, sans son halo, et la distance ou il est pose.
+const SOLEIL: f32 = 6.6;
+const ORBITE: f32 = 90.0;
+
 /// Comme `push_sky_quad`, l'image retournee de gauche a droite si `mirror`.
 fn push_sky_quad_m(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32, color: [u8; 4], tile: shared::items::Id, mirror: bool) {
     let start = out.len();
@@ -2730,6 +2736,8 @@ pub struct App {
     name_t: f32,
     // Habillage.
     hurt_t: f32,
+    /// De combien la tete penche encore apres etre entre dans le coeur de la Terre, en radians.
+    penche: f32,
     underwater: bool,
     /// La tete dans la neige poudreuse.
     underpowder: bool,
@@ -2742,6 +2750,8 @@ pub struct App {
     fov: f32,
     view: i32,
     stars: Vec<Vec3>,
+    /// L'horloge du jeu : les secondes ecoulees, quand et a quel jour le serveur a donne l'heure, et les jours par seconde.
+    horloge: (f64, Option<(f64, f64)>, f64),
     /// Aides au developpement (variable EPICUBE_DEMO).
     demo: Option<String>,
     auto_walk: f32,
@@ -3109,6 +3119,7 @@ impl App {
             info: None,
             name_t: 0.0,
             hurt_t: 0.0,
+            penche: 0.0,
             underwater: false,
             underpowder: false,
             underlava: false,
@@ -3117,6 +3128,7 @@ impl App {
             fov: st.fov,
             view: st.view,
             stars,
+            horloge: (0.0, None, 1.0 / shared::DAY_SECONDS),
             demo: std::env::var("EPICUBE_DEMO").ok(),
             auto_walk: 0.0,
         }
@@ -3650,6 +3662,15 @@ impl App {
                     }
                 }
                 ServerMsg::Time { time, day } => {
+                    // Le rythme de l'horloge, d'un message a l'autre ; un saut (une commande, une nuit dormie) n'en dit rien.
+                    let (ici, avant) = (self.horloge.0, self.horloge.1);
+                    if let Some((quand, jours)) = avant.filter(|a| ici - a.0 > 0.5) {
+                        let rythme = (day as f64 + time - jours) / (ici - quand);
+                        if (0.0..1.5 / 60.0).contains(&rythme) {
+                            self.horloge.2 = rythme;
+                        }
+                    }
+                    self.horloge.1 = Some((ici, day as f64 + time));
                     self.time = time as f32;
                     self.day = day;
                 }
@@ -4159,10 +4180,13 @@ impl App {
                     if !arrived && shared::terre::globe(dim) {
                         elan = self.vel;
                         let avant = glam::DVec3::from(self.abs(self.pos));
-                        if shared::planete::globe::face_de_x(avant.x) != shared::planete::globe::face_de_x(pos[0]) {
+                        if shared::planete::globe::piece(avant) != shared::planete::globe::piece(pos.into()) {
                             if let Some(t) = shared::planete::globe::traverser(avant, 0.0) {
                                 elan = (t.m * elan.as_dvec3()).as_vec3();
-                                self.yaw = t.lacet(self.yaw as f64) as f32;
+                                let (y, p, penche) = t.regard(self.yaw as f64, self.pitch as f64);
+                                (self.yaw, self.pitch) = (y as f32, (p as f32).clamp(-1.55, 1.55));
+                                // Au bord du coeur, le haut change : la tete se redresse doucement.
+                                self.penche = if penche.abs() > 0.02 { penche as f32 } else { 0.0 };
                             }
                         }
                     }
@@ -4587,10 +4611,26 @@ impl App {
         extensions::bearing(shared::planete::globe::nord(p[0], p[2]) as f32)
     }
 
+    /// Le soleil et la lune de la Terre, en ce moment.
+    fn ciel_terre(&self) -> shared::planete::astres::Ciel {
+        shared::planete::astres::maintenant(self.day, self.time as f64)
+    }
+
+    /// La force de la gravite en ce point de l'affichage : 1 partout, sauf haut au-dessus de la Terre et dans ses profondeurs.
+    fn pesanteur(&self, p: glam::DVec3) -> f64 {
+        shared::planete::profondeur::pesanteur(self.dim, self.abs(p.as_vec3()).into())
+    }
+
+    /// Le temps qu'il fait la ou l'on est, sur la Terre.
+    fn temps_ici(&self) -> shared::planete::climat::Temps {
+        let p = self.abs(self.pos);
+        shared::planete::climat::temps_ici(p[0], p[1], p[2], &self.ciel_terre())
+    }
+
     /// L'heure du jour ici : sur la Terre, celle du soleil a cette longitude.
     fn heure_ici(&self) -> f64 {
         if shared::terre::globe(self.dim) {
-            horizon::Lieu::new(self.abs(self.pos).into()).heure_ici(self.time as f64)
+            horizon::Lieu::new(self.abs(self.pos).into()).heure_ici(&self.ciel_terre())
         } else {
             self.time as f64
         }
@@ -4943,10 +4983,21 @@ impl App {
         if let Some(&c) = self.sky_cols.get(&(x, z)) {
             return c;
         }
-        let top = self.world.column_top(x, z);
+        // Un monde cubique dit le toit de chaque colonne, meme bien plus haut que ce qu'on a recu.
+        let top = match self.toits.get(&(x >> 4, z >> 4)) {
+            Some(t) => t[((z & 15) * 16 + (x & 15)) as usize].max(-1),
+            None => self.world.column_top(x, z),
+        };
         // Le climat se lit en coordonnees du monde (le client dessine autour de son origine).
         let [ax, _, az] = self.abs_cell([x, 0, z]);
-        let kind = if top < 0 { 0 } else { shared::gen::precip_at(self.graine(), ax, top + 1, az) };
+        let kind = if shared::terre::globe(self.dim) {
+            // Sur la Terre, la temperature de l'instant fait la pluie ou la neige.
+            1 + shared::planete::climat::temps_ici(ax as f64, top as f64 + self.fenetre as f64, az as f64, &self.ciel_terre()).neige as u8
+        } else if top < 0 {
+            0
+        } else {
+            shared::gen::precip_at(self.graine(), ax, top + 1, az)
+        };
         let c = ((top + 1) as f32, kind);
         self.sky_cols.insert((x, z), c);
         c
@@ -7253,7 +7304,7 @@ impl App {
                 } else if self.fx(shared::effects::SLOW_FALLING).is_some() && self.vel.y <= 0.0 {
                     ease(self.vel.y, -9.8, fall_keep.powf(ticks))
                 } else {
-                    ease(self.vel.y, -78.4 * self.my_attr_k(shared::zokusei::GRAVITY), fall_keep.powf(ticks))
+                    ease(self.vel.y, -78.4 * self.my_attr_k(shared::zokusei::GRAVITY) * self.pesanteur(self.pos.as_dvec3()) as f32, fall_keep.powf(ticks))
                 };
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
                 // Le jet d'une funki-ishi porte jusqu'a son sommet, cinq fois la hauteur de l'eau.
@@ -7330,6 +7381,7 @@ impl App {
             }
             // Accroupi, l'ashiba ne porte pas : on descend au travers ; debout, des bottes de cuir tiennent sur la neige
             // poudreuse.
+            let (avant, tombe) = (self.pos.y, self.vel.y < 0.0);
             let r = if self.sneaking {
                 move_body(&shared::physics::Descending(&self.world), &mut self.pos, &mut self.vel, half_w, height, step, dt)
             } else if shared::kori::boots_walk(self.armor.get(3).copied().flatten()) || shared::usa::habits::pied_leger(&self.armor) {
@@ -7337,6 +7389,11 @@ impl App {
             } else {
                 move_body(&self.world, &mut self.pos, &mut self.vel, half_w, height, step, dt)
             };
+            // Pose en pleine roche (une commande vers les profondeurs de la Terre), le corps y reste : la collision le
+            // ferait remonter bloc apres bloc.
+            if tombe && self.pos.y > avant + 0.01 && shared::terre::globe(self.dim) && shared::physics::d::overlaps(&self.world, self.pos.as_dvec3(), half_w as f64, height as f64) {
+                self.pos.y = avant;
+            }
             // Une chute qui fait mal (plus de trois blocs) : le bruit du bloc ou l'on retombe.
             let sol = self.world.block_at(self.pos - Vec3::Y * 0.2);
             let doux = sol == shared::blocks::MOCHI_BLOCK || sol == shared::blocks::SARU || sol == shared::blocks::MIZUAME_BLOCK || shared::dyes::futon_color(sol).is_some();
@@ -7734,22 +7791,50 @@ impl App {
             v.light[3] = if v.color[0] > 127 { gfx::DOME_LOW } else { gfx::DOME_HIGH };
         }
         if celestial {
-            for (i, d) in self.stars.iter().enumerate() {
+            let terre = shared::terre::globe(self.dim);
+            // Les etoiles de la Terre : chacune sa place, son eclat et sa couleur.
+            let vraies = if terre { shared::planete::etoiles::toutes() } else { Vec::new() };
+            let vraies = vraies.iter().map(|e| {
+                let k = 10f64.powf(-0.12 * e.magnitude);
+                let [r, g, b] = e.couleur;
+                (e.dir.as_vec3(), (0.62 * k) as f32, [r, g, b, (420.0 * k).clamp(70.0, 255.0) as u8])
+            });
+            let autres = self.stars.iter().enumerate().take(if terre { 0 } else { usize::MAX }).map(|(i, d)| (*d, 0.18 + (i % 3) as f32 * 0.08, [255; 4]));
+            for (i, (d, taille, teinte)) in autres.chain(vraies).enumerate() {
                 let start = out.len();
-                push_sky_quad(&mut out, Vec3::ZERO, *d, 95.0, 0.18 + (i % 3) as f32 * 0.08, [255, 255, 255, 255], t::WHITE);
+                push_sky_quad(&mut out, Vec3::ZERO, d, 95.0, taille, teinte, t::WHITE);
                 for v in &mut out[start..] {
                     v.light[3] = gfx::STAR;
                     v.tint = [(i % 256) as u8, (i / 256) as u8, 0, 255];
                 }
             }
-            if shared::terre::jour(self.dim) {
+            if shared::terre::globe(self.dim) {
+                // Le shader met chacun a sa place : x et y dans le plan de l'image, z dit lequel.
+                let start = out.len();
+                let mut astre = |z: f32, taille: f32, a: u8, tile| {
+                    let k = out.len();
+                    push_sky_quad(&mut out, Vec3::ZERO, Vec3::X, 0.0, taille, [255, 255, 255, a], tile);
+                    // Le carre est dresse face a +X : sa droite va vers -Y, son haut vers +Z ou -Z ; on le recouche.
+                    for (v, c) in out[k..].iter_mut().zip([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, -1.0], [1.0, 1.0], [-1.0, 1.0f32]]) {
+                        v.pos = [c[0] * taille, c[1] * taille, z];
+                    }
+                };
+                astre(1.0, 11.0, 255, t::SUN);
+                let phase = self.ciel_terre().phase();
+                // Le cote eclaire est toujours celui du soleil : le shader y tourne l'image.
+                astre(2.0, 7.0, if phase == 4 { 255 / 8 } else { 255 }, PHASES[phase]);
+                astre(3.0, SOLEIL / 0.56, 255, t::MOON);
+                for v in &mut out[start..] {
+                    v.light[3] = gfx::ORB;
+                }
+            } else if shared::terre::jour(self.dim) {
                 let start = out.len();
                 let sun = Vec3::new(1.0, 0.0, 0.25).normalize();
                 push_sky_quad(&mut out, Vec3::ZERO, sun, 90.0, 11.0, [255, 255, 255, 255], t::SUN);
                 // La lune et ses huit phases (pleine, gibbeuse, quartier, croissant, nouvelle, puis a rebours,
                 // retournees). La pluie la voile.
                 let phase = (self.day % 8) as usize;
-                let tile = [t::MOON, t::MOON_GIBBOUS, t::MOON_QUARTER, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_QUARTER, t::MOON_GIBBOUS][phase];
+                let tile = PHASES[phase];
                 let a = if phase == 4 { 255 / 8 } else { 255 };
                 push_sky_quad_m(&mut out, Vec3::ZERO, -sun, 90.0, 7.0, [255, 255, 255, a], tile, (1..=3).contains(&phase));
                 for v in &mut out[start..] {
@@ -7786,6 +7871,24 @@ impl App {
                 "texte" => t.text.push_str(arg),
                 "photo" => self.demo_shot = Some(arg.to_string()),
                 "capture" => self.demo_capture = true,
+                // Sur la Terre : `#vers soleil`, `#vers lune`, ou un cap et une hauteur en degres (`#vers 270,10`).
+                "vers" => {
+                    let p = self.abs(self.pos);
+                    let l = horizon::Lieu::new(p.into());
+                    let c = self.ciel_terre();
+                    let astre = |d: glam::DVec3| {
+                        let d = l.axes.transpose() * d;
+                        let d = l.s.inverse() * d;
+                        (d.x.atan2(d.z) as f32, d.normalize().y.asin() as f32)
+                    };
+                    let v: Vec<f64> = arg.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+                    (self.yaw, self.pitch) = match (arg, &v[..]) {
+                        ("soleil", _) => astre(c.vers_le_soleil()),
+                        ("lune", _) => astre(c.vers_la_lune(l.oeil)),
+                        (_, [cap, h]) => ((shared::planete::globe::nord(p[0], p[2]) - cap.to_radians()) as f32, h.to_radians() as f32),
+                        _ => (self.yaw, self.pitch),
+                    };
+                }
                 _ => eprintln!("[demo] geste inconnu : {act}"),
             }
         }
@@ -8360,7 +8463,11 @@ impl App {
         self.remesh(gfx, dt);
         prof::mark("scene");
 
-        self.time = (self.time + dt / DAY_SECONDS as f32).fract();
+        // Au rythme du serveur : la duree du jour s'y regle, l'heure peut y etre figee.
+        self.horloge.0 += dt as f64;
+        let t = self.time + (dt as f64 * self.horloge.2) as f32;
+        self.day += t.floor() as u64;
+        self.time = t.fract();
         self.fps += (1.0 / dt.max(1e-4) - self.fps) * 0.05;
         self.frames.push(dt * 1000.0);
         if self.frames.len() > 120 {
@@ -8517,9 +8624,13 @@ impl App {
             r.swing = (r.swing - dt).max(0.0);
             turn_body(&mut r.body_yaw, r.yaw, r.speed, dt);
         }
+        self.penche *= (-3.0 * dt).exp();
+        let pese = self.pesanteur(self.pos.as_dvec3());
         for d in self.drops.values_mut() {
             d.age += dt;
             step_drop(&self.world, &mut d.pos, &mut d.vel, dt);
+            // Comme sur le serveur : ce que la gravite d'ici n'a pas tire.
+            d.vel.y += (22.0 * (1.0 - pese)) as f32 * dt;
         }
         // Le titre s'efface au bout de ses trois durees (et son sous-titre avec lui) ; la barre, au bout de trois
         // secondes.
@@ -8817,7 +8928,7 @@ impl App {
             } else if p.kind != 1 && p.kind != 4 && p.kind != 15 {
                 // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur selon le projectile.
                 p.vel *= 0.99f32.powf(dt * 20.0);
-                p.vel.y -= items::proj_gravity(p.kind) as f32 * dt;
+                p.vel.y -= items::proj_gravity(p.kind) as f32 * pese as f32 * dt;
             }
             p.pos += p.vel * dt;
         }
@@ -8963,7 +9074,7 @@ impl App {
         };
         // Un coup recu fait pencher la tete un instant.
         let jolt = (self.hurt_t / 0.4).clamp(0.0, 1.0);
-        let roll = ((1.0 - jolt).powi(2) * std::f32::consts::PI).sin() * 0.12 * st.damage_tilt * if jolt > 0.0 { 1.0 } else { 0.0 } + cam_ask.roll;
+        let roll = ((1.0 - jolt).powi(2) * std::f32::consts::PI).sin() * 0.12 * st.damage_tilt * if jolt > 0.0 { 1.0 } else { 0.0 } + cam_ask.roll + self.penche;
         // La planete (lot P4 du plan Terre) : le jeu reste dans son monde plat ; la camera est posee a sa place sur la
         // boule, et son regard tourne comme le monde plat s'y courbe. Le haut est celui du joueur, loin du centre.
         let boule = shared::terre::planete(self.dim);
@@ -9007,10 +9118,17 @@ impl App {
         // Ciel : 0 = lever du soleil, 0.25 = midi, 0.5 = coucher, 0.75 = minuit.
         let ang = self.time * std::f32::consts::TAU;
         // Sur la planete, l'heure est celle du lieu : le soleil vu d'ici.
-        let soleil_terre = lieu.map(|l| (l.axes.transpose() * horizon::Lieu::soleil(self.time as f64)).as_vec3());
-        let sn = if let Some(s) = soleil_terre { s.y } else if boule { haut.dot(Vec3::new(ang.cos(), ang.sin(), 0.25).normalize()) } else { ang.sin() };
-        let day = (sn * 3.0 + 0.5).clamp(0.0, 1.0);
+        let ciel = self.ciel_terre();
+        let soleil_terre = lieu.map(|l| (l.axes.transpose() * ciel.vers_le_soleil()).as_vec3());
+        // De haut, l'horizon baisse : le soleil s'y couche plus tard.
+        let sn = if let (Some(s), Some(l)) = (soleil_terre, &lieu) { (s.y.clamp(-1.0, 1.0).asin() + l.creux() as f32).sin() } else if boule { haut.dot(Vec3::new(ang.cos(), ang.sin(), 0.25).normalize()) } else { ang.sin() };
+        // Les eclipses vues d'ici : la part du soleil que la lune cache (d'apres celle de son diametre), la lune dans l'ombre.
+        let eclipse = lieu.map_or(Default::default(), |l| ciel.eclipse(l.oeil));
+        let cache = (eclipse.soleil.min(1.0) as f32).powf(1.5);
+        let day = (sn * 3.0 + 0.5).clamp(0.0, 1.0) * (1.0 - 0.95 * cache * cache);
         let dusk = 1.0 - (sn.abs() * 4.0).min(1.0);
+        // Sur la Terre, `horizon.wgsl` peint les couleurs du soir du cote du soleil.
+        let dusk_ciel = if lieu.is_some() { 0.0 } else { dusk };
         // G60 : a la surface, le ciel de jour de la contree (sa temperature, comme Minecraft), lisse sur les contrees
         // voisines, et le brouillard de jour de Minecraft.
         let cell = (eye.x.floor() as i32 >> 2, eye.z.floor() as i32 >> 2);
@@ -9043,8 +9161,8 @@ impl App {
         let fog_day = if in_io { shared::gen::IO_FOG.map(|v| v as f32 / 255.0) } else { fog_day };
         let mut zenith = mix3([0.01, 0.015, 0.05], sky_day, day);
         let mut horizon = mix3([0.03, 0.05, 0.11], fog_day, day);
-        horizon = mix3(horizon, [0.98, 0.56, 0.28], dusk * 0.6);
-        zenith = mix3(zenith, [0.5, 0.36, 0.5], dusk * 0.25);
+        horizon = mix3(horizon, [0.98, 0.56, 0.28], dusk_ciel * 0.6);
+        zenith = mix3(zenith, [0.5, 0.36, 0.5], dusk_ciel * 0.25);
         let mut sun_tint = mix3([0.62, 0.72, 1.0], [1.0, 0.98, 0.93], day);
         sun_tint = mix3(sun_tint, [1.0, 0.72, 0.5], dusk * 0.5);
         let mut daylight = 0.3 + 0.7 * day;
@@ -9188,13 +9306,17 @@ impl App {
             eye.to_array(),
             proj * view,
         );
-        let vue = lieu.zip(regard_terre).map(|(lieu, regard)| horizon::Vue {
+        // Plus bas que toutes les fosses des mers : ni horizon ni astres.
+        let enfoui = lieu.as_ref().is_some_and(|l| l.altitude < -14_000.0);
+        let vue = lieu.zip(regard_terre).filter(|_| !enfoui).map(|(lieu, regard)| horizon::Vue {
             lieu,
             proj,
             regard,
             champ: [1.0 / proj.x_axis.x, 1.0 / proj.y_axis.y],
             oeil_plat: eye,
-            soleil: horizon::Lieu::soleil(self.time as f64),
+            ciel,
+            nuages: (st.clouds && !self.underwater && !self.underlava).then(|| [self.temps_ici().part, self.rain, self.clock]),
+            eclipse: cache,
             vue: st.view,
             aspects: self.aspects_de_la_terre(st.water, eye),
         });
@@ -9253,11 +9375,18 @@ impl App {
             fog_end = 2.0;
         }
         self.underlava = self.world.block_at(eye) == LAVA;
+        let noyau = lieu.as_ref().is_some_and(|l| shared::planete::profondeur::fer_liquide(l.altitude));
         if self.underlava {
-            horizon = [0.6, 0.16, 0.02];
+            // Le fer en fusion du noyau eblouit.
+            horizon = if noyau { [1.0, 0.78, 0.42] } else { [0.6, 0.16, 0.02] };
             zenith = horizon;
-            fog = [0.6, 0.16, 0.02, 0.0];
+            fog = [horizon[0], horizon[1], horizon[2], 0.0];
             fog_end = 2.0;
+        } else if enfoui {
+            // Sous la croute, le fond est noir, ou de la couleur du fer en fusion.
+            horizon = if noyau { [1.0, 0.78, 0.42] } else { [0.02, 0.02, 0.025] };
+            zenith = horizon;
+            (fog[0], fog[1], fog[2]) = (horizon[0], horizon[1], horizon[2]);
         }
         // La lumiere du ciel vient du soleil, ou de la lune la nuit (plus faible) : elle donne au relief, aux reflets de
         // l'eau et aux ombres portees leur direction. Rien dans l'Abime ; a Zenith, un crepuscule fige.
@@ -9266,12 +9395,20 @@ impl App {
             (Some(s), Some(l)) => (l.s.inverse().as_mat3() * s).normalize(),
             _ => Vec3::new(ang.cos(), ang.sin(), 0.25).normalize(),
         };
+        // La lune : en face du soleil ; sur la Terre, a sa vraie place, d'autant plus claire qu'elle est pleine.
+        let (lune_dir, lune_k) = match &lieu {
+            Some(l) => {
+                let age = ciel.age();
+                ((l.s.inverse() * l.axes.transpose() * ciel.vers_la_lune(l.oeil)).as_vec3().normalize(), (0.5 - 0.5 * age.cos()) as f32 * (1.0 - 0.8 * eclipse.lune.min(1.0) as f32))
+            }
+            None => (-sun_dir, 1.0),
+        };
         let rise = |d: Vec3| ((d.dot(haut) - 0.02) / 0.25).clamp(0.0, 1.0);
         let (light_dir, light_k) = match self.dim {
             d if shared::terre::jour(d) => {
-                let (ks, km) = (rise(sun_dir), 0.35 * rise(-sun_dir));
+                let (ks, km) = (rise(sun_dir) * (1.0 - cache), 0.35 * lune_k * rise(lune_dir));
                 let k = if ks >= km { ks } else { km } * (1.0 - self.rain * 0.7);
-                (if ks >= km { sun_dir } else { -sun_dir }, k)
+                (if ks >= km { sun_dir } else { lune_dir }, k)
             }
             shared::terre::TAKAMA => (Vec3::new(0.4, 0.85, 0.35).normalize(), 0.5),
             _ => (Vec3::Y, 0.0),
@@ -9297,11 +9434,25 @@ impl App {
             let snap = Mat4::from_translation(Vec3::new((o.x * half).round() / half - o.x, (o.y * half).round() / half - o.y, 0.0));
             snap * vp
         };
-        // La voute du ciel : tournee avec le joueur sur la mini-planete, autour des poles sur la Terre.
+        // De l'espace au repere des etoiles.
+        let etoiles = shared::planete::astres::tourne(ciel.jd).transpose();
+        // La lune devant le soleil : tout est dessine bien plus grand qu'en vrai, l'ecart entre les deux aussi.
+        let ombre = match &lieu {
+            Some(l) if eclipse.soleil > 0.0 => {
+                let grossi = (SOLEIL / ORBITE) as f64 / (shared::planete::astres::R_SOLEIL / ciel.soleil.length());
+                let taille = (shared::planete::astres::R_LUNE / (ciel.lune - l.oeil).length()) / (shared::planete::astres::R_SOLEIL / ciel.soleil.length());
+                let s = ciel.vers_le_soleil();
+                let d = s + (ciel.vers_la_lune(l.oeil) - s) * grossi;
+                (etoiles * d.normalize()).as_vec3().extend(taille as f32).to_array()
+            }
+            _ => [0.0; 4],
+        };
+        // La voute du ciel : tournee avec le joueur sur la mini-planete ; sur la Terre, celle des etoiles, qui tourne autour
+        // des poles.
         let voute = match &lieu {
             Some(l) => {
-                let m = (l.s.inverse() * l.axes.transpose()).as_mat3();
-                [m.y_axis, m.x_axis, m.z_axis]
+                let m = (l.s.inverse() * l.axes.transpose() * shared::planete::astres::tourne(ciel.jd)).as_mat3();
+                [m.x_axis, m.y_axis, m.z_axis]
             }
             None => repere,
         };
@@ -9333,11 +9484,15 @@ impl App {
             up: [up_g.x, up_g.y, up_g.z, if far_on || lieu.is_some() { 1.0 } else { 0.0 }],
             // Les lampes portees sont dans le monde plat ; le shader les compare a des points deja courbes.
             lampes: if boule { [[0.0; 4]; 4] } else { self.lampes_portees(eye) },
-            planete: if boule { [1.0, shared::planete::mini::COTE as f32, shared::planete::mini::PAS as f32, 0.0] } else if let Some(l) = &lieu { [(1.0 - (1.0 + l.altitude.max(0.0) / 6_371_000.0).powi(-2)).sqrt() as f32, 0.0, ((l.altitude - 12_000.0) / 40_000.0).clamp(0.0, 1.0) as f32, 1.0] } else { [0.0; 4] },
+            planete: if boule { [1.0, shared::planete::mini::COTE as f32, shared::planete::mini::PAS as f32, 0.0] } else if let Some(l) = &lieu { [(1.0 - (1.0 + l.altitude.max(0.0) / 6_371_000.0).powi(-2)).sqrt() as f32, noyau as u8 as f32, ((l.altitude - 12_000.0) / 40_000.0).clamp(0.0, 1.0) as f32, 1.0] } else { [0.0; 4] },
             plan_sun: [sun_dir.x, sun_dir.y, sun_dir.z, 0.0],
             plan_x: voute[0].extend(0.0).to_array(),
             plan_y: voute[1].extend(0.0).to_array(),
             plan_z: voute[2].extend(0.0).to_array(),
+            plan_lune: lieu.map_or([0.0; 4], |l| (etoiles * ciel.vers_la_lune(l.oeil)).as_vec3().extend(eclipse.lune.min(1.0) as f32).to_array()),
+            plan_astre: (etoiles * ciel.vers_le_soleil()).as_vec3().extend(0.0).to_array(),
+            plan_haut: lieu.map_or([0.0; 4], |l| (etoiles * l.axes.y_axis).as_vec3().extend(0.0).to_array()),
+            plan_ombre: ombre,
             ..Default::default()
         };
         // La passe finale : le soleil a l'ecran (ses rayons), le halo, l'ambiance de la contree, les nuages en volume.
@@ -9392,8 +9547,8 @@ impl App {
         }
         // Le ciel est garde sur la carte : refait seulement quand ce qu'il montre change (la phase de la lune, ou
         // le monde) ; le shader le fait tourner, lui donne ses couleurs et fait scintiller les etoiles (n° 41).
-        let celestial = !self.underwater && !self.underlava && (self.dim == shared::terre::TAKAMA || shared::terre::jour(self.dim));
-        let sky_key = 1 + ((self.dim as u64) << 32) + ((celestial as u64) << 4) + ((self.day % 8) << 8);
+        let celestial = !self.underwater && !self.underlava && !enfoui && (self.dim == shared::terre::TAKAMA || shared::terre::jour(self.dim));
+        let sky_key = 1 + ((self.dim as u64) << 32) + ((celestial as u64) << 4) + ((if lieu.is_some() { ciel.phase() as u64 } else { self.day % 8 }) << 8);
         if self.kept_sky != sky_key {
             self.kept_sky = sky_key;
             gfx.keep(gfx::Kept::Sky, sky_key, &self.build_sky(celestial), &[], 0.0);

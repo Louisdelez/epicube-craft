@@ -256,7 +256,7 @@ impl Service {
         if !globe::sur_face(cx * 16, cz * 16) {
             // Au-dela d'une arete : les colonnes de la face voisine, telles qu'elles sont la-bas.
             let mut vrais: HashMap<(i32, i32), Cube> = HashMap::new();
-            let places: Vec<_> = (0..256).map(|k| globe::bloc(cx * 16 + k % 16, cz * 16 + k / 16)).collect();
+            let places: Vec<_> = (0..256).map(|k| globe::bloc([cx * 16 + k % 16, 0, cz * 16 + k / 16]).map(|q| (q[0], q[2]))).collect();
             for (x, z) in places.iter().flatten() {
                 vrais.entry((x >> 4, z >> 4)).or_insert_with(|| self.cube_vivant(x >> 4, cy, z >> 4));
             }
@@ -266,7 +266,9 @@ impl Service {
         let (y0, y1) = (cy * 16, cy * 16 + 16);
         let (bas, haut) = ici.c.iter().fold((i32::MAX, i32::MIN), |(a, b), c| (a.min(c.fond()), b.max(c.haut)));
         if y1 <= bas - ROCHES {
-            return Cube::Uniforme { b: STONE, m: 0 };
+            // Sous les roches nommees de la surface : la croute, puis le manteau.
+            let croute = self.croute(cx, cz);
+            return Cube::de(|x, y, z| (profondeur::roche(y0 + y as i32, &croute[z * 16 + x]), 0));
         }
         // Les plus grands arbres font une soixantaine de blocs.
         if y0 >= haut + 100 {
@@ -277,9 +279,12 @@ impl Service {
             return Cube::AIR;
         }
         let mut t = vec![(AIR, 0u8); 4096];
+        let croute = (y0 < haut - ROCHES).then(|| self.croute(cx, cz));
         for (k, c) in ici.c.iter().enumerate() {
             for y in y0..y1.min(c.haut) {
-                if let Some(m) = c.matiere(y) {
+                if let Some(l) = croute.as_ref().filter(|_| y < c.fond() - ROCHES) {
+                    t[((y - y0) as usize) << 8 | k] = (profondeur::roche(y, &l[k]), 0);
+                } else if let Some(m) = c.matiere(y) {
                     t[((y - y0) as usize) << 8 | k] = (bloc(m), 0);
                 }
             }

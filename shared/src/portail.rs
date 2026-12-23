@@ -181,7 +181,7 @@ mod tests {
             assert_ne!(n.foyer, (0.0, 0.0), "{}", n.nom);
             for (px, pz) in [(0, 0), (160, 192), (-3000, 8191), (-8192, 12)] {
                 let t = en_face(n.terre, GLOBE, px, pz);
-                assert_eq!(globe::bloc(t.0, t.1), Some(t), "sur sa face, pas au-dela d'une arete");
+                assert_eq!(globe::bloc([t.0, 5, t.1]), Some([t.0, 5, t.1]), "sur sa face, pas au-dela d'une arete");
                 assert_eq!(en_face(GLOBE, n.terre, t.0, t.1), (px, pz));
             }
             assert_eq!(en_face(n.terre, NATIONS[0].terre, 12345, -99999), (12345, -99999));

@@ -401,6 +401,13 @@ pub struct Uniforms {
     pub plan_x: [f32; 4],
     pub plan_y: [f32; 4],
     pub plan_z: [f32; 4],
+    /// Sur la Terre : vers la lune, et le rouge de son eclipse ; puis ou la lune passe devant le soleil (agrandi comme
+    /// lui), et sa taille (0 : pas d'eclipse).
+    pub plan_lune: [f32; 4],
+    pub plan_ombre: [f32; 4],
+    /// Le soleil et le haut d'ici ; tous les quatre dans le repere des etoiles, que la voute tourne.
+    pub plan_astre: [f32; 4],
+    pub plan_haut: [f32; 4],
 }
 
 impl Default for Uniforms {
@@ -429,6 +436,10 @@ impl Default for Uniforms {
             plan_x: [1.0, 0.0, 0.0, 0.0],
             plan_y: [0.0, 1.0, 0.0, 0.0],
             plan_z: [0.0, 0.0, 1.0, 0.0],
+            plan_lune: [0.0, -1.0, 0.0, 0.0],
+            plan_ombre: [0.0; 4],
+            plan_astre: [0.0; 4],
+            plan_haut: [0.0; 4],
         }
     }
 }
@@ -4600,7 +4611,7 @@ impl Gfx {
         // Chunks visibles : seuls ceux qui coupent la pyramide de vue sont dessines, du plus proche au plus lointain.
         // Sur la planete, le monde plat est courbe par le shader : sa pyramide de vue ne dit rien des chunks, tout se
         // dessine (la mini-planete est petite).
-        let boule = u.planete[0] > 0.5;
+        let boule = u.planete[0] > 0.5 && u.planete[3] < 0.5;
         let planes = if boule { [glam::Vec4::W; 6] } else { frustum(&Mat4::from_cols_array_2d(&u.view_proj)) };
         let _ = fwd;
         // Les tranches qu'on peut voir a travers les grottes, depuis celle de la camera : refaites quand la camera
@@ -4994,6 +5005,9 @@ impl Gfx {
                 pass.draw(0..3, 0..1);
                 pass.set_bind_group(0, &self.bind, &[]);
                 pass.set_bind_group(1, &self.targets.scene_bind, &[]);
+            }
+            if let Some(h) = self.horizon.as_ref().filter(|_| self.pano.as_ref().is_none_or(|p| p.shown.is_some())) {
+                h.dessiner_nuages(&mut pass, ms.is_some());
             }
 
             // G21 : transparence amelioree : particules et meteo avant les blocs translucides, en ecrivant la

@@ -9,6 +9,14 @@ struct HU {
     droite: vec4<f32>,      // les rayons de la vue, pour le ciel : la droite (longue comme le demi-champ), le haut, l'avant
     haut: vec4<f32>,
     avant: vec4<f32>,
+    espace_x: vec4<f32>,    // du repere du joueur a l'espace, puis au cube des faces
+    espace_y: vec4<f32>,
+    espace_z: vec4<f32>,
+    cube_x: vec4<f32>,
+    cube_y: vec4<f32>,
+    cube_z: vec4<f32>,
+    temps: vec4<f32>,       // la derive des perturbations (cosinus, sinus), les jours, la part de pluie d'ici
+    nuages: vec4<f32>,      // x = 1 s'ils se dessinent, y = le ciel est au moins couvert de tant, z = l'horloge, w = la part cachee du soleil
     vus: array<vec4<f32>, 256>,    // chaque aspect du sol : sa couleur vue de loin, w = sa tuile
     tuiles: array<vec4<f32>, 256>, // la couleur moyenne de cette tuile, sans la teinte du lieu
 };
@@ -17,6 +25,11 @@ struct HU {
 const AIR_H: f32 = 8000.0;      // l'air s'amincit de moitie tous les 5,5 km
 const AIR_HAUT: f32 = 70000.0;  // au-dessus, plus rien
 const AIR_LOIN: f32 = 90000.0;  // au niveau de la mer, un relief s'efface aux deux tiers a cette distance
+
+// La pluie ferme la vue.
+fn air_loin() -> f32 {
+    return AIR_LOIN / (1.0 + 14.0 * u.sky.w);
+}
 
 fn altitude(p: vec3<f32>) -> f32 {
     // Pres du sol, la difference de deux grands nombres perdrait les metres : par la fleche de l'arc.
@@ -70,7 +83,7 @@ fn teinte_du_jour(sn: f32) -> vec3<f32> {
     return mix(vec3<f32>(0.62, 0.72, 1.0), vec3<f32>(1.0, 0.98, 0.93), jour_de(sn));
 }
 fn lumiere(sn: f32) -> vec3<f32> {
-    let jour = 0.3 + 0.7 * jour_de(sn);
+    let jour = 0.3 + 0.7 * jour_de(sn) * (1.0 - hu.nuages.w * 0.95);
     var lit = gamma(pow(0.8, 15.0 * (1.0 - jour))) * teinte_du_jour(sn);
     let peak = max(max(lit.r, lit.g), max(lit.b, 0.001));
     lit = mix(lit, lit * (floor(peak * 6.0 + 0.5) / 6.0 / peak), u.look.x);
@@ -80,9 +93,35 @@ fn lumiere(sn: f32) -> vec3<f32> {
 // La couleur de l'air dans la direction `d`, eclaire comme au point `p` : celle du ciel du jeu vu du sol, un bleu
 // d'altitude vu de haut.
 fn couleur_de_l_air(p: vec3<f32>) -> vec3<f32> {
-    let j = jour_de(hauteur_du_soleil(p));
-    let espace = mix(vec3<f32>(0.010, 0.016, 0.040), vec3<f32>(0.42, 0.64, 0.98), j);
-    return mix(u.horizon.rgb, espace, smoothstep(9000.0, 60000.0, hu.soleil.w));
+    let sn = hauteur_du_soleil(p);
+    let j = jour_de(sn);
+    var espace = mix(vec3<f32>(0.010, 0.016, 0.040), vec3<f32>(0.42, 0.64, 0.98), j);
+    // Vue de haut, la limite du jour et de la nuit est orange.
+    espace = mix(espace, vec3<f32>(0.96, 0.52, 0.26), 0.55 * crepuscule(sn));
+    return mix(couchant(u.horizon.rgb, normalize(p + vec3<f32>(0.0, 1e-3, 0.0)), 0.0), espace, smoothstep(9000.0, 60000.0, hu.soleil.w));
+}
+
+// La force du lever et du coucher du soleil, selon sa hauteur : la plus grande juste apres qu'il a disparu.
+fn crepuscule(sn: f32) -> f32 {
+    let x = (sn + 0.02) / select(0.12, 0.17, sn > -0.02);
+    return exp(-x * x);
+}
+
+// Les couleurs du soir et du matin (lot K4) posees sur celle du ciel, dans la direction `d`, a la hauteur `e` (un angle) :
+// l'orange du cote du soleil, le rose en face, au-dessus de l'ombre de la Terre.
+fn couchant(ciel: vec3<f32>, d: vec3<f32>, e: f32) -> vec3<f32> {
+    let k = crepuscule(hu.soleil.y) * (1.0 - u.sky.w * 0.85);
+    if (k < 0.004) {
+        return ciel;
+    }
+    let vers = dot(normalize(d.xz + vec2<f32>(1e-5, 0.0)), normalize(hu.soleil.xz + vec2<f32>(1e-5, 0.0)));
+    let cote = 0.5 + 0.5 * vers;
+    let bas = max(e, 0.0);
+    let orange = mix(vec3<f32>(1.0, 0.45, 0.16), vec3<f32>(1.0, 0.76, 0.42), clamp(bas * 3.0, 0.0, 1.0));
+    var c = mix(ciel, orange, k * (0.12 + 0.80 * cote * cote * cote) * exp(-bas * 4.5));
+    let bande = (bas - 0.20) / 0.13;
+    c = mix(c, vec3<f32>(0.80, 0.52, 0.62), k * 0.38 * (1.0 - cote) * exp(-bande * bande));
+    return c;
 }
 
 struct HV {
@@ -136,7 +175,7 @@ fn vs_horizon(
     let sn = dot(haut, hu.soleil.xyz);
     o.vue = vec4<f32>(dot(v, ax), dot(v, haut), dot(v, az), sn);
     o.l = vec3<f32>(dot(hu.soleil.xyz, ax), sn, dot(hu.soleil.xyz, az));
-    o.n = vec4<f32>(n, 1.0 - exp(-epaisseur(vec3<f32>(0.0), p) / AIR_LOIN));
+    o.n = vec4<f32>(n, 1.0 - exp(-epaisseur(vec3<f32>(0.0), p) / air_loin()));
     return o;
 }
 
@@ -251,7 +290,12 @@ fn fs_air(i: AV) -> @location(0) vec4<f32> {
     let creux = acos(clamp(r / (r + max(hu.soleil.w, 0.0)), 0.0, 1.0));
     let e = asin(clamp(d.y, -1.0, 1.0)) + creux;
     // Le degrade de la voute du jeu : l'horizon en bas, le zenith a une trentaine de degres.
-    let sol = mix(u.horizon.rgb, u.zenith.rgb, clamp(tan(clamp(e, 0.0, 1.5)) / 0.55, 0.0, 1.0));
+    var sol = couchant(mix(u.horizon.rgb, u.zenith.rgb, clamp(tan(clamp(e, 0.0, 1.5)) / 0.55, 0.0, 1.0)), d, e);
+    // Autour du soleil, l'air brille ; bas sur l'horizon, d'un or plus large.
+    let au = max(dot(d, hu.soleil.xyz), 0.0);
+    let ras = 1.0 - clamp(hu.soleil.y * 3.0, 0.0, 1.0);
+    let lueur = (0.30 * pow(au, 90.0) + 0.35 * ras * pow(au, 9.0)) * smoothstep(-0.12, 0.05, hu.soleil.y) * (1.0 - u.sky.w) * (1.0 - hu.nuages.w);
+    sol = mix(sol, mix(vec3<f32>(1.0, 0.97, 0.88), vec3<f32>(1.0, 0.74, 0.40), ras), lueur);
     // Vu de haut, la couleur vient d'ou l'air est le plus epais : le point du rayon le plus proche de la Terre.
     let t = max(dot(hu.centre.xyz, d), 0.0);
     let haut = smoothstep(9000.0, 60000.0, hu.soleil.w);
@@ -261,4 +305,225 @@ fn fs_air(i: AV) -> @location(0) vec4<f32> {
         return vec4<f32>(hu.vus[0].rgb * vec3<f32>(0.4, 0.6, 0.7) * lumiere(hu.soleil.y), 0.0);
     }
     return vec4<f32>(c * voile(d), 0.0);
+}
+
+// ---- Les nuages (lot K6) : une couche de cumulus en gros blocs, une autre, mince, plus haut. Leur place est celle des
+// perturbations de `shared::planete::climat`, au meme calcul : ils sont serres la ou il pleut.
+const NUAGES_BAS: f32 = 1500.0;
+const NUAGES_HAUTS: f32 = 2060.0;
+const VOILES: f32 = 6400.0;
+const RAYON: f32 = 6371007.0;
+
+fn hasard(x: i32, y: i32, z: i32, graine: u32) -> f32 {
+    var h = graine ^ (bitcast<u32>(x) * 0x85EBCA6Bu) ^ (bitcast<u32>(y) * 0xC2B2AE35u) ^ (bitcast<u32>(z) * 0x27D4EB2Fu);
+    h ^= h >> 15u;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12u;
+    h *= 0x297A2D39u;
+    h ^= h >> 15u;
+    return f32(h & 0xFFFFu) / 32767.5 - 1.0;
+}
+
+// `shared::util::noise3`.
+fn bruit(p: vec3<f32>, graine: u32) -> f32 {
+    let f = floor(p);
+    let i = vec3<i32>(f);
+    var t = p - f;
+    t = t * t * (3.0 - 2.0 * t);
+    let a = mix(hasard(i.x, i.y, i.z, graine), hasard(i.x + 1, i.y, i.z, graine), t.x);
+    let b = mix(hasard(i.x, i.y + 1, i.z, graine), hasard(i.x + 1, i.y + 1, i.z, graine), t.x);
+    let c = mix(hasard(i.x, i.y, i.z + 1, graine), hasard(i.x + 1, i.y, i.z + 1, graine), t.x);
+    let e = mix(hasard(i.x, i.y + 1, i.z + 1, graine), hasard(i.x + 1, i.y + 1, i.z + 1, graine), t.x);
+    return mix(mix(a, b, t.y), mix(c, e, t.y), t.z);
+}
+
+// La part du ciel couverte au-dessus de ce point (`climat::temps`) ; `dist` : a quelle distance de l'oeil.
+fn couverture(p: vec3<f32>, dist: f32) -> f32 {
+    let v = normalize(p - hu.centre.xyz);
+    let e = hu.espace_x.xyz * v.x + hu.espace_y.xyz * v.y + hu.espace_z.xyz * v.z;
+    let t = hu.temps.z;
+    let d = vec3<f32>(e.x * hu.temps.x - e.y * hu.temps.y, e.x * hu.temps.y + e.y * hu.temps.x, e.z);
+    let n = bruit(d * (RAYON / 900000.0) + 100.0 + t * 0.42, 0xC1E1u) * 0.75 + bruit(d * (RAYON / 170000.0) + vec3<f32>(300.0 + t * 1.9, 300.0 - t * 1.3, 300.0 + t), 0xC1E2u) * 0.35;
+    // Le rang de cette valeur : presque celui d'une loi de Gauss.
+    let z = n / 0.305;
+    let rang = 1.0 / (1.0 + exp(-1.5976 * z - 0.07056 * z * z * z));
+    // D'ordinaire : beaucoup de pluie a l'equateur, peu vers 25 degres, assez vers 55. Pres de soi, ce qu'en dit le climat.
+    let l = abs(asin(clamp(e.z, -1.0, 1.0))) * 57.2958;
+    let ailleurs = 0.03 + 0.24 * exp(-l * l / 110.0) + 0.17 * exp(-(l - 57.0) * (l - 57.0) / 420.0);
+    let pres = 1.0 - smoothstep(60000.0, 900000.0, dist);
+    let part = mix(ailleurs, hu.temps.w, pres);
+    let c = clamp(1.0 - max(rang - part * 0.9, 0.0) / (0.12 + part * 1.6), 0.0, 1.0);
+    return max(c, hu.nuages.y * (1.0 - smoothstep(20000.0, 60000.0, dist)));
+}
+
+// Ou le rayon coupe la sphere a l'altitude `h` : ses deux distances (la premiere plus grande que la seconde : jamais).
+fn coupe(d: vec3<f32>, h: f32) -> vec2<f32> {
+    let alt = hu.soleil.w;
+    let b = (hu.centre.w + alt) * d.y;
+    let c = (alt - h) * (2.0 * hu.centre.w + alt + h);
+    let q = b * b - c;
+    if (q <= 0.0) {
+        return vec2<f32>(1.0, 0.0);
+    }
+    let s = -(b + select(-1.0, 1.0, b >= 0.0) * sqrt(q));
+    let o = c / s;
+    return vec2<f32>(min(s, o), max(s, o));
+}
+
+// La case de nuage (de cote `cote`) ou tombe ce point : la direction de son centre, dans le cube des faces.
+fn case_de(p: vec3<f32>, cote: f32) -> vec3<f32> {
+    let v = p - hu.centre.xyz;
+    let q = hu.cube_x.xyz * v.x + hu.cube_y.xyz * v.y + hu.cube_z.xyz * v.z;
+    let a = abs(q);
+    let k = cote / RAYON;
+    if (a.x >= a.y && a.x >= a.z) {
+        let g = tan((floor(atan(q.yz / a.x) / k) + 0.5) * k);
+        return normalize(vec3<f32>(sign(q.x), g));
+    }
+    if (a.y >= a.z) {
+        let g = tan((floor(atan(q.xz / a.y) / k) + 0.5) * k);
+        return normalize(vec3<f32>(g.x, sign(q.y), g.y));
+    }
+    let g = tan((floor(atan(q.xy / a.z) / k) + 0.5) * k);
+    return normalize(vec3<f32>(g, sign(q.z)));
+}
+
+struct Nuage {
+    couleur: vec3<f32>,
+    alpha: f32,
+    t: f32,
+};
+
+fn eclaire(p: vec3<f32>, haut: f32, couvert: f32) -> vec3<f32> {
+    let sn = hauteur_du_soleil(p);
+    let gris = mix(0.80, 1.0, haut) * (1.0 - 0.38 * smoothstep(0.8, 1.0, couvert) * (1.0 - haut * 0.6));
+    let c = lumiere(sn) * gris;
+    // Le soir, ils prennent la couleur du soleil.
+    return mix(c, vec3<f32>(1.0, 0.60, 0.40) * mix(0.55, 1.0, jour_de(sn)), 0.55 * crepuscule(sn) * (1.0 - smoothstep(0.8, 1.0, couvert)));
+}
+
+fn cumulus(d: vec3<f32>) -> Nuage {
+    var r: Nuage;
+    r.t = 1e12;
+    let alt = hu.soleil.w;
+    let bas = coupe(d, NUAGES_BAS);
+    let haut = coupe(d, NUAGES_HAUTS);
+    var a = 0.0;
+    var b = 0.0;
+    if (alt < NUAGES_BAS) {
+        a = bas.y;
+        b = haut.y;
+    } else if (alt < NUAGES_HAUTS) {
+        b = select(haut.y, bas.x, bas.x < bas.y && bas.x > 0.0);
+    } else {
+        if (haut.x >= haut.y || haut.y <= 0.0) {
+            return r;
+        }
+        a = haut.x;
+        b = select(haut.y, bas.x, bas.x < bas.y);
+    }
+    if (b <= a || a > 6.0e6) {
+        return r;
+    }
+    let couvert = couverture(d * a, a);
+    if (couvert < 0.02) {
+        return r;
+    }
+    let long = min(b - a, 24000.0);
+    // Les grandes formes ne changent guere le long du rayon.
+    let q0 = case_de(d * a, 256.0) * RAYON;
+    let grand = 0.42 * bruit(q0 / 31000.0, 71u) + 0.36 * bruit(q0 / 6400.0, 72u);
+    let loin = smoothstep(14000.0, 34000.0, a);
+    // De loin, une nappe : la part couverte de chaque case.
+    if (loin > 0.0) {
+        let pas = max(256.0, exp2(ceil(log2(a * 0.004))));
+        var q = case_de(d * a, pas) * RAYON;
+        // Les vents les etirent et les enroulent.
+        q += 26000.0 * vec3<f32>(bruit(q / 90000.0, 76u), bruit(q / 90000.0, 77u), bruit(q / 90000.0, 78u));
+        let m = 0.42 * bruit(q / 31000.0, 71u) + 0.36 * bruit(q / 6400.0, 72u) * (1.0 - smoothstep(4000.0, 12000.0, pas * 2.0)) + 0.34 * bruit(q / 1500.0, 73u) * (1.0 - smoothstep(500.0, 1500.0, pas));
+        let f = couvert * 1.12 - (0.5 + 0.62 * m);
+        r.alpha = 0.94 * smoothstep(-0.12, 0.30, f) * loin;
+        r.t = a;
+        r.couleur = eclaire(d * a, select(0.0, 1.0, alt > NUAGES_BAS), couvert) * (1.0 - 0.12 * smoothstep(0.0, 0.6, m));
+    }
+    if (loin < 1.0) {
+        for (var k = 0; k < 18; k += 1) {
+            // Les pas s'allongent : fins pres de l'oeil.
+            let s = (f32(k) + 0.5) / 18.0;
+            let t = a + long * s * mix(s, 1.0, clamp(3000.0 / long, 0.0, 1.0));
+            let p = d * t;
+            let h = (altitude(p) - NUAGES_BAS) / (NUAGES_HAUTS - NUAGES_BAS);
+            let q = case_de(p, 32.0) * RAYON;
+            let f = couvert * 1.12 - (0.5 + 0.62 * (grand + 0.34 * bruit(q / 1500.0, 73u) + 0.16 * bruit(q / 330.0, 74u)));
+            // Le sommet de chaque case monte par marches de 32 m, d'autant plus que le nuage est epais.
+            if (f > 0.0 && h <= ceil(clamp(0.12 + f * 2.2, 0.0, 1.0) * 17.5) / 17.5) {
+                let c = eclaire(p, clamp(h, 0.0, 1.0), couvert);
+                r.couleur = mix(c, r.couleur, loin * r.alpha);
+                r.alpha = max(0.94 * (1.0 - loin), r.alpha);
+                r.t = t;
+                break;
+            }
+        }
+    }
+    return r;
+}
+
+fn voiles(d: vec3<f32>) -> Nuage {
+    var r: Nuage;
+    r.t = 1e12;
+    let c = coupe(d, VOILES);
+    let t = select(c.x, c.y, hu.soleil.w < VOILES);
+    if (c.x >= c.y || t <= 0.0 || t > 6.0e6) {
+        return r;
+    }
+    let p = d * t;
+    let couvert = couverture(p, t);
+    let pas = max(128.0, exp2(ceil(log2(t * 0.004))));
+    let q = case_de(p, pas) * RAYON;
+    let m = 0.5 * bruit(q / vec3<f32>(52000.0, 52000.0, 21000.0), 81u) + 0.4 * bruit(q / vec3<f32>(11000.0, 11000.0, 4200.0), 82u) * (1.0 - smoothstep(3000.0, 9000.0, pas)) + 0.25 * bruit(q / 1700.0, 83u) * (1.0 - smoothstep(500.0, 1700.0, pas));
+    r.alpha = 0.5 * smoothstep(0.0, 0.3, couvert * 0.85 - (0.5 + 0.6 * m));
+    r.t = t;
+    r.couleur = eclaire(p, 1.0, 0.0);
+    return r;
+}
+
+struct NO {
+    @location(0) c: vec4<f32>,
+    @builtin(frag_depth) z: f32,
+};
+
+@fragment
+fn fs_nuages(i: AV) -> NO {
+    let d = normalize(i.d);
+    // Vers le bas et sous les nuages, le sol est devant.
+    let sol = coupe(d, -200.0);
+    if (hu.soleil.w < NUAGES_BAS && d.y < 0.0 && sol.x < sol.y && sol.x > 0.0) {
+        discard;
+    }
+    let bas = cumulus(d);
+    let haut = voiles(d);
+    let devant = bas.t < haut.t;
+    var a = haut;
+    var b = bas;
+    if (devant) {
+        a = bas;
+        b = haut;
+    }
+    let alpha = a.alpha + b.alpha * (1.0 - a.alpha);
+    if (alpha < 0.004) {
+        discard;
+    }
+    var t = b.t;
+    if (a.alpha > 0.004) {
+        t = a.t;
+    }
+    let p = d * t;
+    let c = (a.couleur * a.alpha + b.couleur * b.alpha * (1.0 - a.alpha)) / alpha;
+    // L'air entre eux et l'oeil, comme pour le relief.
+    let air = 1.0 - exp(-epaisseur(vec3<f32>(0.0), p) / AIR_LOIN);
+    let clip = hu.vp * vec4<f32>(p, 1.0);
+    var o: NO;
+    o.c = vec4<f32>(mix(c, couleur_de_l_air(p), air), alpha * (1.0 - smoothstep(0.90, 1.0, air)));
+    o.z = clamp(clip.z / clip.w, 0.0, 1.0);
+    return o;
 }

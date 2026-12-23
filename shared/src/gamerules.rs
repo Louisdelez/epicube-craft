@@ -92,7 +92,9 @@ pub const SPREAD_VINES: usize = 59;
 pub const CLIENT_EXTENSION_ACTIONS: usize = 60;
 /// Epicube : les tornades d'Amerique cassent aussi ce que les joueurs batissent (`docs/plan-usa/03-terre.md`).
 pub const TEMPETES: usize = 61;
-pub const COUNT: usize = 62;
+/// Epicube : les minutes d'un jour du jeu ; 1440, le temps reel (`docs/plan-terre/06-interieur-ciel.md`, lot K5).
+pub const DUREE_DU_JOUR: usize = 62;
+pub const COUNT: usize = 63;
 
 pub const DEFS: [Def; COUNT] = [
     b("cycle_du_jour", "advance_time", true, "Le soleil avance"),
@@ -157,6 +159,7 @@ pub const DEFS: [Def; COUNT] = [
     b("pousse_lianes", "spread_vines", true, "Les lianes tsuta s'etendent d'elles-memes"),
     b("extensions_agissantes", "client_extension_actions", true, "Les extensions des joueurs peuvent agir (trier, poser, pecher...) et celles qui trichent marchent"),
     b("tempetes_destructrices", "destructive_storms", false, "Les tornades d'Amerique cassent aussi ce que les joueurs batissent"),
+    n("duree_du_jour", "day_length_minutes", 10, 1, 1440, "Les minutes que dure un jour et une nuit (1440 : le temps reel)"),
 ];
 
 /// Une regle par son nom francais, son nom de Minecraft, ou l'ancien nom de Minecraft en chameau.
@@ -237,7 +240,7 @@ mod tests {
 
     #[test]
     fn sixty_rules_with_minecraft_defaults() {
-        assert_eq!(DEFS.len(), 62);
+        assert_eq!(DEFS.len(), 63);
         assert!(GameRules::default().on(SPREAD_VINES) && find("spread_vines") == Some(SPREAD_VINES));
         let r = GameRules::default();
         assert!(r.on(ADVANCE_TIME) && !r.on(KEEP_INVENTORY) && r.on(PVP));

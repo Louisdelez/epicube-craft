@@ -8,6 +8,7 @@
 //!
 //! La precision : tout se place en `f64` depuis le centre de la Terre, puis se dessine en `f32` depuis l'oeil.
 use glam::{DMat3, DVec3, Mat4, Vec3};
+use shared::planete::astres::Ciel;
 use shared::planete::globe;
 use shared::planete::horizon::{pi, Donnees, Tuile, N};
 use std::collections::HashMap;
@@ -59,6 +60,13 @@ struct Reglages {
     droite: [f32; 4],
     haut: [f32; 4],
     avant: [f32; 4],
+    /// Du repere du joueur a l'espace, puis au cube des faces (par colonnes).
+    espace: [[f32; 4]; 3],
+    cube: [[f32; 4]; 3],
+    /// Le temps qu'il fait (`shared::planete::climat`) : le cosinus et le sinus de la derive, les jours, la part de pluie d'ici.
+    temps: [f32; 4],
+    /// Les nuages : 1 s'ils se dessinent, de combien le ciel est au moins couvert, l'horloge, la part cachee du soleil.
+    nuages: [f32; 4],
     aspects: Aspects,
 }
 
@@ -116,18 +124,17 @@ impl Lieu {
         let haut = j.y_axis.normalize();
         let x = (j.x_axis - haut * j.x_axis.dot(haut)).normalize();
         let axes = DMat3::from_cols(x, haut, x.cross(haut));
-        Lieu { oeil, altitude: p.y, axes, s: axes.transpose() * j }
+        Lieu { oeil, altitude: shared::planete::profondeur::altitude(p), axes, s: axes.transpose() * j }
     }
 
-    /// Vers le soleil, dans l'espace : a midi a Greenwich (0,25), au-dessus du meridien zero ; il file vers l'ouest.
-    pub fn soleil(heure: f64) -> DVec3 {
-        let a = heure * std::f64::consts::TAU;
-        DVec3::new(a.sin(), a.cos(), 0.25).normalize()
+    /// L'heure du soleil en ce lieu (0,25 : midi).
+    pub fn heure_ici(&self, ciel: &Ciel) -> f64 {
+        ciel.heure_solaire(self.oeil.y.atan2(self.oeil.x).to_degrees())
     }
 
-    /// L'heure du lieu (0,25 : midi), quand il est `heure` a Greenwich.
-    pub fn heure_ici(&self, heure: f64) -> f64 {
-        (heure + self.oeil.y.atan2(self.oeil.x) / std::f64::consts::TAU).rem_euclid(1.0)
+    /// De combien l'horizon baisse vu d'ici, en radians.
+    pub fn creux(&self) -> f64 {
+        (globe::RAYON / (globe::RAYON + self.altitude.max(0.0))).acos()
     }
 }
 
@@ -140,7 +147,11 @@ pub struct Vue {
     pub champ: [f32; 2],
     /// L'oeil dans l'affichage plat.
     pub oeil_plat: Vec3,
-    pub soleil: DVec3,
+    pub ciel: Ciel,
+    /// Les nuages d'ici : la part du temps ou il pleut, de combien le ciel est au moins couvert, et l'horloge ; None : sans.
+    pub nuages: Option<[f32; 3]>,
+    /// La part du soleil que la lune cache.
+    pub eclipse: f32,
     /// La portee des vrais chunks.
     pub vue: i32,
     pub aspects: Box<Aspects>,
@@ -158,8 +169,9 @@ pub struct Horizon {
     groupe: wgpu::BindGroup,
     /// (la place dans la carte) des tuiles a dessiner, dans l'ordre des instances.
     dessin: Vec<usize>,
-    pipes: [wgpu::RenderPipeline; 2],
-    pipes_ms: Option<[wgpu::RenderPipeline; 2]>,
+    nuages: bool,
+    pipes: [wgpu::RenderPipeline; 3],
+    pipes_ms: Option<[wgpu::RenderPipeline; 3]>,
     image: u64,
     /// Les tuiles a demander au serveur, a la prochaine occasion.
     demandes: Vec<Tuile>,
@@ -217,7 +229,11 @@ impl Horizon {
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
                     entry_point: fs,
-                    targets: &[Some(wgpu::ColorTargetState { format: m.format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+                    targets: &[Some(if fs == "fs_nuages" {
+                        wgpu::ColorTargetState { format: m.format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::COLOR }
+                    } else {
+                        wgpu::ColorTargetState { format: m.format, blend: None, write_mask: wgpu::ColorWrites::ALL }
+                    })],
                     compilation_options: Default::default(),
                 }),
                 primitive: wgpu::PrimitiveState::default(),
@@ -233,7 +249,7 @@ impl Horizon {
                 cache: m.cache,
             })
         };
-        let deux = |n| [pipe("horizon", "vs_horizon", "fs_horizon", true, n), pipe("l'air", "vs_air", "fs_air", false, n)];
+        let deux = |n| [pipe("horizon", "vs_horizon", "fs_horizon", true, n), pipe("l'air", "vs_air", "fs_air", false, n), pipe("les nuages", "vs_air", "fs_nuages", false, n)];
         let ix = indices();
         let reglages = m.device.create_buffer(&wgpu::BufferDescriptor { label: Some("horizon : reglages"), size: std::mem::size_of::<Reglages>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let groupe = m.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -252,6 +268,7 @@ impl Horizon {
             reglages,
             groupe,
             dessin: Vec::new(),
+            nuages: false,
             pipes: deux(1),
             pipes_ms: m.quatre.then(|| deux(4)),
             image: 0,
@@ -303,6 +320,7 @@ impl Horizon {
     pub fn image(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, vue: Option<Vue>) {
         self.dessin.clear();
         self.actif = vue.is_some();
+        self.nuages = vue.as_ref().is_some_and(|v| v.nuages.is_some());
         let Some(vue) = vue else {
             if !self.tuiles.is_empty() {
                 // Hors de la Terre, tout s'oublie.
@@ -415,7 +433,7 @@ impl Horizon {
         queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&inst));
         // Du repere du joueur au monde plat de l'affichage : la grille est droite sur quelques centaines de metres.
         let plat = Mat4::from_translation(vue.oeil_plat) * Mat4::from_mat3(l.s.inverse().as_mat3());
-        let soleil = (versmoi * vue.soleil).as_vec3();
+        let soleil = (versmoi * vue.ciel.vers_le_soleil()).as_vec3();
         let centre = (versmoi * -l.oeil).as_vec3();
         let r = Reglages {
             vp: vp.to_cols_array_2d(),
@@ -426,6 +444,14 @@ impl Horizon {
             droite: (droite * vue.champ[0]).extend(0.0).to_array(),
             haut: (haut * vue.champ[1]).extend(0.0).to_array(),
             avant: avant.extend(0.0).to_array(),
+            espace: colonnes(l.axes),
+            // Le vent pousse les nuages vers l'est, d'une dizaine de metres par seconde.
+            cube: colonnes(globe::ROTATION.transpose() * DMat3::from_rotation_z(-vue.nuages.map_or(0.0, |n| n[2] as f64) * 9.0 / globe::RAYON) * l.axes),
+            temps: {
+                let (a, t) = shared::planete::climat::derive(vue.ciel.jd);
+                [a.cos() as f32, a.sin() as f32, t as f32, vue.nuages.map_or(0.0, |n| n[0])]
+            },
+            nuages: [vue.nuages.is_some() as u8 as f32, vue.nuages.map_or(0.0, |n| n[1]), vue.nuages.map_or(0.0, |n| n[2]), vue.eclipse],
             aspects: *vue.aspects,
         };
         queue.write_buffer(&self.reglages, 0, bytemuck::bytes_of(&r));
@@ -473,7 +499,7 @@ impl Horizon {
         if !self.actif {
             return;
         }
-        let [sol, air] = if quatre { self.pipes_ms.as_ref().unwrap_or(&self.pipes) } else { &self.pipes };
+        let [sol, air, _] = if quatre { self.pipes_ms.as_ref().unwrap_or(&self.pipes) } else { &self.pipes };
         pass.set_bind_group(2, &self.groupe, &[]);
         if !self.dessin.is_empty() {
             pass.set_pipeline(sol);
@@ -492,6 +518,15 @@ impl Horizon {
         pass.set_pipeline(air);
         pass.draw(0..3, 0..1);
     }
+
+    /// Les nuages, apres les astres et avant ce qui est translucide : les montagnes les percent.
+    pub fn dessiner_nuages<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, quatre: bool) {
+        if self.actif && self.nuages {
+            pass.set_pipeline(&if quatre { self.pipes_ms.as_ref().unwrap_or(&self.pipes) } else { &self.pipes }[2]);
+            pass.set_bind_group(2, &self.groupe, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
 }
 
 /// De combien abaisser cette tuile pour qu'elle passe sous l'oeil, la ou il se trouve : 0 si elle y passe deja.
@@ -506,6 +541,11 @@ fn au_dessus(t: Tuile, d: &Donnees, l: &Lieu) -> f32 {
     let haut = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().map(|k| d.h[pi(i + k.0, j + k.1)]).max().unwrap_or(0) as f64;
     // Dix metres sous l'oeil ; jamais plus d'un kilometre et demi, sous terre l'horizon ne se voit pas.
     if haut > l.altitude { (haut - l.altitude + 10.0).min(1500.0) as f32 } else { 0.0 }
+}
+
+/// Une matrice, comme les shaders la lisent.
+fn colonnes(m: DMat3) -> [[f32; 4]; 3] {
+    [m.x_axis, m.y_axis, m.z_axis].map(|c| c.as_vec3().extend(0.0).to_array())
 }
 
 /// Le cote moyen d'une tuile, en metres.
@@ -655,20 +695,21 @@ mod tests {
         }
     }
 
-    /// A midi a Greenwich, le soleil est au-dessus du meridien zero ; Tokyo est neuf heures plus tard.
+    /// A midi a Greenwich, le soleil est presque au-dessus du meridien zero ; Tokyo est neuf heures plus tard.
     #[test]
     fn chaque_lieu_a_son_heure() {
         let ici = |lat, lon| {
             let (x, z) = globe::colonne_de(lat, lon);
             Lieu::new(DVec3::new(x, 0.0, z))
         };
-        let s = Lieu::soleil(0.25);
-        assert!(ici(14.0, 0.0).axes.y_axis.dot(s) > 0.999);
+        let ciel = Ciel::new(0, 0.25);
+        let s = ciel.vers_le_soleil();
+        assert!(ici(0.0, 0.0).axes.y_axis.dot(s) > 0.999);
         assert!(ici(0.0, 180.0).axes.y_axis.dot(s) < -0.9);
-        let tokyo = ici(35.68, 139.69).heure_ici(0.25);
-        assert!(((tokyo - 0.25) * 24.0 - 9.3).abs() < 0.1, "{tokyo}");
+        let tokyo = ici(35.68, 139.69).heure_ici(&ciel);
+        assert!(((tokyo - 0.25) * 24.0 - 9.3).abs() < 0.2, "{tokyo}");
         // Le matin, le soleil est a l'est.
-        assert!(Lieu::soleil(0.0).y > 0.9);
+        assert!(Ciel::new(0, 0.0).vers_le_soleil().y > 0.9);
     }
 
     /// Une tuile de plaine passe sous les pieds, une de montagne au-dessus de la tete ; et seulement la ou l'on est.

@@ -1349,18 +1349,20 @@ impl World {
     }
 
     pub fn set(&mut self, p: [i32; 3], b: blocks::B, m: u8) -> bool {
-        // La Terre, pres d'une arete : la case s'ecrit sur sa face, et partout ou les voisines la montrent.
-        if shared::terre::globe(self.dim) && shared::planete::globe::pres_du_bord(p[0] >> 4, p[2] >> 4, shared::planete::globe::MARGE / 16) {
+        // La Terre, pres d'une arete ou du bord d'une couche : la case s'ecrit la ou elle est vraiment, et partout ou on la
+        // voit d'ailleurs. Sous le bord d'une couche, un bloc en est quatre de la couche du dessus.
+        if shared::terre::globe(self.dim) && shared::planete::globe::pres_du_bord(crate::cubes::cle_de(p)) {
             use shared::planete::globe;
-            let Some((x, z)) = globe::bloc(p[0], p[2]) else { return false };
-            let vraie = [x, p[1], z];
-            if vraie != p {
-                self.charger_cube(crate::cubes::cle_de(vraie));
-            }
-            let fait = self.set_ici(vraie, b, m);
-            for (x, z) in globe::reflets(x, z) {
-                if self.cube_charge(crate::cubes::cle_de([x, p[1], z])) {
-                    self.set_ici([x, p[1], z], b, m);
+            let mut fait = false;
+            for vraie in globe::cases(p) {
+                if vraie != p {
+                    self.charger_cube(crate::cubes::cle_de(vraie));
+                }
+                fait |= self.set_ici(vraie, b, m);
+                for q in globe::reflets(vraie) {
+                    if self.cube_charge(crate::cubes::cle_de(q)) {
+                        self.set_ici(q, b, m);
+                    }
                 }
             }
             return fait;

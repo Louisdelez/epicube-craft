@@ -292,10 +292,11 @@ pub fn hauteurs(d: Terre, plafond: f64) -> std::ops::RangeInclusive<f64> {
     }
 }
 
-/// Jusqu'ou va ce monde en X et en Z, depuis zero. Les six faces de la Terre sont cote a cote : elle va plus loin.
+/// Jusqu'ou va ce monde en X et en Z, depuis zero. Les six faces de la Terre et ses dix couches sont cote a
+/// cote : elle va plus loin.
 pub fn bord(d: Terre) -> f64 {
     if d == GLOBE {
-        crate::planete::globe::PAS as f64 * 6.0
+        crate::planete::globe::PAS as f64 * 10.0
     } else {
         crate::WORLD_BORDER
     }
@@ -320,11 +321,21 @@ pub fn bornes(d: Terre) -> Option<(i32, i32)> {
 /// Le pays dont ce monde a le ciel : son heure et sa meteo. Chaque pays a les siennes ; Yomi, Takamagahara et les
 /// mondes des mods suivent le Japon.
 pub fn ciel(d: Terre) -> Terre {
+    if d == GLOBE {
+        return GLOBE;
+    }
     nation(d).map_or(JAPON, |n| n.terre)
 }
 
+/// L'avance de Greenwich, qui donne l'heure de la Terre, sur le Japon : midi au pays du Japon est midi au pied du Fuji.
+/// (Neuf heures de retard, a un jour pres : une avance ne tombe jamais avant le jour 0.)
+pub const AVANCE_GREENWICH: f64 = 1.0 - 138.8 / 360.0;
+
 /// L'avance de ce monde sur l'heure du Japon, en jours.
 pub fn decalage(d: Terre) -> f64 {
+    if d == GLOBE {
+        return AVANCE_GREENWICH;
+    }
     nation(d).map_or(0.0, |n| n.decalage)
 }
 
@@ -390,8 +401,9 @@ pub fn fiche(d: Terre) -> Fiche {
         YOMI => SOUTERRAIN,
         TAKAMA => CELESTE,
         // Ni pluie ni nuages : ils tombent a plat, et la planete est ronde.
-        // La Terre aura sa meteo avec son climat (fiche 05).
-        PLANETE | GLOBE => Fiche { meteo: false, ..SURFACE },
+        PLANETE => Fiche { meteo: false, ..SURFACE },
+        // La Terre a le temps de chaque lieu (`planete::climat`).
+        GLOBE => SURFACE,
         _ if nation(d).is_some() => SURFACE,
         _ => crate::mods::with_terre(d, TerreDef::fiche).unwrap_or(SURFACE),
     }

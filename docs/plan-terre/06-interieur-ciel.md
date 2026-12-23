@@ -2,7 +2,7 @@
 
 > Sous les pieds : la croûte, le manteau et le noyau, jusqu'au centre, à 6 371 km. Au-dessus de la tête : le vrai soleil, la vraie lune, les vraies étoiles et l'atmosphère vue de l'espace.
 >
-> Rien n'est programmé. Personne n'est jamais descendu à plus de 12 km : sous la croûte, on suit les modèles scientifiques, pas des mesures au mètre.
+> **État : les lots I1 à I4 et K1 à K6 sont faits (décembre 2026) ; il reste à Louis à juger en jeu.** Ce qui a été fait, et ce qui s’écarte de cette fiche, est à la section 6. Personne n'est jamais descendu à plus de 12 km : sous la croûte, on suit les modèles scientifiques, pas des mesures au mètre.
 
 ## 1. L'intérieur, couche par couche
 
@@ -61,3 +61,50 @@ Les colonnes convergent vers le centre, donc leurs blocs rétrécissent. Chaque 
 | **K4** | L'atmosphère : couleur du ciel, couchers de soleil, brume, noir de l'espace, liseré vu d'orbite | S6 | photos au sol, à 10 km, et à 400 km d'altitude |
 | **K5** | Le temps du monde : rythme selon la décision 8, heure locale selon la longitude, date et saisons | K1 | le même instant donne le jour à Tokyo et la nuit à Genève |
 | **K6** | Nuages et météo selon le climat du lieu, avec le système de météo existant | K5, V1 | pluie tropicale, neige sibérienne en hiver, désert sans pluie |
+
+## 6. Ce qui est fait (23 décembre 2026)
+
+Les lots I1 à I4 et K1 à K6 sont faits. Il reste à Louis à juger en jeu.
+
+| Fichier | Ce qu'il fait |
+|---|---|
+| `shared/src/planete/profondeur.rs` | la roche de chaque profondeur, la température, les brûlures, la gravité |
+| `shared/src/planete/globe.rs` | les couches de colonnes, le cœur, et la couture entre deux couches |
+| `shared/src/planete/astres.rs` | le soleil, la lune, la date, les éclipses, le lever du jour |
+| `shared/src/planete/climat.rs` | le temps qu'il fait en chaque lieu, à chaque instant |
+| `shared/src/planete/etoiles.rs` | les étoiles |
+| `client/src/horizon.wgsl` | la couleur de l'air, les couchers de soleil, les nuages, le liseré bleu vu d'orbite |
+
+### Pour s'y promener
+
+- `/tp 46.2 6.1 -2900000m` : une latitude, une longitude et une altitude en mètres, du centre (`-6371007m`) à l'espace. Le `m` final distingue l'altitude d'un simple `x y z`.
+- `/heure date 2026-12-21` : change la date, donc les saisons, la lune et les étoiles. Le premier jour d'une partie est le 20 mars 2026.
+- La règle `duree_du_jour` donne la durée d'un jour en minutes : 10 par défaut, 1440 pour le temps réel.
+- F3 montre la date, la température, la couverture du ciel et, sous terre, le nom de la couche, sa chaleur et la gravité.
+
+### Les profondeurs
+
+- **La croûte** suit CRUST1.0, une valeur par degré, adoucie entre deux. Le manteau commence à 38 km sous les Alpes et à 11 km sous le Pacifique.
+- **Six roches nouvelles** : gabbro, péridotite, ringwoodite, bridgmanite, fer du noyau, et le bloc du centre de la Terre, seul de son espèce.
+- **Le fer liquide** est la lave du jeu, teinte en blanc-jaune dans le noyau. Il brûle, éclaire et se traverse comme elle, mais un seau ne le prend pas.
+- **La chaleur** brûle à partir de 5 km sous le sol, sans que l'armure y fasse rien. La résistance au feu en protège.
+
+### Les couches de colonnes : dix, pas vingt-deux
+
+Chaque couche est rangée plus loin en `z` dans le monde plat, et `y` reste l'altitude. Passer d'une couche à l'autre suit le même chemin que passer une arête : on voit de l'autre côté sur 2 048 blocs, on y creuse, et l'on y est posé sans le sentir.
+
+La fiche prévoyait vingt-deux regroupements. Il y en a **neuf** : à une douzaine de kilomètres du centre, les faces deviennent trop petites, et une grille droite de cubes d'un mètre prend la suite jusqu'au bloc du centre. La gravité n'y vaut plus que 0,5 % de celle de la surface, donc le sens du bas n'y compte presque plus.
+
+### La gravité
+
+Elle multiplie la chute d'aujourd'hui : 1 à la surface, 1,08 au bord du noyau, 0,45 au bord de la graine, 0 au centre, 0,89 à 400 km d'altitude. Elle vaut pour les joueurs, les objets, les projectiles et les bêtes. Les dégâts de chute suivent.
+
+### Les étoiles
+
+Un peu plus de 200 vraies étoiles, les plus brillantes, écrites à la main dans le jeu avec leur place, leur éclat et leur couleur. Autour, 2 600 étoiles faibles tirées au sort, plus serrées le long de la Voie lactée. Le **catalogue complet** (Yale Bright Star Catalogue 5, 590 Ko, 9 000 étoiles) attend l'accord de Louis pour être téléchargé, et la vérification de sa licence.
+
+### Les écarts avec la fiche
+
+- **CRUST1.0** sert comme Köppen-Geiger, en attendant la réponse de ses auteurs. Si elle est négative, l'épaisseur suivra une règle selon la terre et la mer.
+- **Les bêtes et les cerisiers** suivent encore l'heure de Greenwich : leur tour vient à l'étape 7.
+- **Les poches de magma** sous les volcans n'existent pas encore.

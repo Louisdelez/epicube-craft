@@ -152,7 +152,7 @@ use shared::items::{self, add_to, Slot, Stack};
 use shared::physics::d::step_drop;
 use shared::proto::{act, queue_msg, read_msg, ClientMsg, ServerMsg, SlotRef, WindowKind, PROTOCOL_VERSION};
 use shared::util::Rng;
-use shared::{gen, DAY_SECONDS, TPS};
+use shared::{gen, TPS};
 use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, BufWriter, Write};
 use std::net::{TcpListener, TcpStream};
@@ -3784,7 +3784,7 @@ impl Server {
                 let lieu = std::env::var("EPICUBE_LIEU").unwrap_or_default();
                 let gps = lieu.split_whitespace().collect::<Vec<_>>();
                 let r = match gps[..] {
-                    [a, b, ..] => planete::lire_gps(a, b).map(|(a, b)| self.sur_terre(id, a, b)),
+                    [a, b, ..] => planete::lire_gps(a, b).map(|(a, b)| self.sur_terre(id, a, b, None)),
                     _ => None,
                 };
                 if let Err(e) = r.unwrap_or_else(|| self.naitre_sur_terre(id)) {
@@ -3808,20 +3808,21 @@ impl Server {
             Some(a) => {
                 use shared::planete::globe;
                 let b = Vec3::from(pos);
-                let meme = globe::face_de_x(a.x) == globe::face_de_x(b.x);
+                let meme = globe::piece(a) == globe::piece(b);
                 if !meme && (globe::monde(a) - globe::monde(b)).length() <= 200.0 {
-                    // Encore l'ancienne face, ou deja la nouvelle : la case vraie, sur la face ou elle est.
-                    let (x, z) = globe::colonne(globe::direction(b.x, b.z));
-                    if globe::face_de_x(x) == globe::face_de_x(a.x) {
+                    // Encore l'ancienne face (ou couche), ou deja la nouvelle : sa vraie place, dans celle ou il est.
+                    if let Some(q) = globe::dans_piece(b, globe::piece(a)) {
                         let c = self.clients.get_mut(&id).unwrap();
-                        (c.pos, c.prev, c.pitch, c.moved) = ([x, b.y, z], [x, b.y, z], pitch, true);
+                        (c.pos, c.prev, c.pitch, c.moved) = (q.to_array(), q.to_array(), pitch, true);
                         return;
                     }
                 }
                 if let Some(t) = globe::traverser(b, globe::JEU).filter(|_| meme && (a - b).length() <= 200.0) {
                     let c = self.clients.get_mut(&id).unwrap();
                     c.pos = t.pos.to_array();
-                    (c.prev, c.yaw, c.pitch, c.moved) = (c.pos, t.lacet(yaw), pitch, true);
+                    let (yaw, pitch, _) = t.regard(yaw, pitch);
+                    (c.prev, c.yaw, c.pitch, c.moved) = (c.pos, yaw, pitch, true);
+                    c.fall_peak += t.pos.y - b.y;
                     self.resync(id);
                     return;
                 }
@@ -4018,7 +4019,10 @@ impl Server {
                     blocks::MIZUAME_BLOCK | blocks::WARA => ((raw + 1e-6) * 0.2).floor().max(0.0),
                     _ => (raw + 1e-6).floor().max(0.0),
                 };
-                landed = (landed * c.attrs.value(shared::zokusei::FALL_DAMAGE_MULTIPLIER, 1.0) + 1e-6).floor();
+                let pese = shared::planete::profondeur::pesanteur(c.dim, Vec3::from(pos));
+                // Entre deux bords de la Terre, la difference ne se sent pas : seulement en altitude et pres du coeur.
+                let pese = if pese > 0.95 { 1.0 } else { pese };
+                landed = (landed * pese * c.attrs.value(shared::zokusei::FALL_DAMAGE_MULTIPLIER, 1.0) + 1e-6).floor();
             }
             c.fall_peak = pos[1];
         } else {
@@ -5635,6 +5639,10 @@ impl Server {
                 if !matches!(b, WATER | LAVA) || m != 0 {
                     return false;
                 }
+                if self.fer_liquide(pos) {
+                    self.info(id, "Le fer du noyau fondrait le seau");
+                    return false;
+                }
                 self.world.set(pos, AIR, 0);
                 if b == WATER {
                     items::WATER_BUCKET
@@ -7164,6 +7172,7 @@ impl Server {
             .filter(|(_, c)| c.ready && !c.dead && c.dim == dim)
             .filter_map(|(id, c)| self.in_kama(Vec3::from(c.pos)).map(|k| (*id, k)))
             .collect();
+        let chaleur = if half { self.chaleur() } else { HashMap::new() };
         let mut doused: Vec<[i32; 3]> = Vec::new();
         let mut melted: Vec<[i32; 3]> = Vec::new();
         // Ceux qui touchent un cactus (en mode qui peut etre blesse).
@@ -7465,6 +7474,10 @@ impl Server {
                 hurts.push((*id, if soul { 2.0 } else { 1.0 }, blessure::Dmg::InFire));
                 c.set_fire(160);
             }
+            // La chaleur de la Terre (decision 13) : deux fois par seconde, de plus en plus en descendant.
+            if let Some(d) = chaleur.get(id) {
+                hurts.push((*id, *d, blessure::Dmg::Chaleur));
+            }
             // Dehors, au-dela de la marge de la bordure : 0,2 point par bloc de trop, au moins 1 (l'invulnerabilite
             // n'en laisse passer qu'un par demi-seconde).
             let out = border.hurt(p.x, p.z);
@@ -7691,7 +7704,7 @@ impl Server {
         let before = self.time;
         // La regle cycle_du_jour arrete le soleil.
         if self.game.on(shared::gamerules::ADVANCE_TIME) && !self.frozen {
-            self.time = (self.time + 1.0 / (DAY_SECONDS * TPS as f64)).fract();
+            self.time = (self.time + 1.0 / (self.game.get(shared::gamerules::DUREE_DU_JOUR).max(1) as f64 * 60.0 * TPS as f64)).fract();
             if self.time < before {
                 self.day += 1;
             }
@@ -7770,6 +7783,7 @@ impl Server {
         }
         if self.tick % TPS as u64 == 0 {
             self.dire_l_heure();
+            self.dire_le_temps_de_la_terre();
         }
         if self.tick % (30 * TPS as u64) == 0 && !self.ordres.autosave_off {
             self.save_all();
@@ -7787,6 +7801,15 @@ impl Server {
         use shared::planete::mini;
         if shared::terre::globe(self.dim) {
             use shared::planete::globe::traverser;
+            // Ce qui tombe a deja pris sa chute ordinaire dans ce tick : on rend ce que la gravite d'ici n'a pas tire.
+            let dim = self.dim;
+            let rendu = |p: Vec3| (1.0 - shared::planete::profondeur::pesanteur(dim, p)) * DT;
+            for m in self.mobs.iter_mut().filter(|m| m.vel.y < 0.0) {
+                m.vel.y += 28.0 * rendu(m.pos);
+            }
+            for d in &mut self.drops {
+                d.vel.y += 22.0 * rendu(d.pos);
+            }
             for m in &mut self.mobs {
                 if let Some(t) = traverser(m.pos, 4.0) {
                     (m.pos, m.vel, m.yaw) = (t.pos, t.m * m.vel, t.lacet(m.yaw));

@@ -122,7 +122,7 @@ impl Server {
                 }
             }
             items::BUCKET => match self.world.get(front) {
-                Some((b @ (WATER | LAVA), 0)) => {
+                Some((b @ (WATER | LAVA), 0)) if !self.fer_liquide(front) => {
                     self.world.set(front, AIR, 0);
                     (true, Some(Stack::new(if b == WATER { items::WATER_BUCKET } else { items::LAVA_BUCKET }, 1)))
                 }

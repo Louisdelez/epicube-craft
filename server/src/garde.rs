@@ -61,6 +61,7 @@ impl Server {
         let now = Instant::now();
         // La regle `controle_du_vol_plane` coupee : le vol plane n'est plus limite en vitesse (elytraMovementCheck).
         let check_glide = self.game.on(shared::gamerules::ELYTRA_MOVEMENT_CHECK);
+        let pese = shared::planete::profondeur::pesanteur(self.dim, Vec3::from(to));
         let world = &self.world;
         let Some(c) = self.clients.get_mut(&id) else { return Verdict::Accepte { sol: sol_annonce } };
         let premier = c.garde.t.is_none();
@@ -143,16 +144,17 @@ impl Server {
         }) || shared::suisse::montagne::accroche(c.held(), to, |q| world.get(q).map_or(AIR, |x| x.0));
 
         // L'air : en vol, a l'eau, a l'echelle ou au sol, rien a dire ; sinon il faut redescendre.
-        if sol || porte || c.fly || c.gliding {
+        // Pres du centre de la Terre, on flotte.
+        if sol || porte || c.fly || c.gliding || pese < 0.3 {
             c.garde.plane = 0.0;
             if sol {
                 c.garde.sol = Some(to);
             }
-        } else if dest.y - from.y < -0.05 {
+        } else if dest.y - from.y < -0.05 * pese {
             c.garde.plane = 0.0;
         } else {
             c.garde.plane += dt;
-            if c.garde.plane > EN_L_AIR {
+            if c.garde.plane * pese.min(1.0).powi(2) > EN_L_AIR {
                 c.garde.plane = 0.0;
                 let vers = c.garde.sol.unwrap_or(ici);
                 return refuse(c, "reste en l'air", vers);

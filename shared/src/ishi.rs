@@ -213,6 +213,13 @@ pub const FAMS: &[Fam] = &[
     usa_bois(53, "madrier_noirci", "Madrier noirci", B3),
     usa_bois(54, "colombage", "Colombage", B3),
     usa_bois(55, "tavillons", "Tavillons", B3),
+    // Les profondeurs de la Terre (`planete::profondeur`) : tres dures, plus on descend.
+    usa(56, "gabbro", "Gabbro", B4, 2.0, 8.0),
+    usa(57, "peridotite", "Péridotite", B4, 5.0, 12.0),
+    usa(58, "ringwoodite", "Ringwoodite", B4, 8.0, 20.0),
+    usa(59, "bridgmanite", "Bridgmanite", B4, 12.0, 40.0),
+    usa(60, "fer_du_noyau", "Fer du noyau", B4, 20.0, 80.0),
+    usa(61, "centre_de_la_terre", "Centre de la Terre", 1, 50.0, 1200.0),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -328,6 +335,13 @@ pub const SGRAFFITO: usize = CLIN + 36;
 pub const MADRIER_NOIRCI: usize = CLIN + 37;
 pub const COLOMBAGE: usize = CLIN + 38;
 pub const TAVILLONS: usize = CLIN + 39;
+/// Celles des profondeurs de la Terre.
+pub const GABBRO: usize = CLIN + 40;
+pub const PERIDOTITE: usize = CLIN + 41;
+pub const RINGWOODITE: usize = CLIN + 42;
+pub const BRIDGMANITE: usize = CLIN + 43;
+pub const FER_DU_NOYAU: usize = CLIN + 44;
+pub const CENTRE_DE_LA_TERRE: usize = CLIN + 45;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;
@@ -491,7 +505,7 @@ pub fn key(fam: usize, form: u8) -> String {
 
 /// Le pays d'une famille d'un autre pays que le Japon.
 pub fn pays_de(fam: usize) -> &'static str {
-    if fam >= CALCAIRE_JAUNE { "suisse" } else { "usa" }
+    if fam >= GABBRO { "terre" } else if fam >= CALCAIRE_JAUNE { "suisse" } else { "usa" }
 }
 
 /// La fiche d'un bloc d'une famille d'un autre pays.

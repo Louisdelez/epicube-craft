@@ -606,16 +606,18 @@ impl Server {
         let src = self.source(id);
         // Lot S3 du plan de la Terre : /tp <latitude> <longitude>, d'ou que l'on soit, pose sur la Terre.
         let gps = match args {
-            [a, b] => crate::planete::lire_gps(a, b).map(|g| (None, g)),
-            [q, a, b] if !coordish(q) => crate::planete::lire_gps(a, b).map(|g| (Some(*q), g)),
+            [a, b] => crate::planete::lire_gps(a, b).map(|g| (None, g, None)),
+            [q, a, b] if !coordish(q) => crate::planete::lire_gps(a, b).map(|g| (Some(*q), g, None)),
+            // Avec une altitude en metres (« 46.2 6.1 -3000m »), du centre de la Terre a l'espace.
+            [a, b, h] if h.ends_with('m') => crate::planete::lire_gps(a, b).zip(h[..h.len() - 1].parse::<f64>().ok()).map(|(g, h)| (None, g, Some(h))),
             _ => None,
         };
-        if let Some((qui, (lat, lon))) = gps {
+        if let Some((qui, (lat, lon), altitude)) = gps {
             let qui = self.entities(id, qui)?;
             let mut n = 0;
             for e in &qui {
                 if let Ent::Player(p) = e {
-                    self.sur_terre(*p, lat, lon)?;
+                    self.sur_terre(*p, lat, lon, altitude)?;
                     n += 1;
                 }
             }
@@ -774,6 +776,37 @@ impl Server {
         })
     }
 
+    /// `/heure date` : la date de la Terre ; `/heure date 2026-12-21` : ce jour-la, a la meme heure. Elle fait les saisons, la
+    /// lune et les etoiles ; le premier jour d'une partie est le 20 mars 2026.
+    fn fixer_la_date(&mut self, w: Option<&str>) -> Result<String, String> {
+        use shared::planete::astres;
+        let ici = self.dim;
+        self.enter(shared::terre::GLOBE);
+        let r = (|| {
+            if let Some(w) = w {
+                let v: Vec<u32> = w.split(['-', '/']).filter_map(|m| m.parse().ok()).collect();
+                let [a, m, j] = v[..] else { return Err(format!("Date inconnue : {w} (année-mois-jour, comme 2026-12-21)")) };
+                let jd = astres::julien(a as i32, m, j, 6.0);
+                if !(2026..=9999).contains(&a) || !matches!(astres::date(jd), (x, y, z, _) if (x as u32, y, z) == (a, m, j)) {
+                    return Err(format!("Cette date n'existe pas : {w}"));
+                }
+                if jd < astres::EPOQUE {
+                    return Err("Le premier jour est le 20 mars 2026".into());
+                }
+                self.day = (jd - astres::EPOQUE).round() as u64;
+                // L'apres-minuit de Greenwich est deja le lendemain.
+                if self.time >= 0.75 && self.day > 0 {
+                    self.day -= 1;
+                }
+            }
+            let (a, m, j, h) = astres::date(astres::instant(self.day, self.time));
+            Ok(format!("Date : {j:02}/{m:02}/{a}, {:02}h{:02} à Greenwich", h as u32, (h.fract() * 60.0) as u32))
+        })();
+        self.enter(ici);
+        self.dire_l_heure();
+        r
+    }
+
     /// /heure [fixer] <moment|duree> ; /heure ajouter <duree> ; /heure lire journee|temps|jour (TimeCommand) : un jour
     /// dure 24 000 ticks et commence a 6 h ; les durees s'ecrivent `20`, `20t`, `5s`, `2d`, ou `12h` (une heure du
     /// jour).
@@ -783,6 +816,7 @@ impl Server {
         let daytime = ((self.time + avance).rem_euclid(1.0) * day_ticks).round() as i64;
         let op = cmd::plain(args[0]);
         let (op, w) = match op.as_str() {
+            "date" => return self.fixer_la_date(args.get(1).copied()),
             "fixer" | "set" | "ajouter" | "add" | "lire" | "query" => (op, args.get(1).copied()),
             _ => ("fixer".to_string(), Some(args[0])),
         };

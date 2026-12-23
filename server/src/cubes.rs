@@ -401,15 +401,16 @@ impl World {
         }
     }
 
-    /// La Terre : ce cube est au-dela d'une arete, la copie de ce qu'il y a sur la face voisine. Il ne se sauve pas.
+    /// La Terre : ce cube est au-dela d'une arete ou du bord d'une couche, la copie de ce qu'il y a ailleurs. Il ne se
+    /// sauve pas.
     fn copie(&self, k: Cle) -> bool {
-        shared::terre::globe(self.dim) && !shared::planete::globe::sur_face(k[0] * 16, k[2] * 16)
+        shared::terre::globe(self.dim) && !shared::planete::globe::cube_vrai(k)
     }
 
     /// Une copie montre aussi ce que les joueurs ont change dans les vraies cases.
     fn recopier_les_changes(&mut self, k: Cle, c: Cube) -> Cube {
-        let vraies: Vec<Option<(i32, i32)>> = (0..256).map(|i| shared::planete::globe::bloc(k[0] * 16 + i % 16, k[2] * 16 + i / 16)).collect();
-        let mut cles: Vec<Cle> = vraies.iter().flatten().map(|q| [q.0 >> 4, k[1], q.1 >> 4]).collect();
+        let vraies = shared::planete::globe::vraies(k);
+        let mut cles: Vec<Cle> = vraies.iter().flatten().map(|q| q.map(|v| v >> 4)).collect();
         cles.sort_unstable();
         cles.dedup();
         cles.retain(|q| self.cubes.changes.contains(q) || self.base().is_some_and(|b| b.place(q).is_some()));
@@ -417,8 +418,8 @@ impl World {
             return c;
         }
         let changes: HashMap<Cle, Cube> = cles.into_iter().map(|q| (q, self.chunks.get(&(q[0], q[2])).and_then(|s| s.c.cube(q[1])).unwrap_or_else(|| self.cube_du_disque(q)))).collect();
-        Cube::de(|x, y, z| match vraies[z * 16 + x].and_then(|q| Some((q, changes.get(&[q.0 >> 4, k[1], q.1 >> 4])?))) {
-            Some((q, v)) => v.get((q.0 & 15) as usize, y, (q.1 & 15) as usize),
+        Cube::de(|x, y, z| match vraies[y << 8 | z << 4 | x].and_then(|q| Some((q, changes.get(&q.map(|v| v >> 4))?))) {
+            Some((q, v)) => v.get((q[0] & 15) as usize, (q[1] & 15) as usize, (q[2] & 15) as usize),
             None => c.get(x, y, z),
         })
     }
@@ -440,9 +441,10 @@ impl World {
         if let Some(t) = self.cubes.toits.get(&(cx, cz)) {
             return t.clone();
         }
-        if self.copie([cx, 0, cz]) {
+        let de_surface = shared::terre::globe(self.dim) && shared::planete::globe::couche_de_z(cz as f64 * 16.0) == 0;
+        if de_surface && !shared::planete::globe::sur_face(cx * 16, cz * 16) {
             let t = Arc::new(std::array::from_fn(|i| {
-                let Some((x, z)) = shared::planete::globe::bloc(cx * 16 + (i % 16) as i32, cz * 16 + (i / 16) as i32) else { return i32::MIN };
+                let Some([x, _, z]) = shared::planete::globe::bloc([cx * 16 + (i % 16) as i32, 0, cz * 16 + (i / 16) as i32]) else { return i32::MIN };
                 self.toit(x >> 4, z >> 4)[((z & 15) * 16 + (x & 15)) as usize]
             }));
             self.cubes.toits.insert((cx, cz), t);

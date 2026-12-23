@@ -34,6 +34,13 @@ pub fn mur(fam: usize, f: Tile) -> Option<Art> {
         SGRAFFITO => sgraffito(graine),
         MADRIER_NOIRCI => if f == 1 { madriers(graine) } else { art::planks(&trois([0x3A2618, 0x4E3220, 0x664430]), "abcd", N, graine) },
         COLOMBAGE => if f == 1 { colombage(graine) } else { art::planks(&trois([0x3E2A1C, 0x543A26, 0x6C4C32]), "abcd", N, graine) },
+        // Les profondeurs de la Terre.
+        GABBRO => grenue([0x2C302E, 0x3C423E, 0x555C56, 0x8E9690], graine),
+        PERIDOTITE => grenue([0x5E6E2E, 0x7A8C3A, 0x98AC4C, 0xC2D272], graine),
+        RINGWOODITE => grenue([0x243E78, 0x34549A, 0x4A70BC, 0x86A8E4], graine),
+        BRIDGMANITE => grenue([0x5E3A22, 0x7C4E2C, 0x9C683A, 0xCC9858], graine),
+        FER_DU_NOYAU => fer(graine),
+        CENTRE_DE_LA_TERRE => centre(graine),
         TAVILLONS => toit([0x6C665C, 0x8E887C, 0xACA698], 6.0, 4.0, G::WoodV, graine),
         _ => return None,
     })
@@ -54,6 +61,62 @@ fn gneiss(graine: u32, cote: bool) -> Art {
         let r = rnd(x as i32, y as i32, graine);
         let c = if r > 0.93 { 0x2E2C2A } else if r < 0.05 { 0xD8D6D0 } else { c };
         pxh(c, G::Stone, 0.3 + (k % 4) as f32 * 0.15, 0.0)
+    })
+}
+
+/// Une roche grenue des profondeurs : de gros cristaux serres, un eclat clair ici et la.
+fn grenue(t: [u32; 4], graine: u32) -> Art {
+    shape(N, graine, true, move |x, y| {
+        // Chaque cristal est la case du germe le plus proche.
+        let (gx, gy) = ((x / 5.0).floor() as i32, (y / 5.0).floor() as i32);
+        let tour = |v: i32| v.rem_euclid(6);
+        let mut pres = (f32::MAX, 0.0f32, f32::MAX);
+        for j in -1..=1 {
+            for i in -1..=1 {
+                let (a, b) = (gx + i, gy + j);
+                let r = |k: i32| rnd(tour(a) + 7 * k, tour(b), graine);
+                let d = ((a as f32 + 0.2 + 0.6 * r(1)) * 5.0 - x).powi(2) + ((b as f32 + 0.2 + 0.6 * r(2)) * 5.0 - y).powi(2);
+                if d < pres.0 {
+                    pres = (d, r(3), pres.0);
+                } else if d < pres.2 {
+                    pres.2 = d;
+                }
+            }
+        }
+        let bord = pres.2.sqrt() - pres.0.sqrt() < 0.7;
+        let c = if bord { t[0] } else if pres.1 > 0.86 { t[3] } else if pres.1 > 0.42 { t[2] } else { t[1] };
+        pxh(c, G::Stone, if bord { 0.15 } else { 0.35 + pres.1 * 0.4 }, 0.1)
+    })
+}
+
+/// Le fer de la graine : de larges lames croisees, comme dans une meteorite.
+fn fer(graine: u32) -> Art {
+    shape(N, graine, true, move |x, y| {
+        let (a, b) = ((x + y).rem_euclid(16.0), (x - y).rem_euclid(16.0));
+        let c = if a < 1.5 || b < 1.5 { 0xD8D4CA } else if a < 8.0 { if b < 8.0 { 0x9A968E } else { 0xAEAAA0 } } else if b < 8.0 { 0x86827C } else { 0x9A968E };
+        pxh(c, G::Flat, if a < 1.5 || b < 1.5 { 0.6 } else { 0.4 }, 0.6)
+    })
+}
+
+/// Le centre de la Terre : une rose des vents d'or dans le fer.
+fn centre(graine: u32) -> Art {
+    shape(N, graine, true, move |x, y| {
+        let (u, v) = ((x + 0.5 - 16.0).abs(), (y + 0.5 - 16.0).abs());
+        let (g, p) = (u.max(v), u.min(v));
+        let c = if g > 14.0 {
+            0x3A2A1A
+        } else if g < 2.5 {
+            0xFFF6C8
+        } else if p < (13.0 - g) * 0.28 {
+            if (x < 16.0) == (y < 16.0) { 0xF8C84A } else { 0xD89A2A }
+        } else if g - p < 1.0 && g < 8.0 {
+            0xB06A24
+        } else if (u * u + v * v).sqrt() > 11.0 && (u * u + v * v).sqrt() < 12.6 {
+            0xC88A2E
+        } else {
+            0x7A1E18
+        };
+        pxh(c, G::Flat, if c == 0x7A1E18 { 0.3 } else { 0.6 }, 0.5)
     })
 }
 

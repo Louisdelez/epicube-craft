@@ -201,6 +201,7 @@ fn msg_id(c: &Cause) -> &'static str {
         Dmg::Sonic => "sonic_boom",
         Dmg::FlyIntoWall => "flyIntoWall",
         Dmg::Freeze => "freeze",
+        Dmg::Chaleur => "earthHeat",
         Dmg::Border => "outsideBorder",
         Dmg::Generic => "generic",
         Dmg::InWall => "inWall",
@@ -275,6 +276,8 @@ fn say(id: &str, form: u8, n: &str, w: &str, i: &str) -> Option<String> {
         ("flyIntoWall", 1) => format!("{n} se fracasse contre un mur en plein vol en fuyant {w}"),
         ("hail", 0) => format!("{n} meurt sous la grêle"),
         ("hail", 1) => format!("{n} meurt sous la grêle en fuyant {w}"),
+        ("earthHeat", 0) => format!("{n} a cuit dans les profondeurs de la Terre"),
+        ("earthHeat", 1) => format!("{n} a cuit dans les profondeurs de la Terre en fuyant {w}"),
         ("freeze", 0) => format!("{n} meurt de froid"),
         ("freeze", 1) => format!("{w} gèle {n} à mort"),
         ("generic", 0) => format!("{n} meurt"),
@@ -371,6 +374,15 @@ impl Server {
         (12542.0..23460.0).contains(&t) || (self.weather.rain && self.weather.thunder)
     }
 
+    /// Peut-on dormir ici : sur la Terre, quand le soleil est couche en ce lieu, ou que l'orage y gronde.
+    pub(crate) fn sleep_time_en(&self, p: [i32; 3]) -> bool {
+        if !shared::terre::globe(self.dim) {
+            return self.sleep_time();
+        }
+        let t = self.temps_terre(p);
+        self.soleil_en(p) < -0.03 || (t.pluie && t.orage)
+    }
+
     /// Un monstre rode-t-il a moins de 8 blocs du futon (5 en hauteur) ?
     pub(crate) fn monsters_near(&self, bed: [i32; 3]) -> bool {
         let b = Vec3::new(bed[0] as f64 + 0.5, bed[1] as f64, bed[2] as f64 + 0.5);
@@ -444,7 +456,7 @@ impl Server {
                 self.info(id, "Point de réapparition défini");
             }
         }
-        if !self.sleep_time() {
+        if !self.sleep_time_en(head) {
             self.info(id, "On ne dort que la nuit ou pendant l'orage");
             return;
         }
@@ -614,11 +626,20 @@ impl Server {
                 c.send(ServerMsg::Info { text: text.clone() });
             }
         }
-        if asleep >= need && self.sleep_time() {
+        let lit = self.clients.values().find(|c| c.sleeping.is_some() && c.dim == dim).map_or([0; 3], |c| c.pos.map(|v| v.floor() as i32));
+        if asleep >= need && self.sleep_time_en(lit) {
             // L'aube du lendemain ici ; l'horloge est la meme pour tous les mondes, les autres pays avancent d'autant.
             // L'averse d'ici passe avec la nuit.
-            self.time = 0.0;
-            self.day += 1;
+            if shared::terre::globe(dim) {
+                // Le prochain lever du soleil a ce lit ; pendant la nuit polaire, huit heures plus tard.
+                use shared::planete::{astres, globe};
+                let ici = astres::instant(self.day, self.time);
+                let t = astres::prochain_lever(ici, globe::direction(lit[0] as f64, lit[2] as f64)).unwrap_or(ici + 1.0 / 3.0) + 0.01 - astres::EPOQUE;
+                (self.day, self.time) = (t.floor() as u64, t.fract());
+            } else {
+                self.time = 0.0;
+                self.day += 1;
+            }
             self.dire_l_heure();
             (self.weather.rain, self.weather.thunder, self.weather.rain_t, self.weather.thunder_t) = (false, false, 0, 0);
             self.send_weather();

@@ -3699,7 +3699,7 @@ impl Server {
                 wet = self.world.water(cell(p.pos));
                 // La lance garde son elan dans l'eau (ThrownTrident.getWaterInertia : 0,99).
                 p.vel *= if wet && p.kind != 2 { 0.6f64 } else { 0.99f64 }.powf(DT * 20.0);
-                p.vel.y -= items::proj_gravity(p.kind) * DT;
+                p.vel.y -= items::proj_gravity(p.kind) * shared::planete::profondeur::pesanteur(self.dim, p.pos) * DT;
             }
             // Deux demi-pas pour ne pas traverser un joueur ou un mur. Le crachat se perd dans l'eau.
             // La balle de la sazae-oni vole tant qu'elle n'a rien touche.

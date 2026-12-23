@@ -9,10 +9,12 @@ use planete_recette::milieu::{self, Couvert, Matiere};
 use planete_recette::terrain::{Colonne, Terrain, ROCHES};
 use shared::blocks;
 use shared::cube::Cube;
-use shared::planete::globe;
+use shared::planete::{globe, profondeur};
 use shared::planete::horizon::{self, Avance, Donnees, Tuile};
 use shared::planete::source::{self, Source};
 use std::sync::{Arc, Mutex, OnceLock};
+
+use profondeur::Croute;
 
 #[path = "planete_vie.rs"]
 mod vie;
@@ -37,6 +39,7 @@ struct Service {
     pousses: Garde<(i32, i32), Vec<vie::Case>>,
     verts: Garde<(i32, i32), vie::Vert>,
     tuiles: Garde<Tuile, Vec<u8>>,
+    croutes: Garde<(i32, i32), [Croute; 256]>,
 }
 
 /// Ce qu'on a deja calcule, partage entre les fils ; trop plein, il en oublie la moitie.
@@ -70,7 +73,7 @@ impl<K: std::hash::Hash + Eq, V> Garde<K, V> {
 
 impl Service {
     fn new(terrain: Terrain, avance: Option<Avance>) -> Service {
-        Service { terrain, avance, carres: Garde::new(CARRES), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), tuiles: Garde::new(TUILES) }
+        Service { terrain, avance, carres: Garde::new(CARRES), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), tuiles: Garde::new(TUILES), croutes: Garde::new(CARRES / 4) }
     }
 
     fn colonne(&self, l: &mut planete_recette::terrain::Loupe, x: f64, z: f64) -> Colonne {
@@ -91,13 +94,43 @@ impl Service {
         let mut l = self.terrain.loupe();
         let c: [Colonne; 256] = std::array::from_fn(|k| {
             // Au-dela d'une arete, la colonne de la face voisine, telle qu'elle est la-bas.
-            match globe::bloc(cx * 16 + (k % 16) as i32, cz * 16 + (k / 16) as i32) {
-                Some((x, z)) => self.colonne(&mut l, x as f64 + 0.5, z as f64 + 0.5),
+            match globe::bloc([cx * 16 + (k % 16) as i32, 0, cz * 16 + (k / 16) as i32]) {
+                Some([x, _, z]) => self.colonne(&mut l, x as f64 + 0.5, z as f64 + 0.5),
                 None => Colonne::mer(),
             }
         });
         let eau = c.iter().flat_map(|c| c.couches()).filter(|c| c.0.eau()).map(|c| c.1).min().unwrap_or(i32::MAX);
         self.carres.garder((cx, cz), Carre { c, eau })
+    }
+
+    /// Les limites de la croute sous chaque colonne d'un carre (CRUST1.0, une valeur par degre, adoucie entre), avec un pli
+    /// leger pour qu'elles ne soient pas planes.
+    fn croute(&self, cx: i32, cz: i32) -> Arc<[Croute; 256]> {
+        if let Some(c) = self.croutes.lire(&(cx, cz)) {
+            return c;
+        }
+        let r = &self.terrain.recette;
+        // Aux quatre coins du carre : les carres voisins ont les memes, et rien ne casse entre eux.
+        let coins: [Croute; 4] = std::array::from_fn(|k| {
+            let d = globe::direction((cx * 16 + k as i32 % 2 * 16) as f64, (cz * 16 + k as i32 / 2 * 16) as f64);
+            let (lat, lon) = globe::latlon(d);
+            let (i, j) = (lon - 0.5, lat - 0.5);
+            let (u, v) = (i - i.floor(), j - j.floor());
+            let lire = |a: f64, b: f64| {
+                let lon = i.floor() + a + 0.5;
+                r.croute((j.floor() + b + 0.5).clamp(-89.5, 89.5), (lon + 180.0).rem_euclid(360.0) - 180.0).map_or([-3_000.0, -15_000.0, -25_000.0, -35_000.0], |l| profondeur::croute(&l))
+            };
+            let l = [lire(0.0, 0.0), lire(1.0, 0.0), lire(0.0, 1.0), lire(1.0, 1.0)];
+            let p = d * globe::RAYON;
+            std::array::from_fn(|n| {
+                let h = (l[0][n] * (1.0 - u) + l[1][n] * u) * (1.0 - v) + (l[2][n] * (1.0 - u) + l[3][n] * u) * v;
+                h + 90.0 * planete_recette::terrain::bruit(p.to_array().map(|w| w / 1900.0), 0x91 + n as u64)
+            })
+        });
+        self.croutes.garder((cx, cz), std::array::from_fn(|k| {
+            let (u, v) = (((k % 16) as f64 + 0.5) / 16.0, ((k / 16) as f64 + 0.5) / 16.0);
+            std::array::from_fn(|n| (coins[0][n] * (1.0 - u) + coins[1][n] * u) * (1.0 - v) + (coins[2][n] * (1.0 - u) + coins[3][n] * u) * v)
+        }))
     }
 
     fn tuile(&self, t: Tuile) -> Vec<u8> {
@@ -108,7 +141,7 @@ impl Service {
             for i in -1..=n + 1 {
                 let (x, z) = t.point(i, j);
                 // La colonne de blocs ou tombe le point, comme les cubes la font.
-                let (x, z) = globe::bloc(x.floor() as i32, z.floor() as i32).unwrap_or((x as i32, z as i32));
+                let [x, _, z] = globe::bloc([x.floor() as i32, 0, z.floor() as i32]).unwrap_or([x as i32, 0, z as i32]);
                 let c = self.colonne(&mut l, x as f64 + 0.5, z as f64 + 0.5);
                 let (part, haut) = c.arbres();
                 let (sol, bois) = (c.aspect(), milieu::foret(c.milieu));
@@ -132,21 +165,25 @@ impl Service {
 impl Source for Service {
     fn cube(&self, cx: i32, cy: i32, cz: i32) -> Cube {
         let (y0, y1) = (cy as i64 * 16, cy as i64 * 16 + 16);
-        // Plus haut que l'Everest, plus bas que la fosse des Mariannes : inutile de lire les donnees.
-        if y0 > 9000 {
-            return Cube::AIR;
+        // Plus bas que toute croute, plus haut que l'Everest : inutile de lire les donnees.
+        if y1 <= profondeur::SOUS_TOUT as i64 {
+            return profondeur::cube([cx, cy, cz]);
         }
-        let roche = Cube::Uniforme { b: blocks::STONE, m: 0 };
-        if y1 < -11_500 {
-            return roche;
+        if y0 > 9000 || globe::couche_de_z(cz as f64 * 16.0) > 0 {
+            return Cube::AIR;
         }
         self.cube_vivant(cx, cy, cz)
     }
 
     fn toit(&self, cx: i32, cz: i32) -> [i32; 256] {
+        // Les couches de colonnes des profondeurs : jamais de ciel.
+        let couche = globe::couche_de_z(cz as f64 * 16.0);
+        if couche > 0 {
+            return [globe::PLAFONDS[couche] + globe::MARGE; 256];
+        }
         if !globe::sur_face(cx * 16, cz * 16) {
             return std::array::from_fn(|k| {
-                let Some((x, z)) = globe::bloc(cx * 16 + (k % 16) as i32, cz * 16 + (k / 16) as i32) else { return i32::MIN };
+                let Some([x, _, z]) = globe::bloc([cx * 16 + (k % 16) as i32, 0, cz * 16 + (k / 16) as i32]) else { return i32::MIN };
                 self.vert(x >> 4, z >> 4).toit[((z & 15) * 16 + (x & 15)) as usize]
             });
         }
@@ -247,6 +284,27 @@ impl Server {
         }
     }
 
+    /// La chaleur des profondeurs, pour ceux qui la sentent : les points qu'elle prend en une demi-seconde.
+    pub(crate) fn chaleur(&self) -> HashMap<u32, f64> {
+        let Some(s) = source::source().filter(|_| shared::terre::globe(self.dim)) else { return HashMap::new() };
+        let dim = self.dim;
+        let ici = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode));
+        ici.filter_map(|(id, c)| {
+            let p = Vec3::from(c.pos);
+            let y = profondeur::altitude(p);
+            // Le fond des mers est a moins de onze kilometres : au-dessus de cinq, inutile de chercher le sol.
+            let sol = if y > 4_000.0 { return None } else if globe::couche_de_z(p.z) == 0 { s.sol(p.x.floor() as i32, p.z.floor() as i32).0 as f64 } else { 0.0 };
+            let d = profondeur::brulure(sol - y) / 2.0;
+            (d > 0.0).then_some((*id, d))
+        })
+        .collect()
+    }
+
+    /// Cette lave est le fer en fusion du noyau.
+    pub(crate) fn fer_liquide(&self, p: [i32; 3]) -> bool {
+        shared::terre::globe(self.dim) && profondeur::fer_liquide(p[1] as f64)
+    }
+
     /// Les tuiles finies partent vers qui les a demandees.
     pub(crate) fn envoyer_horizon(&mut self) {
         let mut lots: HashMap<u32, Vec<(Tuile, Vec<u8>)>> = HashMap::new();
@@ -260,16 +318,29 @@ impl Server {
         }
     }
 
-    /// Pose un joueur sur la Terre, sur le sol ou sur l'eau, a cette latitude et cette longitude.
-    pub(crate) fn sur_terre(&mut self, id: u32, lat: f64, lon: f64) -> Result<[f64; 3], String> {
+    /// Pose un joueur sur la Terre a cette latitude et cette longitude : sur le sol ou sur l'eau, ou a cette altitude,
+    /// du centre a l'espace.
+    pub(crate) fn sur_terre(&mut self, id: u32, lat: f64, lon: f64, altitude: Option<f64>) -> Result<[f64; 3], String> {
         if !prete() {
             return Err("La Terre n'est pas là : ses données (la recette) ne sont pas branchées".into());
         }
         let s = source::source().ok_or("La Terre n'est pas là")?;
+        if let Some(y) = altitude {
+            if !(-globe::RAYON..=20_000_000.0).contains(&y) {
+                return Err("Cette altitude est hors du monde".into());
+            }
+            let d = globe::direction_latlon(lat, lon);
+            let pos = globe::a_plat(d * globe::rayon(y, globe::mer(d, 0.0)).max(0.5));
+            let y = if globe::au_coeur(pos.z) { pos.y } else { y };
+            return self.poser_sur_terre(id, [pos.x, y, pos.z]);
+        }
         let (x, z) = globe::colonne_de(lat, lon);
         let (x, z) = place_libre(s.as_ref(), x.floor() as i32, z.floor() as i32);
         let y = s.sol(x, z).0;
-        let pos = [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5];
+        self.poser_sur_terre(id, [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5])
+    }
+
+    fn poser_sur_terre(&mut self, id: u32, pos: [f64; 3]) -> Result<[f64; 3], String> {
         self.enter(shared::terre::GLOBE);
         if self.dim != shared::terre::GLOBE {
             return Err("La Terre ne s'ouvre pas".into());
@@ -285,7 +356,7 @@ impl Server {
             return Err("La Terre n'est pas là : ses données (la recette) ne sont pas branchées".into());
         }
         let (lat, lon) = source::source().ok_or("La Terre n'est pas là")?.naissance(self.world.full as u64);
-        self.sur_terre(id, lat, lon)
+        self.sur_terre(id, lat, lon, None)
     }
 }
 

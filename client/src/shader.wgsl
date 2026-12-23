@@ -27,6 +27,10 @@ struct U {
     plan_x: vec4<f32>,
     plan_y: vec4<f32>,
     plan_z: vec4<f32>,
+    plan_lune: vec4<f32>,  // sur la Terre : vers la lune ; w = le rouge de son eclipse
+    plan_ombre: vec4<f32>, // la lune devant le soleil ; w = sa taille a cote de lui (0 : pas d'eclipse)
+    plan_astre: vec4<f32>, // le soleil, et le haut d'ici : comme les deux precedents, dans le repere des etoiles
+    plan_haut: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -333,7 +337,7 @@ fn vs_sky(
 ) -> VO {
     let code = anim_code(light);
     sans_courbe = true;
-    let boule = u.planete.x > 0.5;
+    let boule = u.planete.x > 0.5 && u.planete.w < 0.5;
     var p = pos;
     var c = color;
     var t = tint;
@@ -351,6 +355,34 @@ fn vs_sky(
         }
     } else if (code == STAR || code == ORB) {
         p = vec3<f32>(pos.x * u.sky.x - pos.y * u.sky.y, pos.x * u.sky.y + pos.y * u.sky.x, pos.z);
+        if (u.planete.w > 0.5 && code == ORB) {
+            // Les astres de la Terre, chacun a sa place : x et y dans le plan de l'image, z dit lequel.
+            var au = u.plan_astre.xyz;
+            var cote = u.plan_haut.xyz;
+            var k = 1.0;
+            if (pos.z > 1.5 && pos.z < 2.5) {
+                // La lune, son cote eclaire vers le soleil ; elle palit le jour, et rougit dans l'ombre de la Terre.
+                au = u.plan_lune.xyz;
+                cote = u.plan_astre.xyz;
+                c = vec4<f32>(c.rgb * mix(vec3<f32>(1.0), vec3<f32>(0.80, 0.30, 0.18), u.plan_lune.w), c.a * mix(0.45, 1.0, max(u.sky.z, u.planete.z)) * f32(u.plan_ombre.w == 0.0));
+            } else if (pos.z > 2.5) {
+                // La lune devant le soleil : de la couleur du ciel, on ne la voit que la ou elle le cache.
+                au = u.plan_ombre.xyz;
+                k = u.plan_ombre.w;
+                c = vec4<f32>(mix(u.zenith.rgb, u.horizon.rgb, 0.25) * 0.8 * (1.0 - u.planete.z), 1.0);
+                if (k == 0.0) {
+                    c.a = 0.0;
+                }
+            }
+            let droite = normalize(cote - au * dot(cote, au) + vec3<f32>(1e-5, 0.0, 0.0));
+            p = au * 90.0 + (droite * pos.x + cross(droite, au) * pos.y) * k;
+        } else if (u.planete.w > 0.5) {
+            p = pos;
+        }
+        if (u.planete.w > 0.5) {
+            // La voute tourne autour de l'axe des poles.
+            p = u.plan_x.xyz * p.x + u.plan_y.xyz * p.y + u.plan_z.xyz * p.z;
+        }
         if (code == STAR) {
             let i = tint.r * 255.0 + tint.g * 255.0 * 256.0;
             let tw = 0.75 + 0.25 * sin(u.cam.w * 2.0 + i);
@@ -363,9 +395,7 @@ fn vs_sky(
         } else {
             c.a = c.a * (1.0 - u.sky.w);
         }
-        // La voute de la Terre tourne autour de l'axe des poles.
         if (u.planete.w > 0.5) {
-            p = u.plan_x.xyz * p.x + u.plan_y.xyz * p.y + u.plan_z.xyz * p.z;
             // Sous l'horizon vrai (planete.x : de combien il baisse), rien ne se voit a travers la mer toute proche.
             if (normalize(p).y < -u.planete.x - 0.12) {
                 c.a = 0.0;
@@ -432,7 +462,7 @@ fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, 
         p.z += sin(t * 1.3 + pos.x * 1.1 - pos.z * 1.5) * 0.05;
     }
     // Sur la planete, tout ce qui est dans le monde plat se courbe ici ; les nuages, a plat, ne s'y montrent pas.
-    if (u.planete.x > 0.5 && !sans_courbe) {
+    if (u.planete.x > 0.5 && u.planete.w < 0.5 && !sans_courbe) {
         if (code == CLOUD) {
             var o: VO;
             o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
@@ -640,7 +670,13 @@ fn tex_d(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     let ca = tex_raw(o + fract(f + a) / 32.0, dx, dy);
     let cb = tex_raw(o + fract(f + b) / 32.0, dx, dy);
     let w = vec3<f32>(0.299, 0.587, 0.114);
-    return select(cb, ca, dot(ca.rgb, w) >= dot(cb.rgb, w));
+    let c = select(cb, ca, dot(ca.rgb, w) >= dot(cb.rgb, w));
+    // Dans le noyau de la Terre, ce liquide est du fer en fusion : presque blanc, ses plaques a peine plus sombres.
+    if (kind > 1 && u.planete.w > 0.5 && u.planete.y > 0.5) {
+        let l = dot(c.rgb, w);
+        return vec4<f32>(mix(vec3<f32>(1.0, 0.72, 0.30), vec3<f32>(1.0, 0.98, 0.86), smoothstep(0.25, 0.75, l)), c.a);
+    }
+    return c;
 }
 
 fn tex_raw(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
@@ -679,7 +715,7 @@ fn tex_raw(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 
 // G21 : le fondu du chunk ou tombe ce point (1 hors des chunks : le ciel, les entites sans eclairage).
 fn fade(i: VO) -> f32 {
-    if (i.light.z > 0.5 || u.planete.x > 0.5) {
+    if (i.light.z > 0.5 || u.planete.x > 0.5 && u.planete.w < 0.5) {
         return 1.0;
     }
     let c = vec2<i32>(floor(i.wpos.xz / 16.0)) & vec2<i32>(511);
