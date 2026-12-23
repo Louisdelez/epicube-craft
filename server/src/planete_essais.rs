@@ -118,7 +118,7 @@ fn empreinte_et_temps() {
     }
     println!("empreinte {h:016x} ; un cube : {:.3} ms, tuiles en memoire", temps.as_secs_f64());
     // Celle du Mac, avec la recette v1. Un autre systeme, ou une regle changee par megarde, en donnerait une autre.
-    assert_eq!(h, 0x075d_5c11_9dd0_435a);
+    assert_eq!(h, 0xbb49_cc57_8c56_edde);
 }
 
 /// Le terrain ne se calcule qu'avec des operations exactes d'un systeme a l'autre : les fonctions (sinus, racine
@@ -326,5 +326,49 @@ fn temps_d_un_paysage() {
             }
         }
         println!("{nom} : {:.3} ms par cube ; {:.2} % de creux", t.elapsed().as_secs_f64() * 1000.0 / n as f64, creux as f64 * 100.0 / sous.max(1) as f64);
+    }
+}
+
+/// Le temps d'une tuile d'horizon faite a la demande, a froid puis a chaud (`--ignored --nocapture`).
+#[test]
+#[ignore]
+fn temps_d_une_tuile() {
+    assert!(prete(), "il faut la recette");
+    let s = source::source().unwrap();
+    for (nom, lat, lon) in [("Congo", 0.5, 22.3), ("Vosges", 48.05, 7.0), ("Grand Canyon", 36.2, -112.3), ("Atacama", -23.5, -68.5)] {
+        let (x, z) = globe::colonne_de(lat, lon);
+        let f = globe::face_de_x(x);
+        print!("{nom} :");
+        for niveau in 9..=16u8 {
+            let c = globe::COTE as f64 / (1u64 << niveau) as f64;
+            let (i, j) = (((x - f as f64 * globe::PAS as f64) / c) as u32, (z / c) as u32);
+            let t = std::time::Instant::now();
+            for k in 0..4 {
+                s.horizon(Tuile { face: f as u8, niveau, x: i ^ (k & 1), z: j ^ (k >> 1) }).unwrap();
+            }
+            print!(" {niveau}={:.0}", t.elapsed().as_secs_f64() * 250.0);
+        }
+        println!(" ms par tuile");
+    }
+    // Quatorze fils ensemble, comme en jeu, autour d'un lieu jamais lu.
+    for (nom, lat, lon, niveau) in [("Oural", 60.2, 59.3, 9), ("Oural", 60.2, 59.3, 10), ("Oural", 60.2, 59.3, 12), ("Rocheuses", 51.4, -116.4, 9), ("Rocheuses", 51.4, -116.4, 10)] {
+        let (x, z) = globe::colonne_de(lat, lon);
+        let f = globe::face_de_x(x);
+        let c = globe::COTE as f64 / (1u64 << niveau) as f64;
+        let (i, j) = (((x - f as f64 * globe::PAS as f64) / c) as u32, (z / c) as u32);
+        let suivante = std::sync::atomic::AtomicU32::new(0);
+        let t = std::time::Instant::now();
+        std::thread::scope(|e| {
+            for _ in 0..14 {
+                e.spawn(|| loop {
+                    let k = suivante.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if k >= 64 {
+                        break;
+                    }
+                    s.horizon(Tuile { face: f as u8, niveau, x: i.saturating_sub(4) + k % 8, z: j.saturating_sub(4) + k / 8 });
+                });
+            }
+        });
+        println!("{nom}, niveau {niveau} : 64 tuiles en {:.1} s", t.elapsed().as_secs_f64());
     }
 }

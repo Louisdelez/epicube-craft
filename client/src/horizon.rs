@@ -23,6 +23,10 @@ const GARDEES: usize = 1280;
 const PAR: usize = 128;
 /// Les tuiles demandees au serveur en meme temps.
 const EN_ROUTE: usize = 48;
+/// Jusqu'ou une tuile a sa copie abaissee, en metres : un peu plus que les vrais chunks ; et de combien elle descend, plus
+/// que les plus hautes forets.
+const TOUT_PRES: f32 = 700.0;
+const ABAISSE: f32 = 32.0;
 /// Les sommets d'une tuile : ses points, puis les quatre jupes qui descendent de ses bords.
 const COTE: usize = N + 1;
 const SOMMETS: usize = COTE * COTE + 4 * COTE;
@@ -332,7 +336,7 @@ impl Horizon {
         let plans = plans(&vp);
         let cache = Horizon::cachee(l);
         let mut manquent: Vec<(f64, Tuile)> = Vec::new();
-        let mut choisies: Vec<Tuile> = Vec::new();
+        let mut choisies: Vec<(Tuile, f32)> = Vec::new();
         let mut pile: Vec<Tuile> = (0..6).map(|face| Tuile { face, niveau: 0, x: 0, z: 0 }).collect();
         for t in &pile {
             if !self.tuiles.contains_key(t) {
@@ -346,6 +350,7 @@ impl Horizon {
             if cache(p.centre, p.rayon) {
                 continue;
             }
+            let mut baisse = 0.0;
             // Le cote d'une tuile, a la louche : la grille etire ses cases d'un tiers au plus.
             if d < PRES * cote(t) && t.niveau < FIN {
                 let e = t.enfants();
@@ -365,8 +370,13 @@ impl Horizon {
                     pile.extend(e);
                     continue;
                 }
+                // En attendant ses enfants, elle comble. Mais a grosses mailles, elle passe parfois au-dessus de la tete :
+                // on se croirait sous un couvercle. Elle descend alors sous les pieds.
+                if let (true, Some(Etat::Prete(p))) = (d <= 0.0, self.tuiles.get(&t)) {
+                    baisse = au_dessus(t, &p.d, l);
+                }
             }
-            choisies.push(t);
+            choisies.push((t, baisse));
         }
         // Ce qui manque part au serveur.
         let en_route = self.tuiles.values().filter(|e| !matches!(e, Etat::Prete(_))).count();
@@ -378,7 +388,8 @@ impl Horizon {
         // Les places : chaque tuile vue depuis l'oeil.
         let versmoi = l.axes.transpose();
         let mut inst: Vec<Instance> = Vec::with_capacity(choisies.len());
-        for t in choisies {
+        let mut dessous: Vec<(Instance, usize)> = Vec::new();
+        for (t, baisse) in choisies {
             let Some(Etat::Prete(p)) = self.tuiles.get(&t) else { continue };
             let o = (versmoi * (p.centre - l.oeil)).as_vec3();
             if plans.iter().any(|q| q.truncate().dot(o) + q.w < -p.rayon as f32) {
@@ -388,8 +399,18 @@ impl Horizon {
             // Elle a rejoint la tuile du dessus avant que celle-ci la remplace.
             let loin = if t.niveau == 0 { 1e12 } else { PRES * cote(t) * 2.0 };
             let w = |v: Vec3, k: f32| [v.x, v.y, v.z, k];
-            inst.push(Instance([w(m.x_axis, o.x), w(m.y_axis, o.y), w(m.z_axis, o.z), [(loin * 0.72) as f32, (loin * 0.98) as f32, (t.pas() * 1.5).clamp(4.0, 60_000.0) as f32, 0.0]]));
+            inst.push(Instance([w(m.x_axis, o.x), w(m.y_axis, o.y), w(m.z_axis, o.z), [(loin * 0.72) as f32, (loin * 0.98) as f32, (t.pas() * 1.5).clamp(4.0, 60_000.0) as f32, baisse]]));
             self.dessin.push(p.place);
+            if o.length() - (p.rayon as f32) < TOUT_PRES {
+                dessous.push((inst[inst.len() - 1], p.place));
+            }
+        }
+        // Le lointain compte la hauteur des arbres : au bord des vrais chunks, il passe au-dessus de leur sol, et l'on
+        // verrait le vide entre les deux. Une copie plus basse des tuiles proches ferme ce jour.
+        for (mut i, place) in dessous.into_iter().take(GARDEES.saturating_sub(inst.len())) {
+            i.0[3][3] += ABAISSE;
+            inst.push(i);
+            self.dessin.push(place);
         }
         queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&inst));
         // Du repere du joueur au monde plat de l'affichage : la grille est droite sur quelques centaines de metres.
@@ -471,6 +492,20 @@ impl Horizon {
         pass.set_pipeline(air);
         pass.draw(0..3, 0..1);
     }
+}
+
+/// De combien abaisser cette tuile pour qu'elle passe sous l'oeil, la ou il se trouve : 0 si elle y passe deja.
+fn au_dessus(t: Tuile, d: &Donnees, l: &Lieu) -> f32 {
+    let (x, z) = globe::colonne(l.oeil.normalize());
+    let (x0, z0) = t.point(0, 0);
+    let (i, j) = (((x - x0) / t.pas()).floor(), ((z - z0) / t.pas()).floor());
+    if globe::face_de_x(x) != t.face as usize || !(0.0..N as f64).contains(&i) || !(0.0..N as f64).contains(&j) {
+        return 0.0;
+    }
+    let (i, j) = (i as i32, j as i32);
+    let haut = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().map(|k| d.h[pi(i + k.0, j + k.1)]).max().unwrap_or(0) as f64;
+    // Dix metres sous l'oeil ; jamais plus d'un kilometre et demi, sous terre l'horizon ne se voit pas.
+    if haut > l.altitude { (haut - l.altitude + 10.0).min(1500.0) as f32 } else { 0.0 }
 }
 
 /// Le cote moyen d'une tuile, en metres.
@@ -634,6 +669,17 @@ mod tests {
         assert!(((tokyo - 0.25) * 24.0 - 9.3).abs() < 0.1, "{tokyo}");
         // Le matin, le soleil est a l'est.
         assert!(Lieu::soleil(0.0).y > 0.9);
+    }
+
+    /// Une tuile de plaine passe sous les pieds, une de montagne au-dessus de la tete ; et seulement la ou l'on est.
+    #[test]
+    fn une_grosse_tuile_ne_couvre_pas_la_tete() {
+        let t = Tuile { face: 2, niveau: 9, x: 200, z: 300 };
+        let (x, z) = t.point(20, 30);
+        let l = Lieu::new(DVec3::new(x + 1.0, 100.0, z + 1.0));
+        assert_eq!(au_dessus(t, &plate(50), &l), 0.0);
+        assert_eq!(au_dessus(t, &plate(400), &l), 310.0);
+        assert_eq!(au_dessus(Tuile { x: 201, ..t }, &plate(400), &l), 0.0);
     }
 
     /// Du sol, l'arrondi cache l'autre bout du monde mais pas la montagne d'a cote.

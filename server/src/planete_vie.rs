@@ -407,6 +407,8 @@ fn plante(c: &Colonne, x: i32, z: i32) -> Option<(B, u8, i32)> {
         (_, SAND | AKASUNA | GRAVEL) if c.couvert != Couvert::Rien => f.sec,
         (Couvert::Foret, _) => f.sousbois,
         (Couvert::Fourre, _) => f.buissons,
+        // Ni roseaux ni massettes dans les tourbieres du froid : de l'herbe rase.
+        (Couvert::Marais, _) if froid(c.milieu) => (380, &[(TALLGRASS, 6), (KAYA, 2)][..]),
         (Couvert::Marais, _) => (520, &[(ap::QUENOUILLE, 5), (TALLGRASS, 6), (KAYA, 3)][..]),
         (Couvert::Herbe | Couvert::Toundra, _) => f.pre,
         (Couvert::Nu, _) => (f.pre.0 / 5, f.pre.1),

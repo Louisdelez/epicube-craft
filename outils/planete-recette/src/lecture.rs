@@ -13,6 +13,7 @@ const MEMOIRE: usize = 384 << 20;
 const TUILES: usize = 1024;
 /// Les blocs et les tuiles que chaque fil garde a portee, sans attendre les autres.
 const A_PORTEE: usize = 64;
+const TUILES_A_PORTEE: usize = 512;
 
 /// Ce que la recette dit d'un point.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,9 +35,24 @@ thread_local! {
     static TUILES_DU_FIL: std::cell::RefCell<Vec<Option<(usize, (u8, i32, i32), Option<Arc<Tuile>>)>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-fn rang(c: u8, a: i32, b: i32, k: u32) -> usize {
+fn rang(c: u8, a: i32, b: i32, k: u32, places: usize) -> usize {
     let n = (c as u64) ^ (a as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (b as u64).wrapping_mul(0xd1b5_4a32_d192_ed03) ^ (k as u64 | (c as u64) << 32).wrapping_mul(0x8cb9_2ba7_2f3d_8dd7);
-    (n >> 40) as usize % A_PORTEE
+    (n >> 40) as usize % places
+}
+
+/// Les places ou une cle peut etre rangee, a partir de son rang : deux cles de meme rang ne se chassent pas sans fin.
+const VOISINES: usize = 8;
+
+/// La place ou ranger une cle de ce rang : une vide, ou chacune son tour.
+fn place_libre<T>(v: &[Option<T>], r: usize) -> usize {
+    thread_local!(static TOUR: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+    let n = v.len();
+    (0..VOISINES).map(|k| (r + k) % n).find(|k| v[*k].is_none()).unwrap_or_else(|| (r + TOUR.replace(TOUR.get().wrapping_add(1)) % VOISINES) % n)
+}
+
+/// Ce que le fil garde dans ses places, a partir de ce rang.
+fn voisines<T>(v: &[Option<T>], r: usize) -> impl Iterator<Item = &T> {
+    (0..if v.is_empty() { 0 } else { VOISINES }).filter_map(move |k| v[(r + k) % v.len()].as_ref())
 }
 
 /// Une reserve bornee (la somme des poids) : quand elle deborde, on jette la moitie la plus ancienne.
@@ -184,15 +200,16 @@ impl Recette {
     }
 
     fn tuile(&self, c: u8, lat: i32, lon: i32) -> io::Result<Option<Arc<Tuile>>> {
-        let r = rang(c, lat, lon, 0);
-        let pris = TUILES_DU_FIL.with_borrow(|v| v.get(r).and_then(|e| e.as_ref()).filter(|e| e.0 == self.id && e.1 == (c, lat, lon)).map(|e| e.2.clone()));
+        let r = rang(c, lat, lon, 0, TUILES_A_PORTEE);
+        let pris = TUILES_DU_FIL.with_borrow(|v| voisines(v, r).find(|e| e.0 == self.id && e.1 == (c, lat, lon)).map(|e| e.2.clone()));
         if let Some(t) = pris {
             return Ok(t);
         }
         let t = self.tuile_commune(c, lat, lon)?;
         TUILES_DU_FIL.with_borrow_mut(|v| {
-            v.resize_with(A_PORTEE, || None);
-            v[r] = Some((self.id, (c, lat, lon), t.clone()));
+            v.resize_with(TUILES_A_PORTEE, || None);
+            let k = place_libre(v, r);
+            v[k] = Some((self.id, (c, lat, lon), t.clone()));
         });
         Ok(t)
     }
@@ -218,8 +235,8 @@ impl Recette {
         let cle = (c, lat, lon, (by * t.colonnes() + bx) as u32);
         let i = (y % t.bloc) * t.taille(bx, by).0 + x % t.bloc;
         let lire = |b: &Bloc| b.downcast_ref::<Vec<V>>().expect("un calque n'a qu'une sorte de valeurs")[i];
-        let r = rang(c, lat, lon, cle.3);
-        let ici = BLOCS_DU_FIL.with_borrow(|v| v.get(r).and_then(|e| e.as_ref()).filter(|e| e.0 == self.id && e.1 == cle).map(|e| lire(&e.2)));
+        let r = rang(c, lat, lon, cle.3, A_PORTEE);
+        let ici = BLOCS_DU_FIL.with_borrow(|v| voisines(v, r).find(|e| e.0 == self.id && e.1 == cle).map(|e| lire(&e.2)));
         if let Some(v) = ici {
             return Ok(v);
         }
@@ -237,7 +254,8 @@ impl Recette {
         let v = lire(&b);
         BLOCS_DU_FIL.with_borrow_mut(|f| {
             f.resize_with(A_PORTEE, || None);
-            f[r] = Some((self.id, cle, b));
+            let k = place_libre(f, r);
+            f[k] = Some((self.id, cle, b));
         });
         Ok(v)
     }

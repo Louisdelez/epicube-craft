@@ -113,7 +113,7 @@ fn vs_horizon(
     @location(6) iy: vec4<f32>,
     @location(7) iz: vec4<f32>,
     @location(9) mats_gros: vec4<u32>,
-    @location(8) io: vec4<f32>, // xy = de quand a quand le sommet rejoint la tuile du dessous ; z = la profondeur des jupes
+    @location(8) io: vec4<f32>, // xy = de quand a quand le sommet rejoint la tuile du dessous ; z = la profondeur des jupes ; w = de combien la tuile est abaissee
     ) -> HV {
     var o: HV;
     let coin = vec3<f32>(ix.w, iy.w, iz.w);
@@ -124,7 +124,7 @@ fn vs_horizon(
     let haut = normalize(p - hu.centre.xyz);
     o.couleur = mix(aspect(mats), aspect(mats_gros), k);
     // L'eau s'arrete un huitieme de bloc plus bas, comme de pres.
-    p += haut * (hausse * k - n0.w * io.z - 0.125 * o.couleur.w);
+    p += haut * (hausse * k - n0.w * io.z - 0.125 * o.couleur.w - io.w);
     o.pos = hu.vp * vec4<f32>(p, 1.0);
     o.p = p;
     o.mat = select(mats.x, mats.y, mats.z < 128u);

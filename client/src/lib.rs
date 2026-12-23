@@ -4523,7 +4523,8 @@ impl App {
         let couleur = |b: B| ezu::color(b).map(|v| v as f32 / 255.0);
         let teinter = |c: [f32; 3], t: [u8; 3], r: [u8; 3]| std::array::from_fn::<f32, 3, _>(|k| (c[k] * (t[k] as f32 / r[k].max(1) as f32).min(2.0)).min(1.0));
         let mut mettre = |k: u8, vu: [f32; 3], tuile: [f32; 3], t: blocks::Tile| {
-            a.vus[k as usize] = [vu[0], vu[1], vu[2], t as f32];
+            // Sa case dans l'atlas : les textures des pays ne s'y chargent qu'a la demande.
+            a.vus[k as usize] = [vu[0], vu[1], vu[2], pages::place(t) as f32];
             a.tuiles[k as usize] = [tuile[0], tuile[1], tuile[2], 0.0];
         };
         for (k, m) in milieu::MATIERES.iter().enumerate() {
@@ -9206,7 +9207,7 @@ impl App {
                 self.recus.pop_front();
             }
             if std::env::var_os("EPICUBE_DEBIT").is_some() {
-                println!("debit {:.0} kbit/s", self.debit());
+                println!("debit {:.0} kbit/s ; horizon (gardees, dessinees, attendues) {:?}", self.debit(), self.compte_horizon);
             }
         }
         gfx.horizon_frame(vue, |k| self.surface_la(k));

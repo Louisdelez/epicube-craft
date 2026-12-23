@@ -168,13 +168,15 @@ struct Case {
 type Cle = (i32, i32, i32, i32);
 /// Les points de la grille gardes en memoire, pour tous les fils.
 const NOEUDS: usize = 300_000;
+const MORCEAUX: usize = 64;
 
 /// Ce que la recette ne dit pas toute seule, et que le terrain garde en memoire : les pics de chaque degre carre.
 pub struct Terrain {
     pub recette: Recette,
     sommets: Vec<(f64, f64, f64)>,
     pics: Mutex<HashMap<(i32, i32), Arc<Vec<Pic>>>>,
-    noeuds: Mutex<HashMap<Cle, Noeud>>,
+    /// Les noeuds deja faits, en morceaux : les fils qui travaillent ensemble ne s'attendent presque plus.
+    noeuds: [Mutex<HashMap<Cle, Noeud>>; MORCEAUX],
     /// Les rivieres ; vues de tres loin (`fin` faux), seules les plus larges.
     cours: Cours,
     fin: bool,
@@ -244,7 +246,7 @@ impl Terrain {
             sommets.clear();
         }
         let cours = Cours::ouvrir(racine);
-        Ok(Terrain { recette: Recette::ouvrir_avec(racine, memoire), sommets, pics: Mutex::new(HashMap::new()), noeuds: Mutex::new(HashMap::new()), cours, fin: releves })
+        Ok(Terrain { recette: Recette::ouvrir_avec(racine, memoire), sommets, pics: Mutex::new(HashMap::new()), noeuds: std::array::from_fn(|_| Mutex::new(HashMap::new())), cours, fin: releves })
     }
 
     pub fn loupe(&self) -> Loupe<'_> {
@@ -374,14 +376,16 @@ impl Loupe<'_> {
         if let Some(n) = self.noeuds.get(&k) {
             return Ok(*n);
         }
-        let commun = if self.t.fin { self.t.noeuds.lock().unwrap_or_else(|e| e.into_inner()).get(&k).copied() } else { None };
+        let (_, _, i, j) = k;
+        let morceau = &self.t.noeuds[((i as u32).wrapping_mul(0x9e37_79b1) ^ (j as u32).wrapping_mul(0x85eb_ca77)) as usize >> 16 & (MORCEAUX - 1)];
+        let commun = if self.t.fin { morceau.lock().unwrap_or_else(|e| e.into_inner()).get(&k).copied() } else { None };
         let n = match commun {
             Some(n) => n,
             None => {
                 let n = self.faire_noeud(k, w, h)?;
                 if self.t.fin {
-                    let mut t = self.t.noeuds.lock().unwrap_or_else(|e| e.into_inner());
-                    if t.len() >= NOEUDS {
+                    let mut t = morceau.lock().unwrap_or_else(|e| e.into_inner());
+                    if t.len() >= NOEUDS / MORCEAUX {
                         let mut un = false;
                         t.retain(|_, _| {
                             un = !un;

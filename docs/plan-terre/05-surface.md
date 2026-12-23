@@ -2,7 +2,7 @@
 
 > La Terre nue de [la fiche 04](04-terre-nue.md) n'a que de la roche, de la terre, du sable et de l'eau. Ici, elle prend ses couleurs : forêts, prairies, déserts, toundra, marais, glaciers, lacs, rivières et plages, là où ils sont vraiment. Et rien de ce que l'homme a fait.
 >
-> **État : les lots V1 à V7 sont faits (décembre 2026) ; les vingt photos de V8 restent à prendre, puis Louis juge.** Ce qui a été fait, et ce qui s'écarte de cette fiche, est à la section 8. Les textures suivent le style du jeu : pixel art net, façon Minecraft.
+> **État : les lots V1 à V8 sont faits (décembre 2026) ; il reste à Louis à juger en jeu.** Ce qui a été fait, et ce qui s'écarte de cette fiche, est à la section 8. Les textures suivent le style du jeu : pixel art net, façon Minecraft.
 
 ## 1. D'où vient chaque bloc de surface
 
@@ -118,7 +118,16 @@ Les niveaux des rivières sont sur le SSD, à côté de la recette : `planete/li
 - **Les récifs** poussent dans toutes les mers chaudes peu profondes, sauf le long des côtes à eau froide (Pérou, Mauritanie, Namibie) : aucune carte des récifs n'est dans la recette.
 - **Les arbres à cheval sur une arête** du cube ne poussent pas : ils se verraient coupés.
 - **Les grottes et les minerais** s'arrêtent à 300 m sous le sol. Plus bas, la roche est pleine jusqu'à l'étape du dessous de la Terre.
+- **La forêt lointaine garde la même couleur toute l'année** : autour du Fuji, les érables sont rouges de près, et la forêt reste brun-vert au loin.
 - **Le climat n'a pas encore de météo** : pluie et neige viennent à l'étape 6. Les bêtes viennent à l'étape 7.
+
+### V8 : ce que les photos ont fait corriger
+
+- **Le lointain arrivait trop lentement** après un saut : les fils du serveur s'attendaient les uns les autres pour lire la recette. Au Grand Canyon, il n'était pas complet après 45 secondes ; il l'est maintenant en une vingtaine.
+- **Une tuile grossière passait au-dessus de la tête** et cachait le ciel en attendant les fines : elle est abaissée sous l'œil.
+- **Un trait bleu** séparait les vrais blocs du lointain : une copie abaissée des tuiles proches le bouche.
+- **Des taches bleues et violettes** sur les arbres et les roches au loin : le lointain lisait une mauvaise case de texture pour les blocs des pays.
+- **Les marais froids** n'ont plus de roseaux, et la mer chaude est plus bleue.
 
 ### Mesures
 
@@ -129,5 +138,5 @@ Les niveaux des rivières sont sur le SSD, à côté de la recette : `planete/li
 | Lacs | Léman 372 m, Titicaca 3 812 m, Caspienne −28 m, Baïkal 456 m, Supérieur 183 m : à leur niveau, à quelques mètres près |
 | Roches | plus de 70 % de calcaire sous le Jura, plus de 70 % de basalte sous l'Islande |
 | Part de creux sous le sol | 7 % dans le calcaire du Jura, 1 % dans le basalte d'Islande, rien dans les sols meubles |
-| Empreinte de mille cubes | `075d5c119dd0435a` sur Mac ; pas encore comparée sur Linux |
+| Empreinte de mille cubes | `bb49cc578c56edde` sur Mac ; pas encore comparée sur Linux |
 | Arrivée en survie | sans dégât en Amazonie, dans les Alpes, au Sahara, en Antarctique, en plein océan et dans une mangrove |
