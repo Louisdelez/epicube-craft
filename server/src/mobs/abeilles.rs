@@ -45,6 +45,7 @@ pub struct Bee {
     /// Secondes avant de chercher de nouveau une ruche ou une fleur.
     pub search: f64,
 }
+crate::coutures::suit!(Bee: hive, flower, goal);
 
 /// Trois abeilles par ruche.
 pub const ROOM: usize = 3;
@@ -67,9 +68,9 @@ impl Server {
         if self.world.hives.is_empty() {
             return;
         }
-        let day = self.is_day();
         let keys: Vec<[i32; 3]> = self.world.hives.keys().copied().collect();
         for p in keys {
+            let day = self.jour_en(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64));
             if !self.world.chunks.contains_key(&(p[0] >> 4, p[2] >> 4)) {
                 continue;
             }
@@ -235,7 +236,7 @@ impl crate::tour::Tour<'_> {
     /// Un pas de la vie d'une abeille dehors (dans la boucle des creatures, hors de `self.srv.mobs`).
     pub(super) fn bee_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], lovers: &[(u32, shared::mobs::Espece, Vec3)], acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
-        let day = self.is_day();
+        let day = self.jour_en(m.pos);
         let rain = self.srv.weather.rain;
         m.bee.out -= DT;
         m.bee.search -= DT;

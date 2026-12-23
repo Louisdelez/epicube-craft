@@ -13,6 +13,7 @@ mod assets;
 mod panorama;
 mod relight;
 mod horizon;
+mod horizon_http;
 mod lointain;
 mod lointain_disque;
 mod lumiere;
@@ -21,6 +22,7 @@ mod betes_pays;
 mod betes_suisse;
 mod betes_suisse_nuits;
 mod betes_legende;
+mod betes_monde;
 mod betes_terre;
 mod vehicules_usa;
 mod pages;
@@ -36,6 +38,8 @@ mod tempete;
 mod audio;
 mod browser;
 mod demarrage;
+mod carte;
+mod vue_globe;
 mod chatbox;
 mod langue;
 mod narrateur;
@@ -2307,6 +2311,16 @@ pub struct App {
     seat: (u8, u8),
     /// Cap de la barque a l'image precedente : on tourne avec elle.
     ride_yaw: Option<f32>,
+    /// Le temps (en secondes) laisse au vehicule pour revenir du serveur, quand il passe d'une face de la Terre a l'autre.
+    ride_passe: f32,
+    /// Le serveur ouvre la carte du monde, ici : l'ecran `Screen::Carte` la prend (lot J4).
+    carte_du_monde: Option<[f64; 2]>,
+    /// Le globe de cette carte : la camera qui tourne autour de la Terre prend la place de l'oeil du joueur.
+    globe: Option<vue_globe::Camera>,
+    /// On vient d'arriver quelque part : la carte du monde, qui l'attendait, se ferme.
+    arrive: bool,
+    /// Ou prendre l'horizon sans passer par le serveur, s'il l'a dit.
+    horizon_http: Option<horizon_http::Adresse>,
     /// Touches de conduite deja envoyees.
     steer_sent: u8,
     /// Monture qui saute (equide apprivoise et selle) : la barre de saut remplace l'experience ; le saut se prepare
@@ -2560,6 +2574,10 @@ pub struct App {
     demo_acts: Vec<String>,
     /// La souris que le script a posee (en pixels), gardee jusqu'au geste suivant.
     demo_mouse: Option<(f32, f32)>,
+    /// La touche que le script tient enfoncee (`#tenir KeyW`, puis `#lacher`).
+    demo_tenue: Option<KeyCode>,
+    /// De meme, le bouton gauche et le droit de la souris.
+    demo_boutons: [bool; 2],
     /// Une capture demandee par le script (`#photo fichier.png`).
     demo_shot: Option<String>,
     /// C18 : une capture F2 demandee par le script (`#capture`), a la taille des reglages.
@@ -2868,6 +2886,11 @@ impl App {
             riding: None,
             seat: (0, 1),
             ride_yaw: None,
+            ride_passe: 0.0,
+            carte_du_monde: None,
+            globe: None,
+            arrive: false,
+            horizon_http: None,
             steer_sent: 0,
             steed_jumper: false,
             possess: None,
@@ -3015,6 +3038,8 @@ impl App {
             demo_later: Vec::new(),
             demo_acts: Vec::new(),
             demo_mouse: None,
+            demo_tenue: None,
+            demo_boutons: [false; 2],
             demo_capture: false,
             demo_shot: None,
             in_awa: true,
@@ -3428,6 +3453,8 @@ impl App {
                         self.cube_change(key);
                     }
                 }
+                ServerMsg::CarteDuMonde { ici } => self.carte_du_monde = Some(ici),
+                ServerMsg::AdresseHorizon { url } => self.horizon_http = horizon_http::Adresse::ouvrir(&url),
                 ServerMsg::Horizon { list } => {
                     if let Some(h) = gfx.horizon.as_mut() {
                         h.recevoir(list);
@@ -3560,7 +3587,7 @@ impl App {
                 ServerMsg::HanabiBoost { who, ticks } => {
                     self.boosts.insert(who, ticks as f32 / 20.0);
                 }
-                ServerMsg::Ezu { id, scale, locked, x0, w, data } => ezu::receive(id, scale, locked, x0, w, &data),
+                ServerMsg::Ezu { id, scale, locked, lieu, x0, w, data } => ezu::receive(id, scale, locked, lieu, x0, w, &data),
                 ServerMsg::EzuMarks { id, marks } => ezu::receive_marks(id, marks),
                 ServerMsg::HanabiDesigns { list } => {
                     for (k, v) in list {
@@ -3580,9 +3607,9 @@ impl App {
                     }
                 }
                 // Le carnet de route (H17) : les lignes que le serveur y a vues, dans la langue du joueur.
-                ServerMsg::Carnet { lignes } => {
+                ServerMsg::Carnet { pays, lignes } => {
                     if self.window == WindowKind::None && !self.dead() {
-                        self.book = Some(livre::BookScreen::open(livre::carnet(self.dim, &lignes, langue::get()), true, None, 0));
+                        self.book = Some(livre::BookScreen::open(livre::carnet(pays, &lignes, langue::get()), true, None, 0));
                         self.sign_edit = None;
                         self.chat.open = false;
                     }
@@ -4173,6 +4200,7 @@ impl App {
                     self.on_ground = false;
                 }
                 ServerMsg::Dimension { dim, pos } => {
+                    self.arrive = true;
                     // Nouveau monde, ou nouvelle origine d'affichage : on oublie tout ce qui etait charge.
                     let arrived = dim != self.dim;
                     // La Terre : le serveur nous passe d'une face a la voisine ; le regard et l'elan tournent avec la grille.
@@ -4187,6 +4215,8 @@ impl App {
                                 (self.yaw, self.pitch) = (y as f32, (p as f32).clamp(-1.55, 1.55));
                                 // Au bord du coeur, le haut change : la tete se redresse doucement.
                                 self.penche = if penche.abs() > 0.02 { penche as f32 } else { 0.0 };
+                                // Sa barque passe avec lui.
+                                (self.ride_yaw, self.ride_passe) = (None, 3.0);
                             }
                         }
                     }
@@ -4559,7 +4589,7 @@ impl App {
                 // assombrie par la profondeur. Les derniers facteurs : l'ecart mesure a l'ecran avec les vrais blocs.
                 let o = ezu::opacite_de_l_eau();
                 let fond = [(0.3, 1.24), (0.5, 1.09), (0.62, 1.03)].map(|(f, k): (f32, f32)| if eau > 1 { 0.35 + 0.65 * f } else { (o + (1.0 - o) * f) * k });
-                let p = self.abs(oeil);
+                let p = if shared::terre::globe(self.dim) { self.abs(oeil) } else { [0.0; 3] };
                 let mut t = [0.0f32; 3];
                 for q in 0..9 {
                     let e = contrees::pays(source::milieu_de(p[0].floor() as i32 + (q % 3 - 1) * 24, p[2].floor() as i32 + (q / 3 - 1) * 24)).water_color();
@@ -7007,6 +7037,11 @@ impl App {
                     }
                     return false;
                 }
+                None if self.ride_passe > 0.0 => {
+                    self.ride_passe -= dt;
+                    self.vel = Vec3::ZERO;
+                    return false;
+                }
                 None => self.riding = None,
             }
         }
@@ -7847,7 +7882,7 @@ impl App {
 
     #[allow(clippy::too_many_arguments)]
     /// Aide au developpement : les gestes du script de demonstration (`EPICUBE_DEMO='commandes:@8;#touche KeyE'`) :
-    /// `#touche <touche>` (`KeyE`, `Digit1`, `Escape`, `Backspace`, `F2` pour une capture...), `#souris <x>,<y>` (en
+    /// `#tenir <touche>` et `#lacher`, `#touche <touche>` (`KeyE`, `Digit1`, `Escape`, `Backspace`, `F2` pour une capture...), `#souris <x>,<y>` (en
     /// pixels, gardee ensuite), `#clic`, `#clic-droit`, `#molette <crans>`, `#texte <lettres>`, `#photo <fichier.png>` (une capture de l'image),
     /// `#capture` (F2, a la taille des reglages, dans le dossier des captures).
     fn demo_input(&mut self, inp: &Input) -> Input {
@@ -7859,6 +7894,10 @@ impl App {
                     Some(k) => t.pressed.push(k),
                     None => eprintln!("[demo] touche inconnue : {arg}"),
                 },
+                "tenir" if arg == "gauche" => (t.lmb_click, self.demo_boutons[0]) = (true, true),
+                "tenir" if arg == "droit" => (t.rmb_click, self.demo_boutons[1]) = (true, true),
+                "tenir" => self.demo_tenue = demo_key(arg),
+                "lacher" => (self.demo_tenue, self.demo_boutons) = (None, [false; 2]),
                 "souris" => {
                     let xy: Vec<f32> = arg.split(',').filter_map(|v| v.trim().parse().ok()).collect();
                     if let [x, y] = xy[..] {
@@ -7895,6 +7934,9 @@ impl App {
         if let Some(m) = self.demo_mouse {
             t.mouse = m;
         }
+        t.keys.extend(self.demo_tenue);
+        t.lmb |= self.demo_boutons[0];
+        t.rmb |= self.demo_boutons[1];
         t
     }
 
@@ -7923,7 +7965,7 @@ impl App {
         };
         // Le script de demonstration joue des gestes du joueur : touches, souris, clics, molette, texte.
         let acted;
-        let inp = if self.demo_acts.is_empty() && self.demo_mouse.is_none() {
+        let inp = if self.demo_acts.is_empty() && self.demo_mouse.is_none() && self.demo_tenue.is_none() && self.demo_boutons == [false; 2] {
             inp
         } else {
             acted = self.demo_input(inp);
@@ -9027,7 +9069,7 @@ impl App {
         // La tōmegane grossit dix fois (le champ de vision multiplie par 0,1).
         let fov = if self.scope > 0.0 { self.fov * shared::hoiban::ZOOM as f32 } else { self.fov };
         // Une vue panoramique couvre 90 degres, dessinee au carre (G109).
-        let fov = if pano.is_some() { 90.0 } else { fov * cam_ask.fov.unwrap_or(1.0) };
+        let fov = if self.globe.is_some() { vue_globe::CHAMP } else if pano.is_some() { 90.0 } else { fov * cam_ask.fov.unwrap_or(1.0) };
         // n° 16 : profondeur inversee (les plans proche et lointain echanges : 1 tout pres, 0 au loin).
         let mut proj = Mat4::perspective_rh(fov.to_radians(), w / h, gfx::FAR, gfx::NEAR);
         // Nausee : l'image se tord en tournant, comme GameRenderer (intensite au carre, 7 degres par tick).
@@ -9080,7 +9122,18 @@ impl App {
         let boule = shared::terre::planete(self.dim);
         // La Terre (lot S6) : autour du joueur, le monde plat garde la forme de la grille ici (`s`, presque une rotation) ;
         // le regard, l'horizon et le ciel sont dans le repere droit du joueur.
-        let lieu = shared::terre::globe(self.dim).then(|| horizon::Lieu::new(self.abs(eye).into()));
+        let lieu = match &self.globe {
+            Some(c) => Some(horizon::Lieu::new(shared::planete::globe::a_plat(c.oeil))),
+            None => shared::terre::globe(self.dim).then(|| horizon::Lieu::new(self.abs(eye).into())),
+        };
+        // Du globe, on ne voit que la Terre : les vrais blocs restent loin derriere la camera.
+        let (eye, dir) = match (&self.globe, &lieu) {
+            (Some(c), Some(l)) => {
+                let d = (l.s.inverse() * l.axes.transpose() * c.avant).as_vec3().normalize();
+                (eye + d * 100_000.0, d)
+            }
+            _ => (eye, dir),
+        };
         let (eye_g, dir_g, right_g, up_g, haut, repere) = if boule {
             use shared::planete::mini;
             let p = eye.as_dvec3();
@@ -9104,6 +9157,9 @@ impl App {
         };
         let view = Mat4::look_to_rh(eye_g, dir_g, Quat::from_axis_angle(dir_g, roll) * up_hint);
         let regard_terre = lieu.map(|l| {
+            if let Some(c) = &self.globe {
+                return [c.droite, c.haut, c.avant].map(|v| (l.axes.transpose() * v).as_vec3().normalize());
+            }
             let s = l.s.as_mat3();
             let d = (s * dir).normalize();
             let h = Quat::from_axis_angle(d, roll) * if pano.is_some() { s * up_hint } else { Vec3::Y };
@@ -9118,12 +9174,16 @@ impl App {
         // Ciel : 0 = lever du soleil, 0.25 = midi, 0.5 = coucher, 0.75 = minuit.
         let ang = self.time * std::f32::consts::TAU;
         // Sur la planete, l'heure est celle du lieu : le soleil vu d'ici.
-        let ciel = self.ciel_terre();
+        let mut ciel = self.ciel_terre();
+        if let Some(c) = &self.globe {
+            ciel.soleil = c.soleil * ciel.soleil.length();
+            (self.rain, self.thunder, self.flash) = (0.0, 0.0, 0.0);
+        }
         let soleil_terre = lieu.map(|l| (l.axes.transpose() * ciel.vers_le_soleil()).as_vec3());
         // De haut, l'horizon baisse : le soleil s'y couche plus tard.
         let sn = if let (Some(s), Some(l)) = (soleil_terre, &lieu) { (s.y.clamp(-1.0, 1.0).asin() + l.creux() as f32).sin() } else if boule { haut.dot(Vec3::new(ang.cos(), ang.sin(), 0.25).normalize()) } else { ang.sin() };
         // Les eclipses vues d'ici : la part du soleil que la lune cache (d'apres celle de son diametre), la lune dans l'ombre.
-        let eclipse = lieu.map_or(Default::default(), |l| ciel.eclipse(l.oeil));
+        let eclipse = lieu.filter(|_| self.globe.is_none()).map_or(Default::default(), |l| ciel.eclipse(l.oeil));
         let cache = (eclipse.soleil.min(1.0) as f32).powf(1.5);
         let day = (sn * 3.0 + 0.5).clamp(0.0, 1.0) * (1.0 - 0.95 * cache * cache);
         let dusk = 1.0 - (sn.abs() * 4.0).min(1.0);
@@ -9168,6 +9228,7 @@ impl App {
         let mut daylight = 0.3 + 0.7 * day;
         let mut ambient: f32 = 0.04;
         match self.dim {
+            _ if self.globe.is_some() => {}
             // Abime : ni ciel ni jour, une lueur rouge permanente.
             // G60 : le brouillard de chaque contree de Yomi (le fog_color des biomes du Nether).
             shared::terre::YOMI => {
@@ -9315,10 +9376,12 @@ impl App {
             champ: [1.0 / proj.x_axis.x, 1.0 / proj.y_axis.y],
             oeil_plat: eye,
             ciel,
-            nuages: (st.clouds && !self.underwater && !self.underlava).then(|| [self.temps_ici().part, self.rain, self.clock]),
+            nuages: (st.clouds && !self.underwater && !self.underlava && self.globe.is_none()).then(|| [self.temps_ici().part, self.rain, self.clock]),
             eclipse: cache,
-            vue: st.view,
-            aspects: self.aspects_de_la_terre(st.water, eye),
+            // Du globe, aucun vrai bloc ne perce l'horizon.
+            vue: if self.globe.is_some() { -1 } else { st.view },
+            finesse: if self.globe.is_some() { 3.0 } else { 1.0 },
+            aspects: self.aspects_de_la_terre(st.water, head),
         });
         if self.recus.back().is_none_or(|d| self.clock - d.0 >= 1.0 || self.clock < d.0) {
             if self.recus.back().is_some_and(|d| self.clock < d.0) {
@@ -9334,9 +9397,16 @@ impl App {
         }
         gfx.horizon_frame(vue, |k| self.surface_la(k));
         if let Some(h) = gfx.horizon.as_mut().filter(|h| h.actif) {
-            let list = h.demandes();
-            if !list.is_empty() {
-                self.net.send(ClientMsg::Horizon { list });
+            let mut list = h.demandes();
+            if let Some(a) = &self.horizon_http {
+                a.demander(std::mem::take(&mut list));
+                let (arrivees, manquent) = a.arrivees();
+                h.recevoir(arrivees);
+                list = manquent;
+            }
+            // Le serveur en prend soixante-quatre a la fois.
+            for lot in list.chunks(64) {
+                self.net.send(ClientMsg::Horizon { list: lot.to_vec() });
             }
             self.compte_horizon = h.compte();
         }
@@ -9348,7 +9418,7 @@ impl App {
             fog[3] = fog[3].min(fog_end * 0.3);
         }
         self.underwater = self.world.water_at(eye);
-        self.sound_frame(dt, eye, right);
+        self.sound_frame(dt, if self.globe.is_some() { head } else { eye }, right);
         if self.underwater {
             // G60 : le brouillard sous l'eau de la contree (water_fog_color), assombri la nuit comme le ciel.
             horizon = if shared::terre::jour(self.dim) {
@@ -11567,6 +11637,8 @@ pub enum Screen {
     Captures,
     /// Vague 6 : les parties enregistrees, a revoir.
     Relectures,
+    /// La carte du monde, pour choisir un lieu de la Terre (lot J4, voir `carte`).
+    Carte,
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
@@ -11628,6 +11700,7 @@ pub struct Shell {
     /// C18 : la galerie des captures ouverte ; la capture en tres haute definition demandee (F2), prise a l'image
     /// suivante, et l'etat de F1 a remettre apres une capture sans interface.
     pub galerie: Option<shashin::Galerie>,
+    pub carte: Option<carte::Carte>,
     /// La plus grande texture de la carte et son plus grand tampon (`Gfx::limits`), pour la taille des captures.
     pub shot_limits: (u32, u64),
     shot_wait: Option<std::path::PathBuf>,
@@ -11661,6 +11734,8 @@ pub struct Shell {
     pub ext_page: Option<extensions::Page>,
     /// Les pages des textures (resolution, relief, lumiere) et des packs de ressources.
     pub tex_page: bool,
+    /// Parametres -> Donnees de la Terre : la premiere ligne montree, quand la page est ouverte.
+    pub terre_page: Option<usize>,
     /// L'onglet de la page des textures : 0 les textures, 1 la lumiere et l'eau.
     pub tex_tab: u8,
     pub packs_page: Option<packs::Page>,
@@ -12013,8 +12088,11 @@ impl Shell {
             // Le pays de depart choisi ; sans choix, le serveur le tire au sort sur la graine, et l'ecrit. Un mini-jeu reste
             // au Japon, ou sont ses cartes.
             let depart = if mode.keep_world { set.depart } else { Some(shared::terre::JAPON) };
-            if let Some(n) = depart.and_then(shared::terre::nation) {
-                let _ = std::fs::write(dir.join(shared::terre::PAYS_DEPART), n.mot);
+            if let Some(mot) = depart.and_then(shared::terre::mot_depart) {
+                let _ = std::fs::write(dir.join(shared::terre::PAYS_DEPART), mot);
+            }
+            if set.lieu && depart == Some(shared::terre::GLOBE) {
+                let _ = std::fs::write(dir.join(shared::terre::NAISSANCE_CHOISIE), "carte");
             }
             // Le type de monde choisi accompagne la version de generation (les quatre bits du haut).
             if mode.keep_world && set.kind != 0 {
@@ -12325,6 +12403,9 @@ impl Shell {
             self.settings.controls.learn(*code, label);
         }
         let active = self.screen == Screen::Game;
+        // Les gestes du script de demonstration vont a l'ecran ouvert ; en jeu, `Game::frame` les joue.
+        let joues = self.game.as_mut().filter(|g| !active && (!g.demo_acts.is_empty() || g.demo_mouse.is_some())).map(|g| g.demo_input(inp));
+        let inp = joues.as_ref().unwrap_or(inp);
         if !active && inp.pressed.contains(&KeyCode::Escape) && self.rebinding.is_some() {
             // Echap annule le choix d'une touche, sans quitter la page.
             self.rebinding = None;
@@ -12338,7 +12419,7 @@ impl Shell {
             self.screen = match self.screen {
                 Screen::Pause => Screen::Game,
                 Screen::PauseSettings | Screen::Stats => Screen::Pause,
-                Screen::Emaki => Screen::Game,
+                Screen::Emaki | Screen::Carte => Screen::Game,
                 // C18 : Echap ferme d'abord la confirmation, puis l'image en grand, puis la galerie.
                 Screen::Captures => match self.galerie.as_mut() {
                     Some(g) if g.confirm => {
@@ -12378,6 +12459,7 @@ impl Shell {
             self.ext_page = None;
             self.packs_page = None;
             self.tex_page = false;
+            self.terre_page = None;
             self.pad_page = false;
             self.close_skin();
             self.field = 0;
@@ -12436,6 +12518,7 @@ impl Shell {
             Screen::Reglages => "Réglages de la partie",
             Screen::Captures => "Captures",
             Screen::Relectures => "Relectures",
+            Screen::Carte => "Carte du monde",
             Screen::Game => "",
         });
         narrateur::tick();
@@ -12473,7 +12556,17 @@ impl Shell {
                 if g.panorama.is_some() {
                     gfx.begin_pano();
                 }
-                Some(g.frame(dt, inp, gfx, grabbed || (self.showcase && active), active, &self.settings, &self.models, &self.shapes))
+                g.globe = self.carte.as_mut().filter(|_| self.screen == Screen::Carte).and_then(|c| c.camera(dt, inp, (w, h), gfx));
+                let mut o = g.frame(dt, inp, gfx, grabbed || (self.showcase && active), active, &self.settings, &self.models, &self.shapes);
+                if g.globe.is_some() {
+                    // Ni la main, ni l'affichage du jeu, ni ce qui se voit a travers les murs.
+                    o.ui = Ui::new(w, h);
+                    o.overlay.clear();
+                    o.glow.clear();
+                    o.through.clear();
+                    o.tan_half = (vue_globe::CHAMP.to_radians() / 2.0).tan();
+                }
+                Some(o)
             }
             None => None,
         };
@@ -12590,6 +12683,25 @@ impl Shell {
         if self.playing() {
             self.pad.draw_radial(&mut ui, s, w, h);
         }
+        // La carte du monde demandee par le serveur s'ouvre ; elle emprunte la page des images de la galerie.
+        if let Some(ici) = self.game.as_mut().filter(|_| playing || self.screen == Screen::Carte).and_then(|g| g.carte_du_monde.take()) {
+            // Encore ouverte : le lieu choisi n'allait pas.
+            match self.carte.as_mut().filter(|c| c.attend()) {
+                Some(c) => c.refuser(),
+                None => self.carte = Some(carte::Carte::ouvrir(ici)),
+            }
+            self.screen = Screen::Carte;
+        }
+        if self.screen == Screen::Carte && self.game.as_mut().is_some_and(|g| std::mem::take(&mut g.arrive)) && self.carte.as_ref().is_some_and(|c| c.attend()) {
+            self.screen = Screen::Game;
+        }
+        if self.screen != Screen::Carte {
+            if self.carte.take().is_some() {
+                gfx.drop_photos();
+            }
+        } else if let Some((w, h, rgba)) = self.carte.as_mut().and_then(|c| c.image.take()) {
+            gfx.write_photo(0, 0, w, h, &rgba);
+        }
         // C18 : les images de la galerie arrivees entrent dans leur page ; la galerie fermee la rend.
         if self.screen != Screen::Captures {
             if self.galerie.take().is_some() {
@@ -12608,7 +12720,8 @@ impl Shell {
                 let filter = self.game.as_ref().map_or(0.0, |g| g.screen_filter() as f32);
                 // G21 : un menu ouvert en partie (la pause, les parametres, le carnet, l'emaki) floute la scene ;
                 // les inventaires, eux, la laissent nette (isInGameUi).
-                let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };
+                let globe = self.game.as_ref().is_some_and(|g| g.globe.is_some());
+                let blur = if self.screen != Screen::Game && !globe { self.settings.menu_blur as f32 } else { 0.0 };
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx, fxaa: self.settings.fxaa };
                 gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.ents.quads, &o.overlay, &o.glow, &o.through, &ui.v)
             }
@@ -13068,6 +13181,7 @@ pub fn run() {
         stats_tab: 0,
         stats_scroll: 0,
         galerie: None,
+        carte: None,
         shot_limits: (8192, 256 << 20),
         shot_wait: None,
         shot_hud: None,
@@ -13112,6 +13226,7 @@ pub fn run() {
         library: None,
         ext_page: None,
         tex_page: false,
+        terre_page: None,
         tex_tab: 0,
         packs_page: None,
         skin: None,

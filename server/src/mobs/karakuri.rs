@@ -79,6 +79,7 @@ pub(crate) struct Karakuri {
     /// G22 : le lycoris sur son antenne, don du Nio (OfferFlowerGoal) ; les cisailles le reprennent.
     pub(crate) flower: bool,
 }
+crate::coutures::suit!(Karakuri: target, visited, unreachable, opened, stroll);
 
 impl Karakuri {
     pub(crate) fn new(rng: &mut Rng) -> Karakuri {

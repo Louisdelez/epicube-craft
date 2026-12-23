@@ -89,11 +89,11 @@ impl Server {
 
     /// Ce que chaque joueur doit savoir des attributs des autres en arrivant.
     pub(crate) fn attrs_msgs(&self) -> Vec<ServerMsg> {
-        let players = self.clients.keys().map(|id| Ent::Player(*id));
-        let mobs = self.mobs.iter().map(|m| Ent::Mob(m.id));
+        // Lus sur chacun, sans le rechercher par son numero : a dix mille creatures, l'entree d'un joueur prenait une seconde.
+        let players = self.clients.iter().filter(|(_, c)| !c.attrs.is_empty()).map(|(id, _)| Ent::Player(*id));
+        let mobs = self.mobs.iter().filter(|m| !m.attrs.is_empty()).map(|m| Ent::Mob(m.id));
         players
             .chain(mobs)
-            .filter(|e| self.attrs_of(*e).is_some_and(|x| !x.is_empty()))
             .map(|e| {
                 let list = (0..zk::DEFS.len()).filter(|a| self.attrs_of(e).is_some_and(|x| x.touches(*a))).map(|a| (a as u8, self.attr(e, a))).collect();
                 match e {

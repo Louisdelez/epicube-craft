@@ -12,9 +12,9 @@ pub(crate) const KIND: shared::mobs::Espece = 18;
 /// Une fusee en vol.
 pub(crate) struct Rocket {
     id: u32,
-    pos: Vec3,
+    pub(crate) pos: Vec3,
     /// En blocs par tick.
-    vel: Vec3,
+    pub(crate) vel: Vec3,
     age: u32,
     life: u32,
     art: u64,

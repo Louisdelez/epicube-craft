@@ -69,7 +69,7 @@ pub struct Caractere {
     pub niveau: Niveau,
 }
 
-const CALME: Caractere = Caractere { fuite: 0.0, approche: 0.0, nuit: false, riposte: false, une_fois: false, recul: 6.0, charge: 1.6, chasse: &[], allure: (0.0, 0.0), fond: false, rive: 0.3, loin: 10, niveau: Niveau::Entre };
+pub(crate) const CALME: Caractere = Caractere { fuite: 0.0, approche: 0.0, nuit: false, riposte: false, une_fois: false, recul: 6.0, charge: 1.6, chasse: &[], allure: (0.0, 0.0), fond: false, rive: 0.3, loin: 10, niveau: Niveau::Entre };
 
 /// Le caractere de cette bete.
 pub fn de(e: Espece) -> Caractere {
@@ -110,17 +110,17 @@ pub fn de(e: Espece) -> Caractere {
         AUTOMATE => Caractere { recul: 11.0, ..CALME },
         MARTEAU_VAPEUR => Caractere { recul: 13.0, ..CALME },
         PYGARGUE => Caractere { chasse: &[SILURE, PERCHE_NOIRE, SAUMON_DES_LACS], ..CALME },
-        _ => CALME,
+        e => crate::planete::faune::de(e),
     }
 }
 
 /// Celles que le serveur mene a sa facon : qui nagent, qui volent.
 pub fn nageuse(e: Espece) -> bool {
-    matches!(e, CASTOR | ALLIGATOR | TORTUE_HAPPEUSE | HOMARD | CRABE_BLEU | LOUTRE | OTARIE | LAMANTIN | BALEINE | BALEINE_BLANCHE)
+    matches!(e, CASTOR | ALLIGATOR | TORTUE_HAPPEUSE | HOMARD | CRABE_BLEU | LOUTRE | OTARIE | LAMANTIN | BALEINE | BALEINE_BLANCHE) || crate::planete::faune::nageuse(e)
 }
 
 pub fn volante(e: Espece) -> bool {
-    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON)
+    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || e == crate::planete::faune::ARA
 }
 
 /// Une creature de legende (V16 a V19) : sa conduite est dans `server::mobs::legendes`.

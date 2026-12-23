@@ -143,14 +143,14 @@ pub fn brut(e: Espece, v: &mut Vec<Raw>) -> bool {
             pair(v, [0.012, 0.05, 0.016], [0.004, 0.012, 0.004], BLACK);
             aile(v, [0.1, 0.15, -0.01], [0.075, 0.003, 0.024], [96, 112, 116], [0.0, 8.0, 0.0], [0.028, 0.15]);
         }
-        _ => return crate::betes_legende::brut(e, v) || crate::betes_suisse::brut(e, v),
+        _ => return crate::betes_legende::brut(e, v) || crate::betes_suisse::brut(e, v) || crate::betes_monde::brut(e, v),
     }
     true
 }
 
 /// Un cervide : la hauteur de ses pattes, son tronc (demi-largeur, demi-hauteur, demi-longueur), sa robe, son ventre,
 /// ses sabots. La tete est a l'avant, tenue haut.
-fn cervide(v: &mut Vec<Raw>, patte: f32, [w, hb, l]: [f32; 3], robe: Col, ventre: Col, sombre: Col) {
+pub fn cervide(v: &mut Vec<Raw>, patte: f32, [w, hb, l]: [f32; 3], robe: Col, ventre: Col, sombre: Col) {
     let y = patte + hb * 0.8;
     b(v, [0.0, y, 0.0], [w, hb, l], robe);
     b(v, [0.0, y - hb - 0.01, -0.02], [w * 0.8, 0.03, l * 0.86], ventre);
@@ -212,7 +212,7 @@ fn orignal(v: &mut Vec<Raw>) {
 }
 
 /// Un ours : sa taille (1 pour le grizzly), sa robe, ses pattes, son museau, et la bosse du grizzly.
-fn ours(v: &mut Vec<Raw>, k: f32, robe: Col, pattes: Col, museau: Col, bosse: bool) {
+pub fn ours(v: &mut Vec<Raw>, k: f32, robe: Col, pattes: Col, museau: Col, bosse: bool) {
     let s = |p: [f32; 3]| p.map(|a| a * k);
     b(v, s([0.0, 0.92, -0.06]), s([0.44, 0.42, 0.74]), robe);
     if bosse {
@@ -695,6 +695,7 @@ fn battement(e: Espece) -> (f32, f32) {
         MONARQUE => (2.6, 1.0),
         PYGARGUE => (2.2, 0.55),
         CONDOR => (1.3, 0.5),
+        shared::planete::faune::ARA => (4.5, 0.8),
         LAMANTIN => (0.4, 0.3),
         BALEINE => (0.14, 0.3),
         _ => (0.0, 0.0),
@@ -771,7 +772,7 @@ impl Pose {
                 let a = if self.geste == geste::QUEUE || self.geste == geste::NUAGE {
                     let tremble = if self.e == CROTALE { (self.t * 70.0).sin() * 0.2 } else { (self.t * 18.0).sin() * 0.06 };
                     Quat::from_rotation_y(tremble) * Quat::from_rotation_x(if self.e == CROTALE { 0.0 } else { 1.45 })
-                } else if matches!(self.e, BALEINE | BALEINE_BLANCHE | LAMANTIN | OTARIE) {
+                } else if matches!(self.e, BALEINE | BALEINE_BLANCHE | LAMANTIN | OTARIE | shared::planete::faune::PHOQUE) {
                     // Les betes a sang chaud battent de haut en bas.
                     Quat::from_rotation_x((self.t * if matches!(self.e, BALEINE | BALEINE_BLANCHE) { 1.1 } else { 2.0 }).sin() * 0.22)
                 } else {

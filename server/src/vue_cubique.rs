@@ -3,7 +3,12 @@
 //! Chaque colonne envoie son toit (le plein ciel au-dessus) avant son premier cube.
 use super::*;
 use shared::cube::CUBES_PAYS;
+use shared::fils::Urgence;
 use shared::planete::mini;
+
+/// Le temps que le fil du jeu peut passer, par tick, a charger lui-meme ce qui manque tout pres des joueurs : au-dela, ils
+/// attendent la reserve plutot que de faire attendre tout le monde.
+const SUR_PLACE: std::time::Duration = std::time::Duration::from_millis(3);
 
 /// Le centre d'un cube la ou il est vraiment (en blocs).
 fn centre_vrai(dim: shared::terre::Terre, k: [i32; 3]) -> Vec3 {
@@ -16,9 +21,14 @@ fn centre_vrai(dim: shared::terre::Terre, k: [i32; 3]) -> Vec3 {
 }
 
 /// Les milieux de la colonne, sur la Terre : le client en tire ses couleurs.
-fn milieux(dim: shared::terre::Terre, cx: i32, cz: i32) -> Vec<u8> {
-    let s = shared::planete::source::source().filter(|_| shared::terre::globe(dim));
-    s.map_or(Vec::new(), |s| s.milieux(cx, cz).to_vec())
+fn milieux(w: &World, cx: i32, cz: i32) -> Vec<u8> {
+    let Some(s) = &w.terre else { return Vec::new() };
+    let m = shared::planete::source::milieux_notes(cx, cz).unwrap_or_else(|| {
+        let m = s.milieux(cx, cz);
+        shared::planete::source::noter_milieux(cx, cz, m);
+        m
+    });
+    m.to_vec()
 }
 
 impl Server {
@@ -32,7 +42,7 @@ impl Server {
         let changes: Vec<(i32, i32)> = self.world.cubes.toits_changes.iter().filter(|k| c.toits.contains(k)).copied().collect();
         for k in changes {
             let t = self.world.toit(k.0, k.1);
-            self.clients[&id].send(ServerMsg::Toit { cx: k.0, cz: k.1, toit: shared::cube::toit_emballer(&t), milieux: milieux(dim, k.0, k.1) });
+            self.clients[&id].send(ServerMsg::Toit { cx: k.0, cz: k.1, toit: shared::cube::toit_emballer(&t), milieux: milieux(&self.world, k.0, k.1) });
         }
         // La sphere voulue, du plus proche au plus loin : mesuree de nouveau quand il a bouge de plus de quatre blocs.
         let refaire = match &c.sphere {
@@ -105,7 +115,10 @@ impl Server {
         };
         let mut prets = Vec::new();
         let mut vus = 0;
-        // Tout pres (moins de deux cubes) : charge sur place ; plus loin, la reserve.
+        // Ce que la reserve peut avoir a faire a la fois : assez pour que chacun avance.
+        let file = 16 * CHUNKS_PER_TICK + 24 * self.clients.len().min(64);
+        let seul = self.clients[&id].stream.is_none();
+        // Tout pres (moins de deux cubes) : charge sur place, tant que ce tick en a le temps ; sinon, la reserve.
         for &k in &voulus {
             if prets.len() >= budget || vus >= 4 * budget {
                 break;
@@ -115,23 +128,37 @@ impl Server {
             }
             vus += 1;
             let d = (centre_vrai(dim, k) - ici).length();
-            if d <= 32.0 || self.world.cube_a_portee(k) {
+            if self.world.cube_a_portee(k) {
                 prets.push(k);
-            } else if self.world.cubes.demandes.len() < 16 * CHUNKS_PER_TICK {
-                self.world.demander_cube(k);
+            } else if d <= 32.0 {
+                // Charge plus bas : la reserve commence les lointains pendant ce temps.
+                prets.push(k);
+            } else if self.world.cubes.demandes.len() < file {
+                self.world.demander_cube(k, Urgence::Proche);
             }
         }
-        if !prets.is_empty() {
-            self.clients.get_mut(&id).unwrap().batches_out += 1;
-        }
-        let lot = prets.len() as u16;
+        let mut lot = 0;
         for k in prets {
             let col = (k[0], k[2]);
+            if !self.world.cube_a_portee(k) {
+                if !seul && self.world.cubes.sur_place >= SUR_PLACE {
+                    self.world.demander_cube(k, Urgence::Urgent);
+                    continue;
+                }
+                let t = std::time::Instant::now();
+                let haut = self.world.toit(col.0, col.1).iter().copied().max().unwrap_or(i32::MIN);
+                self.world.charger_cube(k);
+                if k[1] * 16 <= haut {
+                    self.world.octets_cube(k);
+                }
+                self.world.cubes.sur_place += t.elapsed();
+            }
+            lot += 1;
             let t = self.world.toit(col.0, col.1);
             if !self.clients[&id].toits.contains(&col) {
                 let c = self.clients.get_mut(&id).unwrap();
                 c.toits.insert(col);
-                c.send(ServerMsg::Toit { cx: col.0, cz: col.1, toit: shared::cube::toit_emballer(&t), milieux: milieux(dim, col.0, col.1) });
+                c.send(ServerMsg::Toit { cx: col.0, cz: col.1, toit: shared::cube::toit_emballer(&t), milieux: milieux(&self.world, col.0, col.1) });
             }
             // Lot C8 : un cube tout entier au-dessus du toit n'est que de l'air, ou le client voit deja le plein ciel : il
             // est charge ici (les corps s'y meuvent), compte comme envoye, mais ne part pas.
@@ -151,13 +178,19 @@ impl Server {
             // Ses creatures a leur place du moment, quand la colonne arrive.
             if neuve {
                 let c = &self.clients[&id];
-                for m in self.mobs.iter().filter(|m| (m.pos.x.floor() as i32 >> 4, m.pos.z.floor() as i32 >> 4) == col) {
+                // Seule une colonne au-dela d'une arete montre des creatures d'une autre face.
+                let couture = shared::terre::globe(dim) && !shared::planete::globe::sur_face(col.0 * 16, col.1 * 16);
+                for m in self.mobs.iter().filter(|m| {
+                    let p = if couture { c.chez_lui(m.pos) } else { m.pos };
+                    (p.x.floor() as i32 >> 4, p.z.floor() as i32 >> 4) == col
+                }) {
                     c.send(ServerMsg::MobPos { id: m.id, pos: m.pos.to_array(), yaw: m.yaw });
                 }
             }
         }
         let c = self.clients.get_mut(&id).unwrap();
         if lot > 0 {
+            c.batches_out += 1;
             c.send(ServerMsg::ChunkBatch { n: lot });
         }
     }

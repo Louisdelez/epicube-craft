@@ -77,6 +77,7 @@ pub(crate) struct Swim {
     /// La robe d'un nettaigyo (voir `shared::nettaigyo`).
     pub(crate) robe: u16,
 }
+crate::coutures::suit!(Swim: want, goal);
 
 impl Default for Swim {
     fn default() -> Self {

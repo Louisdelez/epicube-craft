@@ -66,6 +66,7 @@ pub(crate) struct Nobushi {
     step: Option<Vec3>,
     pub(crate) shown: i16,
 }
+crate::coutures::suit!(Nobushi: goal, step);
 
 pub(crate) fn shown_state(m: &Mob) -> Option<i16> {
     let bow = match m.nob.bow {

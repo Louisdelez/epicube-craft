@@ -112,7 +112,7 @@ pub struct Mob {
     pub(crate) panic: f64,
     flee_from: Vec3,
     /// Envie de se reproduire, puis repos.
-    love: f64,
+    pub(crate) love: f64,
     pub(crate) breed_cd: f64,
     /// Secondes passees pres d'un partenaire, lui aussi pret.
     mate: f64,
@@ -337,6 +337,16 @@ pub struct Mob {
 }
 
 impl Mob {
+    /// Tout ce dont elle se souvient d'un lieu, relu dans une autre grille de la Terre (voir `coutures`).
+    pub(crate) fn suivre(&mut self, c: &crate::coutures::Couture) {
+        macro_rules! suivent {
+            ($($f:ident),+) => { $(crate::coutures::Suit::suit(&mut self.$f, c);)+ };
+        }
+        suivent!(wander, flee_from, home, sent, path, path_goal, doors, bee, ride, pet, steed, horde, funa, makura, kodama, kama, shachi, peddle, nob, am, nuit, ill);
+        suivent!(okubi, ino, hito, gani, orochi, kuraoni, ryu, spear, leash, karakuri, swim, usagi, yagi, umigame, panda, gama, komori, baku, kitsune, mejiro);
+        suivent!(yamaneko, iruka, osanshouo, omugai, kesaran, ittan, folk);
+    }
+
     /// Elle vient de passer dans un autre monde, en `pos`, avec le groupe `avec` : elle garde sa vie, sa charge, son
     /// humeur, et oublie ce qu'elle visait et les lieux de l'autre monde.
     pub(crate) fn arriver_ailleurs(&mut self, pos: Vec3, avec: &std::collections::HashSet<u32>) {
@@ -441,6 +451,15 @@ pub struct Proj {
     /// Plantee dans un bloc : depuis combien de temps, et ce bloc (AbstractArrow.inGround). Elle s'y voit, se
     /// ramasse, et retombe si le bloc s'en va.
     pub(crate) planted: Option<(f64, [i32; 3])>,
+}
+impl Proj {
+    /// Il passe dans une autre grille de la Terre (voir `coutures`).
+    pub(crate) fn changer_de_grille(&mut self, t: &shared::planete::globe::Passage) {
+        let c = crate::coutures::Couture::de(t);
+        (self.pos, self.vel) = (t.pos, t.m * self.vel);
+        crate::coutures::Suit::suit(&mut self.aim, &c);
+        crate::coutures::Suit::suit(&mut self.planted, &c);
+    }
 }
 
 /// Le bit d'une course de projectile qui le dit plante (le client le fige, ses fleches ne tombent plus).
@@ -1436,6 +1455,10 @@ impl Server {
 
     /// Une creature qui se garde avec le monde (voir `mob_saves`).
     fn kept_on_save(m: &Mob) -> bool {
+        // Une bete de la Terre que personne n'a gardee : elle renait de sa region (voir `naissance_terre`).
+        if m.am.passage && !m.pet.kept && m.name.is_none() && m.leash.to.is_none() {
+            return false;
+        }
         let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI | mk::LOCOMOTIVE | mk::VOITURE);
         (!mk::spectral(m.kind) || shared::kazari::is(m.kind)) && !reborn(m.kind) && m.raid.is_none() && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
     }
@@ -1756,6 +1779,8 @@ impl Server {
                 lane.paths = p;
             }
             let c = cell(m.pos);
+            // Sur la Terre, il fait jour ici et nuit ailleurs.
+            let day = if shared::terre::globe(ile.srv.dim) { ile.srv.jour_en(m.pos) } else { day };
             // La patine du karakuri passe avec le temps du monde, meme loin des joueurs.
             if m.kind == mk::KARAKURI {
                 ile.karakuri_weather(m);
@@ -4513,7 +4538,12 @@ impl Server {
         };
         let victims: Vec<(u32, Vec3, f64)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).map(|(id, c)| (*id, Vec3::from(c.pos), c.scale())).collect();
         let mut roses = Vec::new();
+        // Sur la Terre, chacun est souffle dans sa propre grille : une couture n'abrite personne.
+        let globe = shared::terre::globe(self.dim);
+        let centre = at;
+        let vu = |p: Vec3| if globe { crate::coutures::lu_de(centre, p) } else { centre };
         for (id, p, k) in victims {
+            let at = vu(p);
             let dist = p.distance(at) / diameter;
             if dist > 1.0 {
                 continue;
@@ -4541,6 +4571,7 @@ impl Server {
         let mut charged = self.charged;
         for i in 0..self.mobs.len() {
             let (pos, kind) = (self.mobs[i].pos, self.mobs[i].kind);
+            let at = vu(pos);
             let dist = pos.distance(at) / diameter;
             if dist > 1.0 {
                 continue;
@@ -4606,8 +4637,9 @@ impl Server {
             .falling
             .iter()
             .enumerate()
-            .filter(|(_, f)| f.fuse.is_some() && f.pos.distance(at) < diameter)
-            .map(|(i, f)| (i, (f.pos - at).normalize_or_zero() * (1.0 - f.pos.distance(at) / diameter) * exposure(&self.world, at, f.pos, 0.49, 0.98) * 20.0))
+            .map(|(i, f)| (i, f, vu(f.pos)))
+            .filter(|(_, f, at)| f.fuse.is_some() && f.pos.distance(*at) < diameter)
+            .map(|(i, f, at)| (i, (f.pos - at).normalize_or_zero() * (1.0 - f.pos.distance(at) / diameter) * exposure(&self.world, at, f.pos, 0.49, 0.98) * 20.0))
             .collect();
         for (i, push) in pushes {
             self.world.falling[i].vel += push;

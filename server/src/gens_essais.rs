@@ -436,7 +436,7 @@ fn le_carnet_se_remplit_tout_seul() {
     heure(&mut srv, 5000.0);
     tours(&mut srv, 45);
     srv.ouvrir_le_carnet(1);
-    let lignes = rx.try_iter().find_map(|m| if let ServerMsg::Carnet { lignes } = m { Some(lignes) } else { None }).expect("le carnet");
+    let lignes = rx.try_iter().find_map(|m| if let ServerMsg::Carnet { lignes, .. } = m { Some(lignes) } else { None }).expect("le carnet");
     let cles: Vec<&str> = lignes.iter().map(|k| shared::usa::carnet::LIGNES[*k as usize].cle).collect();
     assert!(cles.contains(&"harpon") && cles.contains(&"port_baleinier"), "{cles:?}");
     assert!(cles.len() >= 3, "et la contree : {cles:?}");

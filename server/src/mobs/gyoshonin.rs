@@ -51,6 +51,7 @@ pub(crate) struct Peddler {
     from: Vec3,
     shown: i16,
 }
+crate::coutures::suit!(Peddler: home, from);
 
 pub(crate) fn shown_state(m: &Mob) -> Option<i16> {
     (m.kind == mk::GYOSHONIN).then(|| if m.peddle.invisible > 0 { HIDDEN } else { 0 })

@@ -57,7 +57,11 @@ pub(crate) struct Amerique {
     suivi: i32,
     /// Les betes sauvages (voir `faune`).
     pub(crate) faune: super::faune::Faune,
+    /// Une bete de la Terre que personne n'a gardee : elle s'en va loin de tous, et ne s'enregistre pas (voir
+    /// `naissance_terre`).
+    pub(crate) passage: bool,
 }
+crate::coutures::suit!(Amerique: feu, faune);
 
 /// Les animaux d'une contree.
 pub(crate) fn betes_de(p: Pays) -> Vec<Naissance> {

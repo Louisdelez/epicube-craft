@@ -38,6 +38,15 @@ enum Ram {
     /// Il fonce vers ce point : (cible, point vise, direction, ticks).
     Charge(Cible, Vec3, Vec3, i32),
 }
+crate::coutures::suit!(Yagi: ram, leap);
+impl crate::coutures::Suit for Ram {
+    fn suit(&mut self, c: &crate::coutures::Couture) {
+        if let Ram::Charge(_, point, dir, _) = self {
+            point.suit(c);
+            dir.suit(c);
+        }
+    }
+}
 
 /// Ce qu'il charge : un joueur, une creature.
 #[derive(Clone, Copy, Debug, PartialEq)]

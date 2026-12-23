@@ -4,6 +4,7 @@ pub mod astres;
 pub mod climat;
 pub mod contrees;
 pub mod etoiles;
+pub mod faune;
 pub mod globe;
 pub mod grille;
 pub mod horizon;

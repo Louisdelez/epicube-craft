@@ -13,6 +13,7 @@
 //! - Un ezu dessine frotte contre une banniere posee dans sa carte y marque (ou en efface) la banniere, de sa
 //!   couleur ; la marque s'en va quand la banniere n'y est plus.
 use crate::blocks::{self, B};
+use crate::planete::globe;
 use serde::{Deserialize, Serialize};
 
 /// Cote de la carte, en points.
@@ -226,7 +227,44 @@ impl MapData {
     /// Cette colonne est-elle sur la carte ?
     pub fn contient(&self, x: f64, z: f64) -> bool {
         let demi = (64i32 << self.scale) as f64;
-        (x - self.center[0] as f64).abs() < demi && (z - self.center[1] as f64).abs() < demi
+        let (u, v) = self.ecart(x, z);
+        u.abs() < demi && v.abs() < demi
+    }
+
+    /// De combien de blocs cette colonne est a droite et en bas du centre. Sur la Terre, a l'est et au sud, en metres :
+    /// le nord est en haut, sur quelque face que l'on soit ; infiniment loin de l'autre cote de la planete.
+    pub fn ecart(&self, x: f64, z: f64) -> (f64, f64) {
+        let c = [self.center[0] as f64, self.center[1] as f64];
+        if !crate::terre::globe(self.dim) {
+            return (x - c[0], z - c[1]);
+        }
+        // Au coeur de la Terre, il n'y a plus ni nord ni surface.
+        if globe::au_coeur(z) {
+            return (f64::INFINITY, f64::INFINITY);
+        }
+        let (c, d) = (globe::direction(c[0], c[1]), globe::direction(x, z));
+        let k = c.dot(d);
+        if k < 0.5 {
+            return (f64::INFINITY, f64::INFINITY);
+        }
+        let ([est, sud], r) = (globe::est_sud(c), globe::mer(c, 0.0) / k);
+        (d.dot(est) * r, d.dot(sud) * r)
+    }
+
+    /// Le lacet d'un regard, tel que la carte le montre : 0 vers le bas, un quart de tour vers la droite.
+    fn lacet(&self, x: f64, z: f64, yaw: f64) -> f64 {
+        if !crate::terre::globe(self.dim) {
+            return yaw;
+        }
+        let v = globe::repere(glam::DVec3::new(x, 0.0, z)) * glam::DVec3::new(yaw.sin(), 0.0, yaw.cos());
+        let [est, sud] = globe::est_sud(globe::direction(x, z));
+        v.dot(est).atan2(v.dot(sud))
+    }
+
+    /// La latitude et la longitude de son centre, pour une carte de la Terre.
+    pub fn latlon(&self) -> Option<[f64; 2]> {
+        let (la, lo) = globe::latlon_de(self.center[0] as f64, self.center[1] as f64);
+        crate::terre::globe(self.dim).then_some([la, lo])
     }
 }
 
@@ -236,11 +274,24 @@ pub fn center(x: i32, scale: u8) -> i32 {
     (x + 64).div_euclid(i) * i + i / 2 - 64
 }
 
+/// Le centre d'une carte de la Terre : des rangees de meme latitude, ou les cartes se touchent d'ouest en est.
+fn centre_terre(x: i32, z: i32, scale: u8) -> [i32; 2] {
+    let (la, lo) = globe::latlon_de(x as f64 + 0.5, z as f64 + 0.5);
+    // Un degre de grand cercle, en metres.
+    let degre = globe::GRAND_AXE.to_radians();
+    let milieu = |v: f64| center(v.floor() as i32, scale) as f64;
+    let la = (milieu(la * degre) / degre).clamp(-90.0, 90.0);
+    let tour = degre * la.to_radians().cos().max(1e-4);
+    let (cx, cz) = globe::colonne_de(la, milieu(lo * tour) / tour);
+    [cx.floor() as i32, cz.floor() as i32]
+}
+
 impl MapData {
     /// Une carte neuve autour de (`x`, `z`) (MapItemSavedData.createFresh).
     pub fn fresh(x: i32, z: i32, scale: u8, dim: crate::terre::Terre) -> MapData {
         let scale = scale.min(MAX_SCALE);
-        MapData { center: [center(x, scale), center(z, scale)], scale, dim, locked: false, px: vec![0; SIZE * SIZE], banners: Vec::new() }
+        let center = if crate::terre::globe(dim) { centre_terre(x, z, scale) } else { [center(x, scale), center(z, scale)] };
+        MapData { center, scale, dim, locked: false, px: vec![0; SIZE * SIZE], banners: Vec::new() }
     }
 
     /// La carte agrandie : une echelle de plus, vierge, calee sur la grille (MapItemSavedData.scaled).
@@ -256,7 +307,8 @@ impl MapData {
     /// Le bloc (`x`, `z`) est-il dans la carte, a la facon des marques (a moins de 63 points du centre) ?
     pub fn covers(&self, x: i32, z: i32) -> bool {
         let i = (1 << self.scale) as f64;
-        let (f, g) = ((x as f64 + 0.5 - self.center[0] as f64) / i, (z as f64 + 0.5 - self.center[1] as f64) / i);
+        let (f, g) = self.ecart(x as f64 + 0.5, z as f64 + 0.5);
+        let (f, g) = (f / i, g / i);
         (-63.0..=63.0).contains(&f) && (-63.0..=63.0).contains(&g)
     }
 
@@ -339,26 +391,31 @@ pub fn seen(b: B) -> bool {
 /// Le haut d'une colonne, vu d'au-dessus : (le bloc, sa hauteur, l'epaisseur d'eau). `get` donne le bloc d'une
 /// hauteur de la colonne ; `top` la plus haute case non vide.
 pub fn column(get: impl Fn(i32) -> B, top: i32) -> (B, i32, i32) {
+    column_from(get, top, 0).unwrap_or((blocks::BEDROCK, 0, 0))
+}
+
+/// La meme, au-dessus de `bas` ; None si rien ne s'y voit.
+pub fn column_from(get: impl Fn(i32) -> B, top: i32, bas: i32) -> Option<(B, i32, i32)> {
     let mut y = top;
-    while y > 0 && !seen(get(y)) {
+    while y > bas && !seen(get(y)) {
         y -= 1;
     }
     let b = get(y);
-    if y <= 0 {
-        return (blocks::BEDROCK, 0, 0);
+    if y <= bas {
+        return None;
     }
     let mut depth = 0;
     if blocks::shape(b) == blocks::Shape::Fluid {
         let mut k = y - 1;
         loop {
             depth += 1;
-            if k <= 0 || blocks::shape(get(k)) != blocks::Shape::Fluid {
+            if k <= bas || blocks::shape(get(k)) != blocks::Shape::Fluid {
                 break;
             }
             k -= 1;
         }
     }
-    (b, y, depth)
+    Some((b, y, depth))
 }
 
 /// Ce que voit d'un monde l'explorateur : le haut de la colonne (`column`), ou rien si elle n'est pas chargee.
@@ -381,8 +438,25 @@ pub fn explore(m: &mut MapData, x: f64, z: f64, step: u32, ceiling: bool, ground
     }
     let i = 1i32 << m.scale;
     let (j, k) = (m.center[0], m.center[1]);
-    let l = (x - j as f64).floor() as i32 / i + 64;
-    let mm = (z - k as f64).floor() as i32 / i + 64;
+    let (u0, v0) = m.ecart(x, z);
+    if !u0.is_finite() {
+        return changed;
+    }
+    let l = u0.floor() as i32 / i + 64;
+    let mm = v0.floor() as i32 / i + 64;
+    // La colonne du bloc (v, w) du point (o, p). Sur la Terre, a partir d'ou l'on est : a cette echelle, la grille est droite,
+    // et l'on reste dans celle du joueur meme au-dela d'une arete.
+    let inverse = crate::terre::globe(m.dim).then(|| {
+        let pas = |a: f64, b: f64| glam::DVec2::from(m.ecart(x + a, z + b)) - glam::DVec2::from(m.ecart(x - a, z - b));
+        (glam::DMat2::from_cols(pas(32.0, 0.0), pas(0.0, 32.0)) * (1.0 / 64.0)).inverse()
+    });
+    let colonne = |o: i32, p: i32, v: i32, w: i32| match inverse {
+        Some(t) => {
+            let d = t * glam::DVec2::new(((o - 64) * i + v) as f64 + 0.5 - u0, ((p - 64) * i + w) as f64 + 0.5 - v0);
+            ((x + d.x).floor() as i32, (z + d.y).floor() as i32)
+        }
+        None => ((j / i + o - 64) * i + v, (k / i + p - 64) * i + w),
+    };
     let mut n = 128 / i;
     if ceiling {
         n /= 2;
@@ -400,8 +474,7 @@ pub fn explore(m: &mut MapData, x: f64, z: f64, step: u32, ceiling: bool, ground
             }
             let q = (o - l) * (o - l) + (p - mm) * (p - mm);
             let edge = q > (n - 2) * (n - 2);
-            let r = (j / i + o - 64) * i;
-            let s = (k / i + p - 64) * i;
+            let (r, s) = colonne(o, p, 0, 0);
             let mut counts: Vec<(B, u32)> = Vec::new();
             let (mut depth, mut e) = (0i32, 0.0f64);
             let mut loaded = true;
@@ -416,7 +489,8 @@ pub fn explore(m: &mut MapData, x: f64, z: f64, step: u32, ceiling: bool, ground
             } else {
                 for v in 0..i {
                     for w in 0..i {
-                        let Some((b, y, dep)) = ground.column(r + v, s + w) else {
+                        let (r, s) = colonne(o, p, v, w);
+                        let Some((b, y, dep)) = ground.column(r, s) else {
                             loaded = false;
                             continue;
                         };
@@ -483,8 +557,9 @@ pub fn explore(m: &mut MapData, x: f64, z: f64, step: u32, ceiling: bool, ground
 /// loin. `spin` : la rotation folle des mondes a plafond (MapItemSavedData.addDecoration).
 pub fn mark(m: &MapData, x: f64, z: f64, yaw: f64, spin: Option<u64>) -> Option<[u8; 4]> {
     let i = (1 << m.scale) as f64;
-    let f = ((x - m.center[0] as f64) / i) as f32;
-    let g = ((z - m.center[1] as f64) / i) as f32;
+    let (f, g) = m.ecart(x, z);
+    let (f, g) = ((f / i) as f32, (g / i) as f32);
+    let yaw = m.lacet(x, z, yaw);
     let mut bx = (f * 2.0 + 0.5) as i32 as i8;
     let mut bz = (g * 2.0 + 0.5) as i32 as i8;
     if (-63.0..=63.0).contains(&f) && (-63.0..=63.0).contains(&g) {
@@ -613,6 +688,42 @@ pub fn table_accepts(k: u8, id: crate::items::Id) -> bool {
 mod tests {
     use super::*;
     use crate::items::{Stack, EZU, EZU_SHIRO, WASHI};
+
+    /// J3 : une carte de la Terre a le nord en haut et l'est a droite, sur les six faces, et dit son lieu ; les cartes d'une
+    /// meme rangee se touchent ; ce qu'on y dessine vient de la bonne colonne, meme par-dessus une arete.
+    #[test]
+    fn une_carte_de_la_terre() {
+        use crate::planete::globe as g;
+        for (la, lo) in [(45.9763, 7.6586), (-33.9, 18.4), (35.36, 138.73), (71.0, -40.0), (-85.0, 60.0), (0.1, -78.0), (-25.3, 131.0)] {
+            let (x, z) = g::colonne_de(la, lo);
+            let m = MapData::fresh(x as i32, z as i32, 0, crate::terre::GLOBE);
+            let [a, b] = m.latlon().unwrap();
+            assert!(m.contient(x, z) && (a - la).abs() < 0.001 && g::direction_latlon(a, b).distance(g::direction_latlon(la, lo)) < 2e-5, "{la} {lo} : {a} {b}");
+            let (u, v) = m.ecart(x, z);
+            let au = |dla: f64, dlo: f64| { let (x, z) = g::colonne_de(la + dla, lo + dlo); let e = m.ecart(x, z); (e.0 - u, e.1 - v) };
+            let (n, e) = (au(1e-4, 0.0), au(0.0, 1e-4 / la.to_radians().cos()));
+            assert!(n.1 < -11.0 && n.0.abs() < 0.2 && e.0 > 11.0 && e.1.abs() < 0.2, "{la} {lo} : {n:?} {e:?}");
+            // Qui regarde le nord a sa fleche vers le haut.
+            assert_eq!(mark(&m, x, z, g::nord(x, z), None).unwrap()[3], 8);
+            // La voisine de l'est commence ou finit celle-ci.
+            let (x2, z2) = g::colonne_de(a, b + 128.0 / (g::GRAND_AXE.to_radians() * a.to_radians().cos()));
+            let n = MapData::fresh(x2 as i32, z2 as i32, 0, crate::terre::GLOBE);
+            let d = m.ecart(n.center[0] as f64, n.center[1] as f64);
+            assert!((d.0 - 128.0).abs() < 2.0 && d.1.abs() < 2.0, "{la} {lo} : {d:?}");
+        }
+        // Une moitie du sol a l'est du joueur est d'herbe : elle est a droite, sur une arete aussi.
+        let (x, z) = ((g::COTE - 3) as f64, 4_000_000.5);
+        let mut m = MapData::fresh(x as i32, z as i32, 0, crate::terre::GLOBE);
+        let (u0, _) = m.ecart(x, z);
+        let vu = m.clone();
+        let sol = |a: i32, b: i32| Some((if vu.ecart(a as f64 + 0.5, b as f64 + 0.5).0 > u0 { blocks::GRASS } else { blocks::STONE }, 60, 0));
+        for t in 0..64 {
+            explore(&mut m, x, z, t, false, &sol);
+        }
+        let c = (u0.floor() as i32 + 64).clamp(4, 123) as usize;
+        let a = |o: usize| (0..SIZE).filter_map(|p| Some(m.px[p * SIZE + o] & BLOC).filter(|b| *b != 0)).collect::<Vec<_>>();
+        assert!(!a(c + 3).is_empty() && a(c + 3).iter().all(|b| *b == blocks::GRASS) && a(c - 3).iter().all(|b| *b == blocks::STONE));
+    }
 
     /// D14b : la grille des cartes, le dessin (le bloc, l'ombre de la pente et de l'eau, le rayon), les marques,
     /// l'envoi serre, les recettes.

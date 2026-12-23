@@ -873,7 +873,7 @@ fn la_terre_ne_tue_pas() {
     }
     let mut srv = lab();
     let _rx = joueur(&mut srv, 1, dedans(&ici()));
-    // Minuit, et les naissances permises : aucun monstre ne vient pour autant.
+    // Les naissances permises : des betes viennent, jamais un monstre.
     (srv.spawning, srv.time) = (true, 0.75);
     let c = srv.clients.get_mut(&1).unwrap();
     (c.mode, c.ready) = (shared::rules::SURVIVAL, true);
@@ -884,10 +884,146 @@ fn la_terre_ne_tue_pas() {
         }
         let c = &srv.clients[&1];
         assert_eq!(c.dim, terre::GLOBE);
-        assert!(srv.mobs.iter().all(|m| m.dead), "{nom} : la Terre est nue");
+        assert!(srv.mobs.iter().all(|m| m.dead || !shared::mobs::hostile(m.kind)), "{nom} : la Terre n'a pas de monstres");
         assert!(!c.dead && c.hp >= 19.0, "{nom} : {} points, cause {:?}", c.hp, c.pos);
         srv.clients.get_mut(&1).unwrap().hp = 20.0;
     }
+}
+
+/// J1 : chaque region se peuple de ses betes, au sol et dans l'eau, et les betes de passage s'en vont avec le joueur.
+#[test]
+fn chaque_region_de_la_terre_se_peuple() {
+    use shared::planete::{faune as f, milieu, source};
+    if !crate::planete::prete() {
+        return;
+    }
+    let mut srv = lab();
+    let _rx = joueur(&mut srv, 1, dedans(&ici()));
+    srv.spawning = true;
+    let c = srv.clients.get_mut(&1).unwrap();
+    (c.mode, c.ready) = (shared::rules::CREATIVE, true);
+    for (nom, lat, lon) in [("le Serengeti", -2.33, 34.83), ("Kyoto", 35.12, 135.78), ("les Grandes Plaines", 41.6, -101.5), ("Zermatt", 46.02, 7.75), ("l'Outback", -25.3, 131.0), ("l'Amazonie", -3.2, -60.3)] {
+        srv.sur_terre(1, lat, lon, None).unwrap();
+        for _ in 0..40 {
+            srv.tick();
+        }
+        // Les alentours, charges d'un coup : sinon il faudrait attendre l'envoi des cubes.
+        let p = srv.clients[&1].pos.map(|v| v.floor() as i32);
+        for (dx, dz) in (-7..=7).flat_map(|a| (-7..=7).map(move |b| (a, b))) {
+            let (x, z) = (p[0] + dx * 16, p[2] + dz * 16);
+            let sol = source::source().unwrap().sol(x, z).0;
+            for dy in -1..=1 {
+                srv.world.charger_cube([x >> 4, (sol >> 4) + dy, z >> 4]);
+            }
+        }
+        for _ in 0..500 {
+            srv.tick += 1;
+            srv.naissances_de_la_terre();
+        }
+        let mil = source::milieu_de(p[0], p[2]);
+        let r = milieu::region(lat, lon);
+        let mut n: std::collections::BTreeMap<String, usize> = Default::default();
+        for m in srv.mobs.iter().filter(|m| !m.dead) {
+            *n.entry(shared::mobs::label(m.espece())).or_default() += 1;
+            assert!(f::y_vit(m.espece(), r), "{nom} : {} n'est pas d'ici", shared::mobs::label(m.espece()));
+            assert!((m.pos - glam::DVec3::from(srv.clients[&1].pos)).length() < 250.0, "{nom} : les betes de l'autre bout du monde sont parties");
+        }
+        println!("{nom} (milieu {mil}) : {n:?}");
+        let sol = srv.mobs.iter().filter(|m| !m.dead && f::betes_de(mil, lat, lon, p[1]).iter().any(|b| b.0 == m.espece())).count();
+        assert!(sol >= 4, "{nom} : {n:?}");
+    }
+    // Rien de tout cela ne s'enregistre, sauf ce qu'un joueur a garde.
+    assert!(srv.mob_saves().iter().all(|m| m.kind != f::CAPYBARA));
+}
+
+/// J4 : cent naissances au hasard, toutes sur la terre ferme, basses, et loin des poles ; chacun la sienne, toujours la meme.
+#[test]
+fn cent_naissances_sur_la_terre_ferme() {
+    if !crate::planete::prete() {
+        return;
+    }
+    let s = shared::planete::source::source().unwrap();
+    let mut srv = lab();
+    srv.naissance = shared::terre::GLOBE;
+    let mut lieux = Vec::new();
+    for k in 0..100 {
+        let p = srv.berceau(&format!("joueur{k}")).unwrap();
+        let (la, lo) = shared::planete::globe::latlon_de(p[0], p[2]);
+        let (y, eau) = s.sol(p[0].floor() as i32, p[2].floor() as i32);
+        assert!(!eau && (-55.5..60.5).contains(&la) && (0..1500).contains(&y) && (p[1] - y as f64).abs() < 0.1, "{la} {lo} : {y} m, eau {eau}");
+        lieux.push((la, lo));
+    }
+    assert_eq!(srv.berceau("joueur7"), srv.berceau("joueur7"));
+    // Reparties sur plusieurs continents.
+    let nord_ouest = lieux.iter().filter(|l| l.1 < -30.0).count();
+    let sud = lieux.iter().filter(|l| l.0 < 0.0).count();
+    assert!((5..80).contains(&nord_ouest) && sud >= 5, "{nord_ouest} en Amerique, {sud} au sud");
+}
+
+/// J4 : le lieu choisi sur la carte devient celui ou l'on nait et renait ; en pleine mer, la carte reste ouverte ; sans
+/// carte ouverte, rien ne bouge.
+#[test]
+fn choisir_son_lieu_sur_la_carte() {
+    if !crate::planete::prete() {
+        return;
+    }
+    let mut srv = lab();
+    srv.naissance = shared::terre::GLOBE;
+    let rx = joueur(&mut srv, 1, dedans(&ici()));
+    srv.clients.get_mut(&1).unwrap().ready = true;
+    let avant = srv.clients[&1].pos;
+    srv.choisir_le_lieu(1, Some([46.2, 6.15]));
+    assert_eq!(srv.clients[&1].pos, avant, "la carte n'est pas ouverte");
+    srv.clients.get_mut(&1).unwrap().carte = crate::planete::Choix::Naissance;
+    srv.choisir_le_lieu(1, Some([30.0, -40.0]));
+    assert_eq!(srv.clients[&1].pos, avant, "en plein Atlantique");
+    assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::CarteDuMonde { .. })), "la carte revient");
+    srv.choisir_le_lieu(1, Some([46.45, 6.6]));
+    let p = srv.clients[&1].pos;
+    let (la, lo) = shared::planete::globe::latlon_de(p[0], p[2]);
+    assert!((la - 46.45).abs() < 0.3 && (lo - 6.6).abs() < 0.4, "au bord du Leman : {la} {lo}");
+    assert!(!shared::planete::source::source().unwrap().sol(p[0].floor() as i32, p[2].floor() as i32).1, "au sec");
+    let (q, d) = srv.respawn_point(1);
+    assert!(d == shared::terre::GLOBE && (q[0] - p[0]).abs() < 8.0 && (q[2] - p[2]).abs() < 8.0, "il y renait");
+}
+
+/// J3 : une carte faite au Cervin porte ses coordonnees, et se dessine.
+#[test]
+fn une_carte_faite_au_cervin_porte_ses_coordonnees() {
+    if !crate::planete::prete() {
+        return;
+    }
+    let mut srv = lab();
+    let rx = joueur(&mut srv, 1, dedans(&ici()));
+    let c = srv.clients.get_mut(&1).unwrap();
+    (c.mode, c.ready) = (shared::rules::CREATIVE, true);
+    srv.sur_terre(1, 45.9763, 7.6586, None).unwrap();
+    let c = srv.clients.get_mut(&1).unwrap();
+    c.inv[c.sel] = Some(shared::items::Stack::new(shared::items::EZU_SHIRO, 1));
+    for _ in 0..30 {
+        srv.tick();
+    }
+    srv.enter(shared::terre::GLOBE);
+    let p = srv.clients[&1].pos.map(|v| v.floor() as i32);
+    for (dx, dz) in (-3..=3).flat_map(|a| (-3..=3).map(move |b| (a, b))) {
+        let sol = shared::planete::source::source().unwrap().sol(p[0] + dx * 16, p[2] + dz * 16).0;
+        for dy in -3..=3 {
+            srv.world.charger_cube([(p[0] >> 4) + dx, (sol >> 4) + dy, (p[2] >> 4) + dz]);
+        }
+    }
+    assert!(srv.ezu_use(1));
+    let c = srv.clients.get_mut(&1).unwrap();
+    let dessine = c.inv.iter().flatten().find(|s| s.id == shared::items::EZU).copied().expect("la carte dans le sac");
+    c.inv[c.sel] = Some(dessine);
+    rx.try_iter().count();
+    for _ in 0..40 {
+        srv.tick();
+    }
+    let lieu = rx.try_iter().find_map(|m| if let ServerMsg::Ezu { lieu, .. } = m { lieu } else { None }).expect("la carte part");
+    assert!((lieu[0] - 45.9763).abs() < 0.001 && (lieu[1] - 7.6586).abs() < 0.0015, "{lieu:?}");
+    let m = &srv.maps.all[&(dessine.art as u32)].data;
+    let vus = m.px.iter().filter(|p| **p != 0).count();
+    assert!(vus > 4000, "{vus} points");
 }
 
 /// I4 : au centre de la Terre, un objet lache flotte ; au bord du noyau, il tombe un peu plus vite qu'en surface. Et la

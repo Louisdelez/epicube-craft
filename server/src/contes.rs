@@ -434,8 +434,10 @@ impl Server {
                 let Some(c) = self.clients.get(&id).filter(|c| c.mode != shared::rules::SPECTATOR) else { continue };
                 let mut trouve: Vec<usize> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand]).flatten().filter_map(|s| (carnet.de_la_chose)(s.id)).collect();
                 // Les betes et les lieux se notent chez eux.
-                if n.terre == self.dim {
+                if n.terre == self.dim || shared::terre::globe(self.dim) {
                     trouve.extend(self.mobs.iter().filter(|m| m.pos.distance(p) < 12.0).filter_map(|m| (carnet.de_la_bete)(m.skin)));
+                }
+                if n.terre == self.dim {
                     let lieux = (carnet.lieux)(self.world.graine(), p.x as i32, p.y as i32, p.z as i32);
                     trouve.extend(lieux.into_iter().filter_map(|l| (carnet.rang)(&l)));
                 }
@@ -468,11 +470,16 @@ impl Server {
     /// Ouvre le carnet de route du pays (voir `carnet::ouvert`) : le client l'ecrit dans sa langue.
     pub(crate) fn ouvrir_le_carnet(&mut self, id: u32) {
         let Some(qui) = self.compte_de(id) else { return };
-        let Some((n, carnet)) = carnet::ouvert(self.dim) else { return };
+        // Sur la Terre, celui du pays ou l'on est.
+        let ici = self.clients.get(&id).filter(|_| shared::terre::globe(self.dim)).and_then(|c| {
+            let (la, lo) = shared::planete::globe::latlon_de(c.pos[0], c.pos[2]);
+            shared::planete::faune::pays(la, lo)
+        });
+        let Some((n, carnet)) = carnet::ouvert(ici.unwrap_or(self.dim)) else { return };
         let mien = self.vie.carnets.get(&qui).cloned().unwrap_or_default();
         let lignes: Vec<u16> = (0..carnet.lignes.len()).filter(|k| carnet.visible(*k) && mien.contains(&carnet::cle(n, carnet, *k))).map(|k| k as u16).collect();
         if let Some(c) = self.clients.get(&id) {
-            c.send(ServerMsg::Carnet { lignes });
+            c.send(ServerMsg::Carnet { pays: n.terre, lignes });
         }
     }
 }

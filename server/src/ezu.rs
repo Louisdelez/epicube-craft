@@ -79,6 +79,9 @@ impl Server {
         let Some(c) = self.clients.get(&id) else { return false };
         let Some(st) = c.inv[c.sel].filter(|s| s.id == items::EZU_SHIRO) else { return false };
         let (pos, creative) = (c.pos, c.mode == shared::rules::CREATIVE);
+        if shared::terre::globe(dim) && shared::planete::globe::au_coeur(pos[2]) {
+            return false;
+        }
         let map = self.new_map(MapData::fresh(pos[0].floor() as i32, pos[2].floor() as i32, 0, dim));
         let drawn = Stack { art: map as u64, ..Stack::new(items::EZU, 1) };
         let Some(c) = self.clients.get_mut(&id) else { return false };
@@ -286,7 +289,7 @@ impl Server {
                 let (Some(&x0), Some(&x1)) = (new.first(), new.last()) else { continue };
                 let w = x1 + 1 - x0;
                 let data = ezu::pack(&m.data.px, x0, w);
-                c.send(ServerMsg::Ezu { id, scale: m.data.scale, locked: m.data.locked, x0: x0 as u8, w: w as u8, data });
+                c.send(ServerMsg::Ezu { id, scale: m.data.scale, locked: m.data.locked, lieu: m.data.latlon(), x0: x0 as u8, w: w as u8, data });
             }
         }
     }

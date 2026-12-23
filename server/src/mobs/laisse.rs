@@ -63,6 +63,7 @@ pub(crate) struct Leash {
     /// Ou elle va dans la caravane, et a quelle allure (ce tick).
     pub trail: Option<(Vec3, f64)>,
 }
+crate::coutures::suit!(Leash: toward, trail);
 
 /// Le corps de ce qui tient une laisse : ses pieds, sa vitesse (blocs par seconde), sa largeur et sa hauteur.
 #[derive(Clone, Copy, Debug)]

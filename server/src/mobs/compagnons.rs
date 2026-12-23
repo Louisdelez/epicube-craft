@@ -48,6 +48,7 @@ pub(crate) struct Perch {
     stay: i32,
     pub reached: bool,
 }
+crate::coutures::suit!(Perch: at);
 
 /// Ce qui fait d'une creature un compagnon.
 #[derive(Clone, Debug, Default)]
@@ -87,6 +88,7 @@ pub(crate) struct Pet {
     /// L'armure d'okami qu'il porte (voir `yoroi_soak`).
     pub yoroi: Option<Stack>,
 }
+crate::coutures::suit!(Pet: perch, bait);
 
 /// Qui s'en prend a un compagnon ou a son maitre.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -138,6 +138,13 @@ impl Server {
             let Some((p, b)) = self.world.ticks.remove(&key) else { break };
             // Le chunk est decharge : le tick est mis de cote jusqu'a son retour (voir `World::ensure`), au lieu de se
             // perdre et de laisser l'eau ou la lave figees pour toujours, sans tenir le monde eveille en attendant.
+            // La Terre : la case vit peut-etre maintenant dans une autre grille (voir `coutures`).
+            let p = if self.world.vit(p) {
+                p
+            } else {
+                self.world.ticked.remove(&(p, b));
+                self.world.place_vivante(p).or_else(|| shared::planete::globe::bloc(p)).unwrap_or(p)
+            };
             let ck = (p[0] >> 4, p[2] >> 4);
             if !self.world.chunks.contains_key(&ck) {
                 self.world.parked.entry(ck).or_default().push((key.1, p, b));
@@ -177,7 +184,7 @@ impl Server {
     /// Un bloc dont un voisin (ou lui-meme) vient de changer : ce qui tient par un support tombe tout de
     /// suite ; les fluides et le sable planifient leur prochain tick.
     pub(crate) fn react(&mut self, p: [i32; 3]) {
-        let Some((b, m)) = self.world.get(p) else { return };
+        let Some((b, m)) = self.world.get(p).filter(|_| self.world.vit(p)) else { return };
         // L'eau gardee dans un bloc coule comme une source (voir `shared::mizu`).
         if self.world.wet(p) {
             self.world.schedule(p, WATER, 5, 0);
@@ -538,7 +545,7 @@ impl Server {
         let max = if b == WATER || abyss { 7 } else { 3 };
         // Un bloc gorge d'eau compte pour une source d'eau, sauf du cote ou sa forme ferme la face.
         let get = |w: &World, q: [i32; 3]| w.liquid(q).unwrap_or((BEDROCK, 0));
-        let from = |w: &World, d: [i32; 3]| {
+        let from = |w: &World, p: [i32; 3], d: [i32; 3]| {
             let q = add(p, d);
             if w.wet(q) && w.get(q).is_some_and(|(nb, nm)| shared::mizu::closed(nb, nm, [-d[0], -d[1], -d[2]])) {
                 w.get(q).unwrap_or((BEDROCK, 0))
@@ -554,14 +561,16 @@ impl Server {
         // L'eau qui porte du kombu est une source.
         let mut d = if blocks::fluid_source(b, m) { 0 } else { m };
         if !blocks::fluid_source(b, m) {
-            let sides: Vec<u8> = DIRS4.iter().map(|q| from(&self.world, *q)).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
-            let sources = sides.iter().filter(|&&s| s == 0).count();
+            let ici = self.world.autour(p);
+            let sides: Vec<u8> = ici.iter().flat_map(|a| DIRS4.iter().map(|q| from(&self.world, *a, *q))).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
+            // Deux sources, vues d'une meme grille : la meme, lue deux fois, n'en fait pas deux.
+            let sources = ici.iter().map(|a| DIRS4.iter().filter(|q| matches!(from(&self.world, *a, **q), (nb, nm) if nb == b && nm == 0)).count()).max().unwrap_or(0);
             let (under, under_m) = get(&self.world, add(p, [0, -1, 0]));
             // Les regles sources_d_eau (vraie) et sources_de_lave (fausse).
             let converts = if b == WATER { self.game.on(shared::gamerules::WATER_SOURCE_CONVERSION) } else { self.game.on(shared::gamerules::LAVA_SOURCE_CONVERSION) };
             let new = if converts && sources >= 2 && (blocks::solid(under, under_m) || (under == b && under_m == 0)) {
                 0
-            } else if from(&self.world, [0, 1, 0]).0 == b {
+            } else if ici.iter().any(|a| from(&self.world, *a, [0, 1, 0]).0 == b) {
                 8
             } else {
                 match sides.iter().min() {
@@ -737,44 +746,59 @@ impl Server {
     /// Quelques blocs tires au hasard dans chaque chunk proche d'un joueur.
     pub(crate) fn random_ticks(&mut self) {
         let mut keys: rustc_hash::FxHashSet<(i32, i32)> = Default::default();
+        // Beaucoup de joueurs : un quart des colonnes par tick, quatre fois plus chacune. La vie va au meme rythme, et on ne
+        // visite plus tout a chaque tick.
+        let part = if self.clients.values().filter(|c| c.ready && c.dim == self.dim).count() > 16 { 4 } else { 1 };
+        let phase = (self.tick % part as u64) as i32;
+        let mon_tour = |(cx, cz): (i32, i32)| (cx + 2 * cz).rem_euclid(part) == phase;
         // G21 : autour de chaque joueur, sa distance de simulation (sans depasser ce qu'il voit charge).
         for c in self.clients.values().filter(|c| c.ready && c.dim == self.dim) {
             let (cx, cz) = c.chunk();
             let r = c.sim.min(c.view.max(5));
             for dz in -r..=r {
                 for dx in -r..=r {
-                    keys.insert((cx + dx, cz + dz));
+                    if mon_tour((cx + dx, cz + dz)) {
+                        keys.insert((cx + dx, cz + dz));
+                    }
                 }
             }
         }
         // G12 : les chunks gardes charges vivent aussi (`/garder_charge`).
         let dim = self.dim;
-        keys.extend(self.ordres.forced.iter().filter(|f| f.0 == dim).map(|f| (f.1, f.2)));
+        keys.extend(self.ordres.forced.iter().filter(|f| f.0 == dim).map(|f| (f.1, f.2)).filter(|k| mon_tour(*k)));
         let loaded: Vec<(i32, i32)> = keys.iter().copied().filter(|k| self.world.chunks.contains_key(k)).collect();
-        self.tick_sky(&loaded);
+        for _ in 0..part {
+            self.tick_sky(&loaded);
+        }
         // G24 : chaque chunk qui vit compte le temps qu'on y passe (ServerChunkCache.tickChunks, InhabitedTime).
         for key in &loaded {
             let t = self.world.inhabited.entry(*key).or_insert(0);
-            *t = (*t + 1).min(crate::world::INHABITED_MAX);
+            *t = (*t + part as u32).min(crate::world::INHABITED_MAX);
         }
-        let speed = self.game.get(shared::gamerules::RANDOM_TICK_SPEED);
+        let speed = self.game.get(shared::gamerules::RANDOM_TICK_SPEED) * part;
+        let mut touches = Vec::new();
         for key in keys {
             let Some(sc) = self.world.chunks.get(&key) else { continue };
             // n° 120 et 123, comme Minecraft (LevelChunkSection.isRandomlyTicking) : les tranches sans aucun bloc qui
             // reagisse au hasard (`ticks_randomly`, ou de l'eau qui porte du kombu) sont sautees ; leur palette suffit.
             let lively = |s: usize| sc.c.b.may_hold(s, ticks_randomly) || (sc.c.b.may_hold(s, |b| b == WATER) && sc.c.m.may_hold(s, |m| (blocks::KELP..=blocks::KELP + 25).contains(&m)));
             // Les cubes de la colonne qui vivent (lot C3 : une colonne de monde cubique n'a que ceux qu'on a charges).
-            let vivants: Vec<i32> = sc.c.cubes().filter(|&cy| lively((cy - sc.c.bas) as usize)).collect();
+            let vivants = sc.c.cubes().filter(|&cy| lively((cy - sc.c.bas) as usize));
             let borne = !self.world.cubique;
             // Comme Minecraft : trois blocs tires au hasard par cube de 16 x 16 x 16 et par tick (24 cubes).
             // La regle vitesse_des_ticks_au_hasard (3) : tant de blocs au hasard par section et par tick.
             for cy in vivants {
                 for _ in 0..speed {
                     let p = [key.0 * 16 + self.rng.range(0, 16), cy * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16)];
-                    if !borne || (1..H as i32 - 1).contains(&p[1]) {
-                        self.random_tick(p);
+                    // Lu dans la colonne qu'on tient deja : la plupart des blocs tires ne reagissent pas.
+                    let reagit = sc.c.at((p[0] & 15) as usize, p[1], (p[2] & 15) as usize).is_some_and(|(b, _)| ticks_randomly(b) || b == WATER);
+                    if reagit && (!borne && self.world.vit(p) || borne && (1..H as i32 - 1).contains(&p[1])) {
+                        touches.push(p);
                     }
                 }
+            }
+            for p in touches.drain(..) {
+                self.random_tick(p);
             }
         }
     }

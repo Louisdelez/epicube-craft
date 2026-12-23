@@ -21,9 +21,16 @@ pub const END: B = JISHAKU + 1;
 const OFF: i64 = 1 << 24;
 const TRACKED: u64 = 1 << 61;
 const LODESTONE: u64 = 1 << 62;
+/// Une pierre de la Terre : ses bits se lisent autrement (voir `lodestone_art`).
+const TERRE: u64 = 1 << 63;
+const HAUT: i32 = 1 << 24;
 
 /// La parure d'un hōi-ban aimante a la pierre `pos` du monde `dim`, et sa suite.
 pub fn lodestone_art(pos: [i32; 3], dim: crate::terre::Terre) -> (u64, u32) {
+    // Sur la Terre, les places vont bien plus loin : x sur 28 bits, z sur 30, y dans la suite.
+    if crate::terre::globe(dim) {
+        return (pos[0].max(0) as u64 & (1 << 28) - 1 | (pos[2].max(0) as u64 & (1 << 30) - 1) << 28 | TERRE | TRACKED | LODESTONE, (pos[1] + HAUT) as u32);
+    }
     let x = ((pos[0] as i64 + OFF).clamp(0, (1 << 25) - 1)) as u64;
     let z = ((pos[2] as i64 + OFF).clamp(0, (1 << 25) - 1)) as u64;
     let y = (pos[1].clamp(0, 511)) as u64;
@@ -34,6 +41,10 @@ pub fn lodestone_art(pos: [i32; 3], dim: crate::terre::Terre) -> (u64, u32) {
 pub fn lodestone_of(art: u64, plus: u32) -> Option<([i32; 3], crate::terre::Terre, bool)> {
     if art & LODESTONE == 0 {
         return None;
+    }
+    if art & TERRE != 0 {
+        let p = [(art & (1 << 28) - 1) as i32, plus as i32 - HAUT, (art >> 28 & (1 << 30) - 1) as i32];
+        return Some((p, crate::terre::GLOBE, art & TRACKED != 0));
     }
     let x = (art & ((1 << 25) - 1)) as i64 - OFF;
     let z = ((art >> 25) & ((1 << 25) - 1)) as i64 - OFF;
@@ -53,6 +64,14 @@ pub fn bearing(from: [f64; 3], yaw: f64, to: [f64; 3]) -> f64 {
     let ahead = dx * yaw.sin() + dz * yaw.cos();
     let right = -dx * yaw.cos() + dz * yaw.sin();
     right.atan2(ahead)
+}
+
+/// La meme dans ce monde : sur la Terre, `to` est peut-etre sur une autre face, et l'aiguille suit le plus court chemin.
+pub fn bearing_en(dim: crate::terre::Terre, from: [f64; 3], yaw: f64, to: [f64; 3]) -> f64 {
+    if !crate::terre::globe(dim) {
+        return bearing(from, yaw, to);
+    }
+    bearing([0.0; 3], yaw, crate::planete::globe::vers(from.into(), to.into()).to_array())
 }
 
 /// L'aiguille qui s'affole, au temps `t` (en secondes) : elle tourne vite, en hesitant.
@@ -90,7 +109,7 @@ pub fn needle(id: crate::items::Id, (art, plus): (u64, u32), pos: [f64; 3], yaw:
         // Sur la Terre, une boussole montre le vrai nord (lot S3 du plan) ; aimantee, sa pierre.
         HOIBAN if crate::terre::globe(dim) && lodestone_of(art, plus).is_none() => Some(yaw - crate::planete::globe::nord(pos[0], pos[2])),
         HOIBAN | TAMASHII_HOIBAN => Some(match target(id, art, plus, spawn, death) {
-            Some((p, d)) if d == dim => bearing(pos, yaw, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5]),
+            Some((p, d)) if d == dim => bearing_en(dim, pos, yaw, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5]),
             _ => spin(t),
         }),
         _ => None,
@@ -105,6 +124,26 @@ mod tests {
     use super::*;
     use crate::items::{HOIBAN, TAMASHII_HOIBAN, WADOKEI};
 
+    /// J3 : sur la Terre, une pierre d'aimant garde sa place, si loin qu'elle soit, et l'aiguille y mene par-dessus les aretes.
+    #[test]
+    fn l_aiguille_passe_les_aretes() {
+        use crate::planete::globe as g;
+        let globe = crate::terre::GLOBE;
+        for p in [[5 * g::PAS + 77, -6000, 8 * g::PAS_COUCHE + 5], [12, 8848, 3]] {
+            let (art, plus) = lodestone_art(p, globe);
+            assert_eq!(lodestone_of(art, plus), Some((p, globe, true)));
+            assert_eq!(lodestone_of(lost(art), plus), Some((p, globe, false)));
+        }
+        // De Zermatt, Tokyo est au nord-est ; de l'autre cote d'une arete, la pierre est droit devant.
+        let place = |la, lo| { let (x, z) = g::colonne_de(la, lo); [x, 0.0, z] };
+        let ici = place(46.02, 7.75);
+        let a = bearing_en(globe, ici, g::nord(ici[0], ici[2]), place(35.68, 139.77)).to_degrees();
+        assert!((20.0..60.0).contains(&a), "{a}");
+        let ici = [(g::COTE - 10) as f64, 0.0, 4_000_000.0];
+        let la = g::traverser(glam::DVec3::new((g::COTE + 10) as f64, 0.0, 4_000_000.0), 0.0).unwrap().pos;
+        assert!(bearing_en(globe, ici, std::f64::consts::FRAC_PI_2, la.to_array()).abs() < 0.2);
+    }
+
     /// D14a : la parure aimantee, l'angle de l'aiguille, l'horloge, ce que montre chaque objet.
     #[test]
     fn the_needles_point_the_way() {
@@ -116,7 +155,9 @@ mod tests {
         // N'importe quel monde, si grand que soit son numero.
         for dim in [2, 3, 4, 200, crate::terre::LIBRES, crate::terre::LIBRES + 999] {
             let (art, plus) = lodestone_art([-1234, 70, 98765], dim);
-            assert_eq!(lodestone_of(art, plus), Some(([-1234, 70, 98765], dim, true)), "monde {dim}");
+            if !crate::terre::globe(dim) {
+                assert_eq!(lodestone_of(art, plus), Some(([-1234, 70, 98765], dim, true)), "monde {dim}");
+            }
         }
         // Face a +z (lacet 0) : devant, a droite (-x), derriere.
         let o = [0.0; 3];

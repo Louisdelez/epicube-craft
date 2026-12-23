@@ -33,6 +33,7 @@ pub(crate) struct Inoshishi {
     /// Le voile de portail le plus proche, qu'il fuit.
     repel: Option<Vec3>,
 }
+crate::coutures::suit!(Inoshishi: repel);
 
 /// Les deux sangliers de Yomi.
 pub(crate) fn boar(kind: shared::mobs::Espece) -> bool {
@@ -144,7 +145,7 @@ impl Server {
         for o in self.mobs.iter_mut().filter(|o| seen.contains(&o.id)) {
             // Seulement s'il n'a pas plus pres a charger.
             let mine = match o.nob.foe {
-                Some(Foe::Player(p)) => self.clients.get(&p).map(|c| Vec3::from(c.pos).distance(o.pos)),
+                Some(Foe::Player(p)) => self.clients.get(&p).map(|c| c.loin_de(o.pos)),
                 _ => None,
             };
             if mine.is_none_or(|d| d > from.distance(o.pos)) {

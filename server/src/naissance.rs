@@ -228,7 +228,7 @@ fn pays_creatures(p: shared::gen::Pays) -> Option<Vec<Entry>> {
 /// Le sol ou nait un animal : l'herbe ; pour l'okami, aussi la neige ; pour la kamoshika, aussi la roche et la
 /// neige des Alpes (qui n'ont pas d'herbe) ; pour le rakuda, le sable seul ; pour l'usagi, l'herbe, la neige et le
 /// sable.
-fn animal_ground(kind: shared::mobs::Espece, b: B) -> bool {
+pub(crate) fn animal_ground(kind: shared::mobs::Espece, b: B) -> bool {
     // Les betes sauvages d'Amerique vont du sable a la neige, et sur les roches de leur pays.
     if shared::usa::faune::sauvage(kind) {
         return matches!(b, GRASS | SNOW | SAND | AKASUNA | ARETSUCHI | FUYODO | STONE | GRAVEL | DORO) || shared::usa::mines::roche_mere(b) || b >= shared::registre::PAYS as B && shared::blocks::opaque(b) && !shared::woods::is_log(b) && !shared::woods::is_leaves(b);
@@ -465,10 +465,9 @@ fn is_creature(kind: shared::mobs::Espece) -> bool {
 impl Server {
     /// Un tick de naissances naturelles (monde d'en haut).
     pub(crate) fn natural_spawn(&mut self) {
-        // La Terre est nue, sans betes ni monstres, jusqu'a l'etape 7 de son plan (`docs/plan-terre/07-jeu-et-service.md`).
+        // La vraie Terre a ses regles : les betes de chaque region, et aucun monstre (voir `naissance_terre`).
         if shared::terre::globe(self.dim) {
-            self.world.new_chunks.clear();
-            return;
+            return self.naissances_de_la_terre();
         }
         if !self.spawning || shared::terre::vide(self.dim) || !self.game.on(shared::gamerules::SPAWN_MOBS) {
             return;

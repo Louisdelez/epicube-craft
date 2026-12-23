@@ -52,6 +52,7 @@ pub(crate) struct Osanshouo {
     want: Vec3,
     shown: i16,
 }
+crate::coutures::suit!(Osanshouo: want);
 
 impl Default for Osanshouo {
     fn default() -> Self {

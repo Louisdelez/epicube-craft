@@ -667,6 +667,14 @@ impl Server {
             }
             self.info(id, "Votre futon a disparu, ou il est bloqué");
         }
+        // Sur la Terre, chacun renait ou il est ne.
+        if shared::terre::globe(self.naissance) {
+            let qui = self.compte_de(id).unwrap_or_default();
+            if let Some(p) = self.berceau(&qui) {
+                self.enter(self.naissance);
+                return (p, self.naissance);
+            }
+        }
         (self.spawn_spot(), self.naissance)
     }
 

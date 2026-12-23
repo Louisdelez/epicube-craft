@@ -21,6 +21,7 @@ pub(crate) struct Komori {
     goal: Option<Vec3>,
     pub(crate) shown: i16,
 }
+crate::coutures::suit!(Komori: goal);
 
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
     (m.kind == mk::KOMORI).then(|| if m.komori.hanging { st::HANGING } else { 0 })

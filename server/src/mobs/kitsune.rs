@@ -56,6 +56,7 @@ pub(crate) struct Kitsune {
     seek: Option<u32>,
     pub(crate) shown: i16,
 }
+crate::coutures::suit!(Kitsune: bush);
 
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
     if m.kind != mk::KITSUNE {
@@ -225,7 +226,7 @@ impl crate::tour::Tour<'_> {
         // colonne au-dessus de sa tete suffit (n° 120 : la lumiere calculee autour d'elle etait la moitie du temps des
         // creatures, avec des centaines de kitsune ; test `le_ciel_plein_ne_tombe_que_tout_droit`).
         let sheltered = || self.sky_straight(head) < 15;
-        let can_sleep = self.is_day() && !(self.srv.weather.rain && self.srv.weather.thunder) && !alert && m.on_ground && m.pet.prey.is_none() && m.leash.head.is_none() && sheltered();
+        let can_sleep = self.jour_en(m.pos) && !(self.srv.weather.rain && self.srv.weather.thunder) && !alert && m.on_ground && m.pet.prey.is_none() && m.leash.head.is_none() && sheltered();
         if m.kitsune.sleeping {
             if can_sleep {
                 if self.rng.range(0, 200) == 0 {
@@ -241,7 +242,7 @@ impl crate::tour::Tour<'_> {
             return Some((Vec3::ZERO, None));
         }
         // La nuit, de loin en loin, il crie s'il n'y a personne a 16 blocs.
-        if !self.is_day() && self.rng.range(0, 1200) == 0 && !watchers.iter().any(|w| w.0.distance(m.pos) < 16.0) {
+        if !self.jour_en(m.pos) && self.rng.range(0, 1200) == 0 && !watchers.iter().any(|w| w.0.distance(m.pos) < 16.0) {
             self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_SCREECH);
         }
         // Il fuit les joueurs (pas ceux qui s'accroupissent, ni ceux en qui il a confiance), les okami sauvages, les

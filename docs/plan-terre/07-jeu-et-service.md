@@ -2,7 +2,7 @@
 
 > Une fois la Terre debout, tout le jeu doit y vivre : les bêtes, l'eau, les véhicules, les cartes, les sauvegardes qui durent d'une version de la recette à l'autre. Et le service Terre doit pouvoir servir beaucoup de joueurs.
 >
-> Rien n'est programmé. **Rien n'est mis en service ni publié sans que Louis le demande.**
+> **État : les lots J1 à J8 sont programmés (décembre 2026) ; il reste à Louis à juger en jeu.** Ce qui a été fait, et ce qui s'écarte de cette fiche, est à la section 7. **Rien n'est mis en service ni publié sans que Louis le demande.**
 
 ## 1. Ce qui doit passer les coutures
 
@@ -53,3 +53,70 @@ Le service Terre garde donc toutes les versions de la recette qu'une partie util
 | **J6** | L'écran « Données de la Terre » : sources, versions et crédits exigés par les licences | D9 | chaque texte de crédit du manifeste est affiché mot pour mot |
 | **J7** | Le service à part : programme séparé, horizon en HTTP prêt pour un cache, essais de charge avec 100 puis 1 000 joueurs simulés | S8 | chiffres de débit, de mémoire et de processeur écrits ici ; rien n'est mis en ligne |
 | **J8** | Le guide d'installation du service : matériel, place sur disque, sauvegardes, surveillance, et ce qui se passe si le service tombe | J7 | un serveur neuf démarre avec ce seul guide, sur une machine de test |
+
+## 6. Les chiffres mesurés
+
+Le 23 décembre 2026, sur le Mac de Louis (Intel, 8 cœurs, 16 Go), programmes optimisés, recette sur le SSD externe. **Les joueurs simulés tournent sur la même machine**, et lui prennent donc une part de ses cœurs. Outil : `epicube-craft-charge`.
+
+### Le service Terre seul (l'horizon en HTTP)
+
+| Essai | Tuiles par seconde | Débit | Réponse : milieu / 95 sur 100 | Mémoire | Processeur |
+|---|---|---|---|---|---|
+| 1 joueur, un horizon entier (974 tuiles) en 6 s | 160 | 1 Mo/s | 5 ms / 255 ms | 1,0 Go | |
+| 100 joueurs, 10 lieux neufs, 46 s | 1 272 | 7,8 Mo/s | 5 ms / 1 030 ms | 4,1 Go | 350 s |
+| 100 joueurs, 100 lieux neufs, 45 s | 1 104 | 7,0 Mo/s | 6 ms / 765 ms | 4,3 Go | 324 s |
+| 1 000 joueurs, 10 lieux déjà calculés, 45 s | 8 120 | 49,9 Mo/s | 20 ms / 68 ms | 4,1 Go | 18 s |
+
+Aucune demande perdue. Une tuile pèse 6 Ko en moyenne. **Tout le coût est dans le premier calcul** : une fois faite, une tuile ne coûte presque rien, d'où l'intérêt d'un cache devant. L'outil n'ouvre que 200 connexions à la fois.
+
+### Une vraie partie
+
+Chaque joueur naît ailleurs et vole sans arrêt vers du terrain neuf : c'est le pire cas. Le but est un tour de jeu sous 50 ms.
+
+| Essai | Tour de jeu | Premier cube : milieu / 95 sur 100 | Débit par joueur | Mémoire |
+|---|---|---|---|---|
+| **40 joueurs** | **19 ms** | 0,1 s / 0,1 s | 21 Ko/s | 0,7 Go |
+| 100 joueurs | 60 à 76 ms | 0,1 s / 1,4 s | 17 Ko/s | 1,2 Go |
+| 100 joueurs, service à part sur le même Mac | 77 à 97 ms | 0,1 s / 0,8 s | 15 Ko/s | 0,5 Go, plus 0,8 Go pour le service |
+| 1 000 joueurs | **ne tient pas** : 421 entrés en 90 s, un tour de plus d'une seconde | 20,8 s / 55 s | | 2,7 Go |
+
+- **Une partie tient une quarantaine de joueurs éparpillés à pleine vitesse**, et en reçoit une centaine en ralentissant un peu.
+- **Pour 1 000 joueurs, il faut plusieurs parties** qui partagent le même service Terre. Au-delà de quelques centaines, ce sont les créatures qui coûtent : chacune est comparée à chaque joueur, dans un seul fil.
+- Les 100 Ko/s par joueur estimés plus haut étaient trop prudents : on mesure une vingtaine de Ko/s de cubes, plus l'horizon à l'arrivée (6 Mo, gardés ensuite sur le disque du joueur).
+
+## 7. Ce qui est fait (23 décembre 2026)
+
+### Pour essayer
+
+- **Une partie sur la Terre** : « Jouer », réglages de la partie, **Pays de départ : La Terre à 1:1**. La ligne **Lieu de naissance** paraît alors : au hasard, ou sur la carte du monde.
+- `/carte` ouvre la carte du monde dans n'importe quelle partie où les commandes sont permises : un clic, « Aller ici », et l'on y est.
+- **Le bouton « Globe »** de cette carte montre la vraie Terre, comme Google Earth : on la fait tourner en la tirant, la molette descend de l'espace jusqu'au relief sous la souris, le clic droit penche et tourne la vue, un clic choisit le lieu. « Carte à plat » revient.
+- **Paramètres → Données de la Terre** : les quatorze sources, leurs versions, leurs licences et leurs crédits.
+
+### Lot par lot
+
+| Lot | Ce qui est fait | L'essai qui le prouve |
+|---|---|---|
+| **J1** | Une créature passe d'une face à l'autre avec sa proie, son maître et son cavalier. Trente animaux nouveaux, et ceux des pays, vivent dans leurs vraies régions | `chaque_region_de_la_terre_se_peuple`, `coutures_essais.rs` |
+| **J2** | Eau, lave, sable, explosions à travers arêtes et couches ; l'océan dort tant qu'on n'y touche pas | `coutures_essais.rs` |
+| **J3** | Bateaux et wagonnets passent les arêtes avec leur passager ; les cartes ont le nord en haut et disent leur latitude et leur longitude ; la boussole vise juste d'une face à l'autre ; le carnet se remplit des bêtes du pays où l'on est | `une_carte_faite_au_cervin_porte_ses_coordonnees`, `un_bateau_passe_l_arete`, `l_aiguille_passe_les_aretes` |
+| **J4** | Chacun naît ailleurs, sur une terre tempérée tirée pour lui, et y renaît sans futon ; ou choisit sur la carte | `cent_naissances_sur_la_terre_ferme`, `choisir_son_lieu_sur_la_carte` |
+| **Le globe** (demandé par Louis pendant l'étape) | Une seconde vue de la carte du monde, dessinée par le moteur de l'horizon : les mêmes tuiles, une caméra qui tourne autour (`client/src/vue_globe.rs`), toujours de jour et sans nuages. Il marche aussi depuis les mondes des pays | `on_montre_ce_qu_on_voit`, `on_attrape_la_terre` |
+| **J5** | Une partie se souvient des versions qu'elle a connues (`d7_editions.json`) : l'ancien terrain reste à moins de 48 m de ce qui a été changé et des joueurs absents, puis se mélange au nouveau sur 64 m | `une_ville_passe_d_une_version_a_l_autre` (v1, puis v2, puis v3) |
+| **J6** | L'écran des sources, tiré du manifeste | `les_credits_sont_mot_pour_mot` |
+| **J7** | Le programme `epicube-craft-terre` ; l'horizon en HTTP, gardé aussi chez le joueur (400 Mo au plus) ; l'outil de charge `epicube-craft-charge` | `le_service_a_part_donne_la_meme_terre` (bloc pour bloc) |
+| **J8** | [Le guide d'installation](service.md) | suivi à la lettre dans un dossier vide du Mac, avec les seuls programmes : le service et la partie démarrent, le service coupé six secondes en pleine partie est attendu puis retrouvé, 403 sans la clé, sauvegarde propre. **Pas encore essayé sur un vrai Linux** (systemd, nginx) |
+
+### Ce qui s'écarte de la fiche
+
+- **Aucun monstre sur la Terre**, seulement de vrais animaux.
+- **La version n'est pas écrite dans chaque cube sauvegardé** mais une fois par partie, avec la liste des colonnes qui gardent l'ancien terrain. Le résultat est le même, et les mondes déjà sauvés n'ont pas à être réécrits.
+- **Une construction garde son terrain, pas les animaux apprivoisés laissés loin de tout** : ils peuvent se retrouver sur un sol qui a bougé.
+- **Le service ne garde aucune partie** : si l'on lui redemande une version mélangée qu'il a oubliée, le serveur de partie la lui redit.
+
+### Les limites connues
+
+- Un circuit ou un entonnoir est coupé juste sur la ligne d'une arête.
+- Le texte d'une pancarte et le dessin d'une bannière ne se voient pas depuis l'autre face.
+- Une créature ne voit que les joueurs de sa face quand deux joueurs se tiennent de part et d'autre d'une arête.
+- Les villages et les lieux des pays n'existent pas sur la Terre (décision 5) : le carnet ne s'y remplit que par les bêtes et les objets.

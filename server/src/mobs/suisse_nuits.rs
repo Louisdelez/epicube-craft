@@ -25,6 +25,7 @@ pub(crate) struct Nuit {
     /// Le bonhomme d'hiver qui fond : depuis combien de ticks.
     fonte: i32,
 }
+crate::coutures::suit!(Nuit: feu);
 
 /// Les cinq etages du pays, du bas en haut.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

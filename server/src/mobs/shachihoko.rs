@@ -56,6 +56,7 @@ pub(crate) struct Shachi {
     /// Ce qu'en voient les joueurs : les epines, le rayon.
     shown: (i16, Option<Tether>),
 }
+crate::coutures::suit!(Shachi: goal);
 
 /// L'etat a montrer a qui arrive : les epines sorties.
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
@@ -328,7 +329,7 @@ impl crate::tour::Tour<'_> {
             .clients
             .iter()
             .filter(|(_, c)| c.ready && !c.dead && c.dim == self.srv.dim && matches!(c.mode, shared::rules::SURVIVAL | shared::rules::ADVENTURE))
-            .filter(|(_, c)| Vec3::from(c.pos).distance(at) < 50.0)
+            .filter(|(_, c)| c.loin_de(at) < 50.0)
             .filter(|(_, c)| c.effects.get(fatigue).is_none_or(|e| e.amp < 2 || (e.ticks >= 0 && e.ticks < 1200)))
             .map(|(id, _)| *id)
             .collect();

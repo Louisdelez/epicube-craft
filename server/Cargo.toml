@@ -13,6 +13,14 @@ path = "src/main.rs"
 
 # Fabrique des cles et des jetons d'essai, en attendant le service de comptes.
 [[bin]]
+name = "epicube-craft-terre"
+path = "src/terre.rs"
+
+[[bin]]
+name = "epicube-craft-charge"
+path = "src/charge.rs"
+
+[[bin]]
 name = "epicube-craft-jeton"
 path = "src/jeton.rs"
 

@@ -85,6 +85,16 @@ pub struct Sections<T> {
 }
 
 impl<T: Copy + PartialEq> Sections<T> {
+    /// Une valeur de la palette repond-elle a `f` ? Une palette peut garder une valeur qui n'est plus dans aucune case :
+    /// « non » est sur, « oui » reste a verifier case par case.
+    pub fn palette(&self, mut f: impl FnMut(T) -> bool) -> bool {
+        self.parts.iter().any(|p| match p {
+            Part::Uniform(v) => f(v[0]),
+            Part::Packed { pal, .. } => pal.iter().any(|v| f(*v)),
+            Part::Full(v) => v.iter().any(|v| f(*v)),
+        })
+    }
+
     /// `len` cases (un multiple de `SECTION`), toutes a `v`.
     /// n° 84 : les deux partagent-ils la memoire de chacune de leurs tranches (une copie que personne n'a encore
     /// ecrite) ?

@@ -6,7 +6,7 @@
 //! elle, on ne va pas sur la Terre.
 use super::*;
 use planete_recette::milieu::{self, Couvert, Matiere};
-use planete_recette::terrain::{Colonne, Terrain, ROCHES};
+use planete_recette::terrain::{Colonne, Loupe, Terrain, ROCHES};
 use shared::blocks;
 use shared::cube::Cube;
 use shared::planete::{globe, profondeur};
@@ -18,6 +18,12 @@ use profondeur::Croute;
 
 #[path = "planete_vie.rs"]
 mod vie;
+#[path = "planete_editions.rs"]
+pub(crate) mod editions;
+#[path = "planete_service.rs"]
+pub mod service;
+#[path = "planete_distant.rs"]
+mod distant;
 
 const RECETTE: &str = "/Volumes/Gdisk 500to/planete/recette/v1";
 const HORIZON: &str = "/Volumes/Gdisk 500to/planete/horizon/v1";
@@ -32,8 +38,32 @@ struct Carre {
     eau: i32,
 }
 
-struct Service {
-    terrain: Terrain,
+/// Une version de la Terre : son terrain, et les colonnes qui gardent celui de l'etage d'en dessous (voir `editions`).
+pub(crate) struct Etage {
+    terrain: Arc<Terrain>,
+    gardees: Option<editions::Gardees>,
+    /// Les essais n'ont qu'une recette : de quoi en faire une autre version.
+    #[cfg(test)]
+    pub hausse: Option<fn(f64, f64) -> i32>,
+}
+
+impl Etage {
+    fn new(terrain: Arc<Terrain>, gardees: &[(i32, i32)]) -> Etage {
+        Etage {
+            terrain,
+            gardees: (!gardees.is_empty()).then(|| editions::Gardees::new(gardees)),
+            #[cfg(test)]
+            hausse: None,
+        }
+    }
+}
+
+pub(crate) struct Service {
+    /// Les versions de la partie, la plus vieille d'abord ; une seule, le plus souvent.
+    etages: Vec<Etage>,
+    /// Le nom de ces versions (`Editions::nom`).
+    nom: String,
+    derniere: Option<editions::Version>,
     avance: Option<Avance>,
     carres: Garde<(i32, i32), Carre>,
     pousses: Garde<(i32, i32), Vec<vie::Case>>,
@@ -72,11 +102,54 @@ impl<K: std::hash::Hash + Eq, V> Garde<K, V> {
 }
 
 impl Service {
-    fn new(terrain: Terrain, avance: Option<Avance>) -> Service {
-        Service { terrain, avance, carres: Garde::new(CARRES), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), tuiles: Garde::new(TUILES), croutes: Garde::new(CARRES / 4) }
+    fn new(etages: Vec<Etage>, avance: Option<Avance>, nom: String) -> Service {
+        Service { etages, avance, nom, derniere: None, carres: Garde::new(CARRES), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), tuiles: Garde::new(TUILES), croutes: Garde::new(CARRES / 4) }
     }
 
-    fn colonne(&self, l: &mut planete_recette::terrain::Loupe, x: f64, z: f64) -> Colonne {
+    /// Cette tuile montre-t-elle un peu de ce qu'une partie a garde d'une ancienne version ?
+    fn garde_ici(&self, t: Tuile) -> bool {
+        let ((x0, z0), (x1, z1)) = (t.point(-1, -1), t.point(horizon::N as i32 + 1, horizon::N as i32 + 1));
+        t.niveau > horizon::AVANCE && self.etages.iter().filter_map(|e| e.gardees.as_ref()).any(|g| g.touche(x0, z0, x1, z1))
+    }
+
+    fn loupes(&self) -> Vec<Loupe<'_>> {
+        self.etages.iter().map(|e| e.terrain.loupe()).collect()
+    }
+
+    /// La version la plus recente, et sa recette.
+    fn recette(&self) -> &planete_recette::Recette {
+        &self.etages[self.etages.len() - 1].terrain.recette
+    }
+
+    fn colonne(&self, l: &mut [Loupe], x: f64, z: f64) -> Colonne {
+        self.colonne_a(self.etages.len() - 1, l, x, z)
+    }
+
+    /// La part du terrain d'avant l'etage `k` en (x, z).
+    fn ancien(&self, k: usize, x: f64, z: f64) -> f64 {
+        if k == 0 { 0.0 } else { self.etages[k].gardees.as_ref().map_or(0.0, |g| g.part(x, z)) }
+    }
+
+    /// Le terrain tel qu'il etait a l'etage `k` : deja melange a celui d'en dessous, autour de ce qu'il gardait.
+    fn colonne_a(&self, k: usize, l: &mut [Loupe], x: f64, z: f64) -> Colonne {
+        let part = self.ancien(k, x, z);
+        if part >= 1.0 {
+            return self.colonne_a(k - 1, l, x, z);
+        }
+        let neuve = self.colonne_de(k, l, x, z);
+        if part <= 0.0 { neuve } else { Colonne::fondue(&self.colonne_a(k - 1, l, x, z), &neuve, part) }
+    }
+
+    fn colonne_de(&self, k: usize, l: &mut [Loupe], x: f64, z: f64) -> Colonne {
+        let c = Self::lire(&mut l[k], x, z);
+        #[cfg(test)]
+        if let Some(f) = self.etages[k].hausse {
+            return c.decalee(f(x, z));
+        }
+        c
+    }
+
+    fn lire(l: &mut Loupe, x: f64, z: f64) -> Colonne {
         let d = globe::direction(x, z);
         let (lat, lon) = globe::latlon(d);
         l.colonne(lat, lon, (d * globe::RAYON).to_array()).unwrap_or_else(|e| {
@@ -91,7 +164,7 @@ impl Service {
         if let Some(c) = self.carres.lire(&(cx, cz)) {
             return c;
         }
-        let mut l = self.terrain.loupe();
+        let mut l = self.loupes();
         let c: [Colonne; 256] = std::array::from_fn(|k| {
             // Au-dela d'une arete, la colonne de la face voisine, telle qu'elle est la-bas.
             match globe::bloc([cx * 16 + (k % 16) as i32, 0, cz * 16 + (k / 16) as i32]) {
@@ -109,7 +182,18 @@ impl Service {
         if let Some(c) = self.croutes.lire(&(cx, cz)) {
             return c;
         }
-        let r = &self.terrain.recette;
+        // Une par version : autour de ce qu'une partie a garde, la croute aussi reste la sienne.
+        let toutes: Vec<[Croute; 256]> = self.etages.iter().map(|e| Self::croute_de(&e.terrain.recette, cx, cz)).collect();
+        self.croutes.garder((cx, cz), std::array::from_fn(|c| {
+            let (x, z) = ((cx * 16 + (c % 16) as i32) as f64 + 0.5, (cz * 16 + (c / 16) as i32) as f64 + 0.5);
+            (1..toutes.len()).fold(toutes[0][c], |sous, k| {
+                let w = self.ancien(k, x, z);
+                std::array::from_fn(|n| sous[n] * w + toutes[k][c][n] * (1.0 - w))
+            })
+        }))
+    }
+
+    fn croute_de(r: &planete_recette::Recette, cx: i32, cz: i32) -> [Croute; 256] {
         // Aux quatre coins du carre : les carres voisins ont les memes, et rien ne casse entre eux.
         let coins: [Croute; 4] = std::array::from_fn(|k| {
             let d = globe::direction((cx * 16 + k as i32 % 2 * 16) as f64, (cz * 16 + k as i32 / 2 * 16) as f64);
@@ -127,14 +211,14 @@ impl Service {
                 h + 90.0 * planete_recette::terrain::bruit(p.to_array().map(|w| w / 1900.0), 0x91 + n as u64)
             })
         });
-        self.croutes.garder((cx, cz), std::array::from_fn(|k| {
+        std::array::from_fn(|k| {
             let (u, v) = (((k % 16) as f64 + 0.5) / 16.0, ((k / 16) as f64 + 0.5) / 16.0);
             std::array::from_fn(|n| (coins[0][n] * (1.0 - u) + coins[1][n] * u) * (1.0 - v) + (coins[2][n] * (1.0 - u) + coins[3][n] * u) * v)
-        }))
+        })
     }
 
     fn tuile(&self, t: Tuile) -> Vec<u8> {
-        let mut l = self.terrain.loupe();
+        let mut l = self.loupes();
         let mut d = Donnees { h: vec![0; horizon::L * horizon::L], m: vec![[0; 3]; horizon::L * horizon::L] };
         let n = horizon::N as i32;
         for j in -1..=n + 1 {
@@ -162,17 +246,22 @@ impl Service {
     }
 }
 
+/// Le cube, si l'on peut le dire sans lire les donnees : plus bas que toute croute, plus haut que l'Everest.
+fn sans_recette(cx: i32, cy: i32, cz: i32) -> Option<Cube> {
+    let (y0, y1) = (cy as i64 * 16, cy as i64 * 16 + 16);
+    if y1 <= profondeur::SOUS_TOUT as i64 {
+        return Some(profondeur::cube([cx, cy, cz]));
+    }
+    (y0 > 9000 || globe::couche_de_z(cz as f64 * 16.0) > 0).then_some(Cube::AIR)
+}
+
 impl Source for Service {
+    fn edition(&self) -> String {
+        self.nom.clone()
+    }
+
     fn cube(&self, cx: i32, cy: i32, cz: i32) -> Cube {
-        let (y0, y1) = (cy as i64 * 16, cy as i64 * 16 + 16);
-        // Plus bas que toute croute, plus haut que l'Everest : inutile de lire les donnees.
-        if y1 <= profondeur::SOUS_TOUT as i64 {
-            return profondeur::cube([cx, cy, cz]);
-        }
-        if y0 > 9000 || globe::couche_de_z(cz as f64 * 16.0) > 0 {
-            return Cube::AIR;
-        }
-        self.cube_vivant(cx, cy, cz)
+        sans_recette(cx, cy, cz).unwrap_or_else(|| self.cube_vivant(cx, cy, cz))
     }
 
     fn toit(&self, cx: i32, cz: i32) -> [i32; 256] {
@@ -216,7 +305,7 @@ impl Source for Service {
     }
 
     fn naissance(&self, n: u64) -> (f64, f64) {
-        let r = &self.terrain.recette;
+        let r = self.recette();
         for k in 0..100_000 {
             let h = |s: i32| shared::util::hash(n as i32, (n >> 32) as i32, k, 0x5a1e + s as u32) as f64 / u32::MAX as f64;
             // Partout avec la meme chance, entre 55 degres sud et 60 degres nord.
@@ -236,23 +325,47 @@ impl Source for Service {
     }
 }
 
-/// Ouvre la recette et branche le service, une fois. Vrai si la Terre est la.
+/// Ouvre la recette (ou le lien avec le service a part) et la branche, une fois. Vrai si la Terre est la.
 pub fn prete() -> bool {
     static OUVERTE: OnceLock<bool> = OnceLock::new();
+    let lire = |nom: &str, defaut: &str| PathBuf::from(std::env::var_os(nom).filter(|v| !v.is_empty()).unwrap_or_else(|| defaut.into()));
+    if let Some(adresse) = std::env::var("EPICUBE_TERRE").ok().filter(|a| !a.is_empty()) {
+        // Un service absent au demarrage peut arriver plus tard : on redemande, pas plus d'une fois toutes les trois secondes.
+        static DERNIER: Mutex<Option<Instant>> = Mutex::new(None);
+        let mut dernier = DERNIER.lock().unwrap_or_else(|e| e.into_inner());
+        if editions::fabrique().is_some() {
+            return true;
+        }
+        if dernier.is_some_and(|d| d.elapsed() < Duration::from_secs(3)) {
+            return false;
+        }
+        let cle = std::env::var("EPICUBE_TERRE_CLE").ok().filter(|c| !c.is_empty());
+        let r = distant::Distant::ouvrir(&adresse, cle).and_then(|d| editions::installer(Arc::new(d)));
+        *dernier = Some(Instant::now());
+        return r.map_err(|e| eprintln!("la Terre n'est pas la : {e}")).is_ok();
+    }
     *OUVERTE.get_or_init(|| {
-        let lire = |nom: &str, defaut: &str| PathBuf::from(std::env::var_os(nom).filter(|v| !v.is_empty()).unwrap_or_else(|| defaut.into()));
         let racine = lire("EPICUBE_RECETTE", RECETTE);
-        let terrain = match Terrain::ouvrir(&racine) {
-            Ok(t) => t,
+        match editions::Locale::ouvrir(&racine, lire("EPICUBE_HORIZON", HORIZON)).map_err(|e| e.to_string()).and_then(|l| editions::installer(Arc::new(l))) {
+            Ok(()) => true,
             Err(e) => {
                 eprintln!("la Terre n'est pas la : {} : {e}", racine.display());
-                return false;
+                false
             }
-        };
-        let avance = Avance::ouvrir(&lire("EPICUBE_HORIZON", HORIZON)).map_err(|e| eprintln!("l'horizon de la Terre sera fait a la demande : {e}")).ok();
-        source::brancher(Arc::new(Service::new(terrain, avance)));
-        true
+        }
     })
+}
+
+/// Comme `prete`, pour une partie qui commence sur la Terre : si elle vient d'un service qui ne repond pas encore, on
+/// l'attend plutot que de faire naitre les gens ailleurs.
+pub(crate) fn attendre() -> bool {
+    while !prete() {
+        if std::env::var("EPICUBE_TERRE").map_or(true, |a| a.is_empty()) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_secs(4));
+    }
+    true
 }
 
 /// Les tuiles d'horizon demandees par les joueurs, et celles que la reserve de fils a finies.
@@ -271,13 +384,21 @@ impl Default for Demandes {
 impl Server {
     /// Un joueur demande des tuiles d'horizon : la reserve les fait, elles partent quand elles sont pretes.
     pub(crate) fn demander_horizon(&mut self, id: u32, list: Vec<Tuile>) {
-        if !self.clients.get(&id).is_some_and(|c| shared::terre::globe(c.dim)) {
+        // Sur la Terre, ou devant le globe de la carte du monde, ouverte d'un autre monde.
+        if !self.clients.get(&id).is_some_and(|c| shared::terre::globe(c.dim) || c.carte != Choix::Ferme) {
             return;
         }
+        let Some(terre) = self.terre() else { return };
+        // La premiere fois, on lui dit ou les prendre lui-meme (`EPICUBE_HORIZON_URL`, l'adresse publique du service ou du
+        // cache devant lui) ; ce lot-ci vient encore d'ici.
+        if let (Some(c), Some(url)) = (self.clients.get_mut(&id).filter(|c| !c.horizon_dit), std::env::var("EPICUBE_HORIZON_URL").ok().filter(|u| !u.is_empty())) {
+            c.horizon_dit = true;
+            c.send(ServerMsg::AdresseHorizon { url: format!("{}/{}", url.trim_end_matches('/'), terre.edition()) });
+        }
         for t in list.into_iter().take(64).filter(|t| t.existe()) {
-            let retour = self.horizon.retour.clone();
+            let (retour, source) = (self.horizon.retour.clone(), terre.clone());
             shared::fils::confier(shared::fils::Urgence::Lointain, move || {
-                if let Some(b) = source::source().and_then(|s| s.horizon(t)) {
+                if let Some(b) = source.horizon(t) {
                     let _ = retour.send((id, t, b));
                 }
             });
@@ -286,7 +407,7 @@ impl Server {
 
     /// La chaleur des profondeurs, pour ceux qui la sentent : les points qu'elle prend en une demi-seconde.
     pub(crate) fn chaleur(&self) -> HashMap<u32, f64> {
-        let Some(s) = source::source().filter(|_| shared::terre::globe(self.dim)) else { return HashMap::new() };
+        let Some(s) = self.terre().filter(|_| shared::terre::globe(self.dim)) else { return HashMap::new() };
         let dim = self.dim;
         let ici = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode));
         ici.filter_map(|(id, c)| {
@@ -298,6 +419,11 @@ impl Server {
             (d > 0.0).then_some((*id, d))
         })
         .collect()
+    }
+
+    /// La Terre de cette partie, dans ses versions a elle.
+    pub(crate) fn terre(&self) -> Option<Arc<dyn Source>> {
+        self.terre.get_or_init(|| editions::source_de(self.save_dir.as_deref()).map_err(|e| eprintln!("la Terre reste fermee : {e}")).ok()).clone()
     }
 
     /// Cette lave est le fer en fusion du noyau.
@@ -324,7 +450,7 @@ impl Server {
         if !prete() {
             return Err("La Terre n'est pas là : ses données (la recette) ne sont pas branchées".into());
         }
-        let s = source::source().ok_or("La Terre n'est pas là")?;
+        let s = self.terre().ok_or("La Terre n'est pas là")?;
         if let Some(y) = altitude {
             if !(-globe::RAYON..=20_000_000.0).contains(&y) {
                 return Err("Cette altitude est hors du monde".into());
@@ -334,10 +460,7 @@ impl Server {
             let y = if globe::au_coeur(pos.z) { pos.y } else { y };
             return self.poser_sur_terre(id, [pos.x, y, pos.z]);
         }
-        let (x, z) = globe::colonne_de(lat, lon);
-        let (x, z) = place_libre(s.as_ref(), x.floor() as i32, z.floor() as i32);
-        let y = s.sol(x, z).0;
-        self.poser_sur_terre(id, [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5])
+        self.poser_sur_terre(id, debout(s.as_ref(), lat, lon))
     }
 
     fn poser_sur_terre(&mut self, id: u32, pos: [f64; 3]) -> Result<[f64; 3], String> {
@@ -350,14 +473,125 @@ impl Server {
         Ok(pos)
     }
 
-    /// L'arrivee sans destination : une terre temperee, toujours la meme pour une partie.
+    /// Ou nait ce joueur (`compte`, voir `compte_de` ; vide : personne en particulier) : le lieu qu'il a choisi sur la carte,
+    /// sinon une terre temperee tiree pour lui, toujours la meme.
+    pub(crate) fn berceau(&mut self, compte: &str) -> Option<[f64; 3]> {
+        if !prete() {
+            return None;
+        }
+        let s = self.terre()?;
+        let [lat, lon] = self.vie.berceaux.get(compte).copied().unwrap_or_else(|| {
+            let h = compte.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+            let (a, b) = s.naissance(self.world.full as u64 ^ if compte.is_empty() { 0 } else { h });
+            [a, b]
+        });
+        Some(debout(s.as_ref(), lat, lon))
+    }
+
+    /// La partie laisse-t-elle chacun choisir son lieu de naissance ? (`terre::NAISSANCE_CHOISIE`)
+    fn naissance_choisie(&self) -> bool {
+        shared::terre::globe(self.naissance) && self.save_dir.as_ref().is_some_and(|d| d.join(shared::terre::NAISSANCE_CHOISIE).exists())
+    }
+
+    /// Qui arrive pour la premiere fois dans une telle partie recoit la carte du monde ; sans reponse, il reste ou le hasard
+    /// l'a pose.
+    pub(crate) fn proposer_la_carte(&mut self, id: u32) {
+        let neuf = self.compte_de(id).is_some_and(|q| !self.vie.berceaux.contains_key(&q));
+        if neuf && self.naissance_choisie() {
+            self.montrer_la_carte(id, Choix::Naissance);
+        }
+    }
+
+    /// `/carte` : la carte du monde, pour s'y teleporter.
+    pub(crate) fn ouvrir_la_carte(&mut self, id: u32) -> Result<(), String> {
+        if !prete() {
+            return Err("La Terre n'est pas là : ses données (la recette) ne sont pas branchées".into());
+        }
+        self.montrer_la_carte(id, Choix::Voyage);
+        Ok(())
+    }
+
+    fn montrer_la_carte(&mut self, id: u32, choix: Choix) {
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        let (la, lo) = if shared::terre::globe(c.dim) && !globe::au_coeur(c.pos[2]) { globe::latlon_de(c.pos[0], c.pos[2]) } else { (46.2, 6.1) };
+        c.carte = choix;
+        c.send(ServerMsg::CarteDuMonde { ici: [la, lo] });
+    }
+
+    /// Le lieu choisi sur la carte : la terre ferme la plus proche, a une centaine de kilometres au plus. En pleine mer, la
+    /// carte reste ouverte.
+    pub(crate) fn choisir_le_lieu(&mut self, id: u32, lieu: Option<[f64; 2]>) {
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        let choix = std::mem::replace(&mut c.carte, Choix::Ferme);
+        if choix == Choix::Ferme || !prete() {
+            return;
+        }
+        let Some(s) = self.terre() else { return };
+        let lieu = match lieu {
+            Some([a, b]) if a.is_finite() && b.is_finite() && a.abs() <= 90.0 && b.abs() <= 180.0 => match terre_ferme(s.as_ref(), a, b) {
+                Some(l) => l,
+                None => {
+                    self.info(id, "C'est la pleine mer : choisissez un point plus près des terres");
+                    return self.montrer_la_carte(id, choix);
+                }
+            },
+            Some(_) => return,
+            None => s.naissance(self.rng.next() as u64 ^ (self.tick as u64) << 32),
+        };
+        if choix == Choix::Naissance {
+            if let Some(q) = self.compte_de(id) {
+                self.vie.berceaux.insert(q, [lieu.0, lieu.1]);
+            }
+        }
+        if let Err(e) = self.sur_terre(id, lieu.0, lieu.1, None) {
+            self.info(id, &e);
+        }
+    }
+
+    /// L'arrivee sans destination : une terre temperee, a chacun la sienne, toujours la meme.
     pub(crate) fn naitre_sur_terre(&mut self, id: u32) -> Result<[f64; 3], String> {
         if !prete() {
             return Err("La Terre n'est pas là : ses données (la recette) ne sont pas branchées".into());
         }
-        let (lat, lon) = source::source().ok_or("La Terre n'est pas là")?.naissance(self.world.full as u64);
-        self.sur_terre(id, lat, lon, None)
+        let qui = self.compte_de(id).unwrap_or_default();
+        let pos = self.berceau(&qui).ok_or("La Terre n'est pas là")?;
+        self.poser_sur_terre(id, pos)
     }
+}
+
+/// Ce que fera le lieu choisi sur la carte du monde.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Choix {
+    /// La carte n'est pas ouverte : rien.
+    Ferme,
+    /// Il y nait, et y renaitra.
+    Naissance,
+    /// Il s'y teleporte (`/carte`).
+    Voyage,
+}
+
+/// Les pieds de qui arrive a cet endroit : sur le sol, ou sur l'eau.
+fn debout(s: &dyn Source, lat: f64, lon: f64) -> [f64; 3] {
+    let (x, z) = globe::colonne_de(lat, lon);
+    let (x, z) = place_libre(s, x.floor() as i32, z.floor() as i32);
+    [x as f64 + 0.5, s.sol(x, z).0 as f64 + 0.05, z as f64 + 0.5]
+}
+
+/// La terre ferme la plus proche, en cercles de plus en plus larges.
+fn terre_ferme(s: &dyn Source, lat: f64, lon: f64) -> Option<(f64, f64)> {
+    let sec = |la: f64, lo: f64| {
+        let (x, z) = globe::colonne_de(la, lo);
+        !s.sol(x.floor() as i32, z.floor() as i32).1
+    };
+    let k = lat.to_radians().cos().max(0.02);
+    std::iter::once((lat, lon))
+        .chain([0.3, 1.0, 2.5, 5.0, 10.0, 20.0, 40.0, 70.0, 110.0].into_iter().flat_map(move |km| {
+            (0..12).map(move |i| {
+                let a = i as f64 * std::f64::consts::TAU / 12.0;
+                ((lat + a.cos() * km / 111.2).clamp(-90.0, 90.0), (lon + a.sin() * km / (111.2 * k) + 180.0).rem_euclid(360.0) - 180.0)
+            })
+        }))
+        .find(|(la, lo)| sec(*la, *lo))
 }
 
 /// La colonne la plus proche ou se tenir debout : ni dans un tronc, ni dans un cactus ; a defaut, celle-ci.

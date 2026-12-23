@@ -41,8 +41,8 @@ impl Dials {
     /// L'angle de l'aiguille de cette pile (0 en haut, positif vers la droite), si elle en a une.
     pub fn needle(&self, st: &Stack) -> Option<f32> {
         if st.id == shared::apport::BOUSSOLE_RIVES {
-            use shared::hoiban::{bearing, spin};
-            return Some(self.rive.map_or_else(|| spin(self.t), |p| bearing(self.pos, self.yaw, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5])) as f32);
+            use shared::hoiban::{bearing_en, spin};
+            return Some(self.rive.map_or_else(|| spin(self.t), |p| bearing_en(self.dim, self.pos, self.yaw, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5])) as f32);
         }
         shared::hoiban::needle(st.id, (st.art, st.plus), self.pos, self.yaw, self.dim, self.spawn, self.death, self.time, self.t).map(|a| a as f32)
     }

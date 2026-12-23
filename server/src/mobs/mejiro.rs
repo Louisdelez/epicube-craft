@@ -47,6 +47,7 @@ pub(crate) struct Mejiro {
     follow: Option<u32>,
     pub(crate) shown: i16,
 }
+crate::coutures::suit!(Mejiro: goal);
 
 /// Les monstres dont il imite la voix (Parrot.MOB_SOUND_MAP) : pas le yurei (l'enderman) ni le gaki, mais le kusare-uma.
 pub(crate) fn imitates(kind: shared::mobs::Espece) -> bool {

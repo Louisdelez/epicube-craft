@@ -495,6 +495,7 @@ fn voix_usa(e: shared::mobs::Espece, quoi: &str) -> Option<String> {
 
 /// La voix et les pas d'une espece : ceux de quelle creature du jeu, et a quelle hauteur (0 : elle se tait).
 fn comme(e: shared::mobs::Espece) -> (shared::mobs::Espece, f32) {
+    use shared::planete::faune as mo;
     use shared::usa::betes::*;
     match e {
         ANTILOPE => (mk::YAGI, 1.2),
@@ -534,6 +535,33 @@ fn comme(e: shared::mobs::Espece) -> (shared::mobs::Espece, f32) {
         BALEINE_BLANCHE => (mk::IRUKA, 0.25),
         PIRATE => (mk::FUNAYUREI, 1.0),
         CROTALE | TORTUE_DU_DESERT | TORTUE_HAPPEUSE | CASTOR | HOMARD | CRABE_BLEU | CONDOR | LUCIOLE | MONARQUE | COLIBRI => (mk::USAGI, 0.0),
+        // Celles du reste du monde (lot J1 du plan de la Terre).
+        mo::LION => (mk::YAMANEKO, 0.42),
+        mo::TIGRE => (mk::YAMANEKO, 0.45),
+        mo::JAGUAR => (mk::YAMANEKO, 0.55),
+        mo::ELEPHANT => (mk::COW, 0.4),
+        mo::RHINOCEROS => (mk::PIG, 0.5),
+        mo::HIPPOPOTAME => (mk::PIG, 0.42),
+        mo::GORILLE => (mk::HIGUMA, 0.9),
+        mo::OURS_BLANC => (mk::HIGUMA, 0.8),
+        mo::ZEBRE => (mk::ROBA, 1.2),
+        mo::GNOU | mo::YACK => (mk::COW, 0.75),
+        mo::GAZELLE | mo::BOUQUETIN => (mk::YAGI, 1.15),
+        mo::CERF_ELAPHE => (mk::COW, 0.85),
+        mo::RENNE => (mk::COW, 1.15),
+        mo::CHAMEAU => (mk::RAKUDA, 0.95),
+        mo::VIGOGNE => (mk::KAMOSHIKA, 1.3),
+        mo::CAPYBARA => (mk::USAGI, 0.9),
+        mo::TAPIR => (mk::PIG, 1.4),
+        mo::AUTRUCHE | mo::EMEU => (mk::CHICKEN, 0.5),
+        mo::NANDOU => (mk::CHICKEN, 0.6),
+        mo::KIWI => (mk::CHICKEN, 1.5),
+        mo::MANCHOT => (mk::CHICKEN, 0.7),
+        mo::ARA => (mk::MEJIRO, 0.8),
+        mo::PHOQUE => (mk::IRUKA, 0.7),
+        mo::CROCODILE => (mk::HIGUMA, 0.55),
+        mo::KOALA => (mk::PIG, 0.8),
+        mo::GIRAFE | mo::KANGOUROU => (mk::USAGI, 0.0),
         e => (mk::base(e), 1.0),
     }
 }

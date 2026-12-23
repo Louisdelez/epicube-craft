@@ -154,6 +154,9 @@ pub struct Vue {
     pub eclipse: f32,
     /// La portee des vrais chunks.
     pub vue: i32,
+    /// Combien de fois plus fin que d'ordinaire : le globe de la carte du monde, vu de loin par un champ etroit. Il se passe
+    /// alors de l'eclat du soleil sur la mer.
+    pub finesse: f64,
     pub aspects: Box<Aspects>,
 }
 
@@ -310,6 +313,25 @@ impl Horizon {
         std::mem::take(&mut self.demandes)
     }
 
+    /// La hauteur du sol dans cette direction de l'espace, d'apres la tuile la plus fine qu'on en a.
+    pub fn sol(&self, d: DVec3) -> Option<f64> {
+        let (x, z) = globe::colonne(d);
+        let face = globe::face_de_x(x) as u8;
+        let mut t = Tuile { face, niveau: 0, x: 0, z: 0 };
+        let mut h = None;
+        while let Some(Etat::Prete(p)) = self.tuiles.get(&t) {
+            let (x0, z0) = t.point(0, 0);
+            let (u, v) = (((x - x0) / t.pas()).clamp(0.0, N as f64 - 1e-3), ((z - z0) / t.pas()).clamp(0.0, N as f64 - 1e-3));
+            let (i, j) = (u as i32, v as i32);
+            let (a, b) = (u.fract(), v.fract());
+            let c = |k: i32, l: i32| p.d.h[pi(i + k, j + l)] as f64;
+            h = Some((c(0, 0) * (1.0 - a) + c(1, 0) * a) * (1.0 - b) + (c(0, 1) * (1.0 - a) + c(1, 1) * a) * b);
+            let m = N as f64 / 2.0;
+            t = t.enfants()[(u >= m) as usize + 2 * (v >= m) as usize];
+        }
+        h
+    }
+
     /// (tuiles gardees, dessinees, attendues), pour l'ecran de mise au point.
     pub fn compte(&self) -> (usize, usize, usize) {
         let pretes = self.tuiles.values().filter(|e| matches!(e, Etat::Prete(_))).count();
@@ -353,6 +375,9 @@ impl Horizon {
         let vp = vue.proj * Mat4::look_to_rh(Vec3::ZERO, avant, haut);
         let plans = plans(&vp);
         let cache = Horizon::cachee(l);
+        let pres = PRES * vue.finesse;
+        let versmoi = l.axes.transpose();
+        let hors_champ = |o: Vec3, rayon: f64| plans.iter().any(|q| q.truncate().dot(o) + q.w < -rayon as f32);
         let mut manquent: Vec<(f64, Tuile)> = Vec::new();
         let mut choisies: Vec<(Tuile, f32)> = Vec::new();
         let mut pile: Vec<Tuile> = (0..6).map(|face| Tuile { face, niveau: 0, x: 0, z: 0 }).collect();
@@ -368,9 +393,13 @@ impl Horizon {
             if cache(p.centre, p.rayon) {
                 continue;
             }
+            // Une vue fine prend beaucoup de tuiles : celles qu'on ne voit pas attendent.
+            if vue.finesse > 1.0 && hors_champ((versmoi * (p.centre - l.oeil)).as_vec3(), p.rayon) {
+                continue;
+            }
             let mut baisse = 0.0;
             // Le cote d'une tuile, a la louche : la grille etire ses cases d'un tiers au plus.
-            if d < PRES * cote(t) && t.niveau < FIN {
+            if d < pres * cote(t) && t.niveau < FIN {
                 let e = t.enfants();
                 let mut toutes = true;
                 for e in e {
@@ -404,18 +433,17 @@ impl Horizon {
             self.demandes.push(t);
         }
         // Les places : chaque tuile vue depuis l'oeil.
-        let versmoi = l.axes.transpose();
         let mut inst: Vec<Instance> = Vec::with_capacity(choisies.len());
         let mut dessous: Vec<(Instance, usize)> = Vec::new();
         for (t, baisse) in choisies {
             let Some(Etat::Prete(p)) = self.tuiles.get(&t) else { continue };
             let o = (versmoi * (p.centre - l.oeil)).as_vec3();
-            if plans.iter().any(|q| q.truncate().dot(o) + q.w < -p.rayon as f32) {
+            if hors_champ(o, p.rayon) {
                 continue;
             }
             let m = (versmoi * p.axes).as_mat3();
             // Elle a rejoint la tuile du dessus avant que celle-ci la remplace.
-            let loin = if t.niveau == 0 { 1e12 } else { PRES * cote(t) * 2.0 };
+            let loin = if t.niveau == 0 { 1e12 } else { pres * cote(t) * 2.0 };
             let w = |v: Vec3, k: f32| [v.x, v.y, v.z, k];
             inst.push(Instance([w(m.x_axis, o.x), w(m.y_axis, o.y), w(m.z_axis, o.z), [(loin * 0.72) as f32, (loin * 0.98) as f32, (t.pas() * 1.5).clamp(4.0, 60_000.0) as f32, baisse]]));
             self.dessin.push(p.place);
@@ -443,7 +471,7 @@ impl Horizon {
             chunk: [(vue.oeil_plat.x / 16.0).floor() as i32, (vue.oeil_plat.z / 16.0).floor() as i32, vue.vue + 1, 0],
             droite: (droite * vue.champ[0]).extend(0.0).to_array(),
             haut: (haut * vue.champ[1]).extend(0.0).to_array(),
-            avant: avant.extend(0.0).to_array(),
+            avant: avant.extend((vue.finesse > 1.0) as u8 as f32).to_array(),
             espace: colonnes(l.axes),
             // Le vent pousse les nuages vers l'est, d'une dizaine de metres par seconde.
             cube: colonnes(globe::ROTATION.transpose() * DMat3::from_rotation_z(-vue.nuages.map_or(0.0, |n| n[2] as f64) * 9.0 / globe::RAYON) * l.axes),

@@ -205,7 +205,7 @@ impl Server {
         // Qui s'en va quitte son equipe ; un habitant prend sa place.
         let (dim, centre) = (p.dim, p.centre());
         for c in p.camps.iter_mut() {
-            c.retain(|id| self.clients.get(id).is_some_and(|c| c.ready && c.dim == dim && Vec3::from(c.pos).distance(centre) < 80.0));
+            c.retain(|id| self.clients.get(id).is_some_and(|c| c.ready && c.dim == dim && c.loin_de(centre) < 80.0));
         }
         if p.camps.iter().all(|c| c.is_empty()) {
             p.phase = Phase::Finie;
@@ -228,7 +228,7 @@ impl Server {
                 }
                 let butte = centre + Vec3::Y * 1.7;
                 let Some(id) = p.batteur() else { return self.habitant_au_baton(p) };
-                let pret = self.clients.get(&id).is_some_and(|c| Vec3::from(c.pos).distance(p.bases[0]) < 4.0 && matches!(c.held(), Some(ap::BATTE | ap::BATTE_LAQUEE)));
+                let pret = self.clients.get(&id).is_some_and(|c| c.loin_de(p.bases[0]) < 4.0 && matches!(c.held(), Some(ap::BATTE | ap::BATTE_LAQUEE)));
                 if !pret {
                     // On l'attend vingt secondes, puis c'est une prise.
                     if (tick - t) % 100 == 0 {

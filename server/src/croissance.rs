@@ -107,12 +107,15 @@ impl Server {
             self.world.set(p, DIRT, 0);
             return;
         }
-        if !self.bright_now(up(p, 1), 9) {
-            return;
-        }
-        for _ in 0..4 {
-            let q = [p[0] + self.rng.range(0, 3) - 1, p[1] + self.rng.range(0, 5) - 3, p[2] + self.rng.range(0, 3) - 1];
-            if self.block_at(q).0 == DIRT && self.can_be_grass(q) && self.block_at(up(q, 1)).0 != WATER {
+        // La lumiere coute cher a chercher : seulement s'il y a de la terre a gagner (presque jamais, dans un pre).
+        let gagne: Vec<[i32; 3]> = (0..4)
+            .map(|_| [p[0] + self.rng.range(0, 3) - 1, p[1] + self.rng.range(0, 5) - 3, p[2] + self.rng.range(0, 3) - 1])
+            .collect::<Vec<_>>()
+            .into_iter()
+            .filter(|q| self.block_at(*q).0 == DIRT && self.can_be_grass(*q) && self.block_at(up(*q, 1)).0 != WATER)
+            .collect();
+        if !gagne.is_empty() && self.bright_now(up(p, 1), 9) {
+            for q in gagne {
                 self.world.set(q, b, 0);
             }
         }
@@ -294,7 +297,7 @@ impl Server {
     pub(crate) fn kodama_state(&mut self, p: [i32; 3], m: u8) {
         let get = |q: [i32; 3]| self.world.get(q).map_or(AIR, |x| x.0);
         let rooted = shared::kodama::rooted(&get, p, m);
-        let want = shared::kodama::wanted(rooted, shared::terre::jour(self.dim) && shared::kodama::night(self.time));
+        let want = shared::kodama::wanted(rooted, shared::terre::jour(self.dim) && if shared::terre::globe(self.dim) { self.soleil_en(p) < 0.0 } else { shared::kodama::night(self.time) });
         if want != shared::kodama::state(m) {
             self.world.set(p, KODAMA, shared::kodama::with_state(m, want));
         }
@@ -636,7 +639,7 @@ impl Server {
     pub(crate) fn tick_blossom(&mut self, p: [i32; 3], b: B, long: bool) {
         use shared::flowers::{GEKKA, GEKKA_TOJI};
         let open = b == GEKKA;
-        if !shared::terre::jour(self.dim) || self.blossom_night() == open {
+        if !shared::terre::jour(self.dim) || (if shared::terre::globe(self.dim) { self.soleil_en(p) < -0.05 } else { self.blossom_night() }) == open {
             return;
         }
         self.world.set(p, if open { GEKKA_TOJI } else { GEKKA }, 0);

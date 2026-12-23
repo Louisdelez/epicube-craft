@@ -79,6 +79,7 @@ pub(crate) struct Kuraoni {
     /// Tenu en place (pour la photo).
     pub(crate) still: bool,
 }
+crate::coutures::suit!(Kuraoni: disturbance);
 
 /// Il sort de terre ou y rentre : rien ne le blesse.
 pub(crate) fn invulnerable(m: &Mob) -> bool {

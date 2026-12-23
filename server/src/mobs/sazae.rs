@@ -73,6 +73,7 @@ pub(crate) struct Homing {
     steps: i32,
     delta: Vec3,
 }
+crate::coutures::suit!(Homing: delta);
 
 /// Les six directions : est, ouest, haut, bas, sud, nord.
 const DIRS: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];

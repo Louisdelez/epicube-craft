@@ -22,6 +22,8 @@ pub fn slot_tile(k: usize) -> shared::items::Id {
 struct Map {
     scale: u8,
     locked: bool,
+    /// Pour une carte de la Terre, la latitude et la longitude de son centre.
+    lieu: Option<[f64; 2]>,
     px: Vec<u32>,
     version: u32,
 }
@@ -131,11 +133,11 @@ pub fn repaint() {
 }
 
 /// Des colonnes d'une carte arrivent du serveur (`ServerMsg::Ezu`).
-pub fn receive(id: u32, scale: u8, locked: bool, x0: u8, w: u8, data: &[u8]) {
+pub fn receive(id: u32, scale: u8, locked: bool, lieu: Option<[f64; 2]>, x0: u8, w: u8, data: &[u8]) {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        let m = s.maps.entry(id).or_insert_with(|| Map { scale, locked, px: vec![0; ezu::SIZE * ezu::SIZE], version: 0 });
-        (m.scale, m.locked) = (scale, locked);
+        let m = s.maps.entry(id).or_insert_with(|| Map { scale, locked, lieu, px: vec![0; ezu::SIZE * ezu::SIZE], version: 0 });
+        (m.scale, m.locked, m.lieu) = (scale, locked, lieu);
         if ezu::unpack(&mut m.px, x0 as usize, w as usize, data) {
             m.version = m.version.wrapping_add(1) % (u32::MAX - 1);
         }
@@ -152,9 +154,9 @@ pub fn marks(id: u32) -> Vec<[u8; 4]> {
     STATE.with(|s| s.borrow().marks.get(&id).cloned().unwrap_or_default())
 }
 
-/// L'echelle d'une carte connue, et si elle est figee.
-pub fn info(id: u32) -> Option<(u8, bool)> {
-    STATE.with(|s| s.borrow().maps.get(&id).map(|m| (m.scale, m.locked)))
+/// L'echelle d'une carte connue, si elle est figee, et son lieu sur la Terre.
+pub fn info(id: u32) -> Option<(u8, bool, Option<[f64; 2]>)> {
+    STATE.with(|s| s.borrow().maps.get(&id).map(|m| (m.scale, m.locked, m.lieu)))
 }
 
 /// Le rectangle de l'atlas ou la carte `id` est peinte (u, v du coin haut-gauche puis du coin bas-droit), ou rien
@@ -251,8 +253,8 @@ mod tests {
         px[5] = blocks::GRASS | ezu::HIGH << ezu::OMBRE;
         px[6] = blocks::GRASS | ezu::LOW << ezu::OMBRE;
         receive_marks(3, vec![[0, 1, 2, 3]]);
-        receive(3, 1, false, 0, 128, &ezu::pack(&px, 0, 128));
-        assert_eq!(info(3), Some((1, false)));
+        receive(3, 1, false, None, 0, 128, &ezu::pack(&px, 0, 128));
+        assert_eq!(info(3), Some((1, false, None)));
         assert_eq!(marks(3), vec![[0, 1, 2, 3]]);
         let palette: Palette = [(blocks::GRASS, [100u8, 200, 50])].into_iter().collect();
         let img = compose(&px, &palette);

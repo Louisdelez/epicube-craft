@@ -343,6 +343,15 @@ pub fn emballer(c: &Cube) -> Vec<u8> {
 /// Lot C8 : le toit d'une colonne emballe pour le voyage. Chaque hauteur est ecrite comme son ecart a la precedente
 /// (zigzag, puis 7 bits par octet), et le tout est degonfle s'il y gagne : une surface varie peu, et 1 Ko d'entiers
 /// bruts ne pese plus que quelques dizaines d'octets.
+/// Des octets quelconques, comprimes pour le voyage.
+pub fn serrer(b: &[u8]) -> Vec<u8> {
+    miniz_oxide::deflate::compress_to_vec(b, 6)
+}
+
+pub fn desserrer(b: &[u8], max: usize) -> Option<Vec<u8>> {
+    miniz_oxide::inflate::decompress_to_vec_with_limit(b, max).ok()
+}
+
 pub fn toit_emballer(t: &[i32; 256]) -> Vec<u8> {
     let mut brut = vec![0u8];
     let mut avant = 0i64;

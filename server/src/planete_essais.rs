@@ -444,3 +444,172 @@ fn un_puits_creuse_passe_le_bord_d_une_couche() {
         }
     }
 }
+
+/// J5 : une ville batie en v1 reste entiere quand la Terre passe en v2, sans marche autour ; ailleurs, le nouveau terrain ;
+/// puis en v3, tout ce qui etait garde le reste.
+#[test]
+fn une_ville_passe_d_une_version_a_l_autre() {
+    use editions::{Editions, Fabrique, Locale, Strate, Version};
+    if !prete() {
+        return;
+    }
+    /// La recette du disque, et d'autres versions qu'on en tire : quarante metres plus haut, puis trente plus bas.
+    struct Deux(Locale, std::sync::atomic::AtomicU16);
+    impl Fabrique for Deux {
+        fn derniere(&self) -> Version {
+            Version { recette: self.1.load(std::sync::atomic::Ordering::Relaxed), regles: 1 }
+        }
+        fn edition(&self, e: &Editions) -> Result<Arc<dyn Source>, String> {
+            let t = self.0.service(&Editions::neuve(Version { recette: 1, regles: 1 }))?.etages[0].terrain.clone();
+            let etages = e.0.iter().map(|s| Etage { hausse: match s.version.recette { 1 => None, 2 => Some(|_, _| 40), _ => Some(|_, _| -30) }, ..Etage::new(t.clone(), &s.gardees) }).collect();
+            Ok(Arc::new(Service::new(etages, None, e.nom())))
+        }
+    }
+    let racine = std::env::var("EPICUBE_RECETTE").unwrap_or_else(|_| RECETTE.into());
+    let f = Deux(Locale::ouvrir(std::path::Path::new(&racine), HORIZON.into()).unwrap(), 1.into());
+    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../target/essais/terre-editions-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let ouvrir = || {
+        let mut w = World::open(7, None, GLOBE);
+        w.dir = Some(d.clone());
+        w.terre = Some(editions::source_avec(&f, Some(&d)).unwrap());
+        w
+    };
+    // Dans la plaine, une tour de pierre, une cave, sur trois chunks.
+    let (x, z) = globe::colonne_de(47.1, 7.1);
+    let (x, z) = (x.floor() as i32 & !15, z.floor() as i32 & !15);
+    let mut w = ouvrir();
+    let v1 = w.terre.clone().unwrap();
+    let sol = v1.sol(x, z).0;
+    let mut mis = Vec::new();
+    for i in 0..40 {
+        for y in [-12, -11, 0, 1, 2, 30] {
+            let p = [x + i, v1.sol(x + i, z + 4).0 + y, z + 4];
+            w.charger_cube(crate::cubes::cle_de(p));
+            let b = if y < 0 { AIR } else { blocks::STONE };
+            assert!(w.set(p, b, 0));
+            mis.push((p, b));
+        }
+    }
+    w.sauver_cubes();
+    drop(w);
+    let ici = |s: &dyn Source, k: i32| s.sol(x + k, z + 8).0;
+    for (recette, ecart) in [(2, 40), (3, -30)] {
+        f.1.store(recette, std::sync::atomic::Ordering::Relaxed);
+        let mut w = ouvrir();
+        let s = w.terre.clone().unwrap();
+        // Les memes blocs, le meme terrain tout autour, jusqu'aux arbres.
+        for (p, b) in &mis {
+            w.charger_cube(crate::cubes::cle_de(*p));
+            assert_eq!(w.get(*p).unwrap().0, *b, "v{recette} {p:?}");
+        }
+        for k in -40..80 {
+            assert_eq!(ici(s.as_ref(), k), ici(v1.as_ref(), k), "v{recette}, a {k} m de la ville");
+        }
+        for (cx, cz) in [(0, 0), (1, -1), (2, 1), (-1, 0)] {
+            for cy in (sol - 20) / 16..=(sol + 30) / 16 {
+                let k = [(x >> 4) + cx, cy, (z >> 4) + cz];
+                assert!(s.cube(k[0], k[1], k[2]) == v1.cube(k[0], k[1], k[2]), "v{recette}, cube {k:?}");
+            }
+        }
+        // Au loin, le nouveau.
+        for k in [-400, -150, 200, 500] {
+            assert_eq!(ici(s.as_ref(), k), ici(v1.as_ref(), k) + ecart, "v{recette}, a {k} m");
+        }
+        // Entre les deux, pas de marche : le terrain ne monte pas de plus d'un metre et demi par metre au-dela de sa pente.
+        for k in -200..260 {
+            let marche = |s: &dyn Source| ici(s, k + 1) - ici(s, k);
+            assert!((marche(s.as_ref()) - marche(v1.as_ref())).abs() <= 2, "v{recette}, une marche de {} a {k} m", marche(s.as_ref()));
+        }
+        // Rouverte, rien ne bouge plus.
+        let e: Editions = serde_json::from_slice(&std::fs::read(d.join(format!("{}editions.json", shared::terre::prefixe(GLOBE)))).unwrap()).unwrap();
+        assert_eq!((e.0.len(), e.0.last().unwrap().version.recette), (recette as usize, recette));
+        assert_eq!(e.0[1].gardees.len(), 3);
+        drop(w);
+        assert_eq!(ici(ouvrir().terre.unwrap().as_ref(), 100), ici(s.as_ref(), 100));
+    }
+    // Une partie ou rien n'a change passe simplement a la nouvelle.
+    let e = Editions::neuve(Version { recette: 1, regles: 1 }).monter(Version { recette: 2, regles: 1 }, vec![]);
+    assert_eq!(e, Editions(vec![Strate { version: Version { recette: 2, regles: 1 }, gardees: vec![] }]));
+    assert_eq!(e.nom(), "2.1");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// J5 : les eaux de deux versions qui se rejoignent : jamais un sol a sec sous un plan d'eau voisin.
+#[test]
+fn les_eaux_de_deux_versions_se_rejoignent() {
+    let Some(w) = monde(None) else { return };
+    drop(w);
+    let t = editions::Locale::ouvrir(std::path::Path::new(&std::env::var("EPICUBE_RECETTE").unwrap_or_else(|_| RECETTE.into())), HORIZON.into()).unwrap();
+    let s = t.service(&editions::Editions::neuve(editions::Version { recette: 1, regles: 1 })).unwrap();
+    let au = |lat: f64, lon: f64| { let (x, z) = globe::colonne_de(lat, lon); s.colonne(&mut s.loupes(), x.floor() + 0.5, z.floor() + 0.5) };
+    let (lac, terre) = (au(46.45, 6.6), au(46.55, 6.75));
+    assert!(lac.dessus().eau() && !terre.dessus().eau());
+    for k in 0..=20 {
+        let w = k as f64 / 20.0;
+        for (a, b) in [(&lac, &terre), (&terre, &lac), (&lac, &lac), (&terre, &terre)] {
+            let c = Colonne::fondue(a, b, w);
+            let sol = (a.sol() as f64 * w + b.sol() as f64 * (1.0 - w)).round() as i32;
+            assert_eq!(c.sol(), sol);
+            assert!(!c.dessus().eau() || c.haut == lac.haut && sol < lac.haut);
+            assert!(c.dessus().eau() || a.haut == terre.haut && b.haut == terre.haut || sol >= lac.haut, "{w}");
+            assert!(c.couches().windows(2).all(|p| p[0].1 > p[1].1) && c.haut > c.couches()[0].1);
+        }
+        assert_eq!(Colonne::fondue(&terre, &terre, w).couches(), terre.couches());
+    }
+}
+
+/// J7 : une Terre qui vient du service est la meme, au bloc pres, que celle du disque ; sa cle ferme les cubes, pas
+/// l'horizon ; un service qui a redemarre reapprend les versions d'une partie ; le cache peut tout garder.
+#[test]
+fn le_service_a_part_donne_la_meme_terre() {
+    use editions::{Editions, Fabrique, Strate, Version};
+    if !prete() {
+        return;
+    }
+    let racine = PathBuf::from(std::env::var("EPICUBE_RECETTE").unwrap_or_else(|_| RECETTE.into()));
+    let lancer = |port: u16| {
+        let s = service::ServiceTerre::ouvrir(&racine, HORIZON.into(), Some("sesame".into()), 4).unwrap();
+        let l = TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let port = l.local_addr().unwrap().port();
+        let moi = s.clone();
+        std::thread::spawn(move || moi.servir(l));
+        (s, format!("http://127.0.0.1:{port}"))
+    };
+    let (s, url) = lancer(0);
+    assert!(distant::Distant::ouvrir("http://127.0.0.1:1", None).is_err());
+    assert!(distant::Distant::ouvrir(&url, None).unwrap().edition(&Editions::neuve(Version { recette: 1, regles: 1 })).is_err(), "sans la cle");
+    let d = distant::Distant::ouvrir(&url, Some("sesame".into())).unwrap();
+    let v = d.derniere();
+    let (loin, ici) = (d.edition(&Editions::neuve(v)).unwrap(), source::source().unwrap());
+    for (lat, lon) in [(45.9763, 7.6586), (46.45, 6.6), (0.0, -140.0), (35.0, 135.7)] {
+        let (x, z) = globe::colonne_de(lat, lon);
+        let (cx, cz) = (x.floor() as i32 >> 4, z.floor() as i32 >> 4);
+        assert_eq!(loin.toit(cx, cz), ici.toit(cx, cz));
+        assert_eq!(loin.milieux(cx, cz), ici.milieux(cx, cz));
+        assert_eq!(loin.sol(x as i32, z as i32), ici.sol(x as i32, z as i32));
+        let cy = ici.sol(x as i32, z as i32).0 >> 4;
+        for cy in [cy - 40, cy - 1, cy, cy + 1, cy + 6, -2_000, 700] {
+            assert!(loin.cube(cx, cy, cz) == ici.cube(cx, cy, cz), "{lat} {lon} {cy}");
+        }
+    }
+    // Au-dela d'une arete, et dans les profondeurs.
+    for k in [[(globe::COTE >> 4) + 2, 0, 60_000], [100, 3, (globe::PAS >> 4) + 100]] {
+        assert!(loin.cube(k[0], k[1], k[2]) == ici.cube(k[0], k[1], k[2]) && loin.toit(k[0], k[2]) == ici.toit(k[0], k[2]));
+    }
+    assert_eq!(loin.naissance(42), ici.naissance(42));
+    let t = Tuile { face: 1, niveau: 6, x: 20, z: 30 };
+    assert_eq!(loin.horizon(t), ici.horizon(t));
+    // En HTTP, sans cle : l'horizon s'ouvre et se garde pour toujours ; les cubes non.
+    let r = ureq::get(&format!("{url}/{v}/horizon/6/1/20/30")).call().unwrap();
+    assert!(r.header("Cache-Control").unwrap().contains("immutable"));
+    let code = |c: &str| match ureq::get(&format!("{url}/{c}")).call() { Ok(r) => r.status(), Err(ureq::Error::Status(c, _)) => c, Err(e) => panic!("{e}") };
+    assert_eq!((code("sante"), code("versions"), code("credits"), code("chiffres")), (200, 200, 200, 403));
+    assert_eq!((code(&format!("{v}/cube/0/0/0")), code(&format!("{v}/horizon/6/9/0/0")), code("9.9/horizon/0/0/0/0"), code("n/importe/quoi"), code(&format!("{v}/horizon/a/b/c/d"))), (403, 404, 404, 404, 400));
+    // Une partie qui garde une ville d'avant : pres d'elle ses tuiles a elle, ailleurs celles de tous.
+    let (x, z) = globe::colonne_de(47.1, 7.1);
+    let e = Editions(vec![Strate { version: Version { recette: 0, regles: 1 }, gardees: vec![] }, Strate { version: v, gardees: vec![(x as i32 >> 4, z as i32 >> 4)] }]);
+    assert!(d.edition(&e).is_err(), "la version 0 n'existe pas");
+    assert!(s.chiffres().contains("terre_demandes{sorte=\"cube\"}"));
+}

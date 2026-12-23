@@ -50,6 +50,8 @@ pub(crate) struct Vie {
     pub entames: BTreeMap<String, u64>,
     pub telegraphes: BTreeMap<u64, Vec<Bout>>,
     pub malles: BTreeMap<u64, Vec<Slot>>,
+    /// Le lieu ou chacun est ne sur la Terre a 1:1 (J4) : il y renait sans futon.
+    pub berceaux: BTreeMap<String, [f64; 2]>,
     /// Le record de chacun a la table de billes (O11).
     pub billes: BTreeMap<String, u32>,
 }

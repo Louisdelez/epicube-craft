@@ -41,6 +41,7 @@ pub(crate) struct Makura {
     /// Il a heurte un mur au tick d'avant.
     bumped: bool,
 }
+crate::coutures::suit!(Makura: anchor, point);
 
 /// Le delai entre deux recherches de proie, et le premier pique.
 const SCAN: i32 = 60;

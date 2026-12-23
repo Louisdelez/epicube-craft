@@ -37,6 +37,7 @@ pub(crate) struct Usagi {
     raid_t: i32,
     raid_cd: i32,
 }
+crate::coutures::suit!(Usagi: raid);
 
 /// La robe d'un usagi qui nait en `pos` (selon son biome).
 pub(super) fn birth_robe(srv: &mut Server, pos: Vec3) -> u8 {

@@ -68,6 +68,7 @@ pub(crate) struct Horde {
     pub(crate) wet: i32,
     pub(crate) convert: Option<i32>,
 }
+crate::coutures::suit!(Horde: door, egg);
 
 /// Le temps qu'il faut a l'oni pour enfoncer une porte (Zombie.getDoorBreakTime... BreakDoorGoal.DEFAULT_DOOR_BREAK_TIME).
 pub(crate) const DOOR_BREAK: i32 = 240;

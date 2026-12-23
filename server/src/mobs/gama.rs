@@ -47,6 +47,7 @@ pub(crate) struct Gama {
     /// Sur la proie : la robe du gama qui l'avale (son butin en depend).
     pub(crate) eaten_by: Option<u8>,
 }
+crate::coutures::suit!(Gama: nest, prey);
 
 /// Ce que mange le gama (Frog.canEat, l'etiquette `frog_food`) : un nuppeppo ou un yogan-nuppeppo de la plus petite
 /// taille.

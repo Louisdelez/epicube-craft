@@ -32,3 +32,5 @@ exemples/**/Cargo.lock
 wgpu_pipeline_cache_*
 /relectures/
 /captures/
+# Tuiles d'horizon gardees chez le joueur
+/cache/

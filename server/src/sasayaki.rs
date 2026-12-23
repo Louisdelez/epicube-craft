@@ -194,7 +194,7 @@ impl Server {
         let mut list: Vec<u32> = self
             .clients
             .iter()
-            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && c.mode != shared::rules::SPECTATOR && Vec3::from(c.pos).distance(at) < 16.0)
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && c.mode != shared::rules::SPECTATOR && c.loin_de(at) < 16.0)
             .map(|(i, _)| *i)
             .collect();
         if !list.contains(&id) {
@@ -235,7 +235,7 @@ impl Server {
         let ids: Vec<u32> = self
             .clients
             .iter()
-            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && matches!(c.mode, shared::rules::SURVIVAL | shared::rules::ADVENTURE) && Vec3::from(c.pos).distance(at) < r)
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && matches!(c.mode, shared::rules::SURVIVAL | shared::rules::ADVENTURE) && c.loin_de(at) < r)
             .filter(|(_, c)| !c.effects.list.iter().any(|e| e.kind == shared::effects::DARKNESS && (e.ticks < 0 || e.ticks >= 200)))
             .map(|(i, _)| *i)
             .collect();

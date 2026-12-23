@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
 pub trait Source: Send + Sync {
+    /// Le nom de ses versions : le meme nom, la meme Terre, partout (voir `server::planete::editions`).
+    fn edition(&self) -> String;
     /// Le cube (cx, cy, cz) du monde plat ; au-dela des aretes d'une face, ce qu'il y a sur la voisine.
     fn cube(&self, cx: i32, cy: i32, cz: i32) -> Cube;
     /// Le toit de la colonne (voir `cube::toit_genere`).
@@ -37,7 +39,8 @@ pub fn source() -> Option<&'static Arc<dyn Source>> {
 /// le client d'un serveur distant n'a pas.
 type Milieux = HashMap<(i32, i32), [u8; 16]>;
 static VUS: OnceLock<RwLock<Milieux>> = OnceLock::new();
-const VUS_MAX: usize = 60_000;
+/// Assez pour cent joueurs eparpilles, a une douzaine de Mo.
+const VUS_MAX: usize = 300_000;
 
 /// Note les milieux d'une colonne (voir `ServerMsg::Toit`).
 pub fn noter_milieux(cx: i32, cz: i32, m: [u8; 16]) {
@@ -50,6 +53,11 @@ pub fn noter_milieux(cx: i32, cz: i32, m: [u8; 16]) {
         });
     }
     v.insert((cx, cz), m);
+}
+
+/// Les milieux d'une colonne, s'ils sont deja notes.
+pub fn milieux_notes(cx: i32, cz: i32) -> Option<[u8; 16]> {
+    VUS.get()?.read().unwrap_or_else(|e| e.into_inner()).get(&(cx, cz)).copied()
 }
 
 /// Le milieu d'un endroit : celui qu'on a note, celui de la recette si elle est la, ou celui de la colonne notee la plus

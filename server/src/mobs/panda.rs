@@ -49,6 +49,7 @@ pub(crate) struct Panda {
     pub(crate) anger: Option<(u32, bool)>,
     pub(crate) shown: i16,
 }
+crate::coutures::suit!(Panda: roll_dir);
 
 /// Les genes d'un panda qui nait.
 pub(super) fn birth_genes(rng: &mut Rng) -> u8 {

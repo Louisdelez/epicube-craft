@@ -1,0 +1,100 @@
+[
+ {
+  "calques": "relief",
+  "credit": "Ho, Y., Hengl, T. (2026). Global Ensemble Digital Terrain Model 30m (GEDTM30), v1.2.0. https://doi.org/10.5281/zenodo.18887460. Modified.",
+  "licence": "CC BY 4.0",
+  "nom": "GEDTM30",
+  "version": "v1.2.0"
+ },
+ {
+  "calques": "relief",
+  "credit": "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.",
+  "licence": "licence Copernicus DEM GLO-30 Public",
+  "nom": "Copernicus DEM GLO-30",
+  "version": "2021"
+ },
+ {
+  "calques": "relief",
+  "credit": "GEBCO Bathymetric Compilation Group 2026 (2026). The GEBCO_2026 Grid - a continuous terrain model for oceans and land at 15 arc-second intervals. https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa. Not to be used for navigation or for any purpose relating to safety at sea.",
+  "licence": "domaine public, avec conditions d'usage",
+  "nom": "GEBCO_2026 Grid",
+  "version": "2026"
+ },
+ {
+  "calques": "couverture, eau",
+  "credit": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. https://doi.org/10.5281/zenodo.7254221",
+  "licence": "CC BY 4.0",
+  "nom": "ESA WorldCover",
+  "version": "2021 v200"
+ },
+ {
+  "calques": "eau, lacs, relief",
+  "credit": "Messager, M.L., Lehner, B., Grill, G., Nedeva, I., Schmitt, O. (2016). Estimating the volume and age of water stored in global lakes using a geo-statistical approach. Nature Communications, 7: 13603. https://doi.org/10.1038/ncomms13603. Modified.",
+  "licence": "CC BY 4.0",
+  "nom": "HydroLAKES",
+  "version": "v1.0"
+ },
+ {
+  "calques": "rivieres",
+  "credit": "This product EpicubeCraft incorporates data from the HydroSHEDS version 1 database which is © World Wildlife Fund, Inc. (2006-2022) and has been used herein under license. WWF has not evaluated the data as altered and incorporated within EpicubeCraft, and therefore gives no warranty regarding its accuracy, completeness, currency or suitability for any particular purpose. Portions of the HydroSHEDS v1 database incorporate data which are the intellectual property rights of © USGS (2006-2008), NASA (2000-2005), ESRI (1992-1998), CIAT (2004-2006), UNEP-WCMC (1993), WWF (2004), Commonwealth of Australia (2007), and Her Royal Majesty and the British Crown and are used under license. The HydroSHEDS v1 database and more information are available at https://www.hydrosheds.org.\nLehner, B., Grill, G. (2013). Global river hydrography and network routing: baseline data and new approaches to study the world's large river systems. Hydrological Processes, 27(15): 2171-2186. https://doi.org/10.1002/hyp.9740",
+  "licence": "licence HydroSHEDS : integree a un produit, jamais redistribuee seule",
+  "nom": "HydroRIVERS",
+  "version": "v1.0"
+ },
+ {
+  "calques": "glace",
+  "credit": "MEaSUREs BedMachine Antarctica, Version 4 [Data set]. NASA National Snow and Ice Data Center Distributed Active Archive Center. https://doi.org/10.5067/POJQI54A45HX",
+  "licence": "NASA, citation demandee",
+  "nom": "BedMachine Antarctica",
+  "version": "v4"
+ },
+ {
+  "calques": "glace",
+  "credit": "IceBridge BedMachine Greenland, Version 7 [Data set]. NASA National Snow and Ice Data Center Distributed Active Archive Center. https://doi.org/10.5067/7U2049INNRMP",
+  "licence": "NASA, citation demandee",
+  "nom": "BedMachine Greenland",
+  "version": "v7"
+ },
+ {
+  "calques": "geoide",
+  "credit": "Earth Gravitational Model 2008 (EGM2008), National Geospatial-Intelligence Agency; grid by GeographicLib.",
+  "licence": "domaine public (NGA)",
+  "nom": "EGM2008",
+  "version": "2,5 minutes (GeographicLib)"
+ },
+ {
+  "calques": "climat",
+  "credit": "Beck, H.E., McVicar, T.R., Vergopolan, N., Berg, A., Lutsko, N.J., Dufour, A., Zeng, Z., Jiang, X., van Dijk, A.I.J.M., Miralles, D.G. (2023). High-resolution (1 km) Koppen-Geiger maps for 1901-2099 based on constrained CMIP6 projections. Scientific Data, 10, 724.",
+  "licence": "CC BY 4.0 selon la page GloH2O ; confirmation demandee aux auteurs",
+  "nom": "Koppen-Geiger",
+  "version": "V3, 1991-2020"
+ },
+ {
+  "calques": "roches",
+  "credit": "Hartmann, J., Moosdorf, N. (2012). Global Lithological Map Database v1.0 (gridded to 0.5° spatial resolution). PANGAEA. https://doi.org/10.1594/PANGAEA.788537",
+  "licence": "CC BY 3.0",
+  "nom": "GLiM",
+  "version": "v1.0, 0,5 degre"
+ },
+ {
+  "calques": "croute",
+  "credit": "Laske, G., Masters, G., Ma, Z., Pasyanos, M. (2013). Update on CRUST1.0 - A 1-degree Global Model of Earth's Crust. Geophys. Res. Abstracts, 15, EGU2013-2658.",
+  "licence": "NON PRECISEE : a confirmer aux auteurs avant toute mise en vente",
+  "nom": "CRUST1.0",
+  "version": "1.0"
+ },
+ {
+  "calques": "prem",
+  "credit": "Dziewonski, A.M., Anderson, D.L. (1981). Preliminary reference Earth model. Physics of the Earth and Planetary Interiors, 25, 297-356.",
+  "licence": "table scientifique publiee",
+  "nom": "PREM",
+  "version": "1981"
+ },
+ {
+  "calques": "sommets",
+  "credit": "Wikidata contributors, CC0.",
+  "licence": "CC0",
+  "nom": "Wikidata",
+  "version": "21 decembre 2026"
+ }
+]

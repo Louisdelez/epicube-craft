@@ -117,6 +117,7 @@ pub(crate) struct Steed {
     /// Le hone-uma ne de la foudre : un piege, et les ticks depuis sa naissance (il s'en va passe 18 000).
     pub trap: Option<u32>,
 }
+crate::coutures::suit!(Steed: crazy, led);
 
 impl Steed {
     /// Une monture qui nait : le rakuda debout, posture achevee.

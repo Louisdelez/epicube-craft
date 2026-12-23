@@ -24,6 +24,7 @@ pub(crate) struct Kodama {
     /// Ce qu'en voient les joueurs.
     shown: i16,
 }
+crate::coutures::suit!(Kodama: heart);
 
 /// L'etat montre : 1 fige, 2 il tressaille, 4 lie a un coeur (ses yeux luisent).
 pub(crate) const FROZEN: i16 = 1;
@@ -69,7 +70,7 @@ impl Server {
             return;
         }
         let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-        let watcher = self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && !shared::rules::invulnerable(c.mode) && Vec3::from(c.pos).distance(at) <= 32.0);
+        let watcher = self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && !shared::rules::invulnerable(c.mode) && c.loin_de(at) <= 32.0);
         if !watcher {
             return;
         }

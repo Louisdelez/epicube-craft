@@ -305,7 +305,7 @@ impl Server {
         }
         let text = self.world.text(p).unwrap_or("").to_string();
         let at = center(p);
-        let near = |r: f64| self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && Vec3::from(c.pos).distance(at) <= r && !sh::rewarded(&text, &c.name));
+        let near = |r: f64| self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && c.loin_de(at) <= r && !sh::rewarded(&text, &c.name));
         let want = if state == sh::V_INACTIVE { if near(3.0) { sh::V_ACTIVE } else { sh::V_INACTIVE } } else if near(4.0) { sh::V_ACTIVE } else { sh::V_INACTIVE };
         if want != state {
             self.world.set(p, sh::HOKO, sh::vault_meta(m & 3, sh::vault_ominous(m), want));

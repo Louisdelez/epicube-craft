@@ -48,6 +48,7 @@ pub(crate) struct SpearUse {
     /// Ou elle s'ecarte.
     pub away: Option<Vec3>,
 }
+crate::coutures::suit!(SpearUse: away);
 
 /// SpearUseGoal(1, 1, 10, 2) de l'oni : il s'engage a 10 blocs, s'ecarte a moins de 2 ; replis de 6 a 7 blocs, de
 /// 9 a 11 a la fin, 2 de plus en selle ; 100 ticks de repli au plus.

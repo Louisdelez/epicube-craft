@@ -85,6 +85,7 @@ pub(crate) struct Hito {
     ride_to: Option<u32>,
     pub(crate) ride_t: i32,
 }
+crate::coutures::suit!(Hito: from, repel, party_at, party_to, last);
 
 /// L'inoshishi-bito et l'inoshishi-musha.
 pub(crate) fn piglin(kind: shared::mobs::Espece) -> bool {
@@ -371,7 +372,7 @@ impl Server {
             .collect();
         for o in self.mobs.iter_mut().filter(|o| seen.contains(&o.id)) {
             let mine = match o.nob.foe {
-                Some(Foe::Player(p)) => self.clients.get(&p).map(|c| Vec3::from(c.pos).distance(o.pos)),
+                Some(Foe::Player(p)) => self.clients.get(&p).map(|c| c.loin_de(o.pos)),
                 Some(Foe::Mob(_)) => Some(0.0),
                 None => None,
             };

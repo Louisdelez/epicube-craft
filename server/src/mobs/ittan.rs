@@ -72,6 +72,7 @@ pub(crate) struct Ittan {
     pub(crate) spent: i32,
     pub(crate) shown: i16,
 }
+crate::coutures::suit!(Ittan: home, want);
 
 /// Ce qui attire l'ittan-momen : la boule de neige ; l'adulte sans furoshiki, le furoshiki aussi.
 pub(crate) fn tempted_by(m: &Mob, item: Option<shared::items::Id>) -> bool {

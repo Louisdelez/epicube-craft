@@ -48,6 +48,7 @@ pub(crate) struct Faune {
     pub(super) temps: i32,
     pub(super) chez: Option<Vec3>,
 }
+crate::coutures::suit!(Faune: but, chez);
 
 /// L'etat montre aux joueurs.
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
@@ -84,7 +85,7 @@ impl Server {
 
     /// La moufette asperge : la nausee et les yeux qui piquent pour qui est pres, et les betes s'en vont.
     pub(crate) fn asperge(&mut self, id: u32, p: Vec3) {
-        let la: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::CREATIVE && c.mode != shared::rules::SPECTATOR && Vec3::from(c.pos).distance(p) < 5.0).map(|(id, _)| *id).collect();
+        let la: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::CREATIVE && c.mode != shared::rules::SPECTATOR && c.loin_de(p) < 5.0).map(|(id, _)| *id).collect();
         for who in la {
             self.give_effect(who, shared::effects::Effect::new(shared::effects::NAUSEA, 0, 240));
             self.give_effect(who, shared::effects::Effect::new(shared::effects::BLINDNESS, 0, 50));

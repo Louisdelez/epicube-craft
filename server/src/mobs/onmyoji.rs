@@ -72,6 +72,7 @@ pub(crate) struct Ill {
     /// Le temps avant le prochain coup (sanzoku).
     pub(crate) hit_cd: i32,
 }
+crate::coutures::suit!(Ill: origin, wanted);
 
 /// Ce qu'il laisse : son omamori toujours ; tue par un joueur, 0 a 1 koban, plus 0 a Butin.
 pub(crate) fn loot(by_player: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {

@@ -65,6 +65,7 @@ pub(crate) struct Orochi {
     /// Tenu en place (pour la photo).
     pub(crate) still: bool,
 }
+crate::coutures::suit!(Orochi: roam);
 
 /// Il s'eveille encore : rien ne le blesse.
 pub(crate) fn waking(m: &Mob) -> bool {

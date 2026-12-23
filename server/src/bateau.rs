@@ -80,6 +80,7 @@ pub(crate) struct Ride {
     bubble_down: bool,
     pub(crate) above_awa: bool,
 }
+crate::coutures::suit!(Ride: push);
 
 /// Demi-largeur et hauteur de la barque.
 const HW: f64 = 0.6875;

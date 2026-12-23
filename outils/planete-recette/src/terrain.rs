@@ -88,6 +88,39 @@ impl Colonne {
             _ => self.haut,
         }
     }
+    /// La meme colonne, soulevee de tant de metres.
+    pub fn decalee(mut self, de: i32) -> Colonne {
+        self.haut += de;
+        self.couches[..self.n as usize].iter_mut().for_each(|c| c.1 += de);
+        self
+    }
+
+    /// Entre deux versions du terrain, la part `w` de `vieille` et le reste de `neuve` : le sol passe de l'une a l'autre
+    /// sans marche, fait comme la plus proche des deux. Une eau garde son plan, et couvre ce qui est plus bas.
+    pub fn fondue(vieille: &Colonne, neuve: &Colonne, w: f64) -> Colonne {
+        let (pres, loin) = if w >= 0.5 { (vieille, neuve) } else { (neuve, vieille) };
+        let sol = (vieille.sol() as f64 * w + neuve.sol() as f64 * (1.0 - w)).round() as i32;
+        let eau = |c: &Colonne| c.couches().first().filter(|k| k.0.eau()).map(|k| (k.0, c.haut));
+        let mut c = pres.decalee(sol - pres.sol());
+        if eau(pres).is_some() {
+            // Son eau a part : le sol d'abord.
+            c.haut = sol;
+            c.couches.copy_within(1.., 0);
+            c.n -= 1;
+        }
+        if let Some((m, plan)) = eau(pres).or(eau(loin)).filter(|e| e.1 > sol) {
+            let n = (c.n as usize).min(COUCHES - 1);
+            c.couches.copy_within(..n, 1);
+            c.couches[0] = (m, sol);
+            c.n = n as u8 + 1;
+            c.haut = plan;
+            c.couvert = if eau(pres).is_some() { pres.couvert } else { Couvert::Rien };
+        } else if eau(pres).is_some() {
+            c.couvert = Couvert::Nu;
+        }
+        c
+    }
+
     /// Ce qu'on voit du sol, de loin.
     pub fn aspect(&self) -> Aspect {
         match self.dessus() {

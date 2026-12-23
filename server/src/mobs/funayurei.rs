@@ -29,6 +29,7 @@ pub(crate) struct Funa {
     pub(crate) goal: Option<Vec3>,
     pub(crate) goal_cd: i32,
 }
+crate::coutures::suit!(Funa: goal);
 
 /// Le niveau de la mer : il remonte jusqu'a 2 blocs dessous, va a la plage depuis 3 blocs dessous.
 fn sea(w: &crate::world::World) -> f64 {

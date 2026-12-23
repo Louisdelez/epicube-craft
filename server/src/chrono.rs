@@ -1,5 +1,5 @@
 //! Le chrono du tick, etape par etape : avec `EPICUBE_CHRONO_SERVEUR=1`, le serveur ecrit toutes les 200 ticks le
-//! temps moyen de chacune (comme les etapes de l'image du client en mode mesure). Sans lui, chaque marque ne coute
+//! temps moyen de chacune pendant ces 200-la (comme les etapes de l'image du client en mode mesure). Sans lui, chaque marque ne coute
 //! que la lecture d'un drapeau.
 use std::cell::RefCell;
 use std::time::Instant;
@@ -60,6 +60,8 @@ pub fn fin() {
             for (name, t) in v.iter().take(30) {
                 eprintln!("  {name:<28} {:.3} ms", t * 1000.0 / n);
             }
+            c.steps.clear();
+            c.ticks = 0;
         }
     });
 }

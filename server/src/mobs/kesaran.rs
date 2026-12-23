@@ -67,6 +67,7 @@ pub(crate) struct Kesaran {
     /// Le temps avant de pouvoir se dedoubler encore.
     pub(crate) dup_cd: i32,
 }
+crate::coutures::suit!(Kesaran: note, goal);
 
 /// Les objets qu'il juge pareils : de la meme sorte (allayConsidersItemEqual), quelle que soit leur parure.
 pub(crate) fn alike(held: &Stack, st: &Stack) -> bool {

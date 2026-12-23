@@ -183,6 +183,7 @@ pub(crate) struct Folk {
     pub(crate) assis: u64,
     pub(crate) salut: u64,
 }
+crate::coutures::suit!(Folk: job, bed, meet, field, renonce, porche);
 
 /// La meme vie, telle qu'elle s'ecrit : le metier sur un octet ; celui d'un autre pays, tout entier, dans `more`.
 #[derive(Clone, Serialize, Deserialize)]
@@ -619,7 +620,8 @@ impl Server {
         let m = self.mobs.iter().find(|m| m.id == mob && matches!(m.kind, mk::VILLAGER | mk::GYOSHONIN) && m.hp > 0.0)?;
         let (hw, h) = m.dims();
         let e = c.eye();
-        let near = Vec3::new(e.x.clamp(m.pos.x - hw, m.pos.x + hw), e.y.clamp(m.pos.y, m.pos.y + h), e.z.clamp(m.pos.z - hw, m.pos.z + hw));
+        let p = c.chez_lui(m.pos);
+        let near = Vec3::new(e.x.clamp(p.x - hw, p.x + hw), e.y.clamp(p.y, p.y + h), e.z.clamp(p.z - hw, p.z + hw));
         (c.dim == self.dim && e.distance(near) <= TRADE_REACH).then_some(mob)
     }
 

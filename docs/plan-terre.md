@@ -2,7 +2,7 @@
 
 > Un nouveau monde : la vraie planète, ronde, à sa vraie taille, du centre jusqu'à l'espace, sans rien de ce que l'homme a construit.
 >
-> Plan écrit le 21 décembre 2026 en lisant le code au commit `da81a319`. Étapes 1 à 4 faites au 22 décembre 2026, étapes 5 et 6 au 23 décembre 2026 (à juger en jeu). Les sources de données ont été vérifiées le même jour sur leurs pages officielles, sans rien télécharger. Les nombres dits « estimés » n'ont pas été mesurés.
+> Plan écrit le 21 décembre 2026 en lisant le code au commit `da81a319`. Étapes 1 à 4 faites au 22 décembre 2026, étapes 5 à 7 au 23 décembre 2026 (à juger en jeu). Les sources de données ont été vérifiées le même jour sur leurs pages officielles, sans rien télécharger. Les nombres dits « estimés » n'ont pas été mesurés.
 
 ## En bref
 
@@ -60,8 +60,8 @@ Pour chaque bloc, le jeu lit les calques de haut en bas. Le premier qui dit quel
 | **3. La recette** (faite le 22 décembre 2026) | Rien encore en jeu ; des cartes du monde tirées de la recette | D1 à D10 | 10 |
 | **4. La Terre nue** (faite le 22 décembre 2026) | La vraie Terre à taille réelle, en roche, terre, sable, eau et glace ; l'horizon jusqu'à l'espace ; `/tp` en coordonnées | S1 à S8, D11 | 9 |
 | **5. La surface vivante** (faite le 23 décembre 2026) | Forêts, déserts, toundra, lacs, rivières, glaciers, roches du sous-sol | V1 à V8 | 8 |
-| **6. L'intérieur et le ciel** | Descendre jusqu'au centre ; le vrai soleil, la lune, les étoiles, l'atmosphère | I1 à I4, K1 à K6 | 10 |
-| **7. Le jeu entier** | Les bêtes, l'eau, les véhicules et les cartes partout ; les versions de la recette ; le service prêt pour beaucoup de joueurs | J1 à J8 | 8 |
+| **6. L'intérieur et le ciel** (faite le 23 décembre 2026) | Descendre jusqu'au centre ; le vrai soleil, la lune, les étoiles, l'atmosphère | I1 à I4, K1 à K6 | 10 |
+| **7. Le jeu entier** (faite le 23 décembre 2026 ; rien n'est en service) | Les bêtes, l'eau, les véhicules et les cartes partout ; les versions de la recette ; le service prêt pour beaucoup de joueurs | J1 à J8 | 8 |
 | | | **Total** | **60** |
 
 On peut s'arrêter après chaque étape : le jeu reste entier. Les étapes 5 et 6 peuvent avancer en même temps.

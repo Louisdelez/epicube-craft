@@ -620,6 +620,8 @@ pub struct World {
     /// Ce qui va avec, dans un monde cubique : les cubes changes depuis leur derniere sauvegarde, leurs octets pour
     /// le reseau, la base ou ils dorment, les cubes demandes a la reserve (voir `cubes`).
     pub cubes: crate::cubes::Etat,
+    /// La Terre de cette partie, dans ses versions a elle (voir `planete::editions`) ; None ailleurs.
+    pub terre: Option<std::sync::Arc<dyn shared::planete::source::Source>>,
     /// Chunks generes d'avance, en attente d'etre charges par `ensure`.
     pub pregen: rustc_hash::FxHashMap<(i32, i32), Prepared>,
     /// Les chunks generes en fond, par la reserve de fils (`ask`, `take_generated`).
@@ -763,7 +765,9 @@ fn key_of(p: [i32; 3]) -> (i32, i32) {
 impl World {
     /// Ouvre le monde du dossier s'il existe ; sinon en cree un avec `seed`.
     pub fn open(seed: u32, dir: Option<PathBuf>, dim: shared::terre::Terre) -> World {
+        let terre = if shared::terre::globe(dim) { crate::planete::editions::source_de(dir.as_deref()).map_err(|e| eprintln!("la Terre reste fermee : {e}")).ok() } else { None };
         let mut w = World {
+            terre,
             seed,
             full: seed as i64,
             pays: 0,
@@ -1297,7 +1301,16 @@ impl World {
     pub fn map_column(&self, x: i32, z: i32) -> Option<(blocks::B, i32, i32)> {
         let c = self.chunks.get(&key_of([x, 0, z]))?;
         let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
-        Some(shared::ezu::column(|y| c.c.at(lx, y, lz).map_or(blocks::AIR, |b| b.0), c.top))
+        let bloc = |y| c.c.at(lx, y, lz).map_or(blocks::AIR, |b| b.0);
+        // Un monde cubique n'a pas de fond : la colonne s'arrete a ses cubes charges, et peut n'avoir rien a montrer.
+        if self.cubique {
+            // Sous terre, la surface n'est pas chargee : la carte garde ce qu'elle en sait.
+            if self.cubes.toits.get(&(x >> 4, z >> 4)).is_some_and(|t| !c.c.a_le_cube(t[lz << 4 | lx].div_euclid(16))) {
+                return None;
+            }
+            return shared::ezu::column_from(bloc, c.top, c.c.y0());
+        }
+        Some(shared::ezu::column(bloc, c.top))
     }
 
     /// Le bloc seul ; l'air si la zone n'est pas chargee.
@@ -1358,10 +1371,17 @@ impl World {
                 if vraie != p {
                     self.charger_cube(crate::cubes::cle_de(vraie));
                 }
+                // Un escalier, un rail, une porte : tourne comme la grille ou on le lit.
+                let vu = |de: [i32; 3], vers: [i32; 3], m: u8| shared::hinagata::turn_couture(b, m, globe::quarts(de, vers));
+                let m = vu(p, vraie, m);
                 fait |= self.set_ici(vraie, b, m);
                 for q in globe::reflets(vraie) {
                     if self.cube_charge(crate::cubes::cle_de(q)) {
-                        self.set_ici(q, b, m);
+                        self.set_ici(q, b, vu(vraie, q, m));
+                        let derriere = self.cubes.derriere.entry(crate::cubes::cle_de(q)).or_default();
+                        if !derriere.contains(&crate::cubes::cle_de(vraie)) {
+                            derriere.push(crate::cubes::cle_de(vraie));
+                        }
                     }
                 }
             }
@@ -1413,14 +1433,16 @@ impl World {
         if old != b && shared::portail::mene(old).is_some() {
             self.voiles_tombes.push(p);
         }
-        if is_poi(old, 255) || is_poi(b, m) {
+        // Un circuit, un poste de travail n'ont qu'une adresse : la vraie (voir `coutures`).
+        let ici = !shared::terre::globe(self.dim) || shared::planete::globe::bloc(p) == Some(p);
+        if ici && (is_poi(old, 255) || is_poi(b, m)) {
             let list = self.pois.entry(key_of(p)).or_default();
             list.retain(|q| *q != p);
             if is_poi(b, m) {
                 list.push(p);
             }
         }
-        if blocks::is_signal(old) || blocks::is_signal(b) {
+        if ici && (blocks::is_signal(old) || blocks::is_signal(b)) {
             if blocks::is_signal(b) {
                 self.signal.insert(p);
             } else {

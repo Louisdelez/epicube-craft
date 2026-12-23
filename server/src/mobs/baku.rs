@@ -60,6 +60,7 @@ pub(crate) struct Baku {
     pub(crate) cooldown: i32,
     pub(crate) shown: i16,
 }
+crate::coutures::suit!(Baku: target, explored);
 
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
     (m.kind == mk::BAKU).then(|| match m.baku.phase {

@@ -27,6 +27,8 @@ pub struct Reglages {
     pub kind: u8,
     /// Le pays ou la partie commence ; None : tire au hasard parmi ceux ou l'on peut vivre.
     pub depart: Option<shared::terre::Terre>,
+    /// Une partie qui commence sur la Terre a 1:1 : chacun y choisit son lieu sur la carte du monde, ou nait au hasard.
+    pub lieu: bool,
     /// G15 : la contree du monde d'un seul biome (rang dans `shared::pays::ALL`).
     pub pays: u8,
     /// G71 : le texte des couches d'un monde tatami personnalise (vide : le prereglage tel quel).
@@ -140,6 +142,7 @@ pub enum Key {
     Seed,
     Kind,
     Depart,
+    Lieu,
     Pays,
     Flat,
     Border,
@@ -211,6 +214,7 @@ impl Reglages {
             seed: String::new(),
             kind: 0,
             depart: None,
+            lieu: false,
             pays: 0,
             flat: String::new(),
             border: 0,
@@ -257,6 +261,7 @@ impl Reglages {
                     "graine" => r.seed = v.to_string(),
                     "type" => r.kind = v.parse::<u8>().unwrap_or(0).min(shared::sekai::COUNT - 1),
                     "depart" => r.depart = shared::terre::depart(v),
+                    "lieu" => r.lieu = v == "carte",
                     "pays" => r.pays = v.parse::<u8>().unwrap_or(0) % shared::pays::ALL.len() as u8,
                     "couches" => r.flat = v.to_string(),
                     "bordure" => r.border = v.parse::<u32>().unwrap_or(0).min(MAX_BORDER),
@@ -304,11 +309,12 @@ impl Reglages {
 
     fn party_text(&self) -> String {
         format!(
-            "nom={}\ngraine={}\ntype={}\ndepart={}\npays={}\ncouches={}\nbordure={}\nplaces={}\ninactivite={}\nliste_blanche_active={}\nliste_blanche={}\noperateurs={}\n",
+            "nom={}\ngraine={}\ntype={}\ndepart={}\nlieu={}\npays={}\ncouches={}\nbordure={}\nplaces={}\ninactivite={}\nliste_blanche_active={}\nliste_blanche={}\noperateurs={}\n",
             one_line(&self.name),
             one_line(&self.seed),
             self.kind,
-            self.depart.and_then(shared::terre::nation).map_or("hasard", |n| n.mot),
+            self.depart.and_then(shared::terre::mot_depart).unwrap_or("hasard"),
+            if self.lieu { "carte" } else { "hasard" },
             self.pays,
             one_line(&self.flat),
             self.border,
@@ -387,9 +393,12 @@ impl Reglages {
         push(WORLD, Key::Seed, "Graine", "Le même texte ou nombre donne le même monde. Vide : au hasard.", text(&self.seed, "Au hasard", 32));
         if mode.keep_world {
             // Chaque pays de la liste (`terre::NATIONS`) ; celui qui est encore en chantier le dit.
-            let pays = std::iter::once("Aléatoire".to_string()).chain(shared::terre::NATIONS.iter().map(|n| if n.pret { n.nom.to_string() } else { format!("{} (en chantier)", n.nom) })).collect();
-            let v = self.depart.and_then(|d| shared::terre::NATIONS.iter().position(|n| n.terre == d)).map_or(0, |k| k + 1);
+            let pays = std::iter::once("Aléatoire".to_string()).chain(shared::terre::NATIONS.iter().map(|n| if n.pret { n.nom.to_string() } else { format!("{} (en chantier)", n.nom) })).chain(["La Terre à 1:1".to_string()]).collect();
+            let v = self.depart.map_or(0, |d| shared::terre::NATIONS.iter().position(|n| n.terre == d).unwrap_or(shared::terre::NATIONS.len()) + 1);
             push(WORLD, Key::Depart, "Pays de départ", "Là où tout le monde commence, et renaît sans futon. Les portails mènent aux autres.", Ctl::Choice { v, names: pays });
+            if self.depart == Some(shared::terre::GLOBE) {
+                push(WORLD, Key::Lieu, "Lieu de naissance", "Au hasard, sur une terre tempérée, ou là où chacun pointe la carte du monde.", Ctl::Choice { v: self.lieu as usize, names: vec!["Au hasard".into(), "Sur la carte du monde".into()] });
+            }
             let kinds: Vec<String> = (0..shared::sekai::COUNT).map(|k| shared::sekai::name(k).to_string()).collect();
             push(WORLD, Key::Kind, "Type de monde", "Ordinaire, grand archipel, kami, tatami, un seul biome…", Ctl::Choice { v: self.kind as usize, names: kinds });
             if self.kind == shared::sekai::SEUL_PAYS {
@@ -484,7 +493,8 @@ impl Reglages {
                 self.kind = (num as u8).min(shared::sekai::COUNT - 1);
                 self.flat.clear();
             }
-            Key::Depart => self.depart = (num as usize).checked_sub(1).and_then(|k| shared::terre::NATIONS.get(k)).map(|n| n.terre),
+            Key::Depart => self.depart = (num as usize).checked_sub(1).map(|k| shared::terre::NATIONS.get(k).map_or(shared::terre::GLOBE, |n| n.terre)),
+            Key::Lieu => self.lieu = num as usize == 1,
             Key::Pays => self.pays = (num as usize % shared::pays::ALL.len()) as u8,
             Key::Flat => self.flat = txt,
             Key::Border => self.border = num as u32,
@@ -617,6 +627,12 @@ mod tests {
         assert!(rows_depart(&r, &m).len() > shared::terre::NATIONS.len() && r.depart.is_none(), "au hasard, sauf si l'on choisit");
         r.set(&m, &[], &Key::Depart, &Ctl::Choice { v: 2, names: vec![] });
         assert_eq!(r.depart, Some(shared::terre::NATIONS[1].terre));
+        // La Terre, en dernier : son lieu de naissance se regle alors.
+        let mut t = r.clone();
+        assert!(!t.rows(&m, &[], 0).iter().any(|x| x.key == Key::Lieu));
+        t.set(&m, &[], &Key::Depart, &Ctl::Choice { v: rows_depart(&r, &m).len() - 1, names: vec![] });
+        t.set(&m, &[], &Key::Lieu, &Ctl::Choice { v: 1, names: vec![] });
+        assert!(t.depart == Some(shared::terre::GLOBE) && t.lieu && t.rows(&m, &[], 0).iter().any(|x| x.key == Key::Lieu));
         r.set(&m, &[], &Key::Border, &number(2000, 0, 1_000_000, 0, ""));
         assert_eq!(r.set(&m, &[], &Key::Visibility, &Ctl::Choice { v: 1, names: vec![] }), Some(1));
         let rows = r.rows(&m, &[], 0);

@@ -90,6 +90,7 @@ mod bonsho;
 mod shinbitsu;
 mod meteo;
 mod naissance;
+mod naissance_terre;
 mod pays;
 mod peche;
 mod mobs;
@@ -125,8 +126,9 @@ mod recale;
 mod wagons;
 mod world;
 mod cubes;
+mod coutures;
 mod vue_cubique;
-mod planete;
+pub mod planete;
 mod ordres;
 mod executer;
 mod tableau;
@@ -579,6 +581,15 @@ fn lift_players(world: &World) {
     }
 }
 
+/// Les colonnes de la Terre ou un joueur absent a laisse ses pieds ou son lit : le terrain n'y change pas pendant qu'il
+/// dort (voir `planete::editions`).
+fn gens_de_la_terre(dossier: &std::path::Path) -> Vec<(i32, i32)> {
+    let Ok(files) = std::fs::read_dir(dossier.join("joueurs")) else { return Vec::new() };
+    let gens = files.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "bin")).filter_map(|f| read_player(&std::fs::read(f.path()).ok()?));
+    let lieux = gens.flat_map(|p| [Some(p.pos).filter(|_| shared::terre::globe(lieu::monde(p.dim))), p.home.filter(|_| shared::terre::globe(p.home_dim))]);
+    lieux.flatten().filter_map(|p| shared::planete::globe::bloc(p.map(|v| v.floor() as i32))).filter(|q| shared::planete::globe::couche_de_z(q[2] as f64) == 0).map(|q| (q[0] >> 4, q[2] >> 4)).collect()
+}
+
 fn read_player(data: &[u8]) -> Option<PlayerSave> {
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
@@ -760,6 +771,8 @@ struct Client {
     mod_n: u32,
     mod_t: Instant,
     pos: [f64; 3],
+    /// La grille ou il se voit, pendant qu'un geste le fait agir dans une autre (voir `coutures`).
+    grille: Option<coutures::Piece>,
     prev: [f64; 3],
     yaw: f64,
     pitch: f64,
@@ -770,6 +783,8 @@ struct Client {
     sim: i32,
     ready: bool,
     moved: bool,
+    /// Il a bouge depuis la derniere fois que ceux qui sont loin de lui l'ont su (voir `dire_les_places`).
+    moved_loin: bool,
     /// Les chunks qu'il a (un hachage rapide : lu a chaque pas de creature, `broadcast_near`). Dans un monde cubique,
     /// les colonnes dont il a au moins un cube.
     sent: rustc_hash::FxHashSet<(i32, i32)>,
@@ -959,6 +974,10 @@ struct Client {
     ezu_step: u32,
     ezu_seen: HashMap<u32, u32>,
     ezu_marks: HashMap<u32, Vec<[u8; 4]>>,
+    /// La carte du monde est ouverte devant lui : le lieu qu'il y choisit sera cru (voir `planete::Choix`).
+    carte: planete::Choix,
+    /// On lui a dit ou prendre l'horizon lui-meme.
+    horizon_dit: bool,
     /// Sa vitesse annoncee, en blocs par seconde, et quand sa derniere position est arrivee.
     known: Vec3,
     pos_at: Instant,
@@ -1031,7 +1050,11 @@ impl Client {
     fn head_art(&self) -> u64 {
         self.armor[0].filter(|s| s.id == shared::dokuro::HITO as shared::items::Id).map_or(0, |s| s.art)
     }
-    fn send(&self, msg: ServerMsg) {
+    fn send(&self, mut msg: ServerMsg) {
+        // La Terre : chacun recoit les lieux dans sa grille (voir `coutures`).
+        if shared::terre::globe(self.dim) {
+            coutures::traduire(&mut msg, self.sa_grille());
+        }
         self.queued.fetch_add(weight(&msg), std::sync::atomic::Ordering::Relaxed);
         let _ = self.tx.send(msg);
         if let Some(s) = &self.sortie {
@@ -1057,6 +1080,8 @@ struct Server {
     rules: shared::rules::Rules,
     /// Dossier de la sauvegarde, ou les regles sont notees.
     save_dir: Option<PathBuf>,
+    /// La Terre de cette partie, ouverte au premier usage (voir `planete::editions`).
+    terre: std::sync::OnceLock<Option<std::sync::Arc<dyn shared::planete::source::Source>>>,
     /// Ce que le serveur exige des comptes.
     accounts: accounts::Accounts,
     world: World,
@@ -1281,9 +1306,13 @@ fn pays_de_naissance(dir: Option<&std::path::Path>, graine: i64, vieux: bool) ->
             shared::terre::naissance(graine, voulu)
         }
     };
+    // Sans ses donnees, on ne nait pas sur la Terre : la partie commence ailleurs, et y reviendra.
+    if shared::terre::globe(terre) && !planete::attendre() {
+        return JAPON;
+    }
     if connu.is_none() {
-        if let Some(n) = shared::terre::nation(terre) {
-            let _ = disque::ecrire(&d.join(shared::terre::PAYS_DEPART), n.mot.as_bytes());
+        if let Some(mot) = shared::terre::mot_depart(terre) {
+            let _ = disque::ecrire(&d.join(shared::terre::PAYS_DEPART), mot.as_bytes());
         }
     }
     terre
@@ -1296,15 +1325,15 @@ pub fn demander_pays(dir: &std::path::Path, mot: &str) -> Result<Option<String>,
     let voulu = shared::terre::depart(mot);
     if voulu.is_none() && !matches!(mot.trim().to_lowercase().as_str(), "hasard" | "aleatoire" | "aléatoire") {
         let mots: Vec<&str> = shared::terre::NATIONS.iter().map(|n| n.mot).collect();
-        return Err(format!("pays inconnu : « {mot} ». Choix : hasard, {}", mots.join(", ")));
+        return Err(format!("pays inconnu : « {mot} ». Choix : hasard, {}, {}", mots.join(", "), shared::terre::MOT_GLOBE));
     }
     let ecrit = std::fs::read_to_string(&fichier).ok().and_then(|t| shared::terre::depart(&t));
     if ecrit.is_some() || disque::existe(&dir.join("monde.bin")) {
         let ici = ecrit.unwrap_or(JAPON);
         return Ok(voulu.filter(|v| *v != ici).map(|_| format!("ce monde a déjà commencé ({}) : son pays de départ ne change pas", shared::terre::nom(ici))));
     }
-    if let Some(n) = voulu.and_then(shared::terre::nation) {
-        std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&fichier, n.mot)).map_err(|e| format!("impossible d'écrire {} : {e}", fichier.display()))?;
+    if let Some(mot) = voulu.and_then(shared::terre::mot_depart) {
+        std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&fichier, mot)).map_err(|e| format!("impossible d'écrire {} : {e}", fichier.display()))?;
     }
     Ok(None)
 }
@@ -1416,6 +1445,7 @@ impl Server {
             parked,
             rules,
             save_dir,
+            terre: Default::default(),
             accounts,
             world,
             tick: 0,
@@ -1995,6 +2025,7 @@ impl Client {
             mod_n: 0,
             mod_t: Instant::now(),
                         pos: spawn,
+                        grille: None,
                         prev: spawn,
                         yaw: 0.0,
                         pitch: 0.0,
@@ -2003,6 +2034,7 @@ impl Client {
                         sim: 12,
                         ready: false,
                         moved: false,
+                        moved_loin: false,
                         sent: Default::default(),
                         cubes: Default::default(),
                         toits: Default::default(),
@@ -2117,6 +2149,8 @@ impl Client {
                         ezu_step: 0,
                         ezu_seen: HashMap::new(),
                         ezu_marks: HashMap::new(),
+                        carte: planete::Choix::Ferme,
+                        horizon_dit: false,
                         known: Vec3::ZERO,
                         pos_at: now,
                         charge: None,
@@ -2734,7 +2768,7 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let held = c.held();
         let w = c.weapon();
-        if c.eye().distance(victim.0 + Vec3::Y * 0.9) > 5.5 + w.reach {
+        if c.eye().distance(c.chez_lui(victim.0) + Vec3::Y * 0.9) > 5.5 + w.reach {
             return;
         }
         // Un mod peut retenir le coup : pas de coup entre coequipiers, pas de combat en zone sure.
@@ -2904,7 +2938,7 @@ impl Server {
         self.leave(id);
     }
 
-    fn on_msg(&mut self, id: u32, msg: ClientMsg) {
+    fn on_msg(&mut self, id: u32, mut msg: ClientMsg) {
         // n° 93 de l'audit Horizon : le client efface le bloc qu'il casse, et pose un cube simple, sans attendre ; il
         // recoit toujours l'etat de la case, qu'on l'ait changee ou non (un refus, un mode, une protection la lui
         // rendent).
@@ -2913,7 +2947,14 @@ impl Server {
             ClientMsg::Use { target: Some((_, place)), .. } => Some(place),
             _ => None,
         };
-        self.on_msg_inner(id, msg);
+        match &msg {
+            ClientMsg::Attack { id: m, .. } | ClientMsg::Interact { id: m } => self.amener(id, *m),
+            _ => {}
+        }
+        match self.geste_vrai(id, &mut msg) {
+            Some(la) => self.depuis(id, la, |s| s.on_msg_inner(id, msg)),
+            None => self.on_msg_inner(id, msg),
+        }
         if let Some(pos) = dug {
             if let (Some(c), Some((b, m))) = (self.clients.get(&id), self.world.get(pos)) {
                 c.send(ServerMsg::BlockChange { pos, b, m });
@@ -3315,6 +3356,7 @@ impl Server {
             ClientMsg::Trade { index } => self.trade(id, index),
             ClientMsg::Rebase => self.resync(id),
             ClientMsg::Horizon { list } => self.demander_horizon(id, list),
+            ClientMsg::Naitre { lieu } => self.choisir_le_lieu(id, lieu),
             ClientMsg::Ping { .. } | ClientMsg::SameProcess { .. } | ClientMsg::ChunkAck { .. } => {}
             ClientMsg::Glide(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
@@ -3556,9 +3598,12 @@ impl Server {
         }
         // G57 : un nouveau venu apparait, comme a la reapparition, a `rayon_apparition` blocs au plus du point
         // d'apparition du monde (ServerPlayer.adjustSpawnLocation).
-        let first = c.pos == self.spawn && std::env::var("EPICUBE_DEMO").is_err();
-        if first && self.world.gen >= 4 {
-            let spot = self.spawn_spot();
+        let neuf = c.pos == self.spawn;
+        let first = neuf && std::env::var("EPICUBE_DEMO").is_err();
+        // Sur la Terre, chacun nait ailleurs.
+        let berceau = (neuf && shared::terre::globe(dim)).then(|| self.berceau(&mobs::compagnons::owner_key(&account))).flatten();
+        if berceau.is_some() || first && self.world.gen >= 4 {
+            let spot = berceau.unwrap_or_else(|| self.spawn_spot());
             if let Some(c) = self.clients.get_mut(&id) {
                 c.pos = spot;
             }
@@ -3757,6 +3802,9 @@ impl Server {
         self.ordres.decor_dirty = true;
         println!("{name} a rejoint la partie ({}, {})", shared::account::format_id(&account), if verified { "compte vérifié" } else { "sans compte" });
         self.info(id, &format!("Bienvenue, {name} !"));
+        if berceau.is_some() {
+            self.proposer_la_carte(id);
+        }
         // Le chat propose les noms des joueurs : le nouveau recoit ceux des presents, et tous recoivent le sien.
         for other in self.clients.values().filter(|c| c.ready && c.name != name) {
             if let Some(c) = self.clients.get(&id) {
@@ -4070,7 +4118,7 @@ impl Server {
         let mut r = match self.parked.remove(&dim) {
             Some(r) => r,
             // Premiere visite : le monde se lit sur le disque, ou nait.
-            None if shared::terre::existe(dim) && (!shared::terre::globe(dim) || planete::prete()) => {
+            None if shared::terre::existe(dim) && (!shared::terre::globe(dim) || self.terre().is_some()) => {
                 self.ouverts.insert(dim);
                 Realm::new(World::open(self.world.seed, self.save_dir.clone(), dim))
             }
@@ -4148,8 +4196,9 @@ impl Server {
         }
         const HEARD: f64 = 128.0;
         let (x, z) = (pos[0] as f64 + 0.5, pos[2] as f64 + 0.5);
-        for c in self.clients.values() {
-            if c.ready && c.dim == self.dim && (c.pos[0] - x).powi(2) + (c.pos[2] - z).powi(2) <= HEARD * HEARD {
+        for c in self.clients.values().filter(|c| c.ready && c.dim == self.dim) {
+            let p = c.chez_lui(Vec3::new(x, pos[1] as f64 + 0.5, z));
+            if (c.pos[0] - p.x).powi(2) + (c.pos[2] - p.z).powi(2) <= HEARD * HEARD {
                 c.send(ServerMsg::Sound { pos, kind, pitch });
             }
         }
@@ -4324,7 +4373,7 @@ impl Server {
     pub(crate) fn puffs(&self, name: &str, pos: [f64; 3], delta: [f32; 3], speed: f32, count: u16) {
         let Some(kind) = shared::proto::particle::find(name) else { return };
         for c in self.clients.values().filter(|c| c.ready && c.dim == self.dim) {
-            if (Vec3::from(c.pos) - Vec3::from(pos)).length() <= 32.0 {
+            if (Vec3::from(c.pos) - c.chez_lui(Vec3::from(pos))).length() <= 32.0 {
                 c.send(ServerMsg::Particles { kind, pos, delta, speed, count });
             }
         }
@@ -4380,17 +4429,33 @@ impl Server {
         self.swirls_sent.retain(|cid, _| clients.contains_key(cid));
     }
 
+    /// Sur la Terre, la piece ou se passe ce message : qui en voit une autre le recoit traduit.
+    fn piece_du_message(&self, msg: &ServerMsg) -> Option<coutures::Piece> {
+        if !shared::terre::globe(self.dim) {
+            return None;
+        }
+        let p = match msg {
+            ServerMsg::Sound { pos, .. } => pos.map(|v| v as f64 + 0.5),
+            _ => *msg.clone().lieu()?.0,
+        };
+        Some(shared::planete::globe::piece(p.into()))
+    }
+
     /// Envoie aux joueurs de la dimension active.
     fn broadcast(&self, msg: ServerMsg, except: Option<u32>) {
-        let to = |id: &u32, c: &Client| c.ready && c.dim == self.dim && Some(*id) != except;
-        let shared = shared_frame(&msg, self.clients.iter().filter(|(id, c)| to(id, c) && c.stream.is_some()).count());
-        for (id, c) in &self.clients {
-            if to(id, c) {
-                c.send(match (&shared, c.stream.is_some()) {
-                    (Some(f), true) => f.clone(),
-                    _ => msg.clone(),
-                });
-            }
+        self.broadcast_a(msg, |id, _| Some(id) != except);
+    }
+
+    /// Aux joueurs de la dimension que choisit `qui`.
+    fn broadcast_a(&self, msg: ServerMsg, qui: impl Fn(u32, &Client) -> bool) {
+        let gens: Vec<&Client> = self.clients.iter().filter(|(id, c)| c.ready && c.dim == self.dim && qui(**id, c)).map(|(_, c)| c).collect();
+        let shared = shared_frame(&msg, gens.iter().filter(|c| c.stream.is_some()).count());
+        let ou = self.piece_du_message(&msg);
+        for c in gens {
+            c.send(match (&shared, c.stream.is_some() && ou.is_none_or(|p| p == c.sa_grille())) {
+                (Some(f), true) => f.clone(),
+                _ => msg.clone(),
+            });
         }
     }
 
@@ -4410,15 +4475,34 @@ impl Server {
     /// Aux joueurs de la dimension qui ont recu le chunk de `pos`.
     fn broadcast_near(&self, msg: ServerMsg, pos: [f64; 3]) {
         let key = (pos[0].floor() as i32 >> 4, pos[2].floor() as i32 >> 4);
-        let to = |c: &Client| c.ready && c.dim == self.dim && c.sent.contains(&key);
-        let shared = shared_frame(&msg, self.clients.values().filter(|c| to(c) && c.stream.is_some()).count());
-        for c in self.clients.values() {
-            if to(c) {
-                c.send(match (&shared, c.stream.is_some()) {
-                    (Some(f), true) => f.clone(),
-                    _ => msg.clone(),
+        let ou = self.piece_du_message(&msg);
+        // Ce lieu, lu dans la grille de chacun : une fois par grille, pas une fois par joueur.
+        let mut lus: Vec<(coutures::Piece, (i32, i32))> = Vec::new();
+        let gens: Vec<&Client> = self
+            .clients
+            .values()
+            .filter(|c| c.ready && c.dim == self.dim)
+            .filter(|c| {
+                let g = c.sa_grille();
+                if ou.is_none_or(|p| p == g) {
+                    return c.sent.contains(&key);
+                }
+                let deja = lus.iter().find(|l| l.0 == g).map(|l| l.1);
+                let k = deja.unwrap_or_else(|| {
+                    let p = shared::planete::globe::vers_piece(Vec3::from(pos), g).map_or(Vec3::from(pos), |t| t.pos);
+                    let k = (p.x.floor() as i32 >> 4, p.z.floor() as i32 >> 4);
+                    lus.push((g, k));
+                    k
                 });
-            }
+                c.sent.contains(&k)
+            })
+            .collect();
+        let shared = shared_frame(&msg, gens.iter().filter(|c| c.stream.is_some()).count());
+        for c in gens {
+            c.send(match (&shared, c.stream.is_some() && ou.is_none_or(|p| p == c.sa_grille())) {
+                (Some(f), true) => f.clone(),
+                _ => msg.clone(),
+            });
         }
     }
 
@@ -4599,7 +4683,7 @@ impl Server {
     fn in_reach(&self, id: u32, p: [i32; 3]) -> bool {
         self.clients.get(&id).is_some_and(|c| {
             let center = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-            !c.dead && c.eye().distance(center) <= REACH
+            !c.dead && c.eye().distance(c.chez_lui(center)) <= REACH
         })
     }
 
@@ -7800,7 +7884,6 @@ impl Server {
     fn planete_tick(&mut self) {
         use shared::planete::mini;
         if shared::terre::globe(self.dim) {
-            use shared::planete::globe::traverser;
             // Ce qui tombe a deja pris sa chute ordinaire dans ce tick : on rend ce que la gravite d'ici n'a pas tire.
             let dim = self.dim;
             let rendu = |p: Vec3| (1.0 - shared::planete::profondeur::pesanteur(dim, p)) * DT;
@@ -7809,16 +7892,6 @@ impl Server {
             }
             for d in &mut self.drops {
                 d.vel.y += 22.0 * rendu(d.pos);
-            }
-            for m in &mut self.mobs {
-                if let Some(t) = traverser(m.pos, 4.0) {
-                    (m.pos, m.vel, m.yaw) = (t.pos, t.m * m.vel, t.lacet(m.yaw));
-                }
-            }
-            for d in &mut self.drops {
-                if let Some(t) = traverser(d.pos, 4.0) {
-                    (d.pos, d.vel) = (t.pos, t.m * d.vel);
-                }
             }
             return;
         }
@@ -7839,6 +7912,7 @@ impl Server {
 
     /// Un tick de la dimension active.
     fn tick_realm(&mut self) {
+        self.tick_coutures();
         if self.frozen {
             self.tick_survival();
         } else {
@@ -8012,7 +8086,7 @@ impl Server {
                     && c.window.pos().is_some_and(|p| {
                     let gone = !self.world.furnaces.contains_key(&p) && !self.world.chests.contains_key(&p);
                     let center = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-                    gone || c.eye().distance(center) > REACH + 2.0
+                    gone || c.eye().distance(c.chez_lui(center)) > REACH + 2.0
                 })
             })
             .map(|(id, _)| *id)
@@ -8023,7 +8097,7 @@ impl Server {
                 .iter()
                 .filter(|(_, c)| {
                     let (Win::Cart(v) | Win::Mount(v)) = c.window else { return false };
-                    c.dim == self.dim && self.mobs.iter().find(|m| m.id == v && m.hp > 0.0).is_none_or(|m| c.eye().distance(m.pos) > REACH + 2.0)
+                    c.dim == self.dim && self.mobs.iter().find(|m| m.id == v && m.hp > 0.0).is_none_or(|m| c.eye().distance(c.chez_lui(m.pos)) > REACH + 2.0)
                 })
                 .map(|(id, _)| *id),
         );
@@ -8049,7 +8123,7 @@ impl Server {
                         _ => return false,
                     };
                     let center = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-                    c.dim == self.dim && (self.world.get(p).is_some_and(|(b, _)| b != bench) || c.eye().distance(center) > REACH + 2.0)
+                    c.dim == self.dim && (self.world.get(p).is_some_and(|(b, _)| b != bench) || c.eye().distance(c.chez_lui(center)) > REACH + 2.0)
                 })
                 .map(|(id, _)| *id),
         );
@@ -8059,23 +8133,18 @@ impl Server {
 
         // Positions des joueurs.
         let dim = self.dim;
-        let moved: Vec<(u32, ServerMsg)> = self
-            .clients
-            .iter_mut()
-            .filter(|(_, c)| c.ready && c.moved && c.dim == dim && c.mode != shared::rules::SPECTATOR)
-            .map(|(id, c)| {
-                c.moved = false;
-                (*id, ServerMsg::PlayerPos { id: *id, pos: c.pos, yaw: c.yaw, pitch: c.pitch })
-            })
-            .collect();
-        for (id, msg) in moved {
-            self.broadcast(msg, Some(id));
-        }
+        crate::chrono::mark("presence : avant");
+        self.dire_les_places();
+        crate::chrono::mark("presence : les places");
 
         // Chunks : les plus proches d'abord. Sous la regle `spectateurs_explorent` coupee, un spectateur ne charge ni
         // ne cree rien : il ne recoit que les chunks deja en memoire (ChunkMap.skipPlayer).
-        let ids: Vec<u32> = self.clients.keys().copied().collect();
+        let mut ids: Vec<u32> = self.clients.keys().copied().collect();
+        // Chacun son tour en premier : ce qu'un tick peut faire se partage.
+        let premier = self.tick as usize % ids.len().max(1);
+        ids.rotate_left(premier);
         let ghosts_explore = self.game.on(shared::gamerules::SPECTATORS_GENERATE_CHUNKS);
+        self.world.cubes.sur_place = Default::default();
         for id in ids {
             let (center, view, ghost) = match self.clients.get(&id) {
                 Some(c) if c.ready && c.dim == dim => (c.chunk(), c.view, c.mode == shared::rules::SPECTATOR && !ghosts_explore),
@@ -8211,16 +8280,72 @@ impl Server {
         }
         self.world.far_changed.clear();
         self.world.cubes.toits_changes.clear();
+        crate::chrono::mark("presence : les cubes");
         self.envoyer_horizon();
 
         if self.tick % TPS as u64 == 0 {
             let clients = &self.clients;
             let forced = &self.ordres.forced;
             if self.world.cubique {
-                self.world.decharger_cubes(|k| forced.contains(&(dim, k[0], k[2])) || clients.values().any(|c| c.dim == dim && c.cubes.contains(k)));
+                let tick = self.tick;
+                self.world.cubes.tenus.retain(|_, t| *t + 100 > tick);
+                // Les cubes que quelqu'un voit, une fois pour tous : chercher joueur par joueur coutait leur nombre au carre.
+                let vus: rustc_hash::FxHashSet<[i32; 3]> = clients.values().filter(|c| c.dim == dim).flat_map(|c| c.cubes.iter().copied()).collect();
+                let mut tenus: HashSet<[i32; 3]> = self.world.cubes.tenus.keys().copied().collect();
+                tenus.extend(self.world.cubes.derriere.iter().filter(|(k, _)| vus.contains(*k)).flat_map(|(_, v)| v.iter().copied()));
+                for k in &tenus {
+                    self.world.charger_cube(*k);
+                }
+                self.world.decharger_cubes(|k| tenus.contains(k) || vus.contains(k) || forced.contains(&(dim, k[0], k[2])));
             } else {
                 self.world.unload_unused(|key| forced.contains(&(dim, key.0, key.1)) || clients.values().any(|c| c.dim == dim && c.sent.contains(key)));
             }
+            crate::chrono::mark("presence : decharger");
+        }
+    }
+
+    /// Dit aux autres ou est chaque joueur qui a bouge. Sur la Terre, ou mille joueurs peuvent etre partout, ceux qui sont a
+    /// plus de mille blocs ne l'apprennent que toutes les cinq secondes : chacun pour chacun, a chaque pas, coutait leur
+    /// nombre au carre.
+    fn dire_les_places(&mut self) {
+        const PRES: f64 = 1024.0;
+        let (dim, tick, globe) = (self.dim, self.tick, shared::terre::globe(self.dim));
+        // Dans l'espace (d'une face a l'autre aussi, on est pres ou loin), ranges par case de mille blocs : ses voisins se
+        // trouvent sans regarder tout le monde.
+        let espace: HashMap<u32, Vec3> = self.clients.iter().filter(|(_, c)| globe && c.ready && c.dim == dim).map(|(id, c)| (*id, shared::planete::globe::monde(Vec3::from(c.pos)))).collect();
+        let case = |p: Vec3| (p / PRES).floor().as_i64vec3().to_array();
+        let mut cases: HashMap<[i64; 3], Vec<(u32, Vec3)>> = HashMap::new();
+        for (id, p) in &espace {
+            cases.entry(case(*p)).or_default().push((*id, *p));
+        }
+        // Un joueur dit sa place : aux siens s'il vient de bouger, aux lointains quand vient son tour.
+        let disent: Vec<(u32, [f64; 3], bool, bool)> = self
+            .clients
+            .iter_mut()
+            .filter(|(_, c)| c.ready && c.dim == dim && c.mode != shared::rules::SPECTATOR)
+            .filter_map(|(id, c)| {
+                let pres = std::mem::take(&mut c.moved);
+                c.moved_loin |= pres && globe;
+                let loin = c.moved_loin && (tick + *id as u64) % (5 * TPS as u64) == 0;
+                c.moved_loin &= !loin;
+                (pres || loin).then_some((*id, c.pos, pres, loin))
+            })
+            .collect();
+        for (id, pos, pres, loin) in disent {
+            let voisins: Option<Vec<u32>> = espace.get(&id).map(|p| {
+                let c = case(*p);
+                (0..27)
+                    .filter_map(|k| cases.get(&[c[0] + k % 3 - 1, c[1] + k / 3 % 3 - 1, c[2] + k / 9 - 1]))
+                    .flatten()
+                    .filter(|(autre, q)| *autre != id && p.distance_squared(*q) <= PRES * PRES)
+                    .map(|v| v.0)
+                    .collect()
+            });
+            if !loin && voisins.as_ref().is_some_and(|v| v.is_empty()) {
+                continue;
+            }
+            let c = &self.clients[&id];
+            self.broadcast_a(ServerMsg::PlayerPos { id, pos, yaw: c.yaw, pitch: c.pitch }, |autre, _| autre != id && if voisins.as_ref().is_some_and(|v| !v.contains(&autre)) { loin } else { pres });
         }
     }
 
@@ -8614,6 +8739,9 @@ impl Server {
     /// Cherche un point d'apparition sur la terre ferme pres de l'origine.
     fn find_spawn(&mut self) -> [f64; 3] {
         let terre = self.naissance;
+        if shared::terre::globe(terre) {
+            return self.berceau("").unwrap_or([0.5, 170.0, 0.5]);
+        }
         let seed = shared::terre::graine(self.world.graine(), terre);
         // Un monde tatami : au milieu du premier chunk, sur ses couches (ou sur la plate-forme du vide).
         if let Some(y) = shared::sekai::flat_spawn_of(seed).filter(|_| terre == JAPON) {
@@ -8764,6 +8892,8 @@ mod tests {
     /// (ici ses regles) le fait reconstruire.
     #[test]
     fn monde_prepare_pendant_les_menus() {
+        // Un vrai serveur sans mods vide leur liste pour tout le programme.
+        let _alone = mods::ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("epicube-pret-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut h = spawn_local(11, Some(dir.clone()), Vec::new()).unwrap();

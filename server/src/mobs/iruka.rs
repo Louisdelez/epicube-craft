@@ -52,6 +52,7 @@ pub(crate) struct Iruka {
     /// G23 : le tresor vers lequel il mene, une fois nourri (DolphinSwimToTreasureGoal).
     pub(crate) treasure: Option<Vec3>,
 }
+crate::coutures::suit!(Iruka: want, treasure);
 
 impl Default for Iruka {
     fn default() -> Self {

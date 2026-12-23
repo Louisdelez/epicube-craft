@@ -84,6 +84,11 @@ pub fn hash_of(data: &[u8]) -> Hash {
     Sha256::digest(data).into()
 }
 
+/// L'empreinte de ces octets, en lettres, assez longue pour qu'aucune autre ne la porte.
+pub fn empreinte_de(data: &[u8]) -> String {
+    hex(&hash_of(data))[..32].to_string()
+}
+
 pub fn hex(h: &Hash) -> String {
     h.iter().map(|b| format!("{b:02x}")).collect()
 }

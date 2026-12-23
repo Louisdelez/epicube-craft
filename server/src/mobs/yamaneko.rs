@@ -33,6 +33,7 @@ pub(crate) struct Yamaneko {
     seen: Option<(u32, Vec3, f64, f64)>,
     prey: Option<u32>,
 }
+crate::coutures::suit!(Yamaneko: seen);
 
 impl Server {
     /// Le poisson cru donne a un yamaneko mefiant (Ocelot.mobInteract) : a 3 blocs au plus, une chance sur trois

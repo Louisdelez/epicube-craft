@@ -36,6 +36,7 @@ pub(crate) struct Kama {
     slide_t: i32,
     shown: i16,
 }
+crate::coutures::suit!(Kama: goal, leap, slide);
 
 /// L'inspiration avant la rafale, le repos apres (Shoot).
 pub(crate) const CHARGE: i32 = 20;

@@ -42,6 +42,7 @@ pub(crate) struct Okubi {
     wanted: Option<Vec3>,
     shown: i16,
 }
+crate::coutures::suit!(Okubi: wanted);
 
 /// Son etat visible : 1 quand il va cracher (la bouche ouverte).
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {

@@ -76,6 +76,7 @@ pub(crate) struct Ryu {
     /// Le coup qui vient touche sa tete (sinon le corps n'en prend que le quart, plus un).
     pub(crate) head_hit: bool,
 }
+crate::coutures::suit!(Ryu: aim);
 
 /// Sa tete, a 3,5 blocs devant lui (la partie `head` de l'EnderDragon).
 pub(crate) fn head_of(m: &Mob) -> Vec3 {

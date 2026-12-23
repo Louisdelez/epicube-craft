@@ -939,8 +939,11 @@ impl App {
                         // Un ezu dessine : son echelle, s'il est fige (comme l'info-bulle d'une carte).
                         None if st.id == items::EZU => {
                             tip.push(items::label(&st));
-                            if let Some((scale, locked)) = crate::ezu::info(st.art as u32) {
+                            if let Some((scale, locked, lieu)) = crate::ezu::info(st.art as u32) {
                                 tip.push(format!("  Échelle 1:{} ({scale}/4)", 1 << scale));
+                                if let Some([la, lo]) = lieu {
+                                    tip.push(format!("  {}", shared::planete::globe::ecrit(la, lo)));
+                                }
                                 if locked {
                                     tip.push("  Figé".to_string());
                                 }

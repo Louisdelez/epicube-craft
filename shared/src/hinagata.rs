@@ -349,6 +349,19 @@ pub fn kept(integrity: f32, draw: f32) -> bool {
     integrity >= 1.0 || draw <= integrity
 }
 
+/// Comme `turn_meta`, d'une face de la Terre a l'autre : les rails y tournent aussi, leurs deux bouts et leur pente. Les
+/// batiments des pays, poses avant que les rails sachent tourner, restent comme ils sont.
+pub fn turn_couture(b: B, m: u8, rotation: u8) -> u8 {
+    use crate::signal::{is_rail, rail_dirs, rail_rise, RAIL_UP_NEG};
+    if !is_rail(b) {
+        return turn_meta(b, m, 0, rotation);
+    }
+    let d = rail_dirs(m).map(|d| turn_dir(d, 0, rotation));
+    let forme = (0..6u8).find(|f| { let e = rail_dirs(*f); e == d || [e[1], e[0]] == d }).unwrap_or(m & 7);
+    let neg = rail_rise(m).is_some_and(|d| turn_dir(d, 0, rotation).iter().sum::<i32>() < 0);
+    (m & !(7 | RAIL_UP_NEG)) | forme | if neg { RAIL_UP_NEG } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,6 +410,14 @@ mod tests {
         assert_eq!(turn_meta(stairs, 0 | 4, 0, 1), 2 | 4);
         let door = (crate::woods::START..crate::woods::END).find(|b| blocks::shape(*b) == blocks::Shape::Door).unwrap();
         assert_eq!(turn_meta(door, 0, 2, 0), 1 << blocks::DOOR_FACING | blocks::DOOR_HINGE);
+        // Un rail qui monte vers +x monte vers +z, puis vers -x ; un virage garde ses deux bouts ; quatre quarts, le meme.
+        use crate::signal::{rail_rise, RAIL_UP};
+        assert_eq!(rail_rise(turn_couture(blocks::RAIL, RAIL_UP, 1)), Some([0, 0, 1]));
+        assert_eq!(rail_rise(turn_couture(blocks::POWERED_RAIL, RAIL_UP | 8, 2)), Some([-1, 0, 0]));
+        assert_eq!(turn_couture(blocks::RAIL, 2, 1), 4);
+        for m in [0, 1, 2, 3, 4, 5, 16, 17, 48, 49] {
+            assert_eq!((0..4).fold(m, |m, _| turn_couture(blocks::RAIL, m, 1)), m, "rail {m}");
+        }
         let log = (crate::woods::START..crate::woods::END).find(|b| crate::woods::is_pillar(*b)).unwrap();
         assert_eq!((turn_meta(log, crate::woods::AXIS_X, 0, 1), turn_meta(log, 0, 0, 1)), (crate::woods::AXIS_Z, 0));
         assert_eq!(turn_meta(blocks::PISTON, 4, 0, 1), 1);

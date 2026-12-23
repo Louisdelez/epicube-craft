@@ -8,7 +8,7 @@ struct HU {
     chunk: vec4<i32>,       // xy = le chunk de l'oeil, z = la portee des vrais chunks
     droite: vec4<f32>,      // les rayons de la vue, pour le ciel : la droite (longue comme le demi-champ), le haut, l'avant
     haut: vec4<f32>,
-    avant: vec4<f32>,
+    avant: vec4<f32>,       // w = 1 pour le globe de la carte du monde : sans l'eclat du soleil sur la mer
     espace_x: vec4<f32>,    // du repere du joueur a l'espace, puis au cube des faces
     espace_y: vec4<f32>,
     espace_z: vec4<f32>,
@@ -257,7 +257,7 @@ fn fs_horizon(i: HV) -> @location(0) vec4<f32> {
         let pres_eau = select(vec3<f32>(0.85), vec3<f32>(0.545, 0.675, 0.753), u.fx.w > 1.5);
         var mer = mix(base * lit, ciel * mix(pres_eau, vec3<f32>(1.0), smoothstep(150.0, 3000.0, dist)), fres * 0.8);
         let large = mix(280.0, 60.0, clamp(dist / 3000.0, 0.0, 1.0));
-        mer += teinte * pow(max(dot(reflect(-l, w), v), 0.0), large) * mix(1.6, 0.45, clamp(dist / 3000.0, 0.0, 1.0)) * clamp(sn * 6.0, 0.0, 1.0) * reflets;
+        mer += teinte * pow(max(dot(reflect(-l, w), v), 0.0), large) * mix(1.6, 0.45, clamp(dist / 3000.0, 0.0, 1.0)) * clamp(sn * 6.0, 0.0, 1.0) * reflets * (1.0 - hu.avant.w);
         col = mix(col, mer, eau);
     }
     return vec4<f32>(mix(col, couleur_de_l_air(i.p), i.n.w), 0.0);

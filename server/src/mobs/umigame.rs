@@ -52,6 +52,7 @@ pub(crate) struct Umigame {
     goal_t: i32,
     pub(crate) shown: i16,
 }
+crate::coutures::suit!(Umigame: home, nest, goal);
 
 impl Umigame {
     pub(crate) fn at_home(home: Vec3) -> Self {

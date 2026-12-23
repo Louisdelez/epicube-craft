@@ -6,7 +6,8 @@
 //! - le **monde plat** du jeu : `x` (la face, puis la colonne), `y` (l'altitude), `z` ;
 //! - l'**espace** : le centre de la Terre a l'origine, `z` vers le pole nord, `x` vers le meridien de Greenwich ;
 //! - la **latitude et la longitude** du GPS (WGS84), en degres. Une colonne a celles de son pied, au niveau de la mer.
-use super::grille::{Passage, PROJECTION};
+pub use super::grille::Passage;
+use super::grille::PROJECTION;
 use glam::{DMat3, DVec3};
 
 /// Le rayon de la boule qui a la surface de la Terre, en metres.
@@ -245,6 +246,33 @@ pub fn nord(x: f64, z: f64) -> f64 {
     libm::atan2(v.x, v.z)
 }
 
+/// L'est et le sud, dans l'espace, vus du point de la surface dans cette direction ; au pole, l'est de Greenwich.
+pub fn est_sud(d: DVec3) -> [DVec3; 2] {
+    let est = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::Y);
+    [est, est.cross(d)]
+}
+
+/// Le vecteur, dans la grille de `p`, qui mene a `q` par le plus court chemin, meme s'il est sur une autre face.
+pub fn vers(p: DVec3, q: DVec3) -> DVec3 {
+    repere(p).inverse() * (monde(q) - monde(p))
+}
+
+/// De combien de quarts de tour (vers la droite, vu d'en haut) tourne un bloc de la case `p` quand on le lit en `q`, la
+/// meme place vue d'une autre face : la grille de l'une n'est pas celle de l'autre.
+pub fn quarts(p: [i32; 3], q: [i32; 3]) -> u8 {
+    if au_coeur(p[2] as f64) || au_coeur(q[2] as f64) || face_de_x(p[0] as f64) == face_de_x(q[0] as f64) {
+        return 0;
+    }
+    let milieu = |c: [i32; 3]| DVec3::new(c[0] as f64, c[1] as f64, c[2] as f64) + 0.5;
+    let v = repere(milieu(q)).inverse() * repere(milieu(p)).x_axis;
+    match (v.x.abs() >= v.z.abs(), v.x > 0.0, v.z > 0.0) {
+        (true, true, _) => 0,
+        (true, false, _) => 2,
+        (false, _, true) => 1,
+        (false, _, false) => 3,
+    }
+}
+
 /// Cette case du monde plat est-elle sur une face, dans une couche ?
 pub fn sur_face(x: i32, z: i32) -> bool {
     let (i, k) = (x.rem_euclid(PAS), couche_de_z(z as f64));
@@ -459,6 +487,45 @@ pub fn traverser(p: DVec3, jeu: f64) -> Option<Passage> {
     Some(Passage { pos: q, m: repere(q).inverse() * repere(p) })
 }
 
+/// Un corps lu dans la grille d'une autre piece, meme au-dela de ses aretes et du bord de sa couche, jusqu'a `MARGE` : de
+/// quoi mettre dans la meme grille deux corps que separe une couture. None s'il en est loin.
+pub fn vers_piece(p: DVec3, (f, k): (usize, usize)) -> Option<Passage> {
+    if piece(p) == (f, k) {
+        return Some(Passage { pos: p, m: DMat3::IDENTITY });
+    }
+    let q = if k == COEUR {
+        let q = a_plat_en(monde(p), COEUR);
+        let d = q - centre();
+        if d.abs().max_element() > (DEMI_COEUR + MARGE) as f64 {
+            return None;
+        }
+        q
+    } else {
+        let (d, y) = if au_coeur(p.z) {
+            let w = monde(p);
+            let r = w.length();
+            if r < 1000.0 {
+                return None;
+            }
+            (w / r, altitude(r, mer(w / r, 0.0)))
+        } else {
+            (direction(p.x, p.z), p.y)
+        };
+        let m = MARGE as f64;
+        if y < PLAFONDS[k + 1] as f64 - m || k > 0 && y > PLAFONDS[k] as f64 + m {
+            return None;
+        }
+        let (a, b) = PROJECTION.case_sur(f, ROTATION.transpose() * d)?;
+        let (x, z) = plat(f, k, a, b);
+        let (i, j, c) = (x - f as f64 * PAS as f64, z - k as f64 * PAS_COUCHE as f64, cote(k) as f64 + m);
+        if i < -m || j < -m || i > c || j > c {
+            return None;
+        }
+        DVec3::new(x, y, z)
+    };
+    Some(Passage { pos: q, m: repere(q).inverse() * repere(p) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -663,5 +730,41 @@ mod tests {
         // Et de la couche du dessus, quatre cases montrent le meme.
         let r = reflets(c);
         assert!((0..4).all(|k| r.contains(&[2 * PAS + 2_000_002 + k % 2, c[1], 4_000_002 + k / 2])), "{r:?}");
+    }
+
+    /// J1 : lus dans la meme grille, deux corps de part et d'autre d'une couture sont a leur vraie distance ; et le
+    /// chemin inverse les ramene.
+    #[test]
+    fn deux_corps_dans_la_meme_grille() {
+        let c = COTE as f64;
+        let mut n = 0;
+        // Les quatre aretes de chaque face, puis le bord de deux couches.
+        let mut lieux = Vec::new();
+        for f in 0..6 {
+            for t in [0.2, 0.5, 0.71] {
+                let o = f as f64 * PAS as f64;
+                for (x, z) in [(3.0, t * c), (c - 3.0, t * c), (t * c, 3.0), (t * c, c - 3.0)] {
+                    lieux.push(DVec3::new(o + x, 120.0, z));
+                }
+            }
+        }
+        for k in [1usize, 4] {
+            lieux.push(DVec3::new(0.3 * cote(k) as f64, PLAFONDS[k] as f64 - 3.0, k as f64 * PAS_COUCHE as f64 + 0.4 * cote(k) as f64));
+        }
+        for p in lieux {
+            for d in [DVec3::X, -DVec3::X, DVec3::Z, -DVec3::Z, DVec3::Y] {
+                let q = p + d * 9.0;
+                let Some(t) = traverser(q, 0.0) else { continue };
+                n += 1;
+                // `q`, passe chez le voisin, puis relu dans la grille de `p`.
+                let r = vers_piece(t.pos, piece(p)).unwrap();
+                assert!((r.pos - q).length() < 0.8, "{q} -> {} -> {}", t.pos, r.pos);
+                let v = DVec3::new(0.6, 0.0, 0.8);
+                assert!((r.m * (t.m * v) - v).length() < 0.02);
+            }
+        }
+        assert!(n >= 74, "{n}");
+        // Loin de toute couture, rien.
+        assert!(vers_piece(DVec3::new(0.5 * c, 10.0, 0.5 * c), (1, 0)).is_none());
     }
 }

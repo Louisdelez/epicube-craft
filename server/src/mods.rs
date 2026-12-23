@@ -1501,6 +1501,10 @@ impl Server {
     }
 }
 
+/// Les blocs de mods sont connus de tout le programme : les essais qui les changent passent l'un apres l'autre.
+#[cfg(test)]
+pub(crate) static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1543,9 +1547,6 @@ mod tests {
         srv.world.ensure((0, 0));
         (srv, rx)
     }
-
-    /// Les blocs de mods sont connus de tout le programme : ces essais passent l'un apres l'autre.
-    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn chat_lines(rx: &Receiver<ServerMsg>) -> Vec<String> {
         rx.try_iter().filter_map(|m| if let ServerMsg::Chat { text, .. } = m { Some(text) } else { None }).collect()

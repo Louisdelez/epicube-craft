@@ -18,7 +18,9 @@ pub const PLANTED: u32 = 1 << 31;
 /// 64 : lot C8, le toit voyage emballe (`cube::toit_emballer`).
 /// 65 : lot S6, les tuiles d'horizon (`ClientMsg::Horizon`, `ServerMsg::Horizon`).
 /// 66 : lot V1, les milieux de la Terre dans `ServerMsg::Toit`, et des tuiles d'horizon qui disent leur sol.
-pub const PROTOCOL_VERSION: u32 = 66;
+/// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
+/// `ClientMsg::Naitre`).
+pub const PROTOCOL_VERSION: u32 = 67;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -594,6 +596,8 @@ pub enum ClientMsg {
     Rebase,
     /// Lot S6 du plan de la Terre : les tuiles d'horizon qui manquent, les plus utiles d'abord.
     Horizon { list: Vec<crate::planete::horizon::Tuile> },
+    /// Le lieu choisi sur la carte du monde (`ServerMsg::CarteDuMonde`), latitude et longitude ; None : au hasard.
+    Naitre { lieu: Option<[f64; 2]> },
     /// Mesure du delai reseau : le serveur renvoie `t` tel quel, aussitot recu.
     Ping { t: u64 },    /// Demande un morceau d'un mod du serveur, a partir de l'octet `offset`.
     ModWant { hash: crate::mods::Hash, offset: u32 },
@@ -856,8 +860,8 @@ pub enum ServerMsg {
     /// Des motifs de fusees (cle, etoiles), pour les decrire.
     HanabiDesigns { list: Vec<(u64, Vec<u64>)> },
     /// Des colonnes de la carte ezu `id` (`x0`, `w` de large, toutes les lignes ; voir `ezu::pack`), son echelle et si
-    /// elle est figee.
-    Ezu { id: u32, scale: u8, locked: bool, x0: u8, w: u8, data: Vec<u8> },
+    /// elle est figee ; `lieu` : la latitude et la longitude de son centre, pour une carte de la Terre.
+    Ezu { id: u32, scale: u8, locked: bool, lieu: Option<[f64; 2]>, x0: u8, w: u8, data: Vec<u8> },
     /// Les marques de la carte ezu `id` (genre, x, z, rotation ; voir `ezu::mark`).
     EzuMarks { id: u32, marks: Vec<[u8; 4]> },
     /// Les garnitures maki-e que porte un joueur (`mob` faux) ou une creature : tete, torse, jambes, pieds (voir
@@ -992,7 +996,7 @@ pub enum ServerMsg {
     /// celles marquees « triche » ? La regle `extensions_agissantes`.
     ExtPolicy { actions: bool },
     /// Le carnet de route s'ouvre : les lignes deja ecrites (leur rang dans le carnet du pays, voir `carnet::ouvert`).
-    Carnet { lignes: Vec<u16> },
+    Carnet { pays: crate::terre::Terre, lignes: Vec<u16> },
     /// Une tornade prise au lasso de Pecos Bill (`usa::ciel::Tornade::grain`) : elle n'existe plus.
     TornadeDomptee { grain: u32 },
     /// Lot C4 du plan de la Terre : un cube d'un monde cubique (`cube::emballer`), en coordonnees de cubes.
@@ -1005,11 +1009,32 @@ pub enum ServerMsg {
     Toit { cx: i32, cz: i32, toit: Vec<u8>, milieux: Vec<u8> },
     /// Lot S6 du plan de la Terre : des tuiles d'horizon demandees (`planete::horizon::Donnees::deballer`).
     Horizon { list: Vec<(crate::planete::horizon::Tuile, Vec<u8>)> },
+    /// La carte du monde s'ouvre (lot J4), sur la latitude et la longitude ou l'on est ; y choisir un lieu repond par
+    /// `ClientMsg::Naitre`.
+    CarteDuMonde { ici: [f64; 2] },
+    /// Lot J7 : ou prendre soi-meme les tuiles d'horizon, en HTTP (`<url>/horizon/<niveau>/<face>/<x>/<z>`).
+    AdresseHorizon { url: String },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).
     #[serde(skip)]
     Encoded(std::sync::Arc<Vec<u8>>),
+}
+
+impl ServerMsg {
+    /// Ou se passe ce message, s'il parle d'un lieu precis : sa place, puis la vitesse et le lacet qu'il porte. Sur la
+    /// Terre, le serveur les traduit dans la grille de celui qui le recoit (`docs/plan-terre/07-jeu-et-service.md`, J1).
+    #[allow(clippy::type_complexity)]
+    pub fn lieu(&mut self) -> Option<(&mut [f64; 3], Option<&mut [f64; 3]>, Option<&mut f64>)> {
+        use ServerMsg::*;
+        Some(match self {
+            PlayerPos { pos, yaw, .. } | MobSpawn { pos, yaw, .. } | MobPos { pos, yaw, .. } => (pos, None, Some(yaw)),
+            DropSpawn { pos, vel, .. } | OrbSpawn { pos, vel, .. } | OrbMove { pos, vel, .. } | ProjSpawn { pos, vel, .. } => (pos, Some(vel), None),
+            CloudSpawn { pos, .. } | FallingSpawn { pos, .. } | Lightning { pos } | Hanabi { pos, .. } | Particles { pos, .. } | ParticlesWith { pos, .. } | PlaySound { pos, .. } | Omen { pos, .. } => (pos, None, None),
+            Play { pos: Some(pos), .. } | Hook { pos: Some(pos), .. } => (pos, None, None),
+            _ => return None,
+        })
+    }
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

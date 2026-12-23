@@ -24,6 +24,7 @@ pub(crate) struct Gani {
     /// La lave qu'il rejoint.
     goal: Option<Vec3>,
 }
+crate::coutures::suit!(Gani: goal);
 
 fn lava(world: &World, p: [i32; 3]) -> bool {
     world.get(p).is_some_and(|(b, _)| b == LAVA)

@@ -51,6 +51,7 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "difficulte", alias: "difficulty", args: &[(Arg::Difficulty, true)], help: "Change la difficulté du monde", cheat: true },
     Spec { name: "heure", alias: "time", args: &[(Arg::Time, true), (Arg::Text, false)], help: "Règle, avance ou lit l'heure : /heure midi, /heure fixer 6000, /heure ajouter 1d, /heure lire journee|temps|jour (un jour : 24 000 ticks)", cheat: true },
     Spec { name: "tp", alias: "teleport", args: &[(Arg::Place, true), (Arg::Text, false)], help: "Téléporte : /tp x y z, /tp <entité>, /tp <cibles> <entité>, /tp <cibles> x y z [lacet tangage | facing x y z]", cheat: true },
+    Spec { name: "carte", alias: "worldmap", args: &[], help: "Ouvre la carte du monde : on s'y téléporte où l'on veut sur la Terre", cheat: true },
     Spec { name: "donner", alias: "give", args: &[(Arg::Item, true), (Arg::Count, false), (Arg::Player, false)], help: "Donne des objets : /donner diamant 5, /donner @a sabre_de_fer[nom=\"Kusanagi\",enchantements={tranchant:3}] 1", cheat: true },
     Spec { name: "enchanter", alias: "enchant", args: &[(Arg::Text, true)], help: "Enchante l'objet tenu : /enchanter tranchant 3, /enchanter @a solidite", cheat: true },
     Spec { name: "xp", alias: "experience", args: &[(Arg::Count, true), (Arg::Player, false)], help: "Donne des niveaux d'expérience", cheat: true },

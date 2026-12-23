@@ -3,8 +3,8 @@ use crate::ui::Ui;
 use crate::{Input, Screen, Shell};
 use shared::blocks::t;
 
-const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
-const GREY: [f32; 4] = [0.72, 0.74, 0.8, 1.0];
+pub(crate) const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
+pub(crate) const GREY: [f32; 4] = [0.72, 0.74, 0.8, 1.0];
 
 /// Ce que le joueur vient de demander dans un menu.
 #[derive(PartialEq)]
@@ -25,16 +25,16 @@ pub enum Action {
     Replay(std::path::PathBuf),
 }
 
-struct W<'a> {
-    ui: &'a mut Ui,
-    mouse: (f32, f32),
-    click: bool,
-    down: bool,
-    s: f32,
+pub(crate) struct W<'a> {
+    pub(crate) ui: &'a mut Ui,
+    pub(crate) mouse: (f32, f32),
+    pub(crate) click: bool,
+    pub(crate) down: bool,
+    pub(crate) s: f32,
 }
 
 impl W<'_> {
-    fn over(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
+    pub(crate) fn over(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         self.mouse.0 >= x && self.mouse.0 < x + w && self.mouse.1 >= y && self.mouse.1 < y + h
     }
 
@@ -43,7 +43,7 @@ impl W<'_> {
         self.ui.text((x + (w - tw) / 2.0).floor(), (y + (h - 8.0 * self.s) / 2.0).floor(), self.s, text, color);
     }
 
-    fn button(&mut self, x: f32, y: f32, w: f32, h: f32, text: &str) -> bool {
+    pub(crate) fn button(&mut self, x: f32, y: f32, w: f32, h: f32, text: &str) -> bool {
         let hot = self.over(x, y, w, h);
         let (fill, light) = if hot {
             // Survol : plaque doree. Au repos : laque vermillon.
@@ -749,7 +749,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
     let (w, h) = (ui.w, ui.h);
     let in_game = sh.game.is_some();
     // Hors partie, derriere, le panorama du titre (`panorama.rs`, G110), dessine avec la scene.
-    if in_game {
+    if in_game && !(sh.screen == Screen::Carte && sh.game.as_ref().is_some_and(|g| g.globe.is_some())) {
         ui.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.02, 0.62]);
     }
     let blink = (sh.t * 2.0) as i32 % 2 == 0;
@@ -1151,6 +1151,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     "Extensions"
                 } else if sh.packs_page.is_some() {
                     "Packs de ressources"
+                } else if sh.terre_page.is_some() {
+                    "Données de la Terre"
                 } else if sh.tex_page {
                     "Textures"
                 } else if sh.keys_page && sh.pad_page {
@@ -1327,6 +1329,12 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 if wd.button(x, ay + bh + 26.0 * s, bw, bh, "Retour") {
                     sh.packs_page = None;
+                }
+                return action;
+            }
+            if let Some(defile) = sh.terre_page.as_mut() {
+                if crate::carte::credits(&mut wd, inp, (w, h), y0, defile) {
+                    sh.terre_page = None;
                 }
                 return action;
             }
@@ -2397,7 +2405,10 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if let Some(msg) = &sh.status {
                 wd.ui.text(x1, ry + bh + 4.0 * s, s, msg, [0.6, 1.0, 0.6, 1.0]);
             }
-            if wd.button(x, ry + bh + 18.0 * s, bw, bh, "Retour") {
+            if wd.button(x1, ry + bh + 18.0 * s, cw, bh, "Données de la Terre") {
+                sh.terre_page = Some(0);
+            }
+            if wd.button(x2, ry + bh + 18.0 * s, cw, bh, "Retour") {
                 sh.field = 0;
                 sh.screen = if sh.screen == Screen::PauseSettings { Screen::Pause } else { Screen::Title };
             }
@@ -2584,6 +2595,10 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         Screen::Relectures => {
             title(&mut wd, "Relectures", (h * 0.04).floor(), 3.0 * s);
             return relectures_page(sh, &mut wd, inp, blink, (w, h));
+        }
+        Screen::Carte => {
+            title(&mut wd, "Carte du monde", (h * 0.03).floor(), 2.0 * s);
+            crate::carte::dessiner(sh, &mut wd, inp, (w, h), (h * 0.03 + 20.0 * s).floor());
         }
         Screen::Game => {}
     }

@@ -120,7 +120,11 @@ impl Paires {
 
     /// Le portail connu le plus proche de `p` dans ce monde (le milieu de son seuil), et le pays ou il mene.
     pub(crate) fn proche(&self, terre: Terre, p: [f64; 3]) -> Option<([i32; 3], Terre)> {
-        let d = |q: &[i32; 3]| (0..3).map(|k| (q[k] as f64 - p[k]).powi(2)).sum::<f64>();
+        // Sur la Terre, a vol d'oiseau : le monde plat met loin l'une de l'autre deux faces qui se touchent.
+        let globe = shared::terre::globe(terre);
+        let vrai = |q: [f64; 3]| if globe { shared::planete::globe::monde(q.into()) } else { q.into() };
+        let ici = vrai(p);
+        let d = |q: &[i32; 3]| vrai(q.map(f64::from)).distance_squared(ici);
         self.bouts.range((terre, [i32::MIN; 3])..=(terre, [i32::MAX; 3])).map(|(_, (a, b))| (a.case(a.w / 2, 0, 0), b.terre)).min_by(|a, b| d(&a.0).total_cmp(&d(&b.0)))
     }
 
@@ -137,6 +141,7 @@ impl Paires {
 
 /// Ce que la generation met dans ce monde, chunk par chunk : pour savoir ce qui est intact.
 struct Intact {
+    globe: Globe,
     terre: Terre,
     graine: gen::Seed,
     chunks: HashMap<(i32, i32), shared::chunk::Chunk>,
@@ -163,7 +168,8 @@ impl Intact {
         let (terre, graine) = (self.terre, self.graine);
         if terre::globe(terre) {
             let k = crate::cubes::cle_de(p);
-            let c = self.cubes.entry(k).or_insert_with(|| shared::cube::generer(terre, graine, k[0], k[1], k[2]));
+            let globe = &self.globe;
+            let c = self.cubes.entry(k).or_insert_with(|| globe.as_ref().map_or(shared::cube::Cube::AIR, |s| s.cube(k[0], k[1], k[2])));
             return c.get((p[0] & 15) as usize, (p[1] & 15) as usize, (p[2] & 15) as usize).0 == b;
         }
         let c = self.chunks.entry((p[0] >> 4, p[2] >> 4)).or_insert_with(|| gen::generate(terre, graine, p[0] >> 4, p[2] >> 4));
@@ -171,15 +177,23 @@ impl Intact {
     }
 }
 
+/// La Terre de la partie, pour un passage qui y mene ou en vient.
+type Globe = Option<std::sync::Arc<dyn shared::planete::source::Source>>;
+
 /// La derniere couche pleine de ce monde en (x, z), ou celle de l'eau qui la couvre.
-fn sol_de(graine: gen::Seed, x: i32, z: i32) -> i32 {
+fn sol_de(globe: &Globe, graine: gen::Seed, x: i32, z: i32) -> i32 {
     if terre::globe(graine.terre) {
-        return shared::planete::source::source().map_or(0, |s| s.sol(x, z).0) - 1;
+        return globe.as_ref().map_or(0, |s| s.sol(x, z).0) - 1;
     }
     gen::column_pays(graine, x, z).0.max(graine.sea())
 }
 
 impl Server {
+    /// La Terre de la partie, si l'un de ces mondes l'est.
+    fn globe_de(&self, mondes: &[Terre]) -> Globe {
+        if mondes.iter().any(|t| terre::globe(*t)) { self.terre() } else { None }
+    }
+
     /// Charge les abords d'un portail, a `r` blocs : ses colonnes, ou les seuls cubes qu'il touche sur la Terre.
     fn abords(&mut self, b: &Bout, r: i32) {
         for k in b.chunks(r) {
@@ -334,9 +348,10 @@ impl Server {
     /// monde d'arrivee est actif au retour.
     pub(crate) fn jumeau(&mut self, de: &Bout, vers: Terre) -> Option<Bout> {
         let seed = self.world.graine();
+        let globe = self.globe_de(&[de.terre, vers]);
         // Sous la mer de la Terre, on n'est pas sous terre.
-        let mer = terre::globe(de.terre) && shared::planete::source::source().is_some_and(|s| s.sol(de.o[0], de.o[2]).1);
-        let sol = if terre::globe(de.terre) { sol_de(seed, de.o[0], de.o[2]) } else { gen::column_pays(seed, de.o[0], de.o[2]).0 };
+        let mer = terre::globe(de.terre) && globe.as_ref().is_some_and(|s| s.sol(de.o[0], de.o[2]).1);
+        let sol = if terre::globe(de.terre) { sol_de(&globe, seed, de.o[0], de.o[2]) } else { gen::column_pays(seed, de.o[0], de.o[2]).0 };
         let dessous = de.o[1] + de.h < sol && !mer;
         let (fond, ici) = (sol - de.o[1], *de);
         let connu = self.portails.jumeau(de).filter(|j| j.terre == vers);
@@ -349,13 +364,13 @@ impl Server {
                 return Some(j);
             }
         }
-        let mut intact = Intact { terre: vers, graine: self.world.graine(), chunks: HashMap::new(), cubes: HashMap::new() };
+        let mut intact = Intact { globe: globe.clone(), terre: vers, graine: self.world.graine(), chunks: HashMap::new(), cubes: HashMap::new() };
         // Vers la Terre et depuis elle, on arrive ailleurs, et les hauteurs n'ont plus rien de commun : sous terre, c'est
         // la profondeur que l'on garde.
         let mut de = ici;
         (de.o[0], de.o[2]) = pt::en_face(ici.terre, vers, ici.o[0], ici.o[2]);
         if terre::globe(vers) || terre::globe(ici.terre) {
-            de.o[1] = sol_de(intact.graine, de.o[0], de.o[2]) - fond;
+            de.o[1] = sol_de(&globe, intact.graine, de.o[0], de.o[2]) - fond;
         }
         // A sa place d'avant s'il y tient encore, sinon au plus pres de la case de depart.
         let place = match connu.filter(|j| self.place_libre(j, false, true, &mut intact)) {
@@ -369,7 +384,7 @@ impl Server {
 
     /// La place libre la plus proche de `de` dans le monde actif.
     fn chercher(&mut self, de: &Bout, vers: Terre, dessous: bool, intact: &mut Intact) -> Option<Bout> {
-        let graine = intact.graine;
+        let (graine, globe) = (intact.graine, intact.globe.clone());
         let mut autour: Vec<(i32, i32)> = (-RAYON..=RAYON).flat_map(|x| (-RAYON..=RAYON).map(move |z| (x, z))).filter(|(x, z)| x * x + z * z <= RAYON * RAYON).collect();
         autour.sort_by_key(|(x, z)| (x * x + z * z, *x, *z));
         let dans = |s: &Server, b: &Bout| {
@@ -379,7 +394,7 @@ impl Server {
         };
         let (bas, haut) = terre::bornes(vers).map_or((i32::MIN, i32::MAX), |(b, h)| (b + 6, h - de.h - 2));
         // D'abord sur du plat, tout pres ; sinon la ou l'on peut.
-        let plat = |b: &Bout, sol: i32| (-2..=2).all(|k| [-1, b.w / 2, b.w].iter().all(|i| (sol_de(graine, b.case(*i, 0, k)[0], b.case(*i, 0, k)[2]) - sol).abs() <= 1));
+        let plat = |b: &Bout, sol: i32| (-2..=2).all(|k| [-1, b.w / 2, b.w].iter().all(|i| (sol_de(&globe, graine, b.case(*i, 0, k)[0], b.case(*i, 0, k)[2]) - sol).abs() <= 1));
         for (passe, &(dx, dz)) in [true, false].into_iter().flat_map(|p| autour.iter().map(move |a| (p, a))) {
             if passe && (dessous || dx * dx + dz * dz > 100) {
                 continue;
@@ -387,7 +402,7 @@ impl Server {
             let mut b = Bout { terre: vers, o: [de.o[0] + dx, 0, de.o[2] + dz], ..*de };
             let m = b.case(b.w / 2, 0, 0);
             // Sous terre, a la meme hauteur ; sinon sur le sol, ou sur l'eau.
-            let sol = sol_de(graine, m[0], m[2]);
+            let sol = sol_de(&globe, graine, m[0], m[2]);
             b.o[1] = if dessous { de.o[1].min(sol - de.h - 4).max(bas) } else { sol + 1 }.min(haut);
             if passe && !plat(&b, sol) {
                 continue;
@@ -528,9 +543,9 @@ impl Server {
             let (cx, cz) = (x >> 4, z >> 4);
             if terre::globe(vers) {
                 self.world.ranger_cubes();
-                let cy = j.map_or_else(|| sol_de(self.world.graine(), x, z), |j| j.o[1]) >> 4;
+                let cy = j.map_or_else(|| sol_de(&self.globe_de(&[self.dim]), self.world.graine(), x, z), |j| j.o[1]) >> 4;
                 for k in (-4..=4).flat_map(|x| (-4..=4).flat_map(move |z| (-1..=1).map(move |y| [cx + x, cy + y, cz + z]))) {
-                    self.world.demander_cube(k);
+                    self.world.demander_cube(k, shared::fils::Urgence::Proche);
                 }
                 return self.enter(ici);
             }

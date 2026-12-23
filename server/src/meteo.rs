@@ -288,8 +288,7 @@ impl Server {
         if self.temps_terre(p).degres < 4.0 {
             return false;
         }
-        let Some(s) = shared::planete::source::source() else { return false };
-        let ne = s.cube(p[0] >> 4, p[1] >> 4, p[2] >> 4).get((p[0] & 15) as usize, (p[1] & 15) as usize, (p[2] & 15) as usize);
+        let ne = self.world.cube_genere(p.map(|v| v >> 4)).get((p[0] & 15) as usize, (p[1] & 15) as usize, (p[2] & 15) as usize);
         if ne.0 == b {
             return false;
         }
@@ -307,6 +306,10 @@ impl Server {
     /// monde vieillit (de sa troisieme heure de jeu a sa soixante-troisieme), plus la clarte de la lune x 0,25 (au plus
     /// la part du monde ; moitie moins en facile). Le temps passe dans le chunk n'est pas encore compte.
     pub(crate) fn moon_brightness(&self) -> f64 {
+        // Sur la Terre, la vraie phase de la lune.
+        if shared::terre::globe(self.dim) {
+            return (1.0 - self.ciel_terre().age().cos()) / 2.0;
+        }
         MOON_BRIGHTNESS[(self.day % 8) as usize]
     }
 
@@ -320,7 +323,7 @@ impl Server {
         // G24 : la kegare du lieu, le temps passe dans son chunk (jusqu'a 50 heures), trois quarts hors difficile.
         let here = self.world.inhabited.get(&((p.x.floor() as i32) >> 4, (p.z.floor() as i32) >> 4)).copied().unwrap_or(0) as f64;
         let mut local = (here / 3_600_000.0).clamp(0.0, 1.0) * if self.rules.difficulty == shared::rules::HARD { 1.0 } else { 0.75 };
-        local += (MOON_BRIGHTNESS[(self.day % 8) as usize] * 0.25).clamp(0.0, global);
+        local += (self.moon_brightness() * 0.25).clamp(0.0, global);
         if self.rules.difficulty == shared::rules::EASY {
             local *= 0.5;
         }

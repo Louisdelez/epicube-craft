@@ -239,6 +239,8 @@ pub static NATIONS: &[Nation] = &[
         pret: true,
         // Fujiyoshida, au pied du mont Fuji.
         foyer: (35.4600, 138.8000),
+        // Le pays d'origine porte aussi les betes du reste du monde, qu'on ne croise que sur la Terre.
+        betes: &[(crate::planete::faune::DEBUT, crate::planete::faune::BETES)],
         ..VIERGE
     },
     crate::usa::NATION,
@@ -351,16 +353,29 @@ pub fn tirer(graine: i64, pays: &[Terre]) -> Terre {
 /// Le fichier de la partie ou s'ecrit le mot de son pays de depart.
 pub const PAYS_DEPART: &str = "pays_depart";
 
+/// Le mot de la Terre a 1:1 : on peut y commencer une partie, mais le hasard ne la tire pas.
+pub const MOT_GLOBE: &str = "terre";
+/// Le fichier d'une partie ou chacun choisit sur la carte du monde ou il nait (lot J4) ; sans lui, au hasard.
+pub const NAISSANCE_CHOISIE: &str = "naissance_choisie";
+
+/// Le mot de ce monde de depart.
+pub fn mot_depart(d: Terre) -> Option<&'static str> {
+    if d == GLOBE { Some(MOT_GLOBE) } else { nation(d).map(|n| n.mot) }
+}
+
 /// Le pays de depart que demande ce mot (« japon », « usa ») ; None : au hasard.
 pub fn depart(mot: &str) -> Option<Terre> {
     let mot = mot.trim().to_lowercase();
+    if mot == MOT_GLOBE {
+        return Some(GLOBE);
+    }
     NATIONS.iter().find(|n| n.mot == mot).map(|n| n.terre)
 }
 
 /// Le pays ou nait une partie de graine `graine` quand le joueur a demande `choix`.
 pub fn naissance(graine: i64, choix: Option<Terre>) -> Terre {
     let prets: Vec<Terre> = NATIONS.iter().filter(|n| n.pret).map(|n| n.terre).collect();
-    choix.filter(|d| nation(*d).is_some()).unwrap_or_else(|| tirer(graine, &prets))
+    choix.filter(|d| mot_depart(*d).is_some()).unwrap_or_else(|| tirer(graine, &prets))
 }
 
 /// Un monde ajoute par un pays ou un mod.

@@ -98,7 +98,7 @@ impl Server {
         }
         let (pos, dim, ghost) = (c.pos, c.dim, c.mode == rules::SPECTATOR);
         for (oid, o) in &self.clients {
-            if *oid != id && o.ready && o.dim == dim && voice::hears(pos, o.pos) && (!ghost || o.mode == rules::SPECTATOR) {
+            if *oid != id && o.ready && o.dim == dim && voice::hears(o.chez_lui(Vec3::from(pos)).to_array(), o.pos) && (!ghost || o.mode == rules::SPECTATOR) {
                 o.send(ServerMsg::Voice { id, data: data.clone() });
             }
         }
@@ -283,6 +283,7 @@ impl Server {
                 self.cmd_time(args, avance)
             }
             "tp" => self.cmd_tp(id, args),
+            "carte" => self.ouvrir_la_carte(id).map(|_| String::new()),
             "donner" => self.cmd_give(id, args),
             "enchanter" => self.cmd_enchant(id, args),
             "xp" => {

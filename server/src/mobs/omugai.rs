@@ -68,6 +68,7 @@ pub(crate) struct Omugai {
     seen_hp: f64,
     want: Vec3,
 }
+crate::coutures::suit!(Omugai: heading, want);
 
 impl Default for Omugai {
     fn default() -> Self {
