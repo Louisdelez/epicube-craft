@@ -110,17 +110,23 @@ pub fn de(e: Espece) -> Caractere {
         AUTOMATE => Caractere { recul: 11.0, ..CALME },
         MARTEAU_VAPEUR => Caractere { recul: 13.0, ..CALME },
         PYGARGUE => Caractere { chasse: &[SILURE, PERCHE_NOIRE, SAUMON_DES_LACS], ..CALME },
-        e => crate::planete::faune::de(e),
+        // Les betes sauvages des autres pays et de la Terre ont leur caractere a elles.
+        e => crate::suisse::faune::de(e).unwrap_or_else(|| crate::planete::faune::de(e)),
     }
 }
 
 /// Celles que le serveur mene a sa facon : qui nagent, qui volent.
 pub fn nageuse(e: Espece) -> bool {
-    matches!(e, CASTOR | ALLIGATOR | TORTUE_HAPPEUSE | HOMARD | CRABE_BLEU | LOUTRE | OTARIE | LAMANTIN | BALEINE | BALEINE_BLANCHE) || crate::planete::faune::nageuse(e)
+    matches!(e, CASTOR | ALLIGATOR | TORTUE_HAPPEUSE | HOMARD | CRABE_BLEU | LOUTRE | OTARIE | LAMANTIN | BALEINE | BALEINE_BLANCHE) || crate::planete::faune::nageuse(e) || crate::suisse::faune::nageuse(e)
 }
 
 pub fn volante(e: Espece) -> bool {
-    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || e == crate::planete::faune::ARA
+    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || e == crate::planete::faune::ARA || crate::suisse::faune::volante(e)
+}
+
+/// Celles qui vont de fleur en fleur, comme le colibri.
+pub fn butineuse(e: Espece) -> bool {
+    e == COLIBRI || crate::suisse::faune::butineuse(e)
 }
 
 /// Une creature de legende (V16 a V19) : sa conduite est dans `server::mobs::legendes`.
@@ -135,7 +141,7 @@ pub fn boss(e: Espece) -> bool {
 
 /// Les poissons : ils vont comme le saba ou le sake.
 pub fn poisson(e: Espece) -> bool {
-    matches!(e, SILURE | PERCHE_NOIRE | SAUMON_DES_LACS)
+    matches!(e, SILURE | PERCHE_NOIRE | SAUMON_DES_LACS) || crate::suisse::faune::poisson(e)
 }
 
 /// Une bete sauvage : elle ne mange que ce que dit sa fiche, et a ses gestes a elle.
@@ -162,7 +168,7 @@ pub fn climat(e: Espece) -> Option<((f32, f32), (f32, f32))> {
         ALLIGATOR | LAMANTIN => ((0.7, 2.0), (0.4, 1.0)),
         CASTOR => ((-0.1, 0.9), (0.3, 1.0)),
         LUCIOLE | MONARQUE => ((0.4, 1.2), (0.3, 1.0)),
-        _ => return None,
+        _ => return crate::suisse::faune::climat(e),
     })
 }
 

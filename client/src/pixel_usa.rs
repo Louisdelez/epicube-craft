@@ -408,6 +408,7 @@ fn bloc(b: u32, f: Tile) -> Option<Art> {
     if f >= n.textures as Tile {
         return None;
     }
+    if let Some(a) = crate::pixel_suisse_eaux::bloc(b, f) { return Some(a); }
     if let Some(a) = crate::pixel_suisse_terre::bloc(b, f).or_else(|| crate::pixel_usa_terre::bloc(b, f)).or_else(|| crate::pixel_usa_gens::bloc(b, f)).or_else(|| crate::pixel_usa_legende::bloc(b, f)).or_else(|| crate::pixel_suisse_objets::bloc(b, f)) {
         return Some(a);
     }

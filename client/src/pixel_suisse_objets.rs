@@ -86,6 +86,8 @@ pub(crate) fn bloc(b: u32, f: Tile) -> Option<Art> {
         // La borne : du granit, une croix gravee sur le dessus, un chiffre sur les cotes.
         (ap::BORNE, 0) => sur(granit(graine), &["", "", "", "", "", ".......ss", ".......ss", "....ssssssss", "....ssssssss", ".......ss", ".......ss"]),
         (ap::BORNE, _) => sur(granit(graine), &["", "", "", "....ssssssss", "....sSSSSSSs", "", "......sss", ".....s...s", ".........s", "........s", ".......s", "......s", ".....sssss", "", "....sSSSSSSs", "....ssssssss"]),
+        // Le ratelier paravalanche (A13) : des poutres de melèze gris, en grille, et le fer des attaches.
+        (ap::RATELIER, _) => image(&["..kk........kk..", ".kssk......kssk.", "sSSSSSSSSSSSSSSs", "ssssssssssssssss", ".kssk......kssk.", ".kssk......kssk.", "sSSSSSSSSSSSSSSs", "ssssssssssssssss", ".kssk......kssk.", ".kssk......kssk.", "sSSSSSSSSSSSSSSs", "ssssssssssssssss", ".kssk......kssk.", ".kssk......kssk.", ".kgsk......kgsk.", ".kssk......kssk."], &[('k', 0x3A3630), ('s', 0x7A6E5E), ('S', 0xA49884), ('g', 0x6E7680)]),
         _ => return None,
     })
 }
@@ -109,6 +111,12 @@ pub(crate) fn objet(id: u32) -> Option<Art> {
         ap::CRAMPONS => i(&["", "", "...nnnnnnnnn", "..nccccccccn", "..nbbbbbbbbn", "..kgggggggggk", "..klllllllllk", "..kgkgkgkgkgk", "..l.l.l.l.l.l", "..g.g.g.g.g.g"]),
         ap::CORDE => i(&["", "....rrrrrr", "...rRRRRRRr", "..rRrrrrrrRr", "..rR.rRRr.Rr", "..rR.r..r.Rr", "..rR.rRRr.Rr", "..rRrrrrrrRr", "...rRRRRRRr", "....rrrrrr.r", "...........Rr", "............r"]),
         ap::PITON => i(&["", "....kkkkk", "...kLlllgk", "...kl...gk", "...kl...gk", "...kggggk", ".....klk", ".....klk", "....kklkk", ".....klk", ".....klgk", ".....kggk", ".....kgk", "......k"]),
+        // Les raquettes (M9) : un cadre de frene courbe, un treillis de corde, la bride de cuir.
+        ap::RAQUETTES => i(&["", ".....nnnn", "....nEEEEn", "...nEnEnEEn", "...nnEnEnEn", "...nEbbbbEn", "...nEbnnbEn", "...nnEnEnEn", "...nEnEnEEn", "....nEEEEn", ".....nnnn", "......nn", ".......n"]),
+        // Les skis : deux lattes de frene, releves au bout, et les fixations.
+        ap::SKIS => i(&["...cc......cc", "..cn......cn", "..cn......cn", "..cn......cn", "..cn......cn", "..cn......cn", ".kgk.....kgk", ".kgk.....kgk", "..cn......cn", "..cn......cn", "..cn......cn", "..cn......cn", "..cn......cn", "..cn......cn", "..bb......bb"]),
+        // La luge : le plateau de lattes, les patins releves et la corde.
+        ap::LUGE => i(&["", "", "", "...........E", "..........E", "..cccccccccE", "..nnnnnnnnnc", "..cccccccccc", "..b..b..b..bn", "..b..b..b...bn", ".kggggggggggggk", "..kkkkkkkkkkkk"]),
         ap::COR_DES_ALPES => i(&["..............yy", ".............nyn", "............nn", "...........nb", "..........nb", ".........nb", "........nb", ".......nb", ".....nnnb", "...nnccnb", "..ncccnnb", "..ncbcnb", "...nnnb"]),
         _ => return None,
     })

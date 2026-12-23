@@ -45,6 +45,9 @@ fn boites_de(b: B, haut: bool, etat: u8) -> Vec<Morceau> {
     if let Some(v) = crate::suisse::fromage::boites(b, etat) {
         return v;
     }
+    if let Some(v) = crate::suisse::foin::boites(b) {
+        return v;
+    }
     let mut v: Vec<Morceau> = Vec::new();
     match b {
         FAUTEUIL_BASCULE => {

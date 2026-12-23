@@ -18,6 +18,7 @@ mod bateau;
 mod blessure;
 mod champs;
 mod fromage;
+mod suisse_glace;
 mod chat;
 mod chaudron;
 mod chute;
@@ -80,6 +81,7 @@ mod kumiki;
 mod kensa;
 mod ashiba;
 mod kubi;
+mod suisse_alpage;
 mod epreuve;
 mod fiche;
 mod contenu;
@@ -118,6 +120,7 @@ mod nouka;
 mod sommeil;
 mod sim;
 mod tempete;
+mod avalanches;
 mod verger;
 mod village;
 mod yomi;
@@ -1114,6 +1117,8 @@ struct Server {
     weather: meteo::Weather,
     /// La meteo des autres pays (celle du monde actif est `weather`, voir `enter`).
     ciels: std::collections::BTreeMap<Terre, meteo::Weather>,
+    /// Les avalanches en cours du monde actif (voir `avalanches`).
+    coulees: HashMap<u32, avalanches::Coulee>,
     /// Les erables entailles : jusqu'a quel tick ils ne donnent plus de seve (voir `verger`).
     seve: HashMap<(Terre, i32, i32), u64>,
     /// La meteo change toute seule (regle de jeu).
@@ -1128,6 +1133,8 @@ struct Server {
     pub(crate) vie: vie::Vie,
     /// Les automates en mouvement, les cors qui ont sonne (voir `horlogerie`, `cordee`).
     pub(crate) atelier: horlogerie::Atelier,
+    /// Les troupeaux de Suisse et le foin donne a la main (voir `suisse_alpage`).
+    pub(crate) alpage: suisse_alpage::Alpage,
     /// Ce qui se passe dans les villes d'Amerique pres des joueurs (voir `commune`, `fetes`, `contes`, `jeux`).
     pub(crate) ambiances: Vec<commune::Ambiance>,
     pub(crate) airs: Vec<fetes::EnCours>,
@@ -1418,6 +1425,7 @@ impl Server {
             day: world.day,
             weather: world.weather,
             ciels: Default::default(),
+            coulees: Default::default(),
             seve: Default::default(),
             weather_cycle: true,
             naissance,
@@ -1425,6 +1433,7 @@ impl Server {
             portails: portail::Paires::lire(&save_dir),
             vie: vie::Vie::lire(&save_dir),
             atelier: Default::default(),
+            alpage: Default::default(),
             ambiances: Vec::new(),
             airs: Vec::new(),
             portes: Vec::new(),
@@ -3060,6 +3069,13 @@ impl Server {
                 _ => {}
             }
             self.enter(dim);
+            // Dans le parc d'un pays, les arbres ne se coupent pas (voir `pays::Vivant::parc`).
+            if let ClientMsg::Dig { pos } = &msg {
+                if self.coupe_interdite(*pos) {
+                    self.info(id, crate::pays::PARC);
+                    return;
+                }
+            }
         }
         match msg {
             ClientMsg::Hello { version, name, view, account, platform } => {
@@ -3938,6 +3954,10 @@ impl Server {
                     self.step_on_eggs(feet, fell, true);
                 }
             }
+        }
+        // Un pont de neige sous les pieds cede (voir `suisse_glace`).
+        if on_ground {
+            self.pont_de_neige(id, pos);
         }
         let under_block = self.world.get([feet[0], (pos[1] - 0.2).floor() as i32, feet[2]]).map_or(AIR, |x| x.0);
         // Une pointe de concretion dressee sous les pieds (PointedDripstoneBlock.fallOn).
@@ -4979,6 +4999,7 @@ impl Server {
                 won = shared::haniwa::drops(art, self.dig_tool, self.dig_ench.level(shared::ench::SILK_TOUCH) > 0);
             }
             loot.extend(won);
+            loot.extend(self.herbe_suisse(pos, b));
         }
         // La glace cassee sans Toucher de soie laisse de l'eau, si quelque chose la portait.
         if harvest && b == blocks::ICE && m == 0 && self.dig_ench.level(shared::ench::SILK_TOUCH) == 0 {
@@ -5107,7 +5128,7 @@ impl Server {
         }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
-        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CANOE_LAQUE | shared::mobs::MONTGOLFIERE | shared::mobs::CHARIOT)))) {
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CANOE_LAQUE | shared::mobs::LUGE | shared::mobs::MONTGOLFIERE | shared::mobs::CHARIOT)))) {
             self.place_boat(id);
             return true;
         }
@@ -7967,6 +7988,7 @@ impl Server {
         self.tick_leashes();
         crate::chrono::mark("tick_leashes");
         self.tick_attelages();
+        self.tick_alpage();
         self.tick_mobs();
         crate::chrono::mark("tick_mobs");
         self.place_attelages();
@@ -7999,6 +8021,8 @@ impl Server {
         crate::chrono::mark("tick_funki");
         self.tick_tempetes();
         crate::chrono::mark("tick_tempetes");
+        self.tick_avalanches();
+        crate::chrono::mark("tick_avalanches");
         self.tick_raids();
         crate::chrono::mark("tick_raids");
         self.tick_charges();

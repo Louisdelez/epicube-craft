@@ -10,18 +10,33 @@ use crate::util::{hash, Rng};
 use crate::woods::LEAF_WILD;
 use std::collections::HashMap;
 
+pub mod avalanches;
+pub mod ciel;
 pub mod contrees;
 pub mod croisees;
 pub mod metiers;
 pub mod mines;
 pub mod regions;
 pub mod relief;
+pub mod ski;
 pub mod villages;
 pub mod betes;
+pub mod faune;
 pub mod cultures;
 pub mod fromage;
 pub mod horlogerie;
 pub mod montagne;
+// Etape 3, alpage : les vignes et les vergers, le bisse, le foin, l'alpage (B2, B3, B5).
+pub mod alpage;
+pub mod bisse;
+pub mod foin;
+pub mod vergers;
+// Etape 3, eaux et glaces (A6 a A10).
+pub mod eaux;
+pub mod glaciers;
+pub mod grottes;
+pub mod merveilles;
+pub mod plantes;
 
 pub use contrees::{COLLINES_CULTIVEES, CONTREES};
 
@@ -45,11 +60,8 @@ pub const NATION: Nation = Nation {
         arbres: |p| contrees::terrain(p).arbres,
         habitant: crate::mobs::VILLAGER,
         villages: Some(&villages::URBANISME),
-        lieux: || villages::SORTES.iter().map(|s| s.mot()).collect(),
-        chercher: |seed, mot, x, z| {
-            let s = villages::SORTES.iter().find(|s| s.mot() == mot)?;
-            Some((s.nom, crate::villages::chercher_sorte(seed, x, z, 12_800, |v| std::ptr::eq(v, s))))
-        },
+        lieux,
+        chercher,
         village: crate::villages::chercher,
         boites: crate::villages::boites,
         betes: crate::villages::habitants,
@@ -63,20 +75,44 @@ pub const NATION: Nation = Nation {
         horlogerie::recettes(v);
         montagne::recettes(v);
         croisees::recettes(v);
+        ski::recettes(v);
+        vergers::recettes(v);
+        bisse::recettes(v);
+        foin::recettes(v);
+        alpage::recettes(v);
     },
-    // Les betes de ferme (B4) et les creatures de la nuit (B11), chacune dans sa tranche ; le fromage et les champs
+    // Les betes de ferme et les chiens (B4, B6), les creatures de la nuit (B11) et les betes sauvages (B7 a B10),
+    // chacune dans sa tranche ; le fromage et les champs
     // ont leurs recettes (M5, B1), l'horlogerie (M6) et la montagne (M8) aussi.
-    betes: &[(betes::NUITS_DEBUT, betes::NUITS), (betes::FERME, betes::BETES_DE_FERME)],
+    betes: &[(betes::NUITS_DEBUT, betes::NUITS), (betes::FERME, betes::BETES_DE_FERME), (faune::FAUNE, faune::SAUVAGES)],
     ferme: Some(&betes::FERME_SUISSE),
-    cuit: fromage::cuit,
+    cuit: |id| fromage::cuit(id).or_else(|| vergers::cuit(id)),
+    ciel: Some(&crate::ciel::Ciel { temps: ciel::temps, tornades: ciel::tornades, geyser: ciel::geyser, teintes: &ciel::TEINTES, avalanches: true }),
     // Etape 2 : on peut y vivre, elle entre au tirage du pays de depart.
     pret: true,
     ..VIERGE
 };
 
+/// Les lieux que `/sagasu` trouve ici : les villages, les merveilles, les grottes.
+fn lieux() -> Vec<String> {
+    let villes = villages::SORTES.iter().map(|s| s.mot().to_string());
+    villes.chain(merveilles::SORTES.iter().map(|m| m.mot().to_string())).chain(grottes::SORTES.iter().map(|g| g.mot().to_string())).collect()
+}
+
+fn chercher(seed: Seed, mot: &str, x: i32, z: i32) -> Option<(&'static str, Option<[i32; 3]>)> {
+    if let Some(m) = merveilles::SORTES.into_iter().find(|m| m.mot() == mot) {
+        return Some((m.nom(), merveilles::chercher(seed, m, x, z)));
+    }
+    if let Some(g) = grottes::SORTES.into_iter().find(|g| g.mot() == mot) {
+        return Some((g.nom(), grottes::chercher(seed, g, x, z, 6400)));
+    }
+    let s = villages::SORTES.iter().find(|s| s.mot() == mot)?;
+    Some((s.nom, crate::villages::chercher_sorte(seed, x, z, 12_800, |v| std::ptr::eq(v, s))))
+}
+
 /// Le sol d'une colonne et sa contree.
 pub fn colonne(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
-    let c = relief::colonne(seed, x, z);
+    let c = eaux::colonne(seed, x, z);
     (c.h, contrees::contree(seed, x, z, &c))
 }
 
@@ -157,7 +193,7 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut chemins = [[false; 16]; 16];
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z) = (x0 + lx as i32, z0 + lz as i32);
-        let col = relief::colonne(seed, x, z);
+        let col = eaux::colonne(seed, x, z);
         let p = contrees::contree(seed, x, z, &col);
         (hs[lz][lx], pays[lz][lx], lits[lz][lx], eaux[lz][lx], regions[lz][lx]) = (col.h, p, col.riviere, col.eau, col.lieu.region);
         chemins[lz][lx] = col.trait_ == relief::Trait::Chemin;
@@ -235,19 +271,26 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
             }
         }
     }
+    glaciers::poser(&mut c, seed, cx, cz, &hs, &pays, &autour);
     // Le terrain epouse les villages avant que rien n'y pousse.
     for v in &bourgs {
         crate::villages::barbe(&mut c, v, cx, cz, mer, &mut hs);
     }
     mines::poser(&mut c, seed, cx, cz, &hs, &regions);
+    grottes::poser(&mut c, seed, cx, cz, &hs, &regions);
     plantes(&mut c, seed, x0, z0, &hs, &pays, &chemins, &bourgs);
-    // Les arbres, ceux des colonnes voisines compris ; jamais sur le chemin.
+    plantes::poser(&mut c, seed, x0, z0, &hs, &pays, &chemins);
+    // Les arbres, ceux des colonnes voisines compris ; jamais sur le chemin, ni dans un couloir d'avalanche (A13).
+    let couloirs = avalanches::couloirs_dans(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
     for z in z0 - LOIN..z0 + 16 + LOIN {
         for x in x0 - LOIN..x0 + 16 + LOIN {
-            if bourgs.iter().any(|v| v.tient(x, z, 8)) {
+            if bourgs.iter().any(|v| v.tient(x, z, 8)) || avalanches::dans(&couloirs, x, z) {
                 continue;
             }
             let Some(kind) = arbre(&autour, x, z) else { continue };
+            if !plantes::pousse(seed, x, z) {
+                continue;
+            }
             if (z - z0).clamp(0, 15) == z - z0 && (x - x0).clamp(0, 15) == x - x0 && chemins[(z - z0) as usize][(x - x0) as usize] {
                 continue;
             }
@@ -475,6 +518,28 @@ mod tests {
         assert!(bas > 20 && bas_blanc == 0, "{bas_blanc} blancs sur {bas} en bas");
     }
 
+    /// A14 : par temps clair, du Plateau, on voit les cimes : une cime ou un glacier au bout d'une ligne de vue que nul
+    /// relief ne coupe, a mille cinq cents blocs au plus. La plus proche est a onze cents blocs.
+    #[test]
+    fn les_cimes_se_voient_du_plateau() {
+        let seed = terre::graine(Seed::current(7), SUISSE);
+        let vue = |x: i32| {
+            let hs: Vec<(i32, Pays)> = (0..3000).step_by(8).map(|z| colonne(seed, x, z)).collect();
+            (0..hs.len()).step_by(4).filter(|i| regions::lieu(seed, x, *i as i32 * 8).region == regions::Region::Plateau).any(|i| {
+                let oeil = hs[i].0 as f64 + 2.0;
+                let mut pente = f64::MIN;
+                (i + 1..hs.len().min(i + 188)).any(|j| {
+                    let p = (hs[j].0 as f64 + 1.0 - oeil) / (j - i) as f64;
+                    let libre = p > pente;
+                    pente = pente.max(p);
+                    libre && matches!(hs[j].1, contrees::CIMES | contrees::GRAND_GLACIER)
+                })
+            })
+        };
+        let vues = (-2048..=2048).step_by(256).filter(|x| vue(*x)).count();
+        assert!(vues >= 6, "{vues} lignes de vue sur 17");
+    }
+
     /// Pour les photos en jeu (A3) : un endroit de chaque contree pres du depart, et le premier bourg, pour la graine
     /// 7. `cargo test -p shared -- --ignored ou_photographier --nocapture`.
     #[test]
@@ -497,6 +562,51 @@ mod tests {
                 Some((x, z, h)) => println!("contree {} {x} {z} {h}", c.mot),
                 None => println!("absente {}", c.mot),
             }
+        }
+    }
+
+    /// Pour les photos de l'etape 3 : les merveilles, les grottes, la harde, un couloir d'avalanche, et les jours de
+    /// chaque temps. `cargo test -p shared -- --ignored ou_photographier_la_montagne --nocapture`.
+    #[test]
+    #[ignore]
+    fn ou_photographier_la_montagne() {
+        let seed = terre::graine(Seed::current(7), SUISSE);
+        for m in merveilles::SORTES {
+            println!("{} {:?}", m.mot(), merveilles::chercher(seed, m, 0, 0));
+        }
+        for g in grottes::SORTES {
+            println!("{} {:?}", g.mot(), grottes::chercher(seed, g, 0, 0, 6400));
+        }
+        println!("harde {:?} parc {:?}", faune::harde(seed), faune::parc(seed));
+        for t in eaux::autour(seed, -600, 2000, 600, 2900).iter().filter(|t| t.glacier).take(3) {
+            println!("torrent front {:?} bout {:?} lac {:?}", t.front(), t.bout(), t.lac.is_some());
+        }
+        let mut c = avalanches::couloirs_dans(seed, -1200, 2000, 1200, 2800);
+        c.sort_by_key(|c| std::cmp::Reverse(c.points.len()));
+        for c in c.iter().take(4) {
+            let jours: Vec<_> = (0..12).filter_map(|j| avalanches::depart(c, j).map(|t| (j, (t * 24_000.0) as i32))).collect();
+            println!("couloir de {:?} a {:?} long {} departs {jours:?}", c.points[0], c.point(c.longueur()), c.longueur());
+        }
+        for j in 0..8 {
+            let t = |p, h| ciel::temps(p, false, false, false, h, j);
+            println!("jour {j} mer {} bise {} orage {} embrase {}", t(contrees::COLLINES_CULTIVEES, 0.08).mer, t(contrees::COLLINES_CULTIVEES, 0.2).bise, t(contrees::CIMES, 0.42).orage, t(contrees::CIMES, 0.5).embrase);
+        }
+    }
+
+    /// Combien coute un chunk, lieu par lieu (a froid, puis les voisins). `-- --ignored le_prix_des_chunks --nocapture`.
+    #[test]
+    #[ignore]
+    fn le_prix_des_chunks() {
+        let seed = terre::graine(Seed::current(7), SUISSE);
+        for (nom, x, z) in [("plateau", 0, 600), ("prealpes", 518, 1782), ("grand glacier", 263, 2488), ("cimes", -656, 2770), ("grandes vallees", 240, 3615), ("dent", 1172, 4637), ("tessin", 0, 5248)] {
+            let t = std::time::Instant::now();
+            crate::gen::generate(SUISSE, seed, x >> 4, z >> 4);
+            let premier = t.elapsed();
+            let t = std::time::Instant::now();
+            for k in 0..100 {
+                crate::gen::generate(SUISSE, seed, (x >> 4) + k % 10, (z >> 4) + 1 + k / 10);
+            }
+            println!("{nom} : le premier {} ms, puis {:.1} ms le chunk", premier.as_millis(), t.elapsed().as_secs_f64() * 10.0);
         }
     }
 }

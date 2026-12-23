@@ -48,6 +48,7 @@ impl Server {
                 self.sonner_du_cor(id);
                 true
             }
+            ap::FAUX => target.is_some_and(|(p, _)| self.in_reach(id, p) && self.faucher(id, p)),
             _ => false,
         }
     }
@@ -153,6 +154,7 @@ impl Server {
             let d = p - ici;
             self.info(id, &format!("Vous répondez au cor, à {:.0} blocs {}", d.length(), mt::direction(d.x, d.z)));
         }
+        self.cor_appelle_le_troupeau(id, ici);
         self.atelier.cors.retain(|x| x.1 != id);
         self.atelier.cors.push((ici, id, tick + mt::APPEL));
     }

@@ -75,6 +75,9 @@ pub fn rend(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Vec<Stack> {
     if let Some(v) = crate::suisse::fromage::rend(b, m) {
         return v;
     }
+    if let Some(v) = crate::suisse::foin::rend(b) {
+        return v;
+    }
     if let Some(v) = super::plantes::rend(b, m, rng, fortune) {
         return v;
     }

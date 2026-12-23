@@ -37,6 +37,8 @@ pub(crate) struct Faune {
     pub(super) but: Option<(Vec3, i32)>,
     /// Les PV du tour d'avant.
     pub(super) vie: f64,
+    /// Un chien a sa tache (voir `suisse_faune`) : tant que ce n'est pas nul, il ne suit pas son maitre.
+    pub(crate) mene: i32,
     pub(super) coup: i32,
     /// Ce que le raton a pris, et depuis quand.
     pub(crate) vol: Option<Stack>,
@@ -159,6 +161,7 @@ impl crate::tour::Tour<'_> {
         f.coup -= 1;
         f.repue -= 1;
         f.reste -= 1;
+        f.mene -= 1;
         if f.reste <= 0 && f.geste != geste::PLANE {
             f.geste = 0;
         }
@@ -282,6 +285,10 @@ impl crate::tour::Tour<'_> {
         let immobile = Some((Vec3::ZERO, None));
         self.humeur(m, pres, voisines, day);
         let son = |s: &mut Self, m: &Mob, k: u8| s.sound(cell(m.pos), shared::proto::sound::BETE, k);
+        // Les betes des autres pays ont leurs facons a elles.
+        if let Some(w) = self.faune_suisse(m, players, voisines, speed, paths, acts) {
+            return Some(w);
+        }
         match m.skin {
             OPOSSUM => {
                 if m.am.faune.geste == geste::COUCHE {
@@ -669,7 +676,7 @@ impl crate::tour::Tour<'_> {
                     Vec3::new(cap.x * 1.6 + bat * 0.8, (sol + 2.2 + (t * 0.5 + phase).sin() * 1.2 - m.pos.y).clamp(-1.0, 1.0) + (t * 5.0 + phase).sin() * 0.8, cap.z * 1.6 + bat.cos() * 0.5)
                 }
             }
-            COLIBRI => self.colibri(m, sol),
+            _ if carac::butineuse(m.skin) => self.colibri(m, sol),
             _ => self.plane(m, voisines, sol, acts),
         };
         // Qui approche les fait partir.

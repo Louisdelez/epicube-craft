@@ -90,7 +90,7 @@ pub const SPAWN_CHUNK_RADIUS: usize = 58;
 pub const SPREAD_VINES: usize = 59;
 /// Epicube : les extensions des joueurs peuvent agir et tricher (`docs/plan-extensions.md`, vague 5).
 pub const CLIENT_EXTENSION_ACTIONS: usize = 60;
-/// Epicube : les tornades d'Amerique cassent aussi ce que les joueurs batissent (`docs/plan-usa/03-terre.md`).
+/// Epicube : les tornades d'Amerique et les avalanches de Suisse cassent aussi ce que les joueurs batissent (`docs/plan-usa/03-terre.md`, `docs/plan-suisse/02-terre.md`).
 pub const TEMPETES: usize = 61;
 /// Epicube : les minutes d'un jour du jeu ; 1440, le temps reel (`docs/plan-terre/06-interieur-ciel.md`, lot K5).
 pub const DUREE_DU_JOUR: usize = 62;
@@ -158,7 +158,7 @@ pub const DEFS: [Def; COUNT] = [
     n("rayon_des_chunks_d_apparition", "spawn_chunk_radius", 2, 0, 32, "Chunks gardes charges autour du point d'apparition"),
     b("pousse_lianes", "spread_vines", true, "Les lianes tsuta s'etendent d'elles-memes"),
     b("extensions_agissantes", "client_extension_actions", true, "Les extensions des joueurs peuvent agir (trier, poser, pecher...) et celles qui trichent marchent"),
-    b("tempetes_destructrices", "destructive_storms", false, "Les tornades d'Amerique cassent aussi ce que les joueurs batissent"),
+    b("tempetes_destructrices", "destructive_storms", false, "Les tornades d'Amerique et les avalanches de Suisse cassent aussi ce que les joueurs batissent"),
     n("duree_du_jour", "day_length_minutes", 10, 1, 1440, "Les minutes que dure un jour et une nuit (1440 : le temps reel)"),
 ];
 

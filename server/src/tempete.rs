@@ -48,6 +48,42 @@ impl Server {
             }
         }
         self.grand_geyser(&ici);
+        if self.tick % 20 == 0 {
+            self.vents_et_orages(&ici);
+        }
+    }
+
+    /// Le foehn fait fondre la neige, la bise gele l'eau au bord des quais, l'orage de montagne frappe les aretes.
+    /// Chaque joueur, une fois par seconde, autour de lui.
+    fn vents_et_orages(&mut self, ici: &[(u32, Vec3)]) {
+        for (_, p) in ici {
+            let (px, pz) = (p.x.floor() as i32, p.z.floor() as i32);
+            let t = self.temps_en(px, p.y.floor() as i32, pz);
+            if t.foehn < 0.5 && t.bise < 0.5 && t.orage < 0.5 {
+                continue;
+            }
+            for _ in 0..12 {
+                let (x, z) = (px + self.rng.range(-32, 33), pz + self.rng.range(-32, 33));
+                let Some(top) = self.top_solid_any(x, z) else { continue };
+                let haut = self.world.get([x, top, z]);
+                if t.foehn > 0.5 && haut.is_some_and(|(b, _)| b == SNOW_LAYER) {
+                    self.world.set([x, top, z], AIR, 0);
+                } else if t.bise > 0.5 && haut == Some((WATER, 0)) && !self.block_lit([x, top, z], 10) {
+                    let quai = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], top, z + d[1]]).is_some_and(|(b, _)| b != WATER && b != ICE));
+                    if quai {
+                        self.world.set([x, top, z], ICE, 0);
+                    }
+                }
+            }
+            // Une fois toutes les dix secondes en moyenne sous l'orage, sur le point le plus haut alentour.
+            if t.orage > 0.6 && self.rng.range(0, 10) == 0 {
+                let (x, z) = (px + self.rng.range(-40, 41), pz + self.rng.range(-40, 41));
+                if let Some(top) = self.top_solid_any(x, z) {
+                    let cible = self.lightning_target([x, top + 1, z]);
+                    self.lightning(cible);
+                }
+            }
+        }
     }
 
     /// La grele frappe qui est dehors sans rien sur la tete, et les betes sans abri.
@@ -194,7 +230,7 @@ pub(crate) fn sauvage(b: B, m: u8) -> bool {
 }
 
 /// Ce que la regle `tempetes_destructrices` lui donne en plus : ce qui n'est ni de la pierre ni du metal.
-fn fragile(b: B) -> bool {
+pub(crate) fn fragile(b: B) -> bool {
     shared::props::props(b).is_some_and(|p| (0.0..=2.0).contains(&p.hardness)) && !blocks::is_chest(b) && b != AIR && b != WATER && b != LAVA && blocks::solid(b, 0)
 }
 

@@ -54,6 +54,7 @@ pub(crate) mod gyoshonin;
 pub(crate) mod amerique;
 pub(crate) mod suisse_ferme;
 pub(crate) mod suisse_nuits;
+pub(crate) mod suisse_faune;
 pub(crate) mod faune;
 pub(crate) mod legendes;
 pub(crate) mod boss_usa;
@@ -1705,7 +1706,7 @@ impl Server {
         // Le milieu des troupeaux de bisons (voir `amerique`).
         let herds = amerique::troupeaux(&self.mobs);
         // Les betes de pays, les unes pour les autres (voir `faune`).
-        let voisines: faune::Voisines = if shared::terre::sol(self.dim).is_some() || self.mobs.iter().any(|m| faune::shown_state(m).is_some()) { self.mobs.iter().filter(|m| m.de_pays() && m.hp > 0.0).map(|m| (m.id, m.skin, m.pos, m.age < 0.0)).collect() } else { Vec::new() };
+        let voisines: faune::Voisines = if shared::terre::sol(self.dim).is_some() || self.mobs.iter().any(|m| faune::shown_state(m).is_some()) { self.mobs.iter().filter(|m| (m.de_pays() || mk::hostile(m.kind)) && m.hp > 0.0).map(|m| (m.id, m.espece(), m.pos, m.age < 0.0)).collect() } else { Vec::new() };
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
         // Coiffes d'un crane de gashadokuro : les gashadokuro les voient deux fois moins loin.
@@ -1940,8 +1941,10 @@ impl Server {
                 let elan = match m.kind {
                     mk::CANOE => 0.056,
                     mk::CANOE_LAQUE => 0.066,
+                    mk::LUGE => 0.05,
                     _ => 0.04,
                 };
+                m.ride.luge = m.kind == mk::LUGE;
                 let (fall, eject) = crate::bateau::boat_step(&ile.srv.world, &mut m.pos, &mut m.vel, &mut m.yaw, &mut m.ride, keys, elan);
                 if eject {
                     lane.acts.push(Act::Eject(m.id));
@@ -2193,7 +2196,7 @@ impl Server {
             }
             m.leap = false;
             // Les compagnons : assis, au pied de leur maitre, a la chasse (voir `compagnons`).
-            let pet = if mk::tamable(m.kind) && m.seat.is_none() { ile.pet_step(m, &scene, &players, speed, &mut lane.paths, &mut lane.acts) } else { None };
+            let pet = if mk::tamable(m.kind) && m.seat.is_none() && m.am.faune.mene <= 0 { ile.pet_step(m, &scene, &players, speed, &mut lane.paths, &mut lane.acts) } else { None };
             // Le karakuri range les coffres, ou se repose (voir `karakuri`).
             let pet = if m.kind == mk::KARAKURI && m.seat.is_none() { ile.karakuri_step(m, &players, &golem_busy, speed, &mut lane.paths) } else { pet };
             // Le villageois va a son poste, y travaille, monte de niveau (voir `village`).
@@ -2228,7 +2231,7 @@ impl Server {
             if m.dead {
                 return;
             }
-            let pet = if legende.is_some() { None } else if shared::usa::faune::sauvage(m.skin) { ile.faune_step(m, &players, &voisines, speed, day, &mut lane.paths, &mut lane.acts) } else { pet };
+            let pet = if legende.is_some() { None } else if shared::usa::faune::sauvage(m.skin) { ile.faune_step(m, &players, &voisines, speed, day, &mut lane.paths, &mut lane.acts).or(pet) } else { pet };
             // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
             let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { ile.boar_step(m, &scene, &players, speed, &mut lane.paths, &mut lane.acts) } else { pet };
             // La tama-mushi s'en va passe sa vie (voir `tamamushi`).
@@ -3588,6 +3591,8 @@ impl Server {
         self.orochi_skulls();
         let mut hits = Vec::new();
         // Chaque kesaran et le joueur qu'il aime, s'il est la : ses tirs ne le blessent pas.
+        // Les betes du parc : les tirs des joueurs ne les touchent pas (voir `pays::Vivant::parc`).
+        let au_parc: HashSet<u32> = self.mobs.iter().filter(|m| !mk::hostile(m.kind) && m.pet.owner.is_none() && self.protege(m.pos)).map(|m| m.id).collect();
         let friends: Vec<(u32, u32)> = self.mobs.iter().filter(|m| m.kind == mk::KESARAN).flat_map(|m| self.clients.keys().filter(|p| self.kesaran_spares(m, **p)).map(move |p| (m.id, *p))).collect();
         // Effets des enchantements a l'impact : feu (Flamme) et foudre (Canalisation) ; lances qui reviennent.
         let mut burn_players: Vec<u32> = Vec::new();
@@ -3958,6 +3963,10 @@ impl Server {
                             if m.kind == mk::SHADE {
                                 blinks.push((m.id, p.owner));
                                 continue;
+                            }
+                            if au_parc.contains(&m.id) && p.owner.is_some_and(|o| self.clients.contains_key(&o)) {
+                                done = true;
+                                break;
                             }
                             // Le kodama lie a son coeur arrete le tir sans rien prendre ; tire par un joueur, il tressaille.
                             if kodama::invulnerable(m) {
@@ -4732,6 +4741,11 @@ impl Server {
         if self.kazari_touch(id, mob_id, true) {
             return;
         }
+        // Dans le parc d'un pays, rien ne se chasse (voir `pays::Vivant::parc`).
+        if self.mobs.iter().any(|m| m.id == mob_id && !mk::hostile(m.kind) && m.pet.owner.is_none() && self.protege(m.pos)) {
+            self.info(id, crate::pays::PARC);
+            return;
+        }
         let now = Instant::now();
         let Some(c) = self.clients.get_mut(&id) else { return };
         // Temps ecoule depuis le coup precedent : il fixe la force de celui-ci.
@@ -4993,6 +5007,10 @@ impl Server {
         }
         // Un poisson : le seau d'eau le prend (voir `mer`).
         if self.fish_bucket_interact(id, mob_id) {
+            return;
+        }
+        // Les betes de ferme de Suisse : la sonnaille, le foin, la neige (voir `suisse_alpage`).
+        if self.alpage_interact(id, mob_id) {
             return;
         }
         // Le cerf, le yagi : le seau s'emplit de lait (voir `yagi`).

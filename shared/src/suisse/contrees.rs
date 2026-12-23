@@ -136,6 +136,7 @@ const GRAND_SYCOMORE: Forme = ailleurs(w::SYCOMORE, 1);
 const FRENE: Forme = ailleurs(w::FRENE, 0);
 const CERISIER: Forme = ailleurs(w::CERISIER, 0);
 const POMMIER: Forme = ailleurs(w::POMMIER, 0);
+const ABRICOTIER: Forme = ailleurs(w::ABRICOTIER, 0);
 
 pub static TERRAINS: [Terrain; 38] = [
     // Le Plateau.
@@ -172,7 +173,7 @@ pub static TERRAINS: [Terrain; 38] = [
     t((GRASS, GRAVEL, 2), GNEISS, (120, &[(H, 6), (AZAMI, 2), (ARMOISE, 1)]), (8, &[(PIN, 2)])),
     t(G, GNEISS, (140, &[(H, 8), (NADESHIKO, 1)]), (4, &[(NOYER, 1)])),
     t(G, GNEISS, (90, &[(H, 6), (AZAMI, 1)]), (120, &[(PIN, 10), (MELEZE, 1)])),
-    t(G, GNEISS, (160, &[(H, 12), (TANPOPO, 2)]), (80, &[(POMMIER, 4), (CERISIER, 4), (NOYER, 1)])),
+    t(G, GNEISS, (160, &[(H, 12), (TANPOPO, 2)]), (80, &[(ABRICOTIER, 6), (POMMIER, 2), (CERISIER, 2), (NOYER, 1)])),
     // Les Alpes du Sud.
     t(G, GNEISS, (160, &[(H, 12), (KIKYO, 1), (MYRTILLIER, 1)]), (130, &[(MELEZE, 12), (AROLE, 2), (EPICEA, 1)])),
     t(G, GRANIT, (120, &[(MYRTILLIER, 4), (RHODODENDRON, 3), (H, 4)]), (150, &[(AROLE, 10), (MELEZE, 4)])),
@@ -365,6 +366,23 @@ pub fn roche_a(p: Pays, fond: i32) -> Option<B> {
 }
 
 /// La musique d'une contree : celle du paysage qui lui ressemble le plus (les noms d'`audio::region_music`).
+/// La musique d'une region (A14) : un dossier par region, puis celui du bourg quand on y est. Tant qu'il est vide, la
+/// musique de la contree joue (voir `musique`).
+pub fn theme(seed: Seed, x: i32, z: i32) -> &'static str {
+    if !crate::villages::autour(seed, x - 24, z - 24, x + 24, z + 24).is_empty() {
+        return "suisse_bourg";
+    }
+    match super::regions::lieu(seed, x, z).region {
+        Region::Jura => "suisse_jura",
+        Region::Plateau => "suisse_plateau",
+        Region::Prealpes => "suisse_prealpes",
+        Region::HautesAlpes => "suisse_hautes_alpes",
+        Region::GrandesVallees => "suisse_grandes_vallees",
+        Region::AlpesDuSud => "suisse_alpes_du_sud",
+        Region::Tessin => "suisse_tessin",
+    }
+}
+
 pub fn musique(p: Pays) -> Option<&'static str> {
     rang(p)?;
     Some(match p {

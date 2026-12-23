@@ -20,6 +20,10 @@ pub const VACHE_TACHETEE: Espece = FERME + 1;
 pub const VACHE_D_HERENS: Espece = FERME + 2;
 pub const CHEVRE_COL_NOIR: Espece = FERME + 3;
 pub const NEZ_NOIR: Espece = FERME + 4;
+/// Les chiens (lot B6) : le saint-bernard retrouve qui est enseveli et le rechauffe ; le bouvier ramene les vaches
+/// egarees. Ils s'apprivoisent comme l'okami, d'un os.
+pub const SAINT_BERNARD: Espece = FERME + 5;
+pub const BOUVIER: Espece = FERME + 6;
 
 /// La table ne fait que s'allonger : le rang d'une ligne est son numero, a partir de `FERME`.
 pub static BETES_DE_FERME: &[Bete] = &[
@@ -29,7 +33,15 @@ pub static BETES_DE_FERME: &[Bete] = &[
     Bete { mot: "vache_d_herens", nom: "une vache d'Hérens", base: mk::COW, hp: 14.0, degats: 0.0, pas: 1.0, taille: (0.42, 1.3), butin: &[(items::RAW_MEAT, 1, 3), (items::LEATHER, 1, 2)], mange: &[GRAINS_ORGE, GRAINS_SEIGLE, BETTERAVE] },
     Bete { mot: "chevre_a_col_noir", nom: "une chèvre à col noir", base: mk::YAGI, hp: 10.0, degats: 0.0, pas: 1.05, taille: (0.35, 1.2), butin: &[(items::RAW_MUTTON, 1, 2)], mange: &[CHOU, POIREAU, GRAINS_SEIGLE] },
     Bete { mot: "mouton_nez_noir", nom: "un mouton nez-noir", base: mk::SHEEP, hp: 8.0, degats: 0.0, pas: 0.95, taille: (0.47, 1.3), butin: &[(items::RAW_MUTTON, 1, 2)], mange: &[GRAINS_SEIGLE, GRAINS_ORGE] },
+    // Sans tonnelet : le tonnelet vient d'un tableau de Landseer, pas du col.
+    Bete { mot: "saint_bernard", nom: "un saint-bernard", base: mk::OKAMI, hp: 20.0, degats: 4.0, pas: 0.95, taille: (0.42, 1.0), butin: &[], mange: &[items::RAW_MEAT, items::RAW_MUTTON] },
+    Bete { mot: "bouvier", nom: "un bouvier bernois", base: mk::OKAMI, hp: 14.0, degats: 4.0, pas: 1.05, taille: (0.36, 0.9), butin: &[], mange: &[items::RAW_MEAT, items::RAW_MUTTON] },
 ];
+
+/// Les chiens de la ferme.
+pub fn chien(e: Espece) -> bool {
+    matches!(e, SAINT_BERNARD | BOUVIER)
+}
 
 /// Les etages du lait, en blocs au-dessus des lacs : les collines (la plaine) jusqu'a trente, la montagne jusqu'a
 /// cent vingt-cinq, l'alpage au-dessus (`docs/plan-suisse/02-terre.md`).
@@ -79,10 +91,11 @@ pub fn de_la_nuit(e: Espece) -> bool {
 mod tests {
     use super::*;
 
-    /// B4 : cinq betes, dans leur tranche, qui ne croise ni les USA ni rien d'autre ; le lait suit l'etage.
+    /// B4 et B6 : cinq betes et deux chiens, dans leur tranche, qui ne croise ni les USA ni rien d'autre ; le lait
+    /// suit l'etage.
     #[test]
     fn les_cinq_betes_de_ferme() {
-        assert_eq!(BETES_DE_FERME.len(), 5);
+        assert_eq!(BETES_DE_FERME.len(), 7);
         let suisse = crate::terre::nation(crate::terre::SUISSE).unwrap();
         for (k, b) in BETES_DE_FERME.iter().enumerate() {
             let e = FERME + k as u32;
@@ -91,7 +104,9 @@ mod tests {
             assert!(!mk::hostile(e) && !b.mange.is_empty());
         }
         assert!(crate::betes::fiche(crate::usa::betes::PIRATE + 1).is_none(), "la tranche des USA reste la leur");
-        assert!(crate::betes::de(crate::terre::SUISSE).filter(|e| *e >= FERME).eq(FERME..FERME + 5));
+        assert!(crate::betes::de(crate::terre::SUISSE).filter(|e| (FERME..super::super::faune::FAUNE).contains(e)).eq(FERME..FERME + 7));
+        assert!(chien(SAINT_BERNARD) && chien(BOUVIER) && !chien(NEZ_NOIR) && !ferme::traite(SAINT_BERNARD));
+        assert_eq!(mk::base(SAINT_BERNARD), mk::OKAMI);
         // Le lait, le seau du jeu, la laine.
         use crate::ferme;
         assert_eq!([0, 29, 30, 124, 125, 200].map(|h| ferme::lait(VACHE_BRUNE, h)), [LAIT_PLAINE, LAIT_PLAINE, LAIT_MONTAGNE, LAIT_MONTAGNE, LAIT_ALPAGE, LAIT_ALPAGE]);

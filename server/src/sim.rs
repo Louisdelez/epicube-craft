@@ -24,6 +24,7 @@ pub(crate) fn ticks_randomly(b: B) -> bool {
             b,
             LAVA | ABYSS_PORTAL
                 | shared::apport::EMPREINTE
+                | shared::apport::GLACE_GLACIER
                 | blocks::UMIGAME_TAMAGO
                 | blocks::GAMA_TAMAGO
                 | blocks::BAKU_TAMAGO
@@ -72,6 +73,7 @@ pub(crate) fn ticks_randomly(b: B) -> bool {
             || shared::apport::culture_de(b)
             || shared::apport::agee(b)
             || matches!(b, shared::apport::SAGUARO | shared::apport::TETE_JOSUE | shared::apport::KUZU_RACINE | shared::apport::KUZU)
+            || matches!(b, shared::apport::ANDAIN | shared::apport::FOIN_SEC)
     })
 }
 
@@ -828,7 +830,7 @@ impl Server {
         if diagonal || ((same(1, 0) || same(-1, 0)) && (same(0, 1) || same(0, -1))) {
             points /= 2.0;
         }
-        self.vitesse(p, crop) / ((25.0 / points).floor() + 1.0)
+        self.vitesse(p, crop) * self.eau_des_vallees(p) / ((25.0 / points).floor() + 1.0)
     }
 
     pub(crate) fn random_tick(&mut self, p: [i32; 3]) {
@@ -848,6 +850,10 @@ impl Server {
         }
         if b == shared::apport::EMPREINTE {
             return self.efface_empreinte(p);
+        }
+        // La glace bleue de glacier fond au chaud (voir `suisse_glace`).
+        if b == shared::apport::GLACE_GLACIER {
+            return self.fond_glace_glacier(p);
         }
         // Un gaki sort parfois du voile d'un torii (voir `mobs::gaki`).
         if b == ABYSS_PORTAL && m & 2 != 0 {
@@ -946,6 +952,9 @@ impl Server {
         }
         if shared::apport::culture_de(b) {
             return self.tick_champ(p, b, m);
+        }
+        if matches!(b, shared::apport::ANDAIN | shared::apport::FOIN_SEC) {
+            return self.foin_tick(p, b, m);
         }
         if b >= shared::apport::BLOCS {
             return self.tick_plante(p, b, m);

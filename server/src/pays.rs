@@ -5,7 +5,7 @@
 //! Ce qui ne tient pas d'etat (les creatures, les metiers, les fetes, le carnet, le ciel) est dans `shared::terre::Nation`.
 use super::*;
 use crate::mobs::amerique::{self, Naissance};
-use crate::mobs::suisse_nuits;
+use crate::mobs::{suisse_faune, suisse_nuits};
 use shared::gen::Pays;
 use shared::mobs::Espece;
 use shared::terre::{Terre, SUISSE, USA};
@@ -26,7 +26,12 @@ pub(crate) struct Vivant {
     pub legendes: fn(&mut Server),
     /// Ce qu'un joueur dit tout haut : quelqu'un ecoute peut-etre.
     pub ecouter: fn(&mut Server, u32, &str),
+    /// Ce point est dans un parc : rien ne s'y chasse ni ne s'y coupe.
+    pub parc: fn(&Server, Vec3) -> bool,
 }
+
+/// Ce que dit le parc a qui veut y chasser ou y couper.
+pub(crate) const PARC: &str = suisse_faune::PARC;
 
 static VIVANTS: &[(Terre, Vivant)] = &[(
     USA,
@@ -40,20 +45,23 @@ static VIVANTS: &[(Terre, Vivant)] = &[(
         suivi: Server::suivi_des_bisons,
         legendes: Server::tick_legendes,
         ecouter: Server::ecouter,
+        parc: |_, _| false,
     },
 ), (
     SUISSE,
-    // Ses betes de ferme (B4) et ses creatures de la nuit (B11) ; ses eaux et ses legendes viennent avec leurs lots.
+    // Ses betes de ferme et ses chiens (B4, B6), ses sauvages, ses eaux et ses airs (B7 a B10), ses creatures de la
+    // nuit (B11) ; la harde des bouquetins et le parc (B7). Ses legendes viennent avec leur lot.
     Vivant {
-        betes: crate::mobs::suisse_ferme::betes_de,
+        betes: suisse_faune::betes_de,
         monstres: suisse_nuits::monstres_de,
         fond: suisse_nuits::monstres_du_fond,
-        eaux: |_| (Vec::new(), Vec::new()),
-        volantes: |_, _| Vec::new(),
-        partie: |_, _, _| false,
-        suivi: |_| {},
+        eaux: suisse_faune::eaux_de,
+        volantes: suisse_faune::volantes_de,
+        partie: Server::partie_suisse,
+        suivi: Server::suivi_suisse,
         legendes: |_| {},
         ecouter: |_, _, _| {},
+        parc: Server::parc_suisse,
     },
 )];
 
@@ -63,6 +71,16 @@ pub(crate) fn vivant(d: Terre) -> Option<&'static Vivant> {
 }
 
 impl Server {
+    /// Ce point du monde ou l'on est est-il dans un parc ?
+    pub(crate) fn protege(&self, p: Vec3) -> bool {
+        vivant(self.dim).is_some_and(|v| (v.parc)(self, p))
+    }
+
+    /// Ce bloc est un arbre d'un parc : il ne se coupe pas.
+    pub(crate) fn coupe_interdite(&self, q: [i32; 3]) -> bool {
+        self.world.get(q).is_some_and(|(b, _)| shared::woods::is_log(b) || shared::woods::is_leaves(b)) && self.protege(Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5))
+    }
+
     /// Chaque tick d'un monde : la barre de vie des grands monstres, puis les legendes du pays.
     pub(crate) fn tick_du_pays(&mut self) {
         self.barre_des_boss();
@@ -77,7 +95,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     /// F3 : le code commun du serveur ne nomme aucun pays. Ces fichiers-ci sont a un pays, ou disent ce qu'il a a lui.
-    const A_UN_PAYS: &[&str] = &["pays.rs", "mobs/amerique.rs", "mobs/legendes.rs", "mobs/boss_usa.rs", "mobs/suisse_ferme.rs", "mobs/suisse_nuits.rs", "fromage.rs"];
+    const A_UN_PAYS: &[&str] = &["pays.rs", "mobs/amerique.rs", "mobs/legendes.rs", "mobs/boss_usa.rs", "mobs/suisse_ferme.rs", "mobs/suisse_nuits.rs", "mobs/suisse_faune.rs", "fromage.rs", "suisse_alpage.rs"];
     /// Celui-ci n'est que des essais.
     const ESSAIS: &str = "equilibre.rs";
 

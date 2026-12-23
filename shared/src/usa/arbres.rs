@@ -33,7 +33,7 @@ pub fn fruit(e: Essence) -> Option<crate::blocks::B> {
         w::PACANIER => PECANS_BRANCHE,
         w::AVOCATIER => AVOCATS_BRANCHE,
         w::MIKAN => MIKANS_BRANCHE,
-        _ => return None,
+        _ => return crate::suisse::vergers::fruit(e),
     })
 }
 
@@ -230,7 +230,7 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
         (w::SYCOMORE, _) => 9 + rng.range(0, 3),
         (w::FRENE, _) => 9 + rng.range(0, 4),
         (w::CHATAIGNIER | w::NOYER, _) => 6 + rng.range(0, 3),
-        (w::CERISIER, _) => 4 + rng.range(0, 2),
+        (w::CERISIER | w::ABRICOTIER, _) => 4 + rng.range(0, 2),
         (w::PALMIER, _) => 6 + rng.range(0, 5),
         (w::ACACIA, _) => 4 + rng.range(0, 3),
         (w::BAOBAB, _) => 8 + rng.range(0, 5),
@@ -281,7 +281,7 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
             }
             c.boule(rng, [0, h, 0], boule.0 + 0.4, boule.1);
         }
-        w::POMMIER | w::MIKAN | w::AVOCATIER | w::CERISIER => {
+        w::POMMIER | w::MIKAN | w::AVOCATIER | w::CERISIER | w::ABRICOTIER => {
             // Un verger : un fut court, une boule basse ou l'on cueille debout.
             let r = if e == w::MIKAN { 2.0 } else { 2.5 };
             c.boule(rng, [0, h, 0], r, 1.9);

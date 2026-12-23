@@ -111,7 +111,7 @@ impl Server {
     }
 
     /// La clochette des cimes (M14), qu'on la tienne ou qu'elle soit dans le sac : elle tinte une minute avant
-    /// l'orage, sous le ciel de celui qui la porte. Les avalanches la feront tinter aussi (lot A13).
+    /// l'orage, sous le ciel de celui qui la porte, et une minute avant une avalanche (lot A13).
     fn tick_clochettes(&mut self) {
         let porteurs: Vec<(u32, shared::terre::Terre)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.inv.iter().flatten().any(|s| s.id == ap::CLOCHETTE_CIMES)).map(|(id, c)| (*id, c.dim)).collect();
         for (id, dim) in porteurs {
@@ -120,6 +120,15 @@ impl Server {
             if w.is_some_and(|w| w.rain && !w.thunder && (1181..=1200).contains(&w.thunder_t)) {
                 self.sonner(id, 3);
                 self.info(id, "La clochette tinte : un orage arrive");
+            }
+            // Une minute avant qu'une coulee parte a deux cents blocs (A13), une fois par coulee.
+            if dim == self.dim && shared::ciel::avalanches(dim) && self.tick % 400 == 0 {
+                let Some(p) = self.clients.get(&id).map(|c| c.pos) else { continue };
+                let bientot = |s| shared::suisse::avalanches::bientot(self.world.graine(), p[0], p[2], 200.0, self.day, self.time, s);
+                if bientot(60.0) && !bientot(40.0) {
+                    self.sonner(id, 3);
+                    self.info(id, "La clochette tinte : une avalanche se prépare");
+                }
             }
         }
     }

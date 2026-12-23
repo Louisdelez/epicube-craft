@@ -18,7 +18,9 @@ pub fn brut(e: Espece, v: &mut Vec<Raw>) -> bool {
         }
         CHEVRE_COL_NOIR => chevre(v),
         NEZ_NOIR => mouton(v),
-        _ => return crate::betes_suisse_nuits::brut(e, v),
+        SAINT_BERNARD => crate::betes_suisse_faune::saint_bernard(v),
+        BOUVIER => crate::betes_suisse_faune::bouvier(v),
+        _ => return crate::betes_suisse_nuits::brut(e, v) || crate::betes_suisse_faune::brut(e, v),
     }
     true
 }

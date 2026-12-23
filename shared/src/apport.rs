@@ -356,6 +356,29 @@ pub static NEUFS: &[Neuf] = &[
     suisse(Neuf { lumiere: 15, ..vitre("lanterne_de_neige", "Lanterne de neige", T_AUCUN) }),
     suisse(cube("boite_a_secret", "Boîte à secret", 1.5, T_HACHE)),
     suisse(Neuf { resistance: 6.0, palier: 1, besoin: true, ..poste("horloge_de_gare", "Horloge de gare", 3.0, T_PIOCHE) }),
+    // Etape 3, avalanches et ski (A13) : le ratelier paravalanche, que la coulee ne passe pas.
+    suisse(Neuf { genre: Genre::Cloture, feu: (5, 20), ..cube("ratelier_paravalanche", "Râtelier paravalanche", 2.5, T_HACHE) }),
+    // Etape 3, alpage : la vigne, le safran, la gentiane et les fruits des vergers (B2), le bisse (B2), le foin (B3).
+    suisse(culture("vigne", "Vigne")),
+    suisse(culture("crocus_a_safran", "Crocus à safran")),
+    suisse(culture("gentiane_jaune", "Gentiane jaune")),
+    suisse(baies("cerises_au_verger", "Cerises sur la branche", Genre::Fruit)),
+    suisse(baies("abricots_au_verger", "Abricots sur la branche", Genre::Fruit)),
+    suisse(baies("noix_au_verger", "Noix sur la branche", Genre::Fruit)),
+    suisse(baies("chataignes_au_verger", "Châtaignes sur la branche", Genre::Fruit)),
+    suisse(Neuf { feu: (5, 20), ..meuble("bisse", "Bisse", 1) }),
+    suisse(Neuf { durete: 0.1, outil: T_AUCUN, feu: (60, 100), ..meuble("andain", "Andain d'herbe fauchée", 1) }),
+    suisse(Neuf { durete: 0.1, outil: T_AUCUN, feu: (60, 100), ..meuble("andain_de_foin_sec", "Andain de foin sec", 1) }),
+    suisse(Neuf { textures: 2, feu: (60, 20), ..cube("botte_de_foin", "Botte de foin", 0.5, T_AUCUN) }),
+    // Etape 3, eaux et glaces (A7, A10) : la glace bleue du coeur des glaciers, qui fond au chaud ; le pont de neige
+    // jete sur une crevasse, qui cede sous le pied (`suisse::glaciers`) ; les fleurs des etages et le palmier des
+    // jardins du Tessin (`suisse::plantes`).
+    suisse(Neuf { resistance: 2.8, ..roche("glace_bleue_de_glacier", "Glace bleue de glacier", 2.8, 2.8, 0) }),
+    suisse(Neuf { besoin: false, ..cube("pont_de_neige", "Pont de neige", 0.2, T_PELLE) }),
+    suisse(plante("edelweiss", "Edelweiss", Genre::Seche)),
+    suisse(plante("gentiane_bleue", "Gentiane bleue", Genre::Plante)),
+    suisse(plante("narcisse", "Narcisse", Genre::Plante)),
+    suisse(Neuf { textures: 2, ..plante("palmier_du_tessin", "Palmier du Tessin", Genre::Haute) }),
 ];
 
 /// Un bloc de la Suisse.
@@ -396,6 +419,13 @@ suite! { RECEPTION + 1; POMMES_DE_TERRE SEIGLE ORGE EPEAUTRE LIN CHOUX POIREAUX 
 
 // La Suisse (M6, B11).
 suite! { MEULE_ALPAGE + 1; ETABLI_HORLOGER HORLOGE_CLOCHER AUTOMATE_FIGURE BORNE LANTERNE_NEIGE BOITE_SECRET HORLOGE_GARE }
+
+// Etape 3, avalanches et ski.
+suite! { HORLOGE_GARE + 1; RATELIER }
+// Etape 3, alpage.
+suite! { RATELIER + 1; VIGNE CROCUS_SAFRAN GENTIANE CERISES_BRANCHE ABRICOTS_BRANCHE NOIX_BRANCHE CHATAIGNES_BRANCHE BISSE ANDAIN FOIN_SEC BOTTE_FOIN }
+// Etape 3, eaux et glaces
+suite! { BOTTE_FOIN + 1; GLACE_GLACIER PONT_NEIGE EDELWEISS GENTIANE_BLEUE NARCISSE PALMIER }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -696,6 +726,27 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     de_suisse(Objet { pile: 1, usure: 160, ..objet("lunettes_de_neige", "Lunettes de neige") }),
     de_suisse(Objet { pile: 1, ..objet("couverture_de_refuge", "Couverture de refuge") }),
     de_suisse(mets("burger_au_fromage_d_alpage", "Burger au fromage d'alpage", 9.0, 9.0)),
+    // Etape 3, avalanches et ski (M9) : les raquettes et les skis se chaussent, la luge se pose sur la neige.
+    de_suisse(Objet { pile: 1, usure: 300, ..objet("raquettes", "Raquettes") }),
+    de_suisse(Objet { pile: 1, usure: 400, ..objet("skis", "Skis") }),
+    de_suisse(Objet { pile: 1, ..objet("luge", "Luge") }),
+    // Etape 3, alpage : la vigne, les vergers, le safran, la gentiane (B2), le foin (B3), la sonnaille (B5).
+    suisse_o(mets("raisin", "Raisin", 2.0, 1.2)),
+    suisse_o(objet("sarment", "Sarment de vigne")),
+    suisse_o(Objet { pile: 16, ..mets("jus_de_raisin", "Jus de raisin", 3.0, 3.6) }),
+    suisse_o(mets("cerises", "Cerises", 2.0, 1.2)),
+    suisse_o(mets("abricot", "Abricot", 3.0, 2.4)),
+    suisse_o(mets("noix", "Noix", 2.0, 1.6)),
+    suisse_o(mets("chataigne", "Châtaigne", 1.0, 0.6)),
+    suisse_o(mets("chataignes_grillees", "Châtaignes grillées", 5.0, 6.4)),
+    suisse_o(objet("bulbe_de_safran", "Bulbe de safran")),
+    suisse_o(objet("brins_de_safran", "Brins de safran")),
+    suisse_o(objet("graines_de_gentiane", "Graines de gentiane")),
+    suisse_o(objet("racine_de_gentiane", "Racine de gentiane")),
+    suisse_o(Objet { pile: 16, ..mets("remede_de_gentiane", "Remède de gentiane", 1.0, 0.4) }),
+    suisse_o(Objet { pile: 1, usure: 250, ..objet("faux", "Faux") }),
+    suisse_o(objet("foin", "Foin")),
+    suisse_o(Objet { pile: 16, ..objet("sonnaille", "Sonnaille") }),
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -727,6 +778,12 @@ suite! { COLIS + 1; LAIT_PLAINE LAIT_MONTAGNE LAIT_ALPAGE PRESURE EMPRESURE_PLAI
 suite! { BETTERAVE + 1; RESSORT ROUAGE ECHAPPEMENT CADRAN BOITIER VERRE_CRISTAL MOUVEMENT MONTRE_POCHE MONTRE_LUNE MONTRE_REPETITION
     PIOLET CRAMPONS CORDE PITON COR_DES_ALPES
     MONTRE_LAQUEE PIOLET_ARETE CLOCHETTE_CIMES RIZ_GRATINE MONTRE_CHEMINOT SAC_GUIDE LUNETTES_NEIGE COUVERTURE_REFUGE BURGER_ALPAGE }
+
+// Etape 3, avalanches et ski.
+suite! { BURGER_ALPAGE + 1; RAQUETTES SKIS LUGE }
+// Etape 3, alpage.
+suite! { LUGE + 1; RAISIN SARMENT JUS_RAISIN CERISES ABRICOT NOIX CHATAIGNE CHATAIGNES_GRILLEES BULBE_SAFRAN SAFRAN GRAINES_GENTIANE RACINE_GENTIANE
+    REMEDE_GENTIANE FAUX FOIN SONNAILLE }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -1004,7 +1061,7 @@ pub fn icone(id: Id) -> Option<Tile> {
 
 /// Un habit d'un pays (la case ou il se porte, ses points d'armure) : ceux des USA, les crampons de la Suisse.
 pub fn habit(id: Id) -> Option<(u8, f64)> {
-    crate::usa::habits::habit(id).or_else(|| crate::suisse::montagne::habit(id))
+    crate::usa::habits::habit(id).or_else(|| crate::suisse::montagne::habit(id)).or_else(|| crate::suisse::ski::habit(id))
 }
 
 /// Ce qui raccommode un habit d'un pays a l'enclume.
@@ -1045,9 +1102,9 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, HORLOGE_GARE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, PALMIER + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, BURGER_ALPAGE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, SONNAILLE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());

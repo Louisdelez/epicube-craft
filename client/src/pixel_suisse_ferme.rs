@@ -391,7 +391,7 @@ mod tests {
         let v = toutes();
         assert!(v.len() > 9 * 8 + 34, "{} textures", v.len());
         for (nom, t) in v {
-            let a = art(t).or_else(|| crate::pixel_usa::art(t)).unwrap_or_else(|| panic!("{nom} : la texture {t:#x} manque"));
+            let a = crate::pixel_suisse_alpage::art(t).or_else(|| art(t)).or_else(|| crate::pixel_usa::art(t)).unwrap_or_else(|| panic!("{nom} : la texture {t:#x} manque"));
             let pleins = a.px.iter().filter(|p| **p != 0).count();
             assert!(pleins > 8, "{nom} : {pleins} pixels");
             if t >= ap::T_OBJETS {

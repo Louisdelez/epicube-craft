@@ -37,7 +37,7 @@ impl Server {
 
     /// FarmBlock.isNearWater : de l'eau a 4 blocs autour, au niveau de la terre ou un au-dessus.
     pub(crate) fn farm_water_near(&self, p: [i32; 3]) -> bool {
-        (0..=1).any(|dy| (-4..=4).any(|dz| (-4..=4).any(|dx| self.block_at([p[0] + dx, p[1] + dy, p[2] + dz]).0 == WATER)))
+        (0..=1).any(|dy| (-4..=4).any(|dz| (-4..=4).any(|dx| self.block_at([p[0] + dx, p[1] + dy, p[2] + dz]).0 == WATER))) || self.bisse_arrose(p)
     }
 
     /// Une terre labouree au tick aleatoire.

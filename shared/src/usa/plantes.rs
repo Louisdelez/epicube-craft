@@ -47,7 +47,7 @@ pub fn cueillette(b: B, rng: &mut Rng) -> Option<(Id, u8, Option<u8>)> {
         AVOCATS_BRANCHE => (AVOCAT, n(1, 2), None),
         MIKANS_BRANCHE => (MIKAN, n(1, 3), None),
         PLANT_MANOOMIN => (MANOOMIN, n(2, 4), Some(0)),
-        _ => return None,
+        _ => return crate::suisse::vergers::cueillette(b, rng),
     })
 }
 

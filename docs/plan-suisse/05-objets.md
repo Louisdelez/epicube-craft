@@ -199,4 +199,8 @@ La numérotation suit celle des USA (X1 à X30).
   - la couverture se déplie comme le sac de couchage ;
   - le riz gratiné et le burger se mangent.
 
+**Les choix faits en programmant (étape 3 : M9) :**
+
+- **M9.** Les raquettes et les skis se portent aux pieds. Les raquettes se font de bâtons et de ficelle ; les skis, de trois paires de planches de frêne. Dans la neige profonde (un bloc de neige, ou une couche de trois et plus), on avance à 60 % pieds nus, à 100 % en raquettes. Les skis filent à 170 % sur la neige et la glace, et glissent presque sans frein (0,985), mais n'avancent plus qu'à 45 % ailleurs. La luge se fait de planches et de fer, se pose comme un canoë, prend deux personnes, et file sur la neige (0,985) et plus encore sur la glace (0,99). Tout cela ne joue qu'en Suisse : la neige du Japon et des USA ne change pas. **La descente à deux joueurs avec 150 ms de retard réseau n'est pas encore essayée en jeu.**
+
   **Ce qui reste à faire :** la clochette avant l'avalanche (A13), l'horaire des trains de la montre de cheminot (G9), le secret de la boîte, les dix-huit cases du sac de guide, l'effet des lunettes sur l'éblouissement et le brouillard (A12), et la couverture qui protège du gel (A11, quand le froid existera).

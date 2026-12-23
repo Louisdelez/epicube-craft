@@ -62,7 +62,7 @@ impl Server {
             Reponse::Refus(_) => return 0.0,
         };
         let autour = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).filter(|d| *d != (0, 0)).filter_map(|(dx, dz)| self.world.get([p[0] + dx, p[1], p[2] + dz])).map(|x| x.0);
-        if apport::culture_de(b) && cultures::trois_soeurs(b, autour) { v * 1.5 } else { v }
+        (if apport::culture_de(b) && cultures::trois_soeurs(b, autour) { v * 1.5 } else { v }) * self.mur_de_vigne(p, b)
     }
 
     /// La terre refuse-t-elle cette plante ? La raison, a dire a qui la pose.

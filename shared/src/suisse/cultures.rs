@@ -26,7 +26,7 @@ pub fn plage(b: B) -> Option<Plage> {
         OIGNONS => ((0.3, 1.0, 0.2), (0.1, 1.5, 0.05), "Pousse presque partout"),
         // La terre noire des plaines tempérees.
         BETTERAVES => ((0.4, 0.9, 0.4), (0.25, 1.1, 0.25), "Aime les terres noires et tempérées"),
-        _ => return None,
+        _ => return super::vergers::plage(b),
     })
 }
 
@@ -42,7 +42,7 @@ pub fn plant(id: Id) -> Option<B> {
         GRAINES_POIREAU => POIREAUX,
         OIGNON => OIGNONS,
         GRAINES_BETTERAVE => BETTERAVES,
-        _ => return None,
+        _ => return super::vergers::plant(id),
     })
 }
 
@@ -50,11 +50,14 @@ pub const GRAINES: [Id; 9] = [POMME_DE_TERRE, GRAINS_SEIGLE, GRAINS_ORGE, GRAINS
 
 /// La graine d'une culture de Suisse.
 pub fn graine(b: B) -> Option<Id> {
-    GRAINES.into_iter().find(|g| plant(*g) == Some(b))
+    GRAINES.into_iter().find(|g| plant(*g) == Some(b)).or_else(|| super::vergers::graine(b))
 }
 
 /// Ce que rend une culture de Suisse cassee : sa graine si elle est verte ; mure, sa recolte et de quoi resemer.
 pub fn recolte(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>> {
+    if let Some(v) = super::vergers::recolte(b, m, rng, fortune) {
+        return Some(v);
+    }
     let g = graine(b)?;
     if crop_stage(m) != CROP_RIPE {
         return Some(vec![Stack::new(g, 1)]);
@@ -76,7 +79,7 @@ pub fn compost(id: Id) -> Option<f64> {
         GRAINS_SEIGLE | GRAINS_ORGE | GRAINS_EPEAUTRE | GRAINES_LIN | GRAINES_CHOU | GRAINES_POIREAU | GRAINES_BETTERAVE => 0.3,
         POMME_DE_TERRE | FIBRE_LIN | CHOU | POIREAU | OIGNON | BETTERAVE => 0.65,
         POMME_DE_TERRE_CUITE => 0.85,
-        _ => return None,
+        _ => return super::vergers::compost(id),
     })
 }
 

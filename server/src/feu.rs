@@ -98,7 +98,9 @@ impl Server {
         }
         // Il vieillit : + 0 ou 1.
         let age = (age + (self.rng.range(0, 3) / 2) as u8).min(15);
-        self.world.schedule(p, FIRE, 30 + self.rng.range(0, 10) as u64, 0);
+        // Le foehn, chaud et sec, le fait courir deux fois plus vite.
+        let pas = if self.temps_en(p[0], p[1], p[2]).foehn > 0.5 { 15 } else { 30 };
+        self.world.schedule(p, FIRE, pas + self.rng.range(0, 10) as u64, 0);
         if age != self.world.get(p).map_or(0, |x| x.1) {
             self.world.set(p, FIRE, age);
         }

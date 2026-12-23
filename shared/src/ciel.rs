@@ -14,6 +14,13 @@ pub struct Ciel {
     /// Le grand geyser le plus proche de (x, z), a `r` blocs au plus.
     pub geyser: fn(Seed, i32, i32, i32) -> Option<[i32; 3]>,
     pub teintes: &'static Teintes,
+    /// Ses montagnes ont des couloirs d'avalanche (`suisse::avalanches`).
+    pub avalanches: bool,
+}
+
+/// Ce monde a-t-il des avalanches ?
+pub fn avalanches(d: Terre) -> bool {
+    ciel(d).is_some_and(|c| c.avalanches)
 }
 
 /// Les couleurs d'un ciel : la brume de chaque temps, les draperies de l'aurore de bas en haut, la poussiere qui vole.
@@ -67,7 +74,20 @@ pub struct Temps {
     pub ouragan: f32,
     /// L'oeil de l'ouragan : l'accalmie du milieu.
     pub oeil: f32,
+    /// La mer de brouillard, le matin : tout est gris sous `MER` blocs au-dessus des lacs, clair au-dessus.
+    pub mer: f32,
+    /// Le foehn : un vent chaud et sec ; l'air est limpide, la neige fond, le feu court.
+    pub foehn: f32,
+    /// La bise : un vent froid du nord-est ; l'eau gele au bord des quais.
+    pub bise: f32,
+    /// L'orage de montagne : il eclate vite sur les aretes, l'apres-midi, meme sous un ciel du matin bleu.
+    pub orage: f32,
+    /// L'embrasement : la roche des cimes rosit au coucher du soleil. Sans effet, seulement beau.
+    pub embrase: f32,
 }
+
+/// Le haut de la mer de brouillard, en blocs au-dessus des lacs.
+pub const MER: f32 = 60.0;
 
 /// 1 entre `a` et `b`, 0 dehors, en glissant sur `d`.
 pub fn creneau(v: f64, a: f64, b: f64, d: f64) -> f32 {
@@ -87,9 +107,16 @@ impl Temps {
         v.is_finite().then_some(v)
     }
 
+    /// Jusqu'ou l'on voit dans la mer de brouillard, a `haut` blocs au-dessus des lacs ; None au-dessus, ou sans elle.
+    /// Le bord est net : un bloc et demi de passage.
+    pub fn dans_la_mer(&self, haut: f32) -> Option<f32> {
+        let k = self.mer * ((MER - haut) / 1.5).clamp(0.0, 1.0);
+        (k > 0.01).then(|| 400.0 * (18.0 / 400.0f32).powf(k))
+    }
+
     /// De quoi la brume est faite : sa couleur dans ce pays, et sa part.
     pub fn voile(&self, t: &Teintes) -> ([f32; 3], f32) {
-        [(self.blizzard, t.blizzard), (self.poussiere, t.poussiere), (self.brume, t.brume), (self.geant, t.geant), (self.ouragan, t.ouragan)]
+        [(self.blizzard, t.blizzard), (self.poussiere, t.poussiere), (self.brume, t.brume), (self.geant, t.geant), (self.ouragan, t.ouragan), (self.orage * 0.8, t.geant)]
             .into_iter()
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .map_or(([0.0; 3], 0.0), |(f, c)| (c, f))
@@ -97,7 +124,7 @@ impl Temps {
 
     /// La force du vent : il pousse ce qui est dehors, et couche la pluie.
     pub fn vent(&self) -> f32 {
-        (self.ouragan).max(self.blizzard * 0.7).max(self.poussiere * 0.7).max(self.geant * 0.35)
+        (self.ouragan).max(self.blizzard * 0.7).max(self.poussiere * 0.7).max(self.geant * 0.35).max(self.bise * 0.45).max(self.foehn * 0.4).max(self.orage * 0.5)
     }
 
     /// Vers l'autre, de `k` (0 a 1) : un temps ne change pas d'un coup.
@@ -112,6 +139,11 @@ impl Temps {
             aurore: m(self.aurore, b.aurore),
             ouragan: m(self.ouragan, b.ouragan),
             oeil: m(self.oeil, b.oeil),
+            mer: m(self.mer, b.mer),
+            foehn: m(self.foehn, b.foehn),
+            bise: m(self.bise, b.bise),
+            orage: m(self.orage, b.orage),
+            embrase: m(self.embrase, b.embrase),
         }
     }
 }

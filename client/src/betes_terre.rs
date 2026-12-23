@@ -515,7 +515,7 @@ fn alligator(v: &mut Vec<Raw>) {
 }
 
 /// Un poisson : son corps, son dos, son ventre, ses nageoires. La queue bat.
-fn poisson(v: &mut Vec<Raw>, [w, h, l]: [f32; 3], dos: Col, ventre: Col, nageoire: Col) {
+pub(crate) fn poisson(v: &mut Vec<Raw>, [w, h, l]: [f32; 3], dos: Col, ventre: Col, nageoire: Col) {
     let y = h + 0.04;
     b(v, [0.0, y, 0.0], [w, h * 0.86, l * 0.86], dos);
     b(v, [0.0, y - h * 0.5, 0.02], [w * 0.92, h * 0.44, l * 0.8], ventre);
@@ -528,7 +528,7 @@ fn poisson(v: &mut Vec<Raw>, [w, h, l]: [f32; 3], dos: Col, ventre: Col, nageoir
     pair_r(v, [w * 1.3, y - h * 0.4, l * 0.36], [w * 0.4, 0.01, l * 0.14], nageoire, [0.0, 20.0, -26.0]);
 }
 
-fn homard(v: &mut Vec<Raw>) {
+pub(crate) fn homard(v: &mut Vec<Raw>) {
     let (carapace, sombre, bord) = ([62, 74, 84], [40, 50, 62], [176, 92, 58]);
     b(v, [0.0, 0.11, 0.02], [0.07, 0.055, 0.13], carapace);
     b(v, [0.0, 0.168, 0.02], [0.03, 0.006, 0.11], sombre);
@@ -658,7 +658,7 @@ fn baleine(v: &mut Vec<Raw>) {
 
 /// Un grand oiseau en vol : sa taille, son corps, ses plumes, sa tete, sa queue, son bec, son oeil.
 #[allow(clippy::too_many_arguments)]
-fn rapace(v: &mut Vec<Raw>, k: f32, corps: Col, plume: Col, tete: Col, queue_: Col, bec: Col, oeil: Col) {
+pub(crate) fn rapace(v: &mut Vec<Raw>, k: f32, corps: Col, plume: Col, tete: Col, queue_: Col, bec: Col, oeil: Col) {
     let s = |p: [f32; 3]| p.map(|a| a * k);
     b(v, s([0.0, 0.42, 0.0]), s([0.12, 0.11, 0.26]), corps);
     b(v, s([0.0, 0.34, 0.06]), s([0.09, 0.04, 0.16]), plume);
@@ -698,7 +698,7 @@ fn battement(e: Espece) -> (f32, f32) {
         shared::planete::faune::ARA => (4.5, 0.8),
         LAMANTIN => (0.4, 0.3),
         BALEINE => (0.14, 0.3),
-        _ => (0.0, 0.0),
+        _ => crate::betes_suisse_faune::battement(e),
     }
 }
 

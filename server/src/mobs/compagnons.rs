@@ -861,7 +861,7 @@ impl crate::tour::Tour<'_> {
             // L'okami sauvage chasse aussi le petit umigame sur la plage (Wolf : NonTameRandomTargetGoal, Turtle).
             let hunts = |b: &Body| {
                 let k = b.kind;
-                if okami { (wild && (matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE) || (k == mk::UMIGAME && b.baby && b.land))) || mk::bone_kind(k) } else { wild && k == mk::USAGI }
+                if okami { (wild && shared::betes::fiche(m.skin).is_none() && (matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE) || (k == mk::UMIGAME && b.baby && b.land))) || mk::bone_kind(k) } else { wild && k == mk::USAGI }
             };
             let prey = scene
                 .bodies

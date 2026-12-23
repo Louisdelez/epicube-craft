@@ -21,6 +21,7 @@ mod atlas;
 mod betes_pays;
 mod betes_suisse;
 mod betes_suisse_nuits;
+mod betes_suisse_faune;
 mod betes_legende;
 mod betes_monde;
 mod betes_terre;
@@ -34,6 +35,8 @@ mod pixel_usa_legende;
 mod pixel_usa_terre;
 mod pixel_suisse_terre;
 mod pixel_suisse_objets;
+mod pixel_suisse_alpage;
+mod pixel_suisse_eaux;
 mod tempete;
 mod audio;
 mod browser;
@@ -5540,7 +5543,7 @@ impl App {
                         shared::gen::Cavern::Kurayami => Some("abime"),
                         shared::gen::Cavern::Plain => None,
                     }).flatten();
-                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| if shared::suisse::contrees::rang(p).is_some() { format!("{:?}", p.family()).to_lowercase() } else {
+                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| if let Some(m) = shared::suisse::contrees::musique(p) { format!("{}/{m}", shared::suisse::contrees::theme(self.graine(), bx, bz)) } else {
                         // Les milieux de la Terre : la musique de leur famille.
                         let p = if shared::terre::globe(self.dim) { shared::gen::Pays::of_family(p.family()) } else { p };
                         format!("{p:?}").to_lowercase()
@@ -7197,6 +7200,13 @@ impl App {
             if under == shared::blocks::MOCHI_BLOCK && !self.sneaking && self.on_ground {
                 speed *= held(0.4);
             }
+            // La neige des montagnes (A11, M9) : la neige profonde retient le pas, les raquettes portent, les skis
+            // filent. Le Japon et les USA gardent leur neige.
+            if self.on_ground && shared::ciel::avalanches(self.dim) {
+                let (sous, m) = self.world.block(self.pos.x.floor() as i32, (self.pos.y - 0.1).floor() as i32, self.pos.z.floor() as i32);
+                let k = shared::suisse::ski::pas(&self.armor, sous, m);
+                speed *= if k < 1.0 { held(k) } else { k };
+            }
             if under == shared::blocks::SOUL_SAND {
                 match boots.level(shared::ench::SOUL_SPEED) {
                     0 => speed *= held(0.58),
@@ -7248,7 +7258,7 @@ impl App {
                 (
                     // La glissance du sol, freinee par l'air (x 0,91) : 0,546 d'ordinaire, 0,8918 sur la glace.
                     // G22 : le frottement et le frein de l'air (attributs, 1 sans ecart) la modulent (computeModifiedFriction).
-                    eased(shared::suisse::montagne::friction(under, &self.armor), fric_k) * air_k,
+                    eased(shared::suisse::ski::friction(under, &self.armor), fric_k) * air_k,
                     speed,
                 )
             } else {
@@ -9303,6 +9313,20 @@ impl App {
                 sun_tint = mix3(sun_tint, [1.0, 0.62, 0.30], temps_ici.poussiere * 0.8);
             }
         }
+        // Le ciel des Alpes : l'orage de montagne assombrit, le foehn rend l'air limpide et bleu, les cimes rosissent
+        // au coucher.
+        if temps_ici.orage > 0.01 {
+            daylight *= 1.0 - 0.35 * temps_ici.orage;
+        }
+        if temps_ici.foehn > 0.01 {
+            zenith = mix3(zenith, [0.20, 0.42, 0.86].map(|x| x * (0.2 + 0.8 * day)), 0.35 * temps_ici.foehn);
+        }
+        if temps_ici.embrase > 0.01 {
+            horizon = mix3(horizon, [1.0, 0.56, 0.62], 0.45 * temps_ici.embrase);
+            sun_tint = mix3(sun_tint, [1.0, 0.58, 0.64], 0.85 * temps_ici.embrase);
+            // La derniere lumiere s'attarde sur les cimes : assez pour voir leur roche rose.
+            daylight = daylight.max((0.55 + 0.35 * day) * temps_ici.embrase);
+        }
         // Vision nocturne : tout s'eclaire, et la lumiere vacille dans les dix dernieres secondes.
         if let Some(&(_, _, left)) = self.effects.iter().find(|e| e.0 == shared::effects::NIGHT_VISION) {
             let k = if left < 0.0 || left > 200.0 { 1.0 } else { 0.7 + 0.3 * (left * std::f32::consts::PI * 0.2).sin() };
@@ -9343,6 +9367,17 @@ impl App {
             let v = v * (1.0 + 3.0 * self.tempete.abri);
             fog_end = fog_end.min(v * 2.0);
             fog[3] = fog[3].min(v * 0.25);
+        }
+        // Dans la mer de brouillard, tout est gris ; au-dessus, on en sort d'un coup.
+        let dessus_lac = (self.abs(self.pos)[1] + 1.62) as f32 - self.graine().sea() as f32;
+        if let (Some(v), Some(c)) = (temps_ici.dans_la_mer(dessus_lac), shared::ciel::ciel(self.dim)) {
+            fog_end = fog_end.min(v * 2.0);
+            fog[3] = fog[3].min(v * 0.2);
+            let gris = c.teintes.brume.map(|x| x * (0.25 + 0.75 * day));
+            (fog[0], fog[1], fog[2]) = (gris[0], gris[1], gris[2]);
+            let k = ((shared::ciel::MER - dessus_lac) / 1.5).clamp(0.0, 1.0) * temps_ici.mer;
+            horizon = mix3(horizon, gris, k);
+            zenith = mix3(zenith, gris, k * 0.9);
         }
         // Les vrais chunks sont charges dans un cercle de `view` chunks autour de celui du joueur, mais le dernier anneau
         // n'est pas maille (il lui manque ses voisins), d'autres arrivent encore, ou la carte n'a plus de place : le
@@ -11317,6 +11352,8 @@ impl App {
         if !self.underwater && !self.underlava {
             self.push_tempete(&mut overlay, day);
             self.push_aurore(&mut overlay, eye);
+            self.push_mer(&mut overlay, eye);
+            self.push_avalanches(&mut overlay);
         }
         if self.rain > 0.0 && shared::terre::jour(self.dim) && !self.underwater && !self.underlava {
             self.keep_weather(gfx, eye);

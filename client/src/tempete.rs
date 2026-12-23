@@ -21,11 +21,26 @@ pub(crate) struct Tempete {
     sirene: f32,
     /// Les tornades prises au lasso de Pecos Bill.
     pub(crate) domptees: Vec<u32>,
+    /// Les avalanches en vue (A13), et ou la foret arrete chacune (lu une fois dans le monde charge).
+    avalanches: Vec<shared::suisse::avalanches::Avalanche>,
+    arrets: std::collections::HashMap<u32, f64>,
 }
 
 /// Une teinte, en octets.
 fn teinte(c: [f32; 3], a: f32) -> [u8; 4] {
     [(c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, (a * 255.0) as u8]
+}
+
+/// Une boule de nuage de rayon `r` centree en `c`, face a la camera. Le shader fait deriver les nuages de 0,9 bloc par
+/// seconde : `derive` (l'horloge fois 0,9) l'annule pour une boule qui tient au monde, 0 la laisse glisser.
+fn boule(out: &mut Vec<Vtx>, c: Vec3, r: f32, alpha: f32, derive: f32) {
+    let (u, v) = atlas::tile_uv(t::PUFF);
+    let (e, m) = (1.0 / 32.0, 0.6 / atlas::AT as f32);
+    let coins = [([u + m, v + e - m], [0u8, 0u8]), ([u + e - m, v + e - m], [255, 0]), ([u + e - m, v + m], [255, 255]), ([u + m, v + m], [0, 255])];
+    for q in [0, 1, 2, 0, 2, 3] {
+        let (uv, [a, b]) = coins[q];
+        out.push(Vtx { pos: [c.x + derive, c.y, c.z], uv, color: [255, 255, 255, (alpha * 255.0) as u8], light: [255, 0, 0, gfx::CLOUD], tint: [(r * 8.0) as u8, a, b, 0] });
+    }
 }
 
 /// Une particule d'une seule couleur.
@@ -76,6 +91,15 @@ impl App {
             let neige = shared::gen::precip_at(g, x, ici[1].floor() as i32, z) == 2;
             self.tempete.cible = ciel::temps(self.dim, p, neige, self.rain_on, self.thunder_on && self.rain_on, heure, jour);
             self.tempete.geyser = ciel::geyser(self.dim, g, x, z, 160);
+            self.tempete.avalanches = if ciel::avalanches(self.dim) { shared::suisse::avalanches::avalanches(g, ici[0], ici[2], 320.0, jour, heure) } else { Vec::new() };
+            let vues: Vec<u32> = self.tempete.avalanches.iter().map(|a| a.couloir.grain).collect();
+            self.tempete.arrets.retain(|k, _| vues.contains(k));
+            for a in self.tempete.avalanches.clone() {
+                if !self.tempete.arrets.contains_key(&a.couloir.grain) {
+                    let arret = shared::suisse::avalanches::arret(&a.couloir, |q| self.foret_vue(q));
+                    self.tempete.arrets.insert(a.couloir.grain, arret);
+                }
+            }
         }
         let k = 1.0 - (-dt * 0.45).exp();
         self.tempete.temps = self.tempete.temps.vers(self.tempete.cible, k);
@@ -246,6 +270,110 @@ impl App {
                 let r = 1.5 * (1.0 - 0.35 * u) + (self.clock * 9.0 + k as f32 * 1.7).sin() * 0.22;
                 let c = 0.45 + 0.55 * jour;
                 push_box(out, pied + Vec3::Y * (h * (u + 0.5 / 14.0)), yaw_basis(self.clock * 1.5 + k as f32), Vec3::ZERO, Vec3::new(r, h / 28.0, r), teinte([0.86 * c, 0.93 * c, 0.98 * c], 0.5 - 0.2 * u), Tex::Flat, plein);
+            }
+        }
+    }
+
+    /// La foret autour d'un point d'un couloir, lue dans les chunks charges (la meme regle que le serveur).
+    fn foret_vue(&self, q: [i32; 3]) -> f64 {
+        use shared::suisse::avalanches as av;
+        let mut bois = 0;
+        for (dx, dz) in [(0, 0), (av::LARGEUR / 2, 0), (-av::LARGEUR / 2, 0), (0, av::LARGEUR / 2), (0, -av::LARGEUR / 2)] {
+            let l = self.loc([(q[0] + dx) as f64, q[1] as f64, (q[2] + dz) as f64]);
+            let (x, z) = (l.x.floor() as i32, l.z.floor() as i32);
+            let sol = self.world.column_top(x, z).min(l.y as i32 + 24);
+            for y in (l.y as i32 - 2).max(sol - 12)..=sol {
+                let (b, _) = self.world.block(x, y, z);
+                if b == shared::apport::RATELIER {
+                    return av::RATELIER;
+                }
+                if shared::woods::is_log(b) || shared::blocks::foliage(b) {
+                    bois += 1;
+                    break;
+                }
+            }
+        }
+        if bois >= 3 { av::PAS as f64 } else { 0.0 }
+    }
+
+    /// Le nuage blanc d'une avalanche : il roule au front de la coulee, puis retombe.
+    pub(crate) fn push_avalanches(&self, out: &mut Vec<Vtx>) {
+        use shared::suisse::avalanches as av;
+        for a in &self.tempete.avalanches {
+            let arret = self.tempete.arrets.get(&a.couloir.grain).copied().unwrap_or(a.couloir.longueur());
+            let front = a.front_arrete(arret);
+            // Apres l'arret, le nuage s'eclaircit pendant la retombee.
+            let fin = (arret / av::VITESSE).min(a.couloir.longueur() / av::VITESSE);
+            let force = if a.age <= fin { 1.0 } else { (1.0 - (a.age - fin) / av::RETOMBEE).max(0.0) as f32 };
+            if force <= 0.02 {
+                continue;
+            }
+            for k in 0..28 {
+                let d = front - k as f64 * 1.2;
+                if d < 0.0 {
+                    break;
+                }
+                let p = a.couloir.point(d);
+                let l = self.loc([p[0] as f64 + 0.5, p[1] as f64 + 1.0, p[2] as f64 + 0.5]);
+                let sol = self.world.column_top(l.x.floor() as i32, l.z.floor() as i32) as f32 + 1.0;
+                let base = if sol > 1.0 { sol } else { l.y };
+                for c in 0..5 {
+                    let g = (k * 7 + c * 13) as f32;
+                    let (ox, oz) = ((self.clock * 1.3 + g).sin() * av::LARGEUR as f32, (self.clock * 1.1 + g * 0.7).cos() * av::LARGEUR as f32);
+                    let haut = 1.2 + (k as f32 * 0.25).min(4.0) + (self.clock * 2.0 + g).sin().abs() * 1.5;
+                    let alpha = 0.8 * force * (1.0 - k as f32 / 34.0);
+                    boule(out, Vec3::new(l.x + ox, base + haut * 0.6, l.z + oz), 1.4 + c as f32 * 0.35 + haut * 0.25, alpha, self.clock * 0.9);
+                }
+            }
+        }
+    }
+
+    /// La mer de brouillard vue d'en haut (lot A12 de la Suisse) : les boules des nuages du jeu, serrees a `MER` blocs
+    /// au-dessus des lacs, sur un fond uni qui bouche les trous et va plus loin ; les collines en depassent. Dessous,
+    /// c'est le brouillard qui ferme la vue.
+    pub(crate) fn push_mer(&self, out: &mut Vec<Vtx>, eye: Vec3) {
+        let force = self.tempete.temps.mer;
+        if force < 0.02 || ciel::ciel(self.dim).is_none() {
+            return;
+        }
+        let nappe = self.loc([0.0, self.graine().sea() as f64 + ciel::MER as f64, 0.0]).y;
+        if eye.y < nappe + 0.5 {
+            return;
+        }
+        // Le fond, d'une seule face, eclaire par le ciel comme les nuages et pris dans la brume des lointains.
+        let (u, v) = atlas::tile_uv(t::WHITE);
+        let pas = 64.0;
+        let (cx, cz) = ((eye.x / pas).floor() * pas, (eye.z / pas).floor() * pas);
+        for i in -10..=10 {
+            for k in -10..=10 {
+                let (x, z) = (cx + i as f32 * pas, cz + k as f32 * pas);
+                let d = (x + pas / 2.0 - eye.x).hypot(z + pas / 2.0 - eye.z);
+                let bord = (1.0 - (d / 660.0).powi(4)).max(0.0);
+                if bord < 0.02 {
+                    continue;
+                }
+                let coins = [[x, z], [x, z + pas], [x + pas, z + pas], [x + pas, z]];
+                for q in [0, 1, 2, 0, 2, 3] {
+                    let [x, z] = coins[q];
+                    out.push(Vtx { pos: [x, nappe - 4.0, z], uv: [u + 0.5 / 32.0, v + 0.5 / 32.0], color: [240, 243, 248, (250.0 * force * bord) as u8], light: [255, 0, 0, 0], tint: gfx::NO_TINT });
+                }
+            }
+        }
+        // Les boules derivent avec les nuages : leur place se compte dans le repere qui glisse avec eux.
+        const CASE: f32 = 9.0;
+        const PORTEE: i32 = 24;
+        let derive = self.clock * 0.9;
+        let (ci, cj) = (((eye.x + derive) / CASE).floor() as i32, (eye.z / CASE).floor() as i32);
+        for j in cj - PORTEE..=cj + PORTEE {
+            for i in ci - PORTEE..=ci + PORTEE {
+                if (i - ci).pow(2) + (j - cj).pow(2) > PORTEE * PORTEE {
+                    continue;
+                }
+                let h = hash(i, 1, j, 0x3E2);
+                let rnd = |k: u32| ((h >> (k * 6)) & 63) as f32 / 63.0;
+                let r = 8.0 + rnd(3) * 5.0;
+                let c = Vec3::new((i as f32 + rnd(0)) * CASE, nappe - r * 0.8 + rnd(1) * 2.0, (j as f32 + rnd(2)) * CASE);
+                boule(out, c, r, 0.94 * force, 0.0);
             }
         }
     }

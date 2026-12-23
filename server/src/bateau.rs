@@ -79,6 +79,8 @@ pub(crate) struct Ride {
     pub(crate) convoi: Option<crate::horaires::Convoi>,
     bubble_down: bool,
     pub(crate) above_awa: bool,
+    /// Une luge (M9) : elle file sur la neige et la glace.
+    pub(crate) luge: bool,
 }
 crate::coutures::suit!(Ride: push);
 
@@ -108,6 +110,12 @@ fn columns(pos: Vec3) -> impl Iterator<Item = (i32, i32)> {
 /// Glissance d'un bloc (Block.getFriction) : 0,98 pour la glace, 0,8 pour le mochi (le bloc de slime), 0,6 sinon.
 pub(crate) fn friction(b: B) -> f64 {
     shared::blocks::friction(b) as f64
+}
+
+/// La luge sur la neige ou la glace, au centre : elle file (voir `suisse::ski`).
+fn glisse_de_luge(world: &World, pos: Vec3) -> Option<f64> {
+    let (x, z) = (pos.x.floor() as i32, pos.z.floor() as i32);
+    [pos.y - 0.01, pos.y + 0.05].into_iter().find_map(|y| world.get([x, y.floor() as i32, z]).and_then(|(b, _)| shared::suisse::ski::luge(b)))
 }
 
 /// Frottement du sol juste sous la barque (getGroundFriction) : la moyenne de ce qu'elle touche, 0 si rien.
@@ -240,6 +248,7 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
                 0.45
             }
             Status::InAir => 0.9,
+            Status::OnLand if r.luge => glisse_de_luge(world, *pos).unwrap_or(fr),
             Status::OnLand => fr,
         };
         d = Vec3::new(d.x * keep, d.y + gravity, d.z * keep);

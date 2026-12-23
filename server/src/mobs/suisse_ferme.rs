@@ -177,7 +177,9 @@ mod tests {
         let v = betes_de(shared::suisse::COLLINES_CULTIVEES);
         assert!(CINQ.iter().filter(|e| **e != VACHE_D_HERENS).all(|e| v.iter().any(|n| n.0 == *e)));
         let vivant = crate::pays::vivant(SUISSE).expect("la Suisse fait vivre ses betes");
-        assert_eq!((vivant.betes)(shared::suisse::COLLINES_CULTIVEES), v);
+        // La ferme passe avec les chiens et les sauvages (voir `suisse_faune`).
+        let tout = (vivant.betes)(shared::suisse::COLLINES_CULTIVEES);
+        assert!(v.iter().all(|n| tout.contains(n)) && tout.len() > v.len());
         // Les monstres de la nuit ne sont pas des betes de ferme.
         assert!((vivant.monstres)(shared::suisse::COLLINES_CULTIVEES).iter().all(|n| !CINQ.contains(&n.0)));
         // Chaque contree a son troupeau, et personne sur la glace.

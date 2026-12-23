@@ -111,6 +111,8 @@ pub static NEUVES: &[Neuve] = &[
     Neuve { teinte: true, ..monde(neuf("fromager", "fromager", [0x6E6C62, 0x908E80, 0xACAA9A], [0xCDB79A, 0xDECBB0, 0xECDEC8], [0x2E6E24, 0x468C30, 0x64AA44], 1)) },
     monde(neuf("eucalyptus", "eucalyptus", [0x8C7C6C, 0xC4B8A4, 0xE0D6C4], [0xA85C44, 0xC07458, 0xD48E70], [0x4C6E54, 0x668A6A, 0x86A886], 1)),
     monde(neuf("olivier", "olivier", [0x5C554A, 0x7A7262, 0x989080], [0xA08448, 0xBCA060, 0xD4BA7C], [0x5A6E4C, 0x788C64, 0x9CAE86], 0)),
+    // Etape 3, alpage : l'abricotier des Grandes vallees (B2).
+    ch(neuf("abricotier", "abricotier", [0x4A3428, 0x664836, 0x82604A], [0xC08452, 0xD49C66, 0xE4B480], [0x3C6A2C, 0x548838, 0x70A44C], 1)),
 ];
 
 /// Une essence d'aucun des pays du jeu : elle ne pousse que sur la Terre.
@@ -158,6 +160,7 @@ pub const BAOBAB: Essence = 47;
 pub const FROMAGER: Essence = 48;
 pub const EUCALYPTUS: Essence = 49;
 pub const OLIVIER: Essence = 50;
+pub const ABRICOTIER: Essence = 51;
 
 /// Les blocs des essences des autres pays : `FORMS` places par essence, l'une apres l'autre.
 pub const NEUVES_START: B = crate::apport::BOIS;

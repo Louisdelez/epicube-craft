@@ -737,13 +737,14 @@ fn en_suisse_depuis_le_japon_et_depuis_les_usa() {
         let p = srv.clients[&1].pos;
         assert!((p[0] - chez.o[0] as f64).abs() < 4.0 && (p[2] - chez.o[2] as f64).abs() < 4.0, "{p:?} pour {:?}", chez.o);
     }
-    // Elle a son heure ; ses betes de ferme et ses creatures de la nuit sont les siennes.
+    // Elle a son heure ; ses betes et ses creatures de la nuit sont les siennes.
     srv.enter(JAPON);
     let ici = srv.time;
     srv.enter(SUISSE);
     assert!((srv.time - (ici + 16.0 / 24.0).rem_euclid(1.0)).abs() < 1e-9);
     let v = crate::pays::vivant(SUISSE).unwrap();
-    let a_elle = |l: Vec<crate::mobs::amerique::Naissance>| !l.is_empty() && l.iter().all(|n| shared::betes::de(SUISSE).any(|e| e == n.0));
+    // Ou des betes du Japon (l'okami, le kitsune), qui sont de partout.
+    let a_elle = |l: Vec<crate::mobs::amerique::Naissance>| !l.is_empty() && l.iter().all(|n| shared::betes::de(SUISSE).any(|e| e == n.0) || shared::betes::fiche(n.0).is_none());
     let ici = shared::suisse::COLLINES_CULTIVEES;
     assert!(a_elle((v.betes)(ici)) && a_elle((v.monstres)(ici)) && srv.commune().is_none());
 

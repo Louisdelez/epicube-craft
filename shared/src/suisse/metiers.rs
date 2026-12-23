@@ -61,19 +61,19 @@ fn fromager(n: u8) -> Vec<Deal> {
 fn vacher(n: u8) -> Vec<Deal> {
     match n {
         1 => vec![d(Buy(WHEAT as Id, 24), 16, 2), d(Sell(3, MILK_BUCKET, 1), 12, 1)],
-        2 => vec![d(Buy(LEATHER, 9), 12, 10), d(Sell(3, CLOCHE as Id, 1), 12, 5)],
-        3 => vec![d(Sell(6, SADDLE, 1), 6, 10), d(Buy(GERBE_BLE, 24), 16, 20)],
-        4 => vec![d(Sell(2, ABREUVOIR as Id, 1), 12, 15)],
+        2 => vec![d(Buy(LEATHER, 9), 12, 10), d(Sell(3, CLOCHE as Id, 1), 12, 5), d(Sell(2, SONNAILLE, 1), 12, 5)],
+        3 => vec![d(Sell(6, SADDLE, 1), 6, 10), d(Buy(GERBE_BLE, 24), 16, 20), d(Sell(3, FAUX, 1), 6, 10)],
+        4 => vec![d(Sell(2, ABREUVOIR as Id, 1), 12, 15), d(Buy(FOIN, 24), 16, 15)],
         _ => vec![d(Sell(8, CLOCHE as Id, 2), 6, 30)],
     }
 }
 
 fn vigneron(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Buy(STICK, 36), 16, 2), d(Sell(1, w::sapling(w::CERISIER) as Id, 1), 12, 1)],
+        1 => vec![d(Buy(STICK, 36), 16, 2), d(Sell(1, w::sapling(w::CERISIER) as Id, 1), 12, 1), d(Sell(1, SARMENT, 2), 12, 1)],
         2 => vec![d(Sell(2, w::sapling(w::NOYER) as Id, 1), 12, 5), d(Buy(BONE, 20), 12, 10)],
-        3 => vec![d(Sell(3, PRESSE_POMMES as Id, 1), 6, 10)],
-        4 => vec![d(Sell(2, w::sapling(w::CHATAIGNIER) as Id, 1), 12, 15)],
+        3 => vec![d(Sell(3, PRESSE_POMMES as Id, 1), 6, 10), d(Sell(2, w::sapling(w::ABRICOTIER) as Id, 1), 12, 10), d(Sell(4, BULBE_SAFRAN, 1), 12, 10)],
+        4 => vec![d(Sell(2, w::sapling(w::CHATAIGNIER) as Id, 1), 12, 15), d(Sell(1, JUS_RAISIN, 1), 12, 15)],
         _ => vec![d(Sell(6, TARU as Id, 1), 6, 30)],
     }
 }
@@ -81,7 +81,7 @@ fn vigneron(n: u8) -> Vec<Deal> {
 fn guide(n: u8) -> Vec<Deal> {
     match n {
         1 => vec![d(Sell(2, CARTE_COLS, 1), 12, 1), d(Buy(STRING, 20), 16, 2)],
-        2 => vec![d(Sell(2, TSUNA, 2), 12, 5), d(Buy(LEATHER, 9), 12, 10)],
+        2 => vec![d(Sell(2, TSUNA, 2), 12, 5), d(Buy(LEATHER, 9), 12, 10), d(Sell(2, GRAINES_GENTIANE, 2), 12, 5)],
         3 => vec![g(Sell(4, tool(PICK, 2), 1), 6, 10)],
         4 => vec![d(Sell(4, HOIBAN, 1), 6, 15)],
         _ => vec![g(Enchanted(10, tool(PICK, 3)), 3, 30)],
@@ -111,9 +111,9 @@ fn chocolatier(n: u8) -> Vec<Deal> {
 
 fn boulanger(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Buy(WHEAT as Id, 24), 16, 2), d(Sell(1, PAIN_SEIGLE, 1), 16, 1)],
-        2 => vec![d(Sell(1, TRESSE, 1), 12, 5), d(Buy(EGG, 20), 12, 10)],
-        3 => vec![d(Sell(1, BISCOME, 2), 12, 10)],
+        1 => vec![d(Buy(WHEAT as Id, 24), 16, 2), d(Sell(1, PAIN_SEIGLE, 1), 16, 1), d(Sell(1, GRAINS_SEIGLE, 6), 12, 1)],
+        2 => vec![d(Sell(1, TRESSE, 1), 12, 5), d(Buy(EGG, 20), 12, 10), d(Sell(1, GRAINS_EPEAUTRE, 6), 12, 5)],
+        3 => vec![d(Sell(1, BISCOME, 2), 12, 10), d(Sell(1, GRAINS_ORGE, 6), 12, 10)],
         4 => vec![d(Sell(2, TRESSE, 2), 12, 15)],
         _ => vec![d(Sell(3, PAIN_SEIGLE, 2), 12, 30)],
     }
@@ -131,7 +131,7 @@ fn sculpteur(n: u8) -> Vec<Deal> {
 
 fn brodeuse(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Buy(STRING, 20), 16, 2), d(Sell(2, DENTELLE, 1), 12, 1)],
+        1 => vec![d(Buy(STRING, 20), 16, 2), d(Sell(2, DENTELLE, 1), 12, 1), d(Sell(1, GRAINES_LIN, 4), 12, 1)],
         2 => vec![d(Buy(WOOL as Id, 20), 12, 10), d(Sell(3, DENTELLE, 2), 12, 5)],
         3 => vec![d(Sell(3, LIT as Id, 1), 6, 10)],
         4 => vec![d(Sell(5, DENTELLE, 3), 12, 15)],
@@ -162,10 +162,10 @@ fn postier(n: u8) -> Vec<Deal> {
 
 fn hotelier(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Sell(1, BREAD, 2), 16, 1), d(Buy(APPLE, 16), 16, 2)],
+        1 => vec![d(Sell(1, BREAD, 2), 16, 1), d(Buy(APPLE, 16), 16, 2), d(Sell(1, POMME_DE_TERRE, 4), 12, 1)],
         2 => vec![d(Sell(2, LIT as Id, 1), 6, 5), d(Sell(1, TRESSE, 1), 12, 5)],
-        3 => vec![d(Sell(3, LAMPE_PETROLE as Id, 1), 12, 10)],
-        4 => vec![d(Sell(4, BILLET, 1), 12, 15)],
+        3 => vec![d(Sell(3, LAMPE_PETROLE as Id, 1), 12, 10), d(Sell(1, GRAINES_CHOU, 4), 12, 10), d(Sell(1, GRAINES_POIREAU, 4), 12, 10)],
+        4 => vec![d(Sell(4, BILLET, 1), 12, 15), d(Sell(1, OIGNON, 4), 12, 15), d(Sell(1, GRAINES_BETTERAVE, 4), 12, 15)],
         _ => vec![d(Sell(6, HORLOGE_HAUTE as Id, 1), 6, 30)],
     }
 }
