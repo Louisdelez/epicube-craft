@@ -24,6 +24,8 @@ pub const NEZ_NOIR: Espece = FERME + 4;
 /// egarees. Ils s'apprivoisent comme l'okami, d'un os.
 pub const SAINT_BERNARD: Espece = FERME + 5;
 pub const BOUVIER: Espece = FERME + 6;
+/// Les gens des villages suisses : le corps d'un habitant, dans leurs habits.
+pub const HABITANT: Espece = FERME + 7;
 
 /// La table ne fait que s'allonger : le rang d'une ligne est son numero, a partir de `FERME`.
 pub static BETES_DE_FERME: &[Bete] = &[
@@ -36,6 +38,7 @@ pub static BETES_DE_FERME: &[Bete] = &[
     // Sans tonnelet : le tonnelet vient d'un tableau de Landseer, pas du col.
     Bete { mot: "saint_bernard", nom: "un saint-bernard", base: mk::OKAMI, hp: 20.0, degats: 4.0, pas: 0.95, taille: (0.42, 1.0), butin: &[], mange: &[items::RAW_MEAT, items::RAW_MUTTON] },
     Bete { mot: "bouvier", nom: "un bouvier bernois", base: mk::OKAMI, hp: 14.0, degats: 4.0, pas: 1.05, taille: (0.36, 0.9), butin: &[], mange: &[items::RAW_MEAT, items::RAW_MUTTON] },
+    Bete { mot: "montagnard", nom: "un montagnard", base: mk::VILLAGER, hp: 20.0, degats: 0.0, pas: 1.0, taille: (0.3, 1.95), butin: &[], mange: &[] },
 ];
 
 /// Les chiens de la ferme.
@@ -95,16 +98,16 @@ mod tests {
     /// suit l'etage.
     #[test]
     fn les_cinq_betes_de_ferme() {
-        assert_eq!(BETES_DE_FERME.len(), 7);
+        assert_eq!(BETES_DE_FERME.len(), 8);
         let suisse = crate::terre::nation(crate::terre::SUISSE).unwrap();
         for (k, b) in BETES_DE_FERME.iter().enumerate() {
             let e = FERME + k as u32;
             assert_eq!(crate::betes::fiche(e).map(|f| f.mot), Some(b.mot));
             assert_eq!(crate::betes::nation(e).map(|n| n.terre), Some(suisse.terre));
-            assert!(!mk::hostile(e) && !b.mange.is_empty());
+            assert!(!mk::hostile(e) && (e == HABITANT || !b.mange.is_empty()));
         }
         assert!(crate::betes::fiche(crate::usa::betes::PIRATE + 1).is_none(), "la tranche des USA reste la leur");
-        assert!(crate::betes::de(crate::terre::SUISSE).filter(|e| (FERME..super::super::faune::FAUNE).contains(e)).eq(FERME..FERME + 7));
+        assert!(crate::betes::de(crate::terre::SUISSE).filter(|e| (FERME..super::super::faune::FAUNE).contains(e)).eq(FERME..FERME + 8));
         assert!(chien(SAINT_BERNARD) && chien(BOUVIER) && !chien(NEZ_NOIR) && !ferme::traite(SAINT_BERNARD));
         assert_eq!(mk::base(SAINT_BERNARD), mk::OKAMI);
         // Le lait, le seau du jeu, la laine.

@@ -746,7 +746,7 @@ fn en_suisse_depuis_le_japon_et_depuis_les_usa() {
     // Ou des betes du Japon (l'okami, le kitsune), qui sont de partout.
     let a_elle = |l: Vec<crate::mobs::amerique::Naissance>| !l.is_empty() && l.iter().all(|n| shared::betes::de(SUISSE).any(|e| e == n.0) || shared::betes::fiche(n.0).is_none());
     let ici = shared::suisse::COLLINES_CULTIVEES;
-    assert!(a_elle((v.betes)(ici)) && a_elle((v.monstres)(ici)) && srv.commune().is_none());
+    assert!(a_elle((v.betes)(ici)) && a_elle((v.monstres)(ici)) && srv.commune().is_some_and(|c| c.main_levee));
 
     // Un sceau des USA sur le portail du Japon : la paire change, celle des USA avec la Suisse reste.
     srv.enter(JAPON);

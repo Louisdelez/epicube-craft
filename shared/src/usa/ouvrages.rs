@@ -5,7 +5,7 @@ use super::airs;
 use super::villages::{self, Maquette, MZ, X, Z};
 use crate::apport::*;
 use crate::blocks::*;
-use crate::fetes::{Commune, Fete, Jeu, Montage, BANJO_VOIX, CLOCHETTES, CUIVRE};
+use crate::fetes::{Commune, Conte, Fete, Jeu, Montage, BANJO_VOIX, CLOCHETTES, CUIVRE};
 use crate::util::hash;
 use crate::woods as w;
 
@@ -156,8 +156,44 @@ pub static FETES: [Fete; 8] = [
     Fete { nom: "Noël", mot: "Joyeux Noël ! Un paquet vous attend sous le sapin.", dons: &[(BONBONS, 4), (DOLLAR, 4)], air: Some((airs::CLOCHES, CLOCHETTES)), jeu: Jeu::Repas, decor: |g| decor(NOEL, g), memoire: None },
 ];
 
+/// Les quatre recits des grandes plaines et des grands bois. La derniere phrase lance le defi.
+pub static CONTES: [Conte; 4] = [
+    Conte { defi: 0, phrases: &[
+        "« John Henry était né un marteau à la main. C'est ce que disait sa mère, et elle avait mal aux bras rien que d'en parler. »",
+        "« Un homme noir, libre, le plus fort du chemin de fer. Quand il frappait, on remettait sa montre à l'heure trois vallées plus loin. »",
+        "« Un jour, la compagnie apporte une foreuse à vapeur. Le contremaître dit : plus besoin d'hommes. John Henry dit : on verra. »",
+        "« Du lever au coucher, la machine d'un côté, lui de l'autre. La montagne en a perdu une dent. »",
+        "« Il a gagné. Et il s'est couché là, le marteau contre lui, fatigué pour toujours. Les trains passent encore dans son tunnel. »",
+        "« Et toi ? La machine perce cent vingt blocs en cinq minutes. Tu fais mieux ? »",
+    ] },
+    Conte { defi: 1, phrases: &[
+        "« Paul Bunyan ? Il a fallu cinq cigognes pour le livrer. Il se peignait la barbe avec un pin. »",
+        "« Son bœuf Babe était bleu, parce que cet hiver-là, la neige aussi était bleue. Ses pas ont fait les dix mille lacs. »",
+        "« Le matin, il faisait ses crêpes sur une poêle si grande qu'on la graissait en patins, un jambon sous chaque pied. »",
+        "« Il a coupé le Dakota en une semaine. Le lundi, il avait un peu mal à la tête. »",
+        "« Il fait moins froid depuis, mais les arbres ont gardé la peur : écoutez-les craquer. »",
+        "« Soixante-quatre troncs de géants, et je dirai ton nom après le sien. »",
+    ] },
+    Conte { defi: 2, phrases: &[
+        "« Johnny Appleseed marchait pieds nus, une casserole sur la tête, un sac de pépins sur l'épaule. »",
+        "« Celui-là a vraiment vécu : il s'appelait John Chapman, il venait du Massachusetts. »",
+        "« Il plantait, il faisait une barrière, il repartait. Dix ans après, quelqu'un ouvrait sa porte sur un verger. »",
+        "« On dit qu'il a éteint son feu une nuit, parce que les moustiques s'y brûlaient. »",
+        "« Ses pommes étaient aigres comme tout. On en faisait du cidre, et personne ne s'en est plaint. »",
+        "« Dix pommiers. Pas pour toi : pour celui qui passera. »",
+    ] },
+    Conte { defi: 3, phrases: &[
+        "« Pecos Bill est tombé du chariot à un an. Les coyotes l'ont élevé. Il a cru longtemps qu'il en était un. »",
+        "« Son fouet était un serpent à sonnette. Vivant, oui. Ils s'entendaient bien. »",
+        "« Une année de sécheresse, il a pris une tornade au lasso et l'a chevauchée jusqu'à ce qu'elle pleure. »",
+        "« Ça a fait le golfe de Californie. Enfin, c'est ce qu'il a dit, et qui allait le contredire ? »",
+        "« Son cheval s'appelait Faiseur-de-veuves. Personne d'autre n'est resté dessus assez longtemps pour le raconter. »",
+        "« Deux montures sauvages, à toi tout seul, et je te compte parmi les siens. »",
+    ] },
+];
+
 /// Ce que vivent les villes d'Amerique.
-pub static COMMUNE: Commune = Commune { projets: &PROJETS, projet, cirque: true, veillees: true, fetes: &FETES, entre_fetes: 8 };
+pub static COMMUNE: Commune = Commune { projets: &PROJETS, projet, cirque: true, veillees: true, fetes: &FETES, entre_fetes: 8, main_levee: false, corvee: None, contes: &CONTES, merci: TARTE_POMMES, prix: &[(DOLLAR, 12), (TARTE_PECANS, 2)], parler: None };
 
 /// Le rang de la fete de ce jour, s'il y en a une.
 pub fn fete(jour: u64) -> Option<usize> {

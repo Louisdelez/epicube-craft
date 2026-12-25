@@ -73,6 +73,7 @@ fn brut(e: Espece) -> Option<Vec<Raw>> {
         FEU_DES_MARAIS => feu(&mut v),
         MINEUR_FANTOME => mineur(&mut v),
         HABITANT => habitant(&mut v),
+        shared::suisse::betes::HABITANT => montagnard(&mut v),
         _ if shared::mobs::d_amerique(e) => return crate::vehicules_usa::brut(e),
         _ => return (crate::betes_suisse::brut(e, &mut v) || crate::betes_terre::brut(e, &mut v)).then_some(v),
     }
@@ -330,6 +331,33 @@ fn habitant(v: &mut Vec<Raw>) {
     b(v, [0.0, 2.075, 0.0], [0.08, 0.008, 0.17], [122, 94, 64]);
 }
 
+fn montagnard(v: &mut Vec<Raw>) {
+    // L'habitant des Alpes : bredzon bleu nuit aux revers brodes, manches blanches bouffantes, drap brun, guetres, et le
+    // chapeau de paille ronde ; les bords ont la taille de celui de l'Amerique, pour porter le meme ruban de metier.
+    let (blanc, bleu, drap, peau, cuir, paille, poil, brode) = ([240, 238, 230], [44, 56, 92], [104, 78, 58], [238, 194, 160], [70, 48, 36], [214, 184, 112], [92, 62, 40], [226, 206, 120]);
+    membres(v, blanc, drap, cuir, 0.0);
+    b(v, [0.0, 1.1, 0.0], [0.26, 0.34, 0.15], bleu);
+    b(v, [0.0, 1.16, 0.153], [0.07, 0.28, 0.005], blanc);
+    // Les revers : une fleur brodee de chaque cote, un lisere clair.
+    pair(v, [0.085, 1.16, 0.156], [0.014, 0.28, 0.005], brode);
+    pair(v, [0.165, 1.28, 0.154], [0.03, 0.03, 0.005], WHITE);
+    pair(v, [0.165, 1.28, 0.158], [0.012, 0.012, 0.005], brode);
+    // Les manches courtes et bouffantes.
+    pair(v, [0.36, 1.33, 0.0], [0.115, 0.12, 0.145], bleu);
+    b(v, [0.0, 0.79, 0.0], [0.266, 0.035, 0.156], cuir);
+    b(v, [0.0, 0.79, 0.16], [0.045, 0.03, 0.008], brode);
+    b(v, [0.0, 1.43, 0.02], [0.13, 0.03, 0.14], blanc);
+    b(v, [0.0, 1.68, 0.0], [0.2, 0.2, 0.2], peau);
+    b(v, [0.0, 1.74, -0.03], [0.208, 0.13, 0.185], poil);
+    eyes(v, 0.085, 1.7, 0.203, 0.04, [70, 96, 70]);
+    b(v, [0.0, 1.63, 0.208], [0.035, 0.035, 0.02], [224, 170, 138]);
+    // La barbe en collier, les joues rouges de l'altitude.
+    b(v, [0.0, 1.5, 0.12], [0.15, 0.04, 0.09], poil);
+    pair(v, [0.13, 1.62, 0.202], [0.035, 0.025, 0.004], [226, 146, 122]);
+    b(v, [0.0, 1.87, 0.0], [0.3, 0.02, 0.29], paille);
+    b(v, [0.0, 1.95, 0.0], [0.2, 0.08, 0.19], paille);
+}
+
 /// Ce que porte l'habitant de son metier : le tablier ou le gilet, le ruban de son chapeau, son insigne de niveau, dans
 /// le repere de son modele. `kasa` : il est du Japon, son chapeau est plus haut.
 pub fn atours(metier: shared::trade::Metier, niveau: u8, kasa: bool) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
@@ -395,8 +423,8 @@ mod tests {
     /// Un modele trop grand pour sa case retombait sur un seul pixel noir : le bateau a aubes etait une ombre.
     #[test]
     fn chaque_vehicule_a_ses_couleurs() {
-        use shared::mobs::{CANOE, LOCO_PACIFIQUE, MONTGOLFIERE, VOITURE};
-        for e in (CANOE..=VOITURE).chain(MONTGOLFIERE..=LOCO_PACIFIQUE) {
+        use shared::mobs::{CANOE, CREMAILLERE, LOCO_PACIFIQUE, MONTGOLFIERE, POSTALE, VOITURE};
+        for e in (CANOE..=VOITURE).chain(MONTGOLFIERE..=LOCO_PACIFIQUE).chain(POSTALE..=CREMAILLERE) {
             let (m, px) = peint(e).expect("un modele");
             let coins: std::collections::HashSet<[u32; 2]> = m.parts.iter().flat_map(|p| &p.uv).map(|u| [u[0].to_bits(), u[1].to_bits()]).collect();
             assert!(coins.len() >= m.parts.len() * 5, "{e} : {} faces pour {} pieces", coins.len(), m.parts.len());

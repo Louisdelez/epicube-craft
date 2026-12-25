@@ -25,10 +25,12 @@ mod betes_suisse_faune;
 mod betes_legende;
 mod betes_monde;
 mod betes_terre;
+mod vehicules_suisse;
 mod vehicules_usa;
 mod pages;
 mod pixel_pays;
 mod pixel_suisse_ferme;
+mod pixel_suisse_gens;
 mod pixel_usa;
 mod pixel_usa_gens;
 mod pixel_usa_legende;
@@ -1238,13 +1240,18 @@ fn push_kazari_text(out: &mut Vec<Vtx>, back: &mut Vec<Vtx>, d: &shared::kazari:
 /// Comme `push_model`, pour une partie des pieces d'un modele.
 #[allow(clippy::too_many_arguments)]
 /// Un vehicule d'Amerique : ses roues tournent du chemin qu'il a fait (`walk`, trois fois la distance).
-fn push_vehicule(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
+fn push_vehicule(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, pente: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
-    let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+    // Dans une pente, le nez se leve.
+    let nez = Quat::from_rotation_x(-pente.to_radians());
+    let world = |v: Vec3| { let v = nez * v; basis[0] * v.x + basis[1] * v.y + basis[2] * v.z };
     for p in parts {
         let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
         if let Some(r) = vehicules_usa::rayon(p.leg) {
             q = Quat::from_rotation_x(walk / 3.0 / r) * q;
+        } else if p.leg.abs() == 1 {
+            // Les jambes d'un attelage.
+            q = Quat::from_rotation_x(walk.sin() * 0.55 * p.leg as f32) * q;
         }
         let center = p.pivot + q * (p.c - p.pivot);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
@@ -1928,6 +1935,7 @@ fn gear_boxes_posed(walk: f32, pose: &dyn Fn(i8, f32) -> (Quat, f32), gear: [sha
 fn vetements(gear: [shared::items::Id; 4], bx: &mut dyn FnMut([f32; 3], [f32; 3], [u8; 3], i8)) {
     use shared::apport as ap;
     let deux = [(1.0f32, 1i8), (-1.0, -1)];
+    habits_des_alpes(gear, bx);
     if gear[0] == ap::CHAPEAU {
         // Un large bord releve sur les cotes, la calotte pincee, un ruban sombre.
         let (feutre, ombre, ruban) = ([158, 122, 82], [132, 100, 66], [72, 44, 30]);
@@ -2011,6 +2019,90 @@ fn vetements(gear: [shared::items::Id; 4], bx: &mut dyn FnMut([f32; 3], [f32; 3]
             bx([s * 0.12, 0.05, 0.27], [0.06, 0.03, 0.03], cuir, leg);
             bx([s * 0.12, 0.015, 0.05], [0.125, 0.015, 0.2], semelle, leg);
             bx([s * 0.12, 0.02, -0.12], [0.1, 0.03, 0.05], semelle, leg);
+        }
+    }
+}
+
+/// Les vetements de Suisse (lot M12) et ce qu'on y chausse pour la neige (M9), portes.
+fn habits_des_alpes(gear: [shared::items::Id; 4], bx: &mut dyn FnMut([f32; 3], [f32; 3], [u8; 3], i8)) {
+    use shared::apport as ap;
+    let deux = [(1.0f32, 1i8), (-1.0, -1)];
+    if gear[0] == ap::BONNET_NEZ_NOIR {
+        // La laine blanche du mouton, son revers sombre, un pompon noir.
+        let (laine, creux, noir) = ([236, 230, 214], [204, 196, 178], [46, 40, 40]);
+        bx([0.0, 2.05, 0.0], [0.275, 0.09, 0.275], laine, 0);
+        bx([0.0, 2.17, 0.0], [0.2, 0.04, 0.2], creux, 0);
+        bx([0.0, 1.95, 0.0], [0.29, 0.045, 0.29], noir, 0);
+        bx([0.0, 2.27, 0.0], [0.075, 0.07, 0.075], noir, 0);
+        for s in [-1.0, 1.0] {
+            bx([s * 0.282, 1.8, 0.0], [0.018, 0.12, 0.1], laine, 0);
+        }
+    }
+    if gear[1] == ap::PELERINE_LODEN {
+        // Le loden vert, large du bas, ouvert devant, son capuchon dans le dos et sa boucle de laiton.
+        let (loden, pli, laiton) = ([82, 122, 90], [52, 86, 62], [214, 174, 92]);
+        for (y, w) in [(1.38, 0.3), (1.2, 0.37), (1.02, 0.41), (0.84, 0.44)] {
+            bx([0.0, y, 0.0], [w, 0.095, 0.17 + (w - 0.3) * 0.5], loden, 0);
+        }
+        bx([0.0, 0.75, 0.0], [0.45, 0.018, 0.25], pli, 0);
+        for s in [-1.0, 1.0] {
+            bx([s * 0.38, 1.3, 0.0], [0.15, 0.22, 0.16], loden, 0);
+            bx([s * 0.38, 1.08, 0.0], [0.155, 0.018, 0.165], pli, 0);
+        }
+        bx([0.0, 1.1, 0.215], [0.014, 0.35, 0.03], pli, 0);
+        bx([0.0, 1.48, 0.0], [0.2, 0.035, 0.19], pli, 0);
+        bx([0.0, 1.36, -0.21], [0.17, 0.13, 0.05], pli, 0);
+        bx([0.0, 1.4, 0.18], [0.035, 0.03, 0.012], laiton, 0);
+    }
+    if gear[1] == ap::BREDZON {
+        // La veste courte du vacher : bleue, bordee de rouge, les manches bouffantes.
+        let (bleu, bord, edelweiss) = ([74, 104, 160], [196, 48, 44], [244, 240, 216]);
+        for s in [-1.0, 1.0] {
+            bx([s * 0.17, 1.15, 0.0], [0.115, 0.34, 0.168], bleu, 0);
+            bx([s * 0.05, 1.15, 0.162], [0.012, 0.34, 0.012], bord, 0);
+            bx([s * 0.17, 1.33, 0.172], [0.035, 0.035, 0.006], edelweiss, 0);
+            bx([s * 0.38, 1.37, 0.0], [0.155, 0.14, 0.155], bleu, 0);
+            bx([s * 0.38, 1.22, 0.0], [0.145, 0.02, 0.145], bord, 0);
+        }
+        bx([0.0, 1.15, -0.08], [0.1, 0.34, 0.092], bleu, 0);
+        bx([0.0, 0.8, -0.005], [0.288, 0.02, 0.174], bord, 0);
+    }
+    for (s, leg) in deux {
+        let x = s * 0.12;
+        if gear[3] == ap::SOULIERS_CLOUTES {
+            // Le cuir gras, la languette, les clous qui depassent de la semelle.
+            let (cuir, lacet, fer) = ([92, 58, 36], [206, 180, 132], [168, 172, 178]);
+            bx([x, 0.13, 0.0], [0.134, 0.1, 0.144], cuir, leg);
+            bx([x, 0.07, 0.06], [0.13, 0.05, 0.19], cuir, leg);
+            for y in [0.12, 0.18] {
+                bx([x, y, 0.147], [0.07, 0.012, 0.005], lacet, leg);
+            }
+            bx([x, 0.015, 0.06], [0.136, 0.015, 0.2], [48, 34, 26], leg);
+            for z in [-0.08, 0.06, 0.2] {
+                bx([x + s * 0.13, 0.02, z], [0.016, 0.02, 0.018], fer, leg);
+            }
+        }
+        if gear[3] == ap::SKIS {
+            // Une longue planche de frene, la spatule relevee, la laniere au milieu. Elle reste a plat : si elle suivait
+            // la jambe (dernier argument), sa pointe passerait sous la neige.
+            let (frene, bout, cuir) = ([204, 168, 112], [168, 130, 80], [92, 58, 36]);
+            bx([x, 0.03, 0.1], [0.075, 0.016, 0.8], frene, 0);
+            bx([x, 0.055, 0.95], [0.07, 0.016, 0.07], bout, 0);
+            bx([x, 0.1, 1.02], [0.06, 0.04, 0.016], bout, 0);
+            bx([x, 0.08, 0.04], [0.136, 0.05, 0.05], cuir, leg);
+        }
+        if gear[3] == ap::RAQUETTES {
+            // Le cadre de bois, le treillis de ficelle.
+            let (bois, ficelle) = ([150, 106, 62], [222, 204, 164]);
+            for c in [-1.0, 1.0] {
+                bx([x + c * 0.115, 0.02, 0.0], [0.014, 0.018, 0.32], bois, leg);
+                bx([x, 0.02, c * 0.32], [0.115, 0.018, 0.016], bois, leg);
+            }
+            for z in [-0.2, -0.07, 0.07, 0.2] {
+                bx([x, 0.02, z], [0.1, 0.007, 0.012], ficelle, leg);
+            }
+            bx([x, 0.02, 0.0], [0.012, 0.007, 0.3], ficelle, leg);
+            bx([x, 0.07, 0.04], [0.136, 0.04, 0.04], [92, 58, 36], leg);
         }
     }
 }
@@ -2381,6 +2473,8 @@ pub struct App {
     rive: Option<[i32; 3]>,
     page_atlas: Option<u32>,
     cordes: HashMap<u32, u32>,
+    /// Les cables tendus d'un pylone a l'autre (voir `shared::cables`).
+    cables: Vec<shared::cables::Portee>,
     /// Le regard dans la tōmegane : de 0 (a l'oeil nu) a 1 (grossi dix fois).
     scope: f32,
     boosts: HashMap<u32, f32>,
@@ -2924,6 +3018,7 @@ impl App {
             rive: None,
             page_atlas: None,
             cordes: HashMap::new(),
+            cables: Vec::new(),
             scope: 0.0,
             boosts: HashMap::new(),
             spark_seed: 0x9E37_79B9,
@@ -3709,6 +3804,7 @@ impl App {
                     self.rive = rive;
                 }
                 ServerMsg::Page { carte } => self.page_atlas = carte,
+                ServerMsg::Cables { portees } => self.cables = portees,
                 ServerMsg::TornadeDomptee { grain } => self.tempete.domptees.push(grain),
                 ServerMsg::Corde { id, joueur } => {
                     self.cordes.insert(id, joueur);
@@ -6993,6 +7089,7 @@ impl App {
                         self.ride_yaw = None;
                     }
                     let off = shared::mobs::seat_offset(kind, heading as f64, self.seat.0 as usize, self.seat.1 as usize, true, false);
+                    let off = shared::mobs::siege_en_pente(kind, state, off, heading as f64);
                     let drop = shared::mobs::seat_drop(kind, state) as f32;
                     self.pos = at + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32);
                     self.vel = Vec3::ZERO;
@@ -8856,6 +8953,7 @@ impl App {
         for (id, m) in &self.mobs {
             let Some(bouches): Option<&[Vec3]> = (match m.kind {
                 mk::LOCOMOTIVE => Some(&[Vec3::new(0.0, 2.95, 2.3)][..]),
+                mk::CREMAILLERE => Some(&[Vec3::new(0.0, 2.55, 1.55)][..]),
                 mk::LOCO_PACIFIQUE if m.state > 0.0 => Some(&[Vec3::new(0.0, 1.6, 0.58)][..]),
                 mk::VAPEUR => Some(&[Vec3::new(1.15, 6.5, 3.05), Vec3::new(-1.15, 6.5, 3.05)][..]),
                 _ => None,
@@ -9679,7 +9777,7 @@ impl App {
             };
             // Assis dans un vehicule : a sa place, que l'on calcule ici pour qu'il ne traine pas derriere.
             let seated = r.seat.and_then(|(v, k, n)| self.mobs.get(&v).map(|m| {
-                let off = shared::mobs::seat_offset(m.kind, m.yaw as f64, k as usize, n as usize, true, false);
+                let off = mk::siege_en_pente(m.kind, m.state as i16, mk::seat_offset(m.kind, m.yaw as f64, k as usize, n as usize, true, false), m.yaw as f64);
                 let drop = shared::mobs::seat_drop(m.kind, m.state.max(0.0) as i16) as f32;
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
@@ -10202,7 +10300,7 @@ impl App {
                 }
             }
             // Le train de la pleine lune est pale et luit.
-            if matches!(m.kind, mk::LOCOMOTIVE | mk::VOITURE) && m.state > 0.0 {
+            if matches!(m.kind, mk::LOCOMOTIVE | mk::VOITURE) && mk::convoi_fantome(m.state as i16) {
                 l[1] = l[1].max(150);
                 col = [150, 190, 236, 255];
             }
@@ -10301,7 +10399,7 @@ impl App {
             }
             // Le villageois porte son metier : tablier, ruban, accessoire, insigne de son niveau (son etat).
             if m.kind == mk::VILLAGER && m.state > 0.0 && !m.baby {
-                let habitant = m.skin == shared::usa::betes::HABITANT;
+                let habitant = shared::betes::habitant(m.skin);
                 // Assis sous son porche (son etat) : le buste descend a la hauteur du siege, les jambes devant.
                 if (m.state as i16) & ASSIS != 0 {
                     origin -= Vec3::Y * 0.66;
@@ -10509,8 +10607,8 @@ impl App {
             } else if let Some(model) = models.get(mk::YOROI_KAKE as usize).filter(|_| m.kind == mk::YOROI_KAKE && own.is_none()) {
                 push_yoroi(&mut ents, model, shapes, m, origin, k, col, l);
             } else if let Some(model) = own.filter(|_| mk::d_amerique(m.kind)) {
-                push_vehicule(&mut ents, &model.parts, origin, m.yaw, walk, col, l);
-            } else if let Some(model) = own.filter(|_| m.skin == shared::usa::betes::HABITANT && m.state > 0.0 && (m.state as i16) & (ASSIS | SALUE) != 0) {
+                push_vehicule(&mut ents, &model.parts, origin, m.yaw, mk::pente_du_convoi(m.kind, m.state as i16) as f32, walk, col, l);
+            } else if let Some(model) = own.filter(|_| shared::betes::habitant(m.skin) && m.state > 0.0 && (m.state as i16) & (ASSIS | SALUE) != 0) {
                 push_gens(&mut ents, &model.parts, origin, m.yaw, k, m.state as i16, walk, self.clock as f32, col, l);
             } else if let Some(model) = own.filter(|_| shared::usa::faune::propre(m.skin)) {
                 // Les betes sauvages d'Amerique : leurs ailes, leur queue, leurs postures.
@@ -10887,6 +10985,35 @@ impl App {
                 let fwd = (b - a) / len;
                 let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
                 push_box(&mut ents, (a + b) * 0.5, [side, side.cross(fwd), fwd], Vec3::ZERO, Vec3::new(0.018, 0.018, len * 0.5 + 0.01), [[206u8, 184, 140, 255], [168, 144, 102, 255]][k % 2], Tex::Flat, self.light_at(a));
+            }
+        }
+        // Les cables des telesieges : deux brins, un pour l'aller, un pour le retour.
+        for c in &self.cables {
+            let long = shared::cables::longueur(*c) as f32;
+            let (a, b) = (self.loc(shared::cables::crochet(c.0)), self.loc(shared::cables::crochet(c.1)));
+            let fwd = (b - a).normalize_or(Vec3::X);
+            let t = ((self.pos - a).dot(fwd) / long.max(1.0)).clamp(0.0, 1.0);
+            if (a + (b - a) * t).distance(self.pos) > 220.0 {
+                continue;
+            }
+            let cote = Vec3::new(fwd.z, 0.0, -fwd.x).normalize_or(Vec3::X) * shared::cables::COTE as f32;
+            let pas = (long / 6.0).ceil().max(2.0) as usize;
+            for k in 0..pas {
+                let au = |k: usize| self.loc(shared::cables::point(*c, k as f64 / pas as f64));
+                let (p, q) = (au(k), au(k + 1));
+                let d = q - p;
+                let len = d.length().max(1e-4);
+                let f = d / len;
+                let side = f.cross(Vec3::Y).normalize_or(Vec3::X);
+                let l = self.light_at(p + Vec3::Y);
+                for s in [1.0, -1.0] {
+                    push_box(&mut ents, (p + q) * 0.5 + cote * s, [side, side.cross(f), f], Vec3::ZERO, Vec3::new(0.03, 0.03, len * 0.5 + 0.02), [62, 64, 72, 255], Tex::Flat, l);
+                }
+            }
+            // La traverse de chaque pylone, d'un brin a l'autre.
+            for p in [a, b] {
+                let side = cote.normalize_or(Vec3::X);
+                push_box(&mut ents, p, [side, Vec3::Y, side.cross(Vec3::Y)], Vec3::ZERO, Vec3::new(shared::cables::COTE as f32 + 0.1, 0.05, 0.07), [92, 98, 110, 255], Tex::Flat, self.light_at(p + Vec3::Y));
             }
         }
         // Les flotteurs : un bouchon rouge et blanc (qui plonge quand ca mord), la ligne jusqu'a la main du pecheur.

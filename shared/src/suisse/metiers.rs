@@ -152,7 +152,8 @@ fn forestier(n: u8) -> Vec<Deal> {
 /// Le postier tient le change : un franc pour un koban, dans les deux sens, au meme prix pour tout le monde.
 fn postier(n: u8) -> Vec<Deal> {
     match n {
-        1 => change(KOBAN).to_vec(),
+        // Le billet de la cremaillere s'achete au guichet, comme celui du bateau et de la diligence.
+        1 => { let mut v = change(KOBAN).to_vec(); v.extend([d(Sell(1, BILLET_MONTAGNE, 2), 16, 1), d(Sell(1, BILLET, 2), 16, 1)]); v }
         2 => change(DOLLAR).to_vec(),
         3 => vec![d(Sell(2, COLIS, 1), 12, 10), d(Buy(WASHI, 24), 12, 10)],
         4 => vec![d(Sell(1, BOOK, 1), 12, 15)],

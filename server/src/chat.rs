@@ -352,6 +352,7 @@ impl Server {
             // Sans reunion, la reponse le dit : ce n'est pas une commande fausse.
             "voter" => Ok(self.voter(id, args.first().and_then(|n| n.parse().ok()).unwrap_or(0)).unwrap_or_else(|e| e)),
             "quete" => self.cmd_quete(id, args),
+            "jeu" => self.cmd_jeu(id, args),
             "carnet" => {
                 self.ouvrir_le_carnet(id);
                 Ok(String::new())

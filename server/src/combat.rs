@@ -233,6 +233,7 @@ impl Server {
                 }
                 (dir * if st.id == shared::apport::BALLE { 24.0 } else { 14.0 }, st.id, 0.0, (!creative).then(|| Stack::new(st.id, 1)))
             }
+            shared::apport::PIERRE_BERGER => return self.jeter_la_pierre(id),
             shared::apport::HARPON | shared::apport::FER_BALEINE => return self.harpon(id),
             _ => return,
         };

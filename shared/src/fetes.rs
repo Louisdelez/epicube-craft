@@ -39,6 +39,35 @@ pub enum Jeu {
     Artifice(&'static [u8]),
     /// Les monstres se deguisent, les habitants donnent des bonbons.
     Masques,
+    /// Les cloches chassent l'hiver : chaque coup fond un peu de la neige posee sur la place.
+    Cloches,
+    /// Au bout de la nuit, les lampes s'eteignent ; on defile dans le noir, une lanterne peinte a la main.
+    Lanternes,
+    /// Un bonhomme de neige plein de petards brule sur son bucher.
+    Bonhomme,
+    /// Le troupeau monte a l'alpage (ou en redescend), fleuri : on le suit.
+    Troupeau { monte: bool },
+    /// Des feux sur les hauteurs, a la tombee du soir, et des fusees de ces couleurs.
+    Feux(&'static [u8]),
+    /// Le rond de sciure, la pierre et le palet : les jeux des bergers.
+    Bergers,
+    /// La nuit, des groupes masques passent de maison en maison ; on leur ouvre.
+    Visiteurs,
+}
+
+/// Un recit de la veillee : ses phrases (la derniere lance le defi) et le rang de ce defi (voir `server::contes`).
+pub struct Conte {
+    pub defi: u8,
+    pub phrases: &'static [&'static str],
+}
+
+/// Une langue parlee dans un pays, pour son decor : le salut, le nom d'un village, une enseigne. Le jeu, lui, reste
+/// dans la langue du joueur.
+pub struct Parler {
+    /// Le salut de l'habitant `g` a cette heure du jour : le mot, et ce qu'il veut dire.
+    pub salut: fn(crate::gen::Seed, i32, i32, f64, u32) -> (&'static str, &'static str),
+    pub village: fn(crate::gen::Seed, &crate::villages::Village) -> String,
+    pub enseigne: fn(crate::gen::Seed, i32, i32, &'static str) -> &'static str,
 }
 
 pub struct Fete {
@@ -65,12 +94,34 @@ pub struct Commune {
     /// Les fetes a tour de role, une tous les `entre_fetes` jours.
     pub fetes: &'static [Fete],
     pub entre_fetes: u64,
+    /// On vote en cercle sur la place, a main levee ; sinon, d'un clic.
+    pub main_levee: bool,
+    /// Le projet (son rang) que tout le village repare ensemble, et le jour du cycle des fetes ou il s'y met. On ne le
+    /// vote pas : il est le dernier de `projets`.
+    pub corvee: Option<(usize, u64)>,
+    /// Ce qu'on raconte le soir au coin du feu.
+    pub contes: &'static [Conte],
+    /// Ce qu'on offre a qui aide au chantier, et a qui finit une quete.
+    pub merci: Id,
+    pub prix: &'static [(Id, u8)],
+    /// Les langues du decor ; None : celle du jeu.
+    pub parler: Option<&'static Parler>,
 }
 
 impl Commune {
     /// Le rang de la fete de ce jour, s'il y en a une.
     pub fn rang_de_la_fete(&self, jour: u64) -> Option<usize> {
         (jour > 0 && !self.fetes.is_empty() && jour % self.entre_fetes == 0).then(|| (jour / self.entre_fetes % self.fetes.len() as u64) as usize)
+    }
+
+    /// Les projets que la reunion peut voter.
+    pub fn votables(&self) -> usize {
+        self.projets.len() - self.corvee.is_some() as usize
+    }
+
+    /// Le village fait-il sa corvee ce jour-la ?
+    pub fn jour_de_corvee(&self, jour: u64) -> bool {
+        self.corvee.is_some_and(|c| jour > 0 && jour % (self.entre_fetes * self.fetes.len() as u64) == c.1)
     }
 
     pub fn fete(&self, jour: u64) -> Option<&'static Fete> {

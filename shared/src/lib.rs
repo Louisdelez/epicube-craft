@@ -1,6 +1,7 @@
 //! Code partage entre le client et le serveur d'Epicube Craft.
 // Les plages de blocs s'enchainent (chacune commence a la fin de la precedente) : le compilateur en remonte la chaine.
 #![recursion_limit = "512"]
+pub mod cables;
 pub mod apport;
 pub mod ferme;
 pub mod account;
@@ -75,6 +76,7 @@ pub mod yoroikake;
 pub mod makie;
 pub mod kekkai;
 pub mod haichi;
+pub mod haltes;
 pub mod hinagata;
 pub mod kumiki;
 pub mod kensa;
@@ -168,6 +170,7 @@ pub mod planete;
 pub mod betes;
 pub mod metiers;
 pub mod villages;
+pub mod voies;
 pub mod carnet;
 pub mod ciel;
 pub mod fetes;

@@ -56,7 +56,7 @@ C'est la fiche demandée à chaque pays par [la méthode](plan-usa/07-pays-suiva
 | **1. Le socle** (faite) | On passe un portail vers une Suisse encore nue. Rien ne change au Japon ni aux USA | F1 à F6 | 6 |
 | **2. Première Suisse** (faite) | Toutes les contrées, un bourg à arcades, des vaches, du fromage, une montre, des nuits dangereuses, 12 recettes croisées | A1 à A5, A11, B1, B4, B11, G1, G2, M1, M2, M5, M6, M8, M14 | 17 |
 | **3. La montagne entière** (faite) | Lacs, glaciers, cristaux, avalanches, fœhn, toutes les bêtes, la montée à l'alpage, le ski | A6 à A10, A12 à A14, B2, B3, B5 à B10, M9 | 17 |
-| **4. Les gens** | Tous les villages, les trains à crémaillère, les câbles, les fêtes, les jeux, la cuisine, les quêtes | G3 à G15, M3, M4, M7, M10 à M12 | 19 |
+| **4. Les gens** (faite) | Tous les villages, les trains à crémaillère, les câbles, les fêtes, les jeux, la cuisine, les quêtes | G3 à G15, M3, M4, M7, M10 à M12 | 19 |
 | **5. Légendes et liens** | Créatures rares, deux boss, six donjons, les 18 autres recettes croisées, sons, équilibre à trois pays | B12 à B14, G16, M13, M15 à M18 | 9 |
 | | | **Total** | **68** |
 
@@ -71,7 +71,8 @@ On peut s'arrêter après chaque étape : le jeu reste entier.
 3. ~~**A1 à A3** : le relief et les contrées.~~ Fait. **Premier moment pour juger l'idée en jeu** : est-ce qu'on a le vertige ? Les photos de l'étape 2 attendent l'avis de Louis.
 4. ~~**M1** : dix textures témoins.~~ Faites, et approuvées par Louis le 21 décembre 2026.
 5. ~~**Étape 3** : la montagne entière.~~ Faite le 23 décembre 2026.
-6. **Étape 4** : les gens.
+6. ~~**Étape 4** : les gens.~~ Faite le 25 décembre 2026.
+7. **Étape 5** : légendes et liens.
 
 ## Ce qui peut mal tourner
 

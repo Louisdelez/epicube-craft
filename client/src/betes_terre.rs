@@ -804,7 +804,7 @@ mod tests {
     /// Toutes ont un modele ; aucune posture n'envoie une piece loin du corps.
     #[test]
     fn chaque_bete_sauvage_a_son_modele_et_ses_poses() {
-        for e in toutes().filter(|e| *e > HABITANT) {
+        for e in toutes().filter(|e| *e > HABITANT && !shared::betes::habitant(*e)) {
             let mut v = Vec::new();
             // Les betes de la Suisse ont leurs modeles a part (`betes_suisse`), et bougent de meme.
             assert!(brut(e, &mut v) || crate::betes_suisse::brut(e, &mut v), "{}", fiche(e).unwrap().mot);

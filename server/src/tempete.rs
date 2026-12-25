@@ -20,7 +20,7 @@ impl Server {
     }
 
     /// Ce point est-il dehors, sans rien au-dessus de lui ?
-    fn dehors(&self, x: f64, y: f64, z: f64) -> bool {
+    pub(crate) fn dehors(&self, x: f64, y: f64, z: f64) -> bool {
         self.top_solid_any(x.floor() as i32, z.floor() as i32).is_none_or(|t| t < y.floor() as i32 + 1)
     }
 

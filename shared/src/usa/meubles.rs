@@ -45,7 +45,7 @@ fn boites_de(b: B, haut: bool, etat: u8) -> Vec<Morceau> {
     if let Some(v) = crate::suisse::fromage::boites(b, etat) {
         return v;
     }
-    if let Some(v) = crate::suisse::foin::boites(b) {
+    if let Some(v) = crate::suisse::foin::boites(b).or_else(|| crate::suisse::meubles::boites(b, haut, etat)) {
         return v;
     }
     let mut v: Vec<Morceau> = Vec::new();
@@ -238,7 +238,7 @@ fn boites_de(b: B, haut: bool, etat: u8) -> Vec<Morceau> {
 
 /// Un meuble de deux blocs de haut : sa moitie haute porte `DOOR_UPPER`.
 pub fn double(b: B) -> bool {
-    matches!(b, HORLOGE_HAUTE | EPOUVANTAIL | REVERBERE | SIGNAL | DERRICK | SHOJI_VERRE | CERF_VOLANT)
+    matches!(b, HORLOGE_HAUTE | EPOUVANTAIL | REVERBERE | SIGNAL | DERRICK | SHOJI_VERRE | CERF_VOLANT) || crate::suisse::meubles::double(b)
 }
 
 /// Le shoji de verre ouvert ; le telegraphe qui recoit, celui dont la clef est baissee ; la boite a musique qui joue.
@@ -255,7 +255,7 @@ pub fn siege(b: B) -> Option<f64> {
         BANC => 8.0 / 16.0,
         BAIGNOIRE => 5.0 / 16.0,
         BAIN_BOIS => 5.0 / 16.0,
-        _ => return None,
+        _ => return crate::suisse::meubles::siege(b),
     })
 }
 
@@ -270,6 +270,9 @@ pub fn haut(b: B, m: u8) -> bool {
 }
 
 fn etat(b: B, m: u8) -> u8 {
+    if let Some(e) = crate::suisse::meubles::etat(b, m) {
+        return e;
+    }
     match b {
         _ if machine_de(b) => m & crate::ro::LIT,
         _ if crate::suisse::fromage::est_meule(b) => crate::suisse::fromage::etat(m),
@@ -331,6 +334,9 @@ pub fn en_main(b: B) -> Vec<Piece> {
 /// Ce qui arrete les corps, et ce qu'on vise : le pave qui enferme le meuble, ou l'assise et le dossier d'un siege.
 pub fn boites(b: B, m: u8, collide: bool) -> Vec<Box6> {
     let d = sens(b, m);
+    if collide && crate::suisse::meubles::mince(b) {
+        return vec![];
+    }
     if collide && matches!(b, BASE_BASEBALL | ROUE_CHARIOT | GIROUETTE | EMPREINTE | COURTEPOINTE | CERF_VOLANT) {
         return vec![];
     }

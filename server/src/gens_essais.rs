@@ -445,9 +445,9 @@ fn le_carnet_se_remplit_tout_seul() {
 /// Toute phrase de ces modules se redit en anglais et en japonais.
 #[test]
 fn chaque_phrase_a_sa_traduction() {
-    let connues: std::collections::HashSet<&str> = shared::usa::dits::DITS.iter().map(|d| d[0]).collect();
+    let connues: std::collections::HashSet<&str> = shared::usa::dits::DITS.iter().chain(shared::suisse::dits::DITS).map(|d| d[0]).collect();
     let mut sans = Vec::new();
-    for (f, source) in [("commune", include_str!("commune.rs")), ("fetes", include_str!("fetes.rs")), ("jeux", include_str!("jeux.rs")), ("contes", include_str!("contes.rs"))] {
+    for (f, source) in [("commune", include_str!("commune.rs")), ("fetes", include_str!("fetes.rs")), ("jeux", include_str!("jeux.rs")), ("contes", include_str!("contes.rs")), ("fetes_alpes", include_str!("fetes_alpes.rs")), ("jeux_alpes", include_str!("jeux_alpes.rs")), ("passeurs", include_str!("passeurs.rs")), ("table", include_str!("table.rs"))] {
         for ligne in source.split("#[cfg(test)]").next().unwrap().lines().map(str::trim).filter(|l| !l.starts_with("//")) {
             if ligne.contains("format!(") {
                 continue;
@@ -460,7 +460,9 @@ fn chaque_phrase_a_sa_traduction() {
             }
         }
     }
-    for t in ouvrages::PROJETS.iter().copied().chain(ouvrages::FETES.iter().map(|f| f.nom)) {
+    use shared::suisse::ouvrages as alpes;
+    let des_alpes = alpes::PROJETS.iter().copied().chain(alpes::FETES.iter().flat_map(|f| [f.nom, f.mot])).chain(alpes::CONTES.iter().flat_map(|c| c.phrases.iter().copied()));
+    for t in ouvrages::PROJETS.iter().copied().chain(ouvrages::FETES.iter().map(|f| f.nom)).chain(des_alpes) {
         if !connues.contains(t) {
             sans.push(t.to_string());
         }

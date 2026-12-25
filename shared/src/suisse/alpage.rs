@@ -1,6 +1,6 @@
 //! L'alpage (lot B5 de son plan) : la poya, la desalpe, les cloches et les reines.
 //!
-//! Sur un cycle de soixante-quatre jours, les troupeaux passent seize jours en bas, montent a l'alpage (la poya, deux
+//! Sur un cycle de soixante-quatre jours, les troupeaux passent l'hiver et le printemps en bas, montent a l'alpage (la poya, deux
 //! jours de marche), y passent l'ete, et redescendent (la desalpe, deux jours), fleuris, cloches au cou. Le serveur
 //! (`suisse_alpage`) rassemble les betes de ferme proches en troupeaux, leur donne une reine et les mene.
 //!
@@ -16,8 +16,8 @@ use crate::mobs::Espece;
 /// La longueur du cycle, en jours de jeu.
 pub const CYCLE: u64 = 64;
 /// Le jour du cycle ou la poya commence, et celui de la desalpe.
-pub const POYA: u64 = 16;
-pub const DESALPE: u64 = 48;
+pub const POYA: u64 = 32;
+pub const DESALPE: u64 = 56;
 /// Les jours de marche de l'une et de l'autre.
 pub const MARCHE: u64 = 2;
 /// La lutte de deux reines, en ticks.
@@ -56,7 +56,7 @@ pub fn cycle(jour: u64) -> u64 {
 
 /// Une bete qui fait partie d'un troupeau : les cinq de la ferme suisse.
 pub fn du_troupeau(e: Espece) -> bool {
-    (FERME..FERME + super::betes::BETES_DE_FERME.len() as Espece).contains(&e)
+    (FERME..super::betes::HABITANT).contains(&e)
 }
 
 /// Une bete qui peut devenir reine : la vache d'Herens.
@@ -109,11 +109,11 @@ mod tests {
     use super::*;
     use super::super::betes::*;
 
-    /// Le cycle : seize jours en bas, deux de poya, l'ete, deux de desalpe, le reste en bas ; et il recommence.
+    /// Le cycle : trente-deux jours en bas, deux de poya, l'ete, deux de desalpe, le reste en bas ; et il recommence.
     #[test]
     fn le_cycle_de_soixante_quatre_jours() {
-        assert_eq!([0, 15, 16, 17, 18, 47, 48, 49, 50, 63].map(saison), [Saison::Plaine, Saison::Plaine, Saison::Poya, Saison::Poya, Saison::Alpage, Saison::Alpage, Saison::Desalpe, Saison::Desalpe, Saison::Plaine, Saison::Plaine]);
-        assert_eq!(saison(64 + 16), Saison::Poya);
+        assert_eq!([0, 31, 32, 33, 34, 55, 56, 57, 58, 63].map(saison), [Saison::Plaine, Saison::Plaine, Saison::Poya, Saison::Poya, Saison::Alpage, Saison::Alpage, Saison::Desalpe, Saison::Desalpe, Saison::Plaine, Saison::Plaine]);
+        assert_eq!(saison(64 + 32), Saison::Poya);
         assert_eq!((cycle(63), cycle(64)), (0, 1));
         assert!(du_troupeau(VACHE_BRUNE) && du_troupeau(NEZ_NOIR) && !du_troupeau(crate::usa::betes::VACHE) && lutteuse(VACHE_D_HERENS) && !lutteuse(VACHE_BRUNE));
     }

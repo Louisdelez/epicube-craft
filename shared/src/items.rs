@@ -750,7 +750,7 @@ pub fn lame(id: Id) -> bool {
 /// Les armes de jet que l'on tient : le yari, le kunai, et celles des autres pays (le genre de leur projectile est
 /// leur numero d'objet).
 pub fn jet(id: Id) -> bool {
-    matches!(id, YARI | KUNAI | crate::apport::TOMAHAWK | crate::apport::HARPON | crate::apport::FER_BALEINE | crate::apport::BALLE | crate::apport::FER_LANCER)
+    matches!(id, YARI | KUNAI | crate::apport::TOMAHAWK | crate::apport::HARPON | crate::apport::FER_BALEINE | crate::apport::BALLE | crate::apport::FER_LANCER | crate::apport::PALET | crate::apport::PIERRE_BERGER)
 }
 
 /// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
@@ -1158,7 +1158,8 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
         // Les plats des deux rives : le daifuku rend deux points de vie, les crepes font marcher plus vite deux minutes.
         crate::apport::DAIFUKU => (vec![Effect::new(fx::REGENERATION, 0, 100)], 1.0),
         crate::apport::CREPES_THE => (vec![Effect::new(fx::SPEED, 0, 2400)], 1.0),
-        _ => (Vec::new(), 0.0),
+        // Le chocolat : de l'elan plus que de quoi nourrir (voir `suisse::cuisine`).
+        _ => crate::suisse::cuisine::elan(id).map_or((Vec::new(), 0.0), |t| (vec![Effect::new(fx::SPEED, 0, t as i32)], 1.0)),
     }
 }
 /// Ce qui se mange meme le ventre plein (le the, la peche celeste, comme le fruit de chorus de Minecraft).
@@ -1207,7 +1208,7 @@ pub fn smash_bonus(fall: f64) -> f64 {
 }
 /// Les soupes et le the se servent dans un bol, qu'on recupere.
 pub fn served_in_bowl(id: Id) -> bool {
-    matches!(id, crate::apport::SOUPE_TROIS_SOEURS | MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU)
+    crate::suisse::cuisine::au_bol(id) || matches!(id, crate::apport::SOUPE_TROIS_SOEURS | MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU)
 }
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {

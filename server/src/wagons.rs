@@ -284,7 +284,7 @@ impl Server {
                 }
             }
             // La fune a malle : on y prend place s'il en reste une, sans etre accroupi ; sinon on ouvre sa malle.
-            mk::CHEST_BOAT | mk::CHARIOT | mk::VAPEUR => {
+            mk::CHEST_BOAT | mk::CHARIOT | mk::VAPEUR | mk::POSTALE => {
                 if c.sneaking || !crate::bateau::room(m) {
                     self.open_cargo(id, v);
                 } else {

@@ -115,7 +115,8 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "etiquette", alias: "tag", args: &[(Arg::Player, true), (Arg::Text, true)], help: "Étiquettes des entités : /etiquette @e[type=cerf,limit=1] ajouter garde ; /etiquette @s liste", cheat: true },
     Spec { name: "equipe", alias: "team", args: &[(Arg::Text, true)], help: "Équipes : /equipe ajouter rouges, /equipe rejoindre rouges @p, /equipe modifier rouges couleur rouge|tir_ami faux|nom_visible jamais, /equipe liste", cheat: true },
     Spec { name: "voter", alias: "vote", args: &[(Arg::Count, true)], help: "Donne sa voix à la réunion du village où l'on se trouve : /voter 2", cheat: false },
-    Spec { name: "quete", alias: "quest", args: &[(Arg::Text, false)], help: "Montre ses quêtes d'Amérique : /quete, /quete accepter 1", cheat: false },
+    Spec { name: "quete", alias: "quest", args: &[(Arg::Text, false)], help: "Montre ses quêtes : /quete, /quete accepter 1", cheat: false },
+    Spec { name: "jeu", alias: "game", args: &[(Arg::Text, false)], help: "Les huit jeux des bergers : /jeu, /jeu lutte", cheat: false },
     Spec { name: "carnet", alias: "journal", args: &[], help: "Ouvre le carnet de route", cheat: false },
     Spec { name: "equipe_msg", alias: "teammsg", args: &[(Arg::Text, true)], help: "Message à son équipe seulement", cheat: false },
     Spec { name: "barre", alias: "bossbar", args: &[(Arg::Text, true)], help: "Barres de boss : /barre ajouter b1 Vague, /barre fixer b1 joueurs @a|valeur 40|couleur rouge|style crans_10", cheat: true },
@@ -178,7 +179,7 @@ pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile
 /// Moments de la journee et l'heure correspondante.
 pub const TIMES: [(&str, f64); 6] = [("aube", 6.0), ("jour", 8.0), ("midi", 12.0), ("crepuscule", 18.0), ("nuit", 20.0), ("minuit", 0.0)];
 /// Creatures que l'on peut invoquer.
-pub const MOBS: [(&str, crate::mobs::Espece); 121] = [
+pub const MOBS: [(&str, crate::mobs::Espece); 125] = [
     ("cerf", mk::COW),
     ("sanglier", mk::PIG),
     ("tanuki", mk::SHEEP),
@@ -220,6 +221,10 @@ pub const MOBS: [(&str, crate::mobs::Espece); 121] = [
     ("montgolfiere", mk::MONTGOLFIERE),
     ("canoe_laque", mk::CANOE_LAQUE),
     ("luge", mk::LUGE),
+    ("diligence_postale", mk::POSTALE),
+    ("telesiege", mk::TELESIEGE),
+    ("cabine", mk::CABINE),
+    ("locomotive_a_cremaillere", mk::CREMAILLERE),
     ("wagon_salon", mk::WAGON_SALON),
     ("locomotive_du_pacifique", mk::LOCO_PACIFIQUE),
     ("okami", mk::OKAMI),

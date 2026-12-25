@@ -170,7 +170,7 @@ pub struct Nation {
     /// Ce qu'on y prend : ce qui sort d'un oeuf, les poissons de ses rivieres, ce que cache le sable mouille.
     pub nature: Nature,
     /// Les trains et les bateaux a aubes y suivent seuls leur ligne (voir `server::horaires`).
-    pub lignes: bool,
+    pub lignes: Option<&'static crate::voies::Lignes>,
     /// Le pont avec le Japon (H16) : l'arbre du Japon qu'on y plante, et la sorte de village ou vit Manzo.
     pub pont: Option<(crate::woods::Essence, &'static str)>,
     /// Ce que ses betes de ferme donnent a la main : le lait, la laine (voir `ferme`).
@@ -220,7 +220,7 @@ pub const VIERGE: Nation = Nation {
     commune: None,
     ciel: None,
     nature: Nature { oeuf: crate::mobs::CHICKEN, poissons: &[], rivage: None },
-    lignes: false,
+    lignes: None,
     pont: None,
     ferme: None,
     foyer: (0.0, 0.0),

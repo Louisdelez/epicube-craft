@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const FICHIER: &str = "gens_usa.json";
 
 /// Le nom d'une voie : la case de sa premiere ville, son sens.
-pub(crate) type Nom = shared::usa::voies::Nom;
+pub(crate) type Nom = shared::voies::Nom;
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -28,6 +28,18 @@ pub(crate) struct Vie {
     pub reunions: BTreeMap<String, u64>,
     pub chantiers: BTreeMap<String, Chantier>,
     pub batis: BTreeMap<String, Vec<(usize, [i32; 4])>>,
+    /// Le jour de la derniere corvee, et l'ouvrage que chaque village entretient (G10).
+    pub corvees: BTreeMap<String, u64>,
+    pub ouvrages: BTreeMap<String, Chantier>,
+    /// Les lampes eteintes d'un village une nuit de carnaval, a rallumer (G12).
+    pub eteintes: BTreeMap<String, Vec<shared::villages::Bloc>>,
+    /// Les records aux jeux des bergers, en millimetres ou en ticks : « qui jeu » (G13).
+    pub records: BTreeMap<String, u32>,
+    /// Ceux qui demandent un service, deja venus (« village nom ») ; le bout du pont d'une nuit de chacun (G14).
+    pub passeurs: BTreeSet<String>,
+    pub ponts: BTreeMap<String, [i32; 3]>,
+    /// Combien de gens sont descendus de chaque alpage pour l'hiver (G4).
+    pub estives: BTreeMap<String, u8>,
     /// Le decor des fetes ; les cadeaux deja recus (qui, le jour) ; la plus belle prise de la foire (H14).
     pub fetes: BTreeMap<String, Pose>,
     pub cadeaux: BTreeMap<String, u64>,
@@ -52,6 +64,12 @@ pub(crate) struct Vie {
     pub malles: BTreeMap<u64, Vec<Slot>>,
     /// Le lieu ou chacun est ne sur la Terre a 1:1 (J4) : il y renait sans futon.
     pub berceaux: BTreeMap<String, [f64; 2]>,
+    /// Le tick ou la diligence de chaque col est venue devant quelqu'un (G9).
+    #[serde(skip)]
+    pub diligences: BTreeMap<i32, u64>,
+    /// Les cables tendus, d'un pylone a l'autre ; les pylones dont la ligne porte deux cabines a eau (M10).
+    pub cables: BTreeSet<(shared::terre::Terre, [i32; 3], [i32; 3])>,
+    pub funiculaires: BTreeSet<(shared::terre::Terre, [i32; 3])>,
     /// Le record de chacun a la table de billes (O11).
     pub billes: BTreeMap<String, u32>,
 }
@@ -83,6 +101,9 @@ pub(crate) struct Scrutin {
     pub jour: u64,
     pub choix: [usize; 3],
     pub voix: BTreeMap<String, usize>,
+    /// A main levee : l'appel en cours, de 1 a 3 (0 : on se met en cercle).
+    #[serde(default)]
+    pub appel: u8,
 }
 
 /// Le batiment que le village monte : lequel, ou, combien de blocs deja passes, qui a aide.

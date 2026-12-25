@@ -76,8 +76,6 @@ pub static SORTES: &[Sorte] = &[
 
 /// Le placement : un essai par case de 34 chunks, comme au Japon.
 const CASES: Set = Set { name: "villages des USA", spacing: 34, separation: 8, salt: 0x0A5A_1870, spread: Spread::Linear, frequency: 1.0, exclusion: None };
-/// Le pas de ses cases.
-pub(super) const PAS: i32 = CASES.spacing * 16;
 
 /// Ce que le moteur des villages demande aux USA.
 pub static URBANISME: Urbanisme = Urbanisme {

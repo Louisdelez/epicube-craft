@@ -204,3 +204,12 @@ La numérotation suit celle des USA (X1 à X30).
 - **M9.** Les raquettes et les skis se portent aux pieds. Les raquettes se font de bâtons et de ficelle ; les skis, de trois paires de planches de frêne. Dans la neige profonde (un bloc de neige, ou une couche de trois et plus), on avance à 60 % pieds nus, à 100 % en raquettes. Les skis filent à 170 % sur la neige et la glace, et glissent presque sans frein (0,985), mais n'avancent plus qu'à 45 % ailleurs. La luge se fait de planches et de fer, se pose comme un canoë, prend deux personnes, et file sur la neige (0,985) et plus encore sur la glace (0,99). Tout cela ne joue qu'en Suisse : la neige du Japon et des USA ne change pas. **La descente à deux joueurs avec 150 ms de retard réseau n'est pas encore essayée en jeu.**
 
   **Ce qui reste à faire :** la clochette avant l'avalanche (A13), l'horaire des trains de la montre de cheminot (G9), le secret de la boîte, les dix-huit cases du sac de guide, l'effet des lunettes sur l'éblouissement et le brouillard (A12), et la couverture qui protège du gel (A11, quand le froid existera).
+
+**Les choix faits en programmant (étape 4 : M3, M4, M7, M10 à M12) :**
+
+- **M3.** Les meubles de la maison et de la campagne. Le poêle allumé chauffe à sept blocs, sous un toit et sans mur entre lui et le joueur.
+- **M4.** Les meubles de la rue et de l'hôtel : réception, lustre, géraniums, horloge de gare, tableau des heures.
+- **M7.** Les fèves (le kakao du Japon, ou l'épicier) se torréfient, se broient, puis passent à la conche ; du lait en fait du chocolat au lait. Le chocolat donne de l'élan plus qu'il ne nourrit.
+- **M10.** Un câble se tend d'un pylône au suivant, sur 96 blocs au plus, à raison d'un rouleau pour seize blocs ; les sièges y tournent d'eux-mêmes. Un seau d'eau versé au pylône du haut en fait un funiculaire à deux cabines. Si un câble casse, les passagers descendent doucement.
+- **M11.** Trente-six plats, par région. La **fondue** se partage : du fromage qui fond et du jus de raisin au caquelon, puis chacun plonge son pain et le remonte entre une et trois secondes ; un pain perdu vaut un gage. Plus on est nombreux, jusqu'à six, plus elle réchauffe. La **raclette** fond près d'un feu : huit parts par demi-meule.
+- **M12.** Cinq vêtements, un service chacun, comme décrit plus haut. Ils passent les portails et se voient sur le joueur, comme les skis et les raquettes. Les gants de guide restent dans le sac.

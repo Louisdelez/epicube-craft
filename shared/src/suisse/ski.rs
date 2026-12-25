@@ -9,7 +9,7 @@ use crate::blocks::{B, SNOW_BLOCK, SNOW_LAYER};
 use crate::items::{Id, Slot, FEET};
 
 /// Ce qu'on a aux pieds.
-fn aux_pieds(tenue: &[Slot]) -> Option<Id> {
+pub fn aux_pieds(tenue: &[Slot]) -> Option<Id> {
     tenue.get(FEET as usize).copied().flatten().map(|s| s.id)
 }
 

@@ -365,6 +365,12 @@ pub const WAGON_SALON: Espece = 237;
 pub const LOCO_PACIFIQUE: Espece = 238;
 /// La luge de la Suisse (lot M9) : une barque des neiges a deux places, qui file sur la neige et la glace.
 pub const LUGE: Espece = 239;
+/// Ceux des lignes de la Suisse (lots G8, G9, M10) : la diligence postale, le siege et la cabine d'un cable, la
+/// locomotive a cremaillere, chaudiere penchee.
+pub const POSTALE: Espece = 240;
+pub const TELESIEGE: Espece = 241;
+pub const CABINE: Espece = 242;
+pub const CREMAILLERE: Espece = 243;
 /// G17 : les entites techniques (voir `kazari`).
 pub const SHIRUSHI: Espece = crate::kazari::SHIRUSHI;
 pub const SAWARI: Espece = crate::kazari::SAWARI;
@@ -633,7 +639,9 @@ pub fn sheet(kind: Espece) -> Sheet {
         MONTGOLFIERE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.8, 1.2)),
         WAGON_SALON | LOCO_PACIFIQUE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 1.2)),
         VAPEUR => sh(1.0, 0.0, 0.0, 0.0, 0.0, (2.5, 4.0)),
-        LOCOMOTIVE | VOITURE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.9, 2.4)),
+        TELESIEGE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6, 1.8)),
+        CABINE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.9, 2.3)),
+        LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.9, 2.4)),
         _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
     }
 }
@@ -1209,12 +1217,12 @@ pub fn a_vapeur(kind: Espece) -> bool {
 
 /// Un vehicule qui suit sa ligne tout seul : le bateau a aubes, le train. Rien ne le casse, personne ne le conduit.
 pub fn a_horaire(kind: Espece) -> bool {
-    matches!(kind, VAPEUR | LOCOMOTIVE | VOITURE)
+    matches!(kind, VAPEUR | LOCOMOTIVE | VOITURE | POSTALE | TELESIEGE | CABINE | CREMAILLERE)
 }
 
-/// Un vehicule d'Amerique : il a son modele a lui.
+/// Un vehicule d'Amerique ou de Suisse : il a son modele a lui.
 pub fn d_amerique(kind: Espece) -> bool {
-    (CANOE..=LUGE).contains(&kind)
+    (CANOE..=CREMAILLERE).contains(&kind)
 }
 
 /// A quelle distance on monte dans un vehicule : le bateau a aubes est grand.
@@ -1227,14 +1235,33 @@ pub fn vehicle(kind: Espece) -> bool {
     is_cart(kind) || is_boat(kind) || d_amerique(kind)
 }
 
+/// Ce que dit l'etat d'un train ou d'une diligence : est-ce le train fantome, et sa pente en degres (le nez en l'air).
+pub fn etat_du_convoi(fantome: bool, pente: f64) -> i16 {
+    fantome as i16 | (pente.round() as i16 + 90) << 1
+}
+
+pub fn convoi_fantome(etat: i16) -> bool {
+    etat > 0 && etat & 1 == 1
+}
+
+pub fn pente_du_convoi(kind: Espece, etat: i16) -> f64 {
+    if etat < 2 || !matches!(kind, LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE) { 0.0 } else { ((etat >> 1) - 90) as f64 }
+}
+
+/// Un siege monte ou descend avec la pente de son vehicule.
+pub fn siege_en_pente(kind: Espece, etat: i16, off: [f64; 3], yaw: f64) -> [f64; 3] {
+    let avant = off[0] * yaw.sin() + off[2] * yaw.cos();
+    [off[0], off[1] + avant * pente_du_convoi(kind, etat).to_radians().sin(), off[2]]
+}
+
 /// Places d'un vehicule : une dans le chariot et dans la fune a malle, deux dans la barque, aucune dans un
 /// chariot qui porte un bloc.
 pub fn seats(kind: Espece) -> usize {
     match kind {
-        BOAT | CANOE | CANOE_LAQUE | LUGE | MONTGOLFIERE | CHARIOT | LOCOMOTIVE => 2,
+        BOAT | CANOE | CANOE_LAQUE | LUGE | MONTGOLFIERE | CHARIOT | LOCOMOTIVE | TELESIEGE | CREMAILLERE => 2,
         WAGON_SALON => 4,
-        VAPEUR => 8,
-        VOITURE => 6,
+        VAPEUR | CABINE => 8,
+        VOITURE | POSTALE => 6,
         RAKUDA | MIIRA_RAKUDA => 2,
         ITTAN_MOMEN => crate::momen::SEATS,
         CART | CHEST_BOAT | ZABUTON | UMA | ROBA | RABA | KAMOSHIKA | PIG | YOGAN_GANI | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
@@ -1245,7 +1272,7 @@ pub fn seats(kind: Espece) -> usize {
 /// Cases du coffre que porte un vehicule : 27 pour la malle, 5 pour l'entonnoir.
 pub fn cargo_slots(kind: Espece) -> usize {
     match kind {
-        CHEST_CART | CHEST_BOAT => 27,
+        CHEST_CART | CHEST_BOAT | POSTALE => 27,
         CHARIOT | VAPEUR => 54,
         HOPPER_CART => 5,
         _ => 0,
@@ -1361,12 +1388,18 @@ pub fn seat_offset(kind: Espece, yaw: f64, k: usize, n: usize, player: bool, ani
         }
         // Le banc du chariot, les bancs du pont du bateau, la cabine et les banquettes du train : (cote, hauteur,
         // avant), le joueur assis s'enfonce de 0,6.
-        CHARIOT | VAPEUR | LOCOMOTIVE | VOITURE => {
+        CHARIOT | VAPEUR | LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE | TELESIEGE | CABINE => {
             let cote = if k % 2 == 0 { 1.0 } else { -1.0 };
             let (c, y, f) = match kind {
                 CHARIOT => (0.36 * cote, 0.72, 1.12),
                 VAPEUR => (1.3 * cote, 3.42, -0.6 - (k / 2) as f64 * 1.15),
                 LOCOMOTIVE => (0.4 * cote, 0.82, -1.95),
+                CREMAILLERE => (0.4 * cote, 0.82, -1.1),
+                // Quatre dans la caisse, deux sur l'imperiale, au grand air.
+                POSTALE if k < 4 => (0.38 * cote, 0.72, 0.35 - (k / 2) as f64 * 0.95),
+                POSTALE => (0.38 * cote, 2.02, -0.1),
+                TELESIEGE => (0.36 * cote, -0.05, 0.05),
+                CABINE => (0.5 * cote, 0.0, 1.0 - (k / 2) as f64 * 0.66),
                 _ => (0.44 * cote, 0.82, 1.5 - (k / 2) as f64 * 1.5),
             };
             [yaw.sin() * f + yaw.cos() * c, y, yaw.cos() * f - yaw.sin() * c]

@@ -20,7 +20,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 66 : lot V1, les milieux de la Terre dans `ServerMsg::Toit`, et des tuiles d'horizon qui disent leur sol.
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
-pub const PROTOCOL_VERSION: u32 = 67;
+pub const PROTOCOL_VERSION: u32 = 68;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -1014,6 +1014,8 @@ pub enum ServerMsg {
     CarteDuMonde { ici: [f64; 2] },
     /// Lot J7 : ou prendre soi-meme les tuiles d'horizon, en HTTP (`<url>/horizon/<niveau>/<face>/<x>/<z>`).
     AdresseHorizon { url: String },
+    /// Lot M10 du plan de la Suisse : les cables tendus dans ce monde (`crate::cables`) ; la liste remplace la precedente.
+    Cables { portees: Vec<crate::cables::Portee> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

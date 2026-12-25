@@ -74,7 +74,7 @@ pub fn leather(st: Option<Stack>) -> bool {
 
 /// Qui porte du cuir ne gele pas.
 pub fn warm(armor: &[Option<Stack>]) -> bool {
-    armor.iter().any(|s| leather(*s)) || crate::usa::habits::chaud(armor)
+    armor.iter().any(|s| leather(*s)) || crate::usa::habits::chaud(armor) || crate::suisse::habits::chaud(armor)
 }
 
 /// Les bottes de cuir portent sur la neige poudreuse (`canEntityWalkOnPowderSnow`).

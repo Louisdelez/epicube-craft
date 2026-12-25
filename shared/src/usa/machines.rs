@@ -51,12 +51,22 @@ pub static RECETTES: &[Recette] = &[
     r(SECHOIR, CUIR_BISON, items::LEATHER, 2, 60.0),
 ];
 
+/// Les recettes de toutes les machines, d'Amerique et de Suisse.
+fn toutes() -> impl Iterator<Item = &'static Recette> {
+    RECETTES.iter().chain(crate::suisse::fromage::RECETTES).chain(crate::suisse::cuisine::RECETTES)
+}
+
+/// Une machine fait-elle cela ?
+pub fn sort(id: Id) -> bool {
+    toutes().any(|r| r.sort == id)
+}
+
 /// La recette de ce qu'on met dans cette machine. La machine a coudre coupe les seize etoffes en toile a repriser.
 pub fn recette(machine: B, entre: Id) -> Option<Recette> {
     if machine == MACHINE_COUDRE {
         return (0..16u8).find(|c| dyes::wool(*c) as Id == entre).map(|c| r(MACHINE_COUDRE, entre, dyes::carpet(c) as Id, 3, 4.0));
     }
-    RECETTES.iter().chain(crate::suisse::fromage::RECETTES).find(|x| x.machine == machine && x.entre == entre).map(|x| Recette { ..*x })
+    toutes().find(|x| x.machine == machine && x.entre == entre).map(|x| Recette { ..*x })
 }
 
 /// Tout ce qu'une machine prend.
@@ -64,12 +74,12 @@ pub fn entrees(machine: B) -> Vec<Id> {
     if machine == MACHINE_COUDRE {
         return (0..16u8).map(|c| dyes::wool(c) as Id).collect();
     }
-    RECETTES.iter().chain(crate::suisse::fromage::RECETTES).filter(|x| x.machine == machine).map(|x| x.entre).collect()
+    toutes().filter(|x| x.machine == machine).map(|x| x.entre).collect()
 }
 
 /// Les machines qui tournent sans feu : a la main, ou au soleil.
 pub fn sans_feu(machine: B) -> bool {
-    matches!(machine, PRESSE_POMMES | MOULIN_MAIS | SECHOIR | MACHINE_COUDRE | DERRICK) || crate::suisse::fromage::sans_feu(machine)
+    matches!(machine, PRESSE_POMMES | MOULIN_MAIS | SECHOIR | MACHINE_COUDRE | DERRICK) || crate::suisse::fromage::sans_feu(machine) || crate::suisse::cuisine::sans_feu(machine)
 }
 
 /// Ce que rend le recipient qu'on y a vide.

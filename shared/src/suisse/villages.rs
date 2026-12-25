@@ -1,12 +1,15 @@
 //! Les villages de la Suisse. Le premier (lot G1) : le bourg a arcades du Plateau, ses rues couvertes, sa fontaine
 //! peinte et sa tour de l'horloge ; une boutique par metier (G2), des maisons ou l'on dort. Le moteur est celui de tous
 //! les pays (`crate::villages`), l'atelier des maisons celui des bourgs d'Amerique (`usa::bourgs`).
+use super::bourgs::{self, champs};
+use super::cite;
 use super::contrees::*;
+use crate::ishi::GNEISS;
 use crate::apport::*;
 use crate::blocks::*;
 use crate::haichi::{Set, Spread};
 use crate::ishi::{self, *};
-use crate::usa::bourgs::{arbre, champs, melange, meuble, patron, place, Avant, Patron, Style, Toit};
+use crate::usa::bourgs::{arbre, melange, meuble, patron, place, Avant, Patron, Style, Toit};
 use crate::villages::{deux_rues, forme, Chantier, Lampe, Maquette, Sorte, Urbanisme};
 use crate::woods as w;
 use std::rc::Rc;
@@ -17,18 +20,40 @@ fn b(f: usize) -> B {
 
 const PAVES: [B; 2] = [COBBLE, GRAVEL];
 
+/// Une sorte de village de campagne.
+const fn sorte(nom: &'static str, contrees: &'static [crate::gen::Pays], part: u32, rue: [B; 2], marche: usize, batir: fn(&mut Chantier)) -> Sorte {
+    Sorte { nom, contrees, part, rue, lampe: Lampe::Poteau, marche: Some(marche), plat: None, nation: false, batir }
+}
+
 /// On en ajoute a la fin : le rang d'une sorte la designe.
-pub static SORTES: &[Sorte] = &[Sorte {
-    nom: "bourg à arcades",
-    contrees: &[COLLINES_CULTIVEES, VERGERS, COTEAU_VIGNES, PLAINE_NOIRE, EMMENTAL, HETRAIE],
-    part: 10,
-    rue: PAVES,
-    lampe: Lampe::Poteau,
-    marche: Some(CALCAIRE_JAUNE_TAILLE),
-    plat: None,
-    nation: false,
-    batir: arcades,
-}];
+pub static SORTES: &[Sorte] = &[
+    sorte("bourg à arcades", &[COLLINES_CULTIVEES, VERGERS, COTEAU_VIGNES, PLAINE_NOIRE, HETRAIE], 10, PAVES, CALCAIRE_JAUNE_TAILLE, arcades),
+    // Le nord (G3).
+    sorte("village vigneron", &[COTEAU_VIGNES, VIGNES_MURS], 30, PAVES, CALCAIRE_JAUNE_TAILLE, bourgs::vignerons),
+    sorte("village d'horlogers", &[CRETES_SAPINS, PATURAGE_BOISE, COMBE, TOURBIERE], 10, PAVES, CALCAIRE_JAUNE_TAILLE, bourgs::horlogers),
+    sorte("hameau de l'Emmental", &[EMMENTAL], 10, [GRAVEL, COBBLE], MOLASSE_TAILLEE, bourgs::emmental),
+    sorte("port du lac", &[RIVE_ROSEAUX, LAC_FALAISES], 10, PAVES, MOLASSE_TAILLEE, bourgs::port_du_lac),
+    // La montagne et le sud (G4).
+    sorte("village de chalets", &[PRES_NARCISSES, SAPINS_EPICEAS, MARAIS_ALTITUDE, CRETES_CALCAIRES, VALLEE_GLACIAIRE, PESSIERE], 10, [GRAVEL, COBBLE], PIERRE_SECHE, bourgs::chalets),
+    Sorte { lampe: Lampe::Aucune, ..sorte("alpage", &[ALPAGE, LANDE_RHODODENDRONS], 10, [GRASS, GRAVEL], PIERRE_SECHE, bourgs::alpage) },
+    sorte("village de madriers", &[PLAINE_FLEUVE, STEPPE_ROCHEUSE, PINEDE_CLAIRE, ABRICOTIERS, VIGNES_MURS], 10, [GRAVEL, COBBLE], PIERRE_SECHE, bourgs::madriers),
+    sorte("village engadinois", &[MELEZIN, AROLES, HAUTE_VALLEE_LACS], 10, PAVES, GNEISS, bourgs::engadine),
+    sorte("village de pierre", &[CHATAIGNERAIE, CAMELIAS, LAC_DU_SUD, PLAINE_DU_SUD, VALLEE_GRANIT], 10, PAVES, GNEISS, bourgs::tessin),
+    // La station (G5) et la grande ville (G6).
+    Sorte { lampe: Lampe::Reverbere, ..sorte("station de montagne", &[VALLEE_GLACIAIRE, PESSIERE, HAUTE_VALLEE_LACS, MELEZIN], 4, PAVES, GNEISS, bourgs::station) },
+    Sorte { lampe: Lampe::Aucune, plat: Some(&cite::PLAN), ..sorte("grande ville", &[COLLINES_CULTIVEES, HETRAIE, VERGERS, PLAINE_NOIRE], 2, PAVES, MOLASSE_TAILLEE, cite::batir) },
+];
+
+/// Ce qu'une contree supporte de pente et de rives, en blocs sur le carre du village et en points mouilles.
+fn tolerance(p: crate::gen::Pays) -> (i32, i32) {
+    match p {
+        EMMENTAL => (24, 0),
+        RIVE_ROSEAUX | LAC_FALAISES | LAC_DU_SUD => (26, 14),
+        COTEAU_VIGNES | VIGNES_MURS | CRETES_SAPINS | PATURAGE_BOISE | COMBE | PRES_NARCISSES | SAPINS_EPICEAS | CRETES_CALCAIRES | CHATAIGNERAIE | CAMELIAS => (30, 0),
+        ALPAGE | LANDE_RHODODENDRONS | PESSIERE | VALLEE_GLACIAIRE | MELEZIN | AROLES | HAUTE_VALLEE_LACS | VALLEE_GRANIT | STEPPE_ROCHEUSE | PINEDE_CLAIRE => (36, 0),
+        _ => (16, 0),
+    }
+}
 
 /// Le placement : un essai par case de 30 chunks.
 const CASES: Set = Set { name: "villages de la Suisse", spacing: 30, separation: 8, salt: 0x0C4E_1291, spread: Spread::Linear, frequency: 1.0, exclusion: None };
@@ -41,12 +66,21 @@ pub static URBANISME: Urbanisme = Urbanisme {
         let c = super::relief::colonne(seed, x, z);
         (c.h, c.riviere || c.trait_ == super::relief::Trait::Chemin)
     },
-    tolerance: |p| (if p == EMMENTAL { 24 } else { 16 }, 0),
+    tolerance,
     ouverte: |_| true,
     bois: w::EPICEA,
-    voie: |_, _| false,
-    halte: |_, _| false,
-    lieux: |_, _| Vec::new(),
+    voie: crate::voies::pres,
+    halte: |seed, [x0, z0, x1, z1]| !super::haltes::autour(seed, x0, z0, x1, z1).is_empty(),
+    lieux: |seed, [x0, z0, x1, z1]| {
+        let mut v = super::haltes::autour(seed, x0, z0, x1, z1);
+        let gares = crate::voies::autour(seed, x0, z0, x1, z1).iter().flat_map(|v| v.gares.clone()).collect::<Vec<_>>();
+        let quais = super::bateaux::autour(seed, x0, z0, x1, z1).iter().flat_map(|r| r.gares.clone()).collect::<Vec<_>>();
+        v.extend(gares.into_iter().chain(quais).filter(|g| {
+            let b = &g.batis[0].pose;
+            b.lo[0] - 8 <= x1 && b.hi[0] + 8 >= x0 && b.lo[2] - 8 <= z1 && b.hi[2] + 8 >= z0
+        }));
+        v
+    },
 };
 
 /// Le style du bourg : la molasse et le calcaire jaune, les tuiles plates, l'epicea.
@@ -103,7 +137,7 @@ fn enseigne(metier: &str) -> &'static str {
 }
 
 /// La fontaine peinte : un bassin de pierre, et sur sa colonne une figure aux couleurs vives.
-fn fontaine(q: &mut Maquette, x: i32, z: i32, g: u32) {
+pub(crate) fn fontaine(q: &mut Maquette, x: i32, z: i32, g: u32) {
     for (dx, dz) in (-2..=2).flat_map(|a| (-2..=2).map(move |c| (a, c))) {
         q.mets(x + dx, 0, z + dz, b(CALCAIRE_JAUNE_TAILLE));
         let bord = dx.abs() == 2 || dz.abs() == 2;
@@ -156,7 +190,7 @@ mod tests {
     #[test]
     fn un_bourg_a_arcades_pres_du_depart() {
         let seed = graine(Seed::current(7), SUISSE);
-        let v = crate::villages::chercher(seed, 0, 0, 6000).expect("un bourg");
+        let v = crate::villages::chercher_sorte(seed, 0, 0, 6000, |s| s.nom == "bourg à arcades").expect("un bourg");
         let bourg = crate::villages::villes(seed, v[0] - 8, v[2] - 8, v[0] + 8, v[2] + 8).into_iter().next().unwrap();
         assert_eq!(bourg.sorte.nom, "bourg à arcades");
         let (lits, metiers) = bourg.compte();

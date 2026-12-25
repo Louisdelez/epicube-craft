@@ -195,6 +195,37 @@ impl Server {
         }
     }
 
+    /// G4 : un alpage n'est habite que quand le troupeau y est. Le reste de l'annee ses gens sont en bas, sauf celui qui
+    /// connait deja un joueur : il garde la cabane. Vrai s'il est desert : il ne s'y vote rien, il ne s'y fete rien.
+    pub(crate) fn alpage_desert(&mut self, v: &shared::villages::Village) -> bool {
+        if v.sorte.mot() != "alpage" {
+            return false;
+        }
+        let cle = crate::commune::cle(self.dim, v);
+        let place = Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5);
+        if al::saison(self.day) != Saison::Plaine {
+            if let Some(n) = self.vie.estives.remove(&cle) {
+                for k in 0..n as i32 {
+                    let p = self.se_tenir(place + Vec3::new((k % 4 * 2 - 3) as f64, 0.0, (k / 4 * 2 - 2) as f64));
+                    self.spawn_mob(shared::suisse::betes::HABITANT, p, 0.0, shared::mobs::max_hp(shared::mobs::VILLAGER));
+                }
+                self.dire_au_bourg(place, &shared::usa::dits::dit("L'alpage se réveille : ses gens sont montés avec le troupeau.", &[]));
+            }
+            return false;
+        }
+        let partent: Vec<u32> = self.mobs.iter().filter(|m| m.kind == shared::mobs::VILLAGER && m.name.is_none() && m.tags.is_empty() && m.folk.xp == 0 && m.folk.level <= 1 && m.pos.distance(place) < 48.0).map(|m| m.id).collect();
+        if !partent.is_empty() {
+            let n = self.vie.estives.entry(cle).or_default();
+            *n = n.saturating_add(partent.len() as u8).min(12);
+            self.mobs.retain(|m| !partent.contains(&m.id));
+            for id in partent {
+                self.broadcast(ServerMsg::MobRemove { id }, None);
+            }
+            self.dire_au_bourg(place, &shared::usa::dits::dit("Les cabanes sont fermées : les gens de l'alpage sont en bas, avec le troupeau. Ils remonteront à la poya.", &[]));
+        }
+        true
+    }
+
     // ------------------------------------------------------------ l'alpage (B5)
 
     /// Un tick des troupeaux, apres les laisses et avant les creatures : il donne a chaque bete le but de sa marche.
@@ -238,7 +269,7 @@ impl Server {
             prises.extend(t.membres.iter().copied());
             neufs.push(t);
         }
-        let libres: Vec<(u32, u32, Vec3)> = self.mobs.iter().filter(|m| m.hp > 0.0 && !m.dead && m.age >= 0.0 && al::du_troupeau(m.skin) && !prises.contains(&m.id)).map(|m| (m.id, m.skin, m.pos)).collect();
+        let libres: Vec<(u32, u32, Vec3)> = self.mobs.iter().filter(|m| m.hp > 0.0 && !m.dead && m.age >= 0.0 && al::du_troupeau(m.skin) && !prises.contains(&m.id) && !m.tags.iter().any(|t| t == crate::fetes_alpes::CORTEGE)).map(|m| (m.id, m.skin, m.pos)).collect();
         // Les groupes : deux betes a moins de LIEN l'une de l'autre sont ensemble.
         let mut chef: Vec<usize> = (0..libres.len()).collect();
         fn racine(chef: &mut [usize], k: usize) -> usize {

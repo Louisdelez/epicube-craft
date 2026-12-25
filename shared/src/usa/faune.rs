@@ -146,12 +146,12 @@ pub fn poisson(e: Espece) -> bool {
 
 /// Une bete sauvage : elle ne mange que ce que dit sa fiche, et a ses gestes a elle.
 pub fn sauvage(e: Espece) -> bool {
-    e > HABITANT && crate::betes::fiche(e).is_some() && !poisson(e) && e != PIRATE
+    e > HABITANT && crate::betes::fiche(e).is_some() && !poisson(e) && e != PIRATE && !crate::betes::habitant(e)
 }
 
 /// Elle ne mange que ce que dit sa fiche, pas ce que mange sa base.
 pub fn propre(e: Espece) -> bool {
-    e > HABITANT && crate::betes::fiche(e).is_some()
+    e > HABITANT && crate::betes::fiche(e).is_some() && !crate::betes::habitant(e)
 }
 
 /// Le climat ou elle fait des petits (lot V14) : temperatures, puis humidite. Rien : partout.

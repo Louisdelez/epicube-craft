@@ -95,7 +95,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     /// F3 : le code commun du serveur ne nomme aucun pays. Ces fichiers-ci sont a un pays, ou disent ce qu'il a a lui.
-    const A_UN_PAYS: &[&str] = &["pays.rs", "mobs/amerique.rs", "mobs/legendes.rs", "mobs/boss_usa.rs", "mobs/suisse_ferme.rs", "mobs/suisse_nuits.rs", "mobs/suisse_faune.rs", "fromage.rs", "suisse_alpage.rs"];
+    const A_UN_PAYS: &[&str] = &["pays.rs", "mobs/amerique.rs", "mobs/legendes.rs", "mobs/boss_usa.rs", "mobs/suisse_ferme.rs", "mobs/suisse_nuits.rs", "mobs/suisse_faune.rs", "fromage.rs", "suisse_alpage.rs", "passeurs.rs"];
     /// Celui-ci n'est que des essais.
     const ESSAIS: &str = "equilibre.rs";
 

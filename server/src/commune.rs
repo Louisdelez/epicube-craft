@@ -21,6 +21,12 @@ pub(crate) const BOURG: f64 = 110.0;
 const REUNION: u64 = 4;
 /// La reunion dure de 8 800 a 11 000 ticks.
 const VOTE: std::ops::Range<f64> = 8800.0..11000.0;
+/// A main levee : l'heure du premier appel, la duree de chacun ; jusqu'ou l'on est du cercle.
+const APPELS: f64 = 9400.0;
+const APPEL: f64 = 500.0;
+const CERCLE: f64 = 18.0;
+/// Un habitant ne redit pas bonjour au meme joueur avant quinze secondes.
+const BONJOUR: u64 = 300;
 /// Le cirque revient tous les vingt-quatre jours, pour trois.
 const TOURNEE: u64 = 24;
 const TROIS_JOURS: u64 = 3;
@@ -44,6 +50,10 @@ pub(crate) struct Ambiance {
     pub chantier: Option<[i32; 4]>,
     /// Le milieu du chapiteau.
     pub cirque: Option<Vec3>,
+    /// On vote en cercle, a main levee : le projet que l'on appelle a cet instant (None : entre deux).
+    pub cercle: Option<Option<usize>>,
+    /// Tout le village est au chantier : c'est jour de corvee.
+    pub corvee: bool,
 }
 
 /// Le nom d'un village dans la memoire des pays (voir `Nation::retenu`).
@@ -85,11 +95,16 @@ impl Server {
             let bourgs = self.bourgs(seed);
             self.ambiances = bourgs.iter().map(|v| self.ambiance(v)).collect();
             for v in &bourgs {
+                if self.alpage_desert(v) {
+                    continue;
+                }
                 if commune.cirque {
                     self.cirque(seed, v);
                 }
                 self.reunion(seed, v);
+                self.corvee(seed, v);
                 self.fete_du_bourg(v);
+                self.fetes_des_alpes(v);
             }
         }
         if self.tick % CADENCE == 1 {
@@ -97,6 +112,7 @@ impl Server {
         }
         self.jouer_les_airs();
         self.deguiser();
+        self.dire_bonjour();
     }
 
     /// Les villages ou se trouve un joueur.
@@ -118,7 +134,9 @@ impl Server {
         let cle = cle(self.dim, v);
         let cirque = self.vie.cirques.get(&cle).map(|p| Vec3::new((p.rect[0] + p.rect[2]) as f64 / 2.0 + 0.5, p.y as f64 + 1.0, (p.rect[1] + p.rect[3]) as f64 / 2.0 + 0.5));
         let chantier = self.vie.chantiers.get(&cle).map(|c| c.rect);
-        Ambiance { place: Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5), fete: self.fete(self.day), chantier, cirque, cle }
+        let cercle = self.commune().filter(|c| c.main_levee).and_then(|_| self.vie.scrutins.get(&cle)).map(|s| (s.appel as usize).checked_sub(1).and_then(|k| s.choix.get(k)).copied());
+        let corvee = chantier.is_some() && self.commune().is_some_and(|c| c.jour_de_corvee(self.day));
+        Ambiance { place: Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5), fete: self.fete(self.day), chantier, cirque, cercle, corvee, cle }
     }
 
     /// Dit une phrase a ceux qui sont dans ce village.
@@ -314,6 +332,38 @@ impl Server {
         self.launch_rocket(at, v, art, None, None, false);
     }
 
+    // ------------------------------------------------------------------------------------------ bonjour, et ou l'on est
+
+    /// Ceux qui viennent de saluer de la main le disent dans la langue du lieu ; le sens se lit au survol. En entrant
+    /// dans un village, on en lit le nom.
+    fn dire_bonjour(&mut self) {
+        let Some((seed, parler)) = self.graine_du_pays().zip(self.commune().and_then(|c| c.parler)) else { return };
+        if self.tick % 10 != 7 {
+            return;
+        }
+        let heure = self.heure_du_jour();
+        for (id, p) in self.presents() {
+            if self.saluts.get(&id).is_none_or(|t| self.tick >= t + BONJOUR) {
+                let qui = self.mobs.iter().find(|m| m.kind == mk::VILLAGER && m.folk.salut > 0 && self.tick < m.folk.salut + 10 && m.pos.distance(p) < 6.5);
+                if let Some(m) = qui.filter(|_| self.ambiances.iter().all(|a| a.cercle.is_none())) {
+                    let (mot, sens) = (parler.salut)(seed, m.pos.x as i32, m.pos.z as i32, heure, m.id);
+                    self.tell(id, &shared::texte::event(shared::texte::EV_HOVER, &dit(sens, &[]), &format!("« {mot} »")), shared::proto::chat::INFO);
+                    self.saluts.insert(id, self.tick);
+                }
+            }
+            let la = self.ambiances.iter().find(|a| a.place.distance(p) <= BOURG * 0.6).map(|a| a.cle.clone());
+            if la.is_some() && self.au_village.get(&id) != la.as_ref() {
+                let (x, z) = (p.x as i32, p.z as i32);
+                let r = BOURG as i32;
+                let v = villages::villes(seed, x - r, z - r, x + r, z + r).into_iter().find(|v| Some(cle(self.dim, v)) == la);
+                if let Some(v) = v {
+                    self.info(id, &(parler.village)(seed, &v));
+                }
+                self.au_village.insert(id, la.unwrap_or_default());
+            }
+        }
+    }
+
     // ----------------------------------------------------------------------------------------------- la reunion
 
     fn reunion(&mut self, seed: Seed, v: &Village) {
@@ -322,7 +372,7 @@ impl Server {
         let jour = self.day;
         if let Some(s) = self.vie.scrutins.get(&cle).cloned() {
             if s.jour == jour && VOTE.contains(&t) {
-                return;
+                return self.appeler_les_mains(v, &cle, &s, t);
             }
             self.vie.scrutins.remove(&cle);
             return self.depouiller(seed, v, s);
@@ -332,7 +382,7 @@ impl Server {
             return;
         }
         self.vie.reunions.insert(cle.clone(), jour);
-        let n = self.commune().map_or(0, |c| c.projets.len());
+        let (n, main_levee) = self.commune().map_or((0, false), |c| (c.votables(), c.main_levee));
         if n < 3 {
             return;
         }
@@ -340,8 +390,12 @@ impl Server {
         let choix = [k % n, (k + 1 + k / n % (n - 1)) % n];
         let troisieme = (0..n).map(|i| (k / 7 + i) % n).find(|i| !choix.contains(i)).unwrap_or(0);
         let choix = [choix[0], choix[1], troisieme];
-        self.vie.scrutins.insert(cle, Scrutin { jour, choix, voix: Default::default() });
+        self.vie.scrutins.insert(cle, Scrutin { jour, choix, ..Default::default() });
         self.sound([v.site[0], v.site[1] + 1, v.site[2]], shared::proto::sound::BONSHO, 0);
+        if main_levee {
+            // On se met en cercle ; chaque projet est appele a son tour (voir `appeler_les_mains`).
+            return self.dire_au_bourg(place, &dit("La cloche sonne : tout le village se met en cercle sur la place. Ici, on vote à main levée. Venez, votre voix compte autant qu'une autre.", &[]));
+        }
         self.dire_au_bourg(place, &dit("La cloche sonne la réunion du village : que bâtir ensuite ? Cliquez pour voter.", &[]));
         for (i, k) in choix.iter().enumerate() {
             let ligne = shared::texte::event(shared::texte::EV_RUN, &format!("/voter {}", i + 1), &dit("[ {} ]", &[self.projet(*k)]));
@@ -361,37 +415,143 @@ impl Server {
         Ok(dit("Vous votez pour {}.", &[self.projet(k)]))
     }
 
+    /// L'un apres l'autre, les projets sont appeles : qui en veut leve la main.
+    fn appeler_les_mains(&mut self, v: &Village, cle: &str, s: &Scrutin, t: f64) {
+        if !self.commune().is_some_and(|c| c.main_levee) {
+            return;
+        }
+        // Un temps pour venir, puis trois appels.
+        let appel = ((t - APPELS) / APPEL).floor();
+        let appel = if appel < 0.0 { 0 } else { (appel as u8 + 1).min(3) };
+        if appel == s.appel {
+            return;
+        }
+        let place = Vec3::new(v.site[0] as f64, v.site[1] as f64, v.site[2] as f64);
+        if let Some(k) = (s.appel as usize).checked_sub(1).and_then(|k| s.choix.get(k)).copied() {
+            let mains = self.mains(place, s)[s.appel as usize - 1];
+            self.dire_au_bourg(place, &dit("{} : {} main(s) levée(s).", &[self.projet(k), &mains.to_string()]));
+        }
+        if let Some(s) = self.vie.scrutins.get_mut(cle) {
+            s.appel = appel;
+        }
+        if let Some(k) = (appel as usize).checked_sub(1).and_then(|k| s.choix.get(k)).copied() {
+            self.sound([v.site[0], v.site[1] + 1, v.site[2]], shared::proto::sound::FOLK, 0);
+            self.dire_au_bourg(place, &dit("« Qui veut {} ? » Levez la main : un coup dans le vide, sur la place.", &[self.projet(k)]));
+        }
+    }
+
+    /// L'avis d'un habitant sur les trois projets : il ne change pas de la journee.
+    pub(crate) fn avis(mob: u32, jour: u64) -> usize {
+        (shared::util::hash(mob as i32, jour as i32, 0, 0x70) / 3 % 3) as usize
+    }
+
+    /// Les mains levees pour chacun des trois projets : les joueurs, et les habitants venus a la reunion.
+    fn mains(&self, place: Vec3, s: &Scrutin) -> [usize; 3] {
+        let mut compte = [0usize; 3];
+        for k in s.voix.values() {
+            compte[s.choix.iter().position(|c| c == k).unwrap_or(0)] += 1;
+        }
+        for m in self.mobs.iter().filter(|m| m.kind == mk::VILLAGER && m.age >= 0.0 && m.pos.distance(place) <= BOURG) {
+            compte[Self::avis(m.id, s.jour)] += 1;
+        }
+        compte
+    }
+
+    /// Un joueur leve la main (un coup dans le vide) dans le cercle : il vote pour ce que l'on appelle. On peut changer
+    /// d'avis a l'appel suivant : la derniere main compte.
+    pub(crate) fn lever_la_main(&mut self, id: u32) {
+        let Some(p) = self.clients.get(&id).map(|c| Vec3::from(c.pos)) else { return };
+        let Some((cle, k)) = self.ambiances.iter().find(|a| a.place.distance(p) <= CERCLE).and_then(|a| Some((a.cle.clone(), a.cercle??))) else { return };
+        let Some(qui) = self.compte_de(id) else { return };
+        if self.vie.scrutins.get_mut(&cle).is_some_and(|s| s.voix.insert(qui, k) != Some(k)) {
+            self.info(id, &dit("Vous levez la main pour {}.", &[self.projet(k)]));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- la corvee
+
+    /// Une fois par an, au printemps, tout le village se met au meme ouvrage : on le batit la premiere fois ; ensuite
+    /// l'hiver l'a abime, et chacun apporte sa planche.
+    fn corvee(&mut self, seed: Seed, v: &Village) {
+        let Some((quoi, _)) = self.commune().filter(|c| c.jour_de_corvee(self.day)).and_then(|c| c.corvee) else { return };
+        let cle = cle(self.dim, v);
+        let jour = self.day;
+        if self.vie.corvees.get(&cle) == Some(&jour) || self.heure_du_jour() < 1000.0 || self.vie.chantiers.contains_key(&cle) {
+            return;
+        }
+        self.vie.corvees.insert(cle.clone(), jour);
+        let place = Vec3::new(v.site[0] as f64, v.site[1] as f64, v.site[2] as f64);
+        let phrase = if let Some(mut c) = self.vie.ouvrages.get(&cle).cloned() {
+            // Ce que l'hiver a emporte : un morceau de bois sur trois, si personne n'y a touche.
+            let plans = self.plans(&c);
+            for (k, (p, b, _)) in plans.iter().enumerate() {
+                let bois = shared::woods::is_planks(*b) || blocks::shape(*b) == blocks::Shape::Fence || *b == ap::BISSE;
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                if bois && shared::util::hash(k as i32, jour as i32, v.site[0], 0xB155) % 3 == 0 && self.world.get(*p).is_some_and(|x| x.0 == *b) {
+                    self.world.set(*p, AIR, 0);
+                }
+            }
+            (c.pose, c.aide) = (0, Default::default());
+            // Il est deja compte parmi les batiments du village : on ne l'y met pas deux fois.
+            if let Some(l) = self.vie.batis.get_mut(&cle) {
+                l.retain(|b| b.1 != c.rect);
+            }
+            self.vie.chantiers.insert(cle, c);
+            "Jour de corvée : l'hiver a abîmé {}. Tout le village répare. Apportez une planche !"
+        } else {
+            let g = shared::util::hash(v.site[0], 0xC0E, v.site[2], 0x61);
+            let Some(c) = self.ouvrir(seed, v, quoi, g) else { return };
+            self.vie.ouvrages.insert(cle.clone(), c.clone());
+            self.vie.chantiers.insert(cle, c);
+            "Jour de corvée : tout le village bâtit {}. Apportez une planche !"
+        };
+        self.sound([v.site[0], v.site[1] + 1, v.site[2]], shared::proto::sound::BONSHO, 0);
+        self.dire_au_bourg(place, &dit(phrase, &[self.projet(quoi)]));
+    }
+
+    /// Trouve ou batir, defriche, et rend le chantier.
+    fn ouvrir(&mut self, seed: Seed, v: &Village, quoi: usize, g: u32) -> Option<Chantier> {
+        let q = self.commune().map(|c| (c.projet)(quoi, g))?;
+        let (coin, y, rot) = (0..4u8).find_map(|r| {
+            let rot = (r + g as u8) & 3;
+            self.lieu_du_village(seed, v, villages::emprise(&q, rot), q.dim[1], g, false).map(|(c, y)| (c, y, rot))
+        })?;
+        let [l, p] = villages::emprise(&q, rot);
+        let rect = [coin[0], coin[1], coin[0] + l - 1, coin[1] + p - 1];
+        self.defricher(rect, y);
+        Some(Chantier { quoi, graine: g, coin, y, rot, rect, pose: 0, aide: Default::default() })
+    }
+
     /// On compte les voix : celles des joueurs, et une par habitant present.
     fn depouiller(&mut self, seed: Seed, v: &Village, s: Scrutin) {
         let place = Vec3::new(v.site[0] as f64, v.site[1] as f64, v.site[2] as f64);
-        let mut compte = [0usize; 3];
         let rang = |k: usize| s.choix.iter().position(|c| *c == k).unwrap_or(0);
-        for k in s.voix.values() {
-            compte[rang(*k)] += 1;
-        }
-        // Un habitant sur trois ecoute ce que disent les joueurs ; les autres ont leur idee.
-        let avis = s.voix.values().next().copied();
-        for m in self.mobs.iter().filter(|m| m.kind == mk::VILLAGER && m.age >= 0.0 && m.pos.distance(place) <= BOURG) {
-            let h = shared::util::hash(m.id as i32, s.jour as i32, 0, 0x70);
-            compte[avis.filter(|_| h % 3 == 0).map_or((h / 3 % 3) as usize, rang)] += 1;
-        }
+        let compte = if self.commune().is_some_and(|c| c.main_levee) {
+            // A main levee, on a vu les mains : ce sont elles que l'on compte.
+            self.mains(place, &s)
+        } else {
+            let mut compte = [0usize; 3];
+            for k in s.voix.values() {
+                compte[rang(*k)] += 1;
+            }
+            // Un habitant sur trois ecoute ce que disent les joueurs ; les autres ont leur idee.
+            let avis = s.voix.values().next().copied();
+            for m in self.mobs.iter().filter(|m| m.kind == mk::VILLAGER && m.age >= 0.0 && m.pos.distance(place) <= BOURG) {
+                let h = shared::util::hash(m.id as i32, s.jour as i32, 0, 0x70);
+                compte[avis.filter(|_| h % 3 == 0).map_or(Self::avis(m.id, s.jour), rang)] += 1;
+            }
+            compte
+        };
         // A egalite, le premier propose.
         let gagne = (0..3).max_by_key(|i| (compte[*i], 3 - i)).unwrap_or(0);
         let k = s.choix[gagne];
         let cle = cle(self.dim, v);
         let g = shared::util::hash(v.site[0], s.jour as i32, v.site[2], 0x60);
-        let Some(q) = self.commune().map(|c| (c.projet)(k, g)) else { return };
-        let place_libre = (0..4u8).find_map(|r| {
-            let rot = (r + g as u8) & 3;
-            self.lieu_du_village(seed, v, villages::emprise(&q, rot), q.dim[1], g, false).map(|(c, y)| (c, y, rot))
-        });
-        let Some((coin, y, rot)) = place_libre else {
+        let Some(c) = self.ouvrir(seed, v, k, g) else {
             return self.dire_au_bourg(place, &dit("Le village a voté {}, mais il ne reste plus de terrain plat.", &[self.projet(k)]));
         };
-        let [l, p] = villages::emprise(&q, rot);
-        self.defricher([coin[0], coin[1], coin[0] + l - 1, coin[1] + p - 1], y);
-        self.vie.chantiers.insert(cle, Chantier { quoi: k, graine: g, coin, y, rot, rect: [coin[0], coin[1], coin[0] + l - 1, coin[1] + p - 1], pose: 0, aide: Default::default() });
-        let (dx, dz) = (coin[0] + l / 2 - v.site[0], coin[1] + p / 2 - v.site[2]);
+        let (dx, dz) = ((c.rect[0] + c.rect[2]) / 2 - v.site[0], (c.rect[1] + c.rect[3]) / 2 - v.site[2]);
+        self.vie.chantiers.insert(cle, c);
         let cote = if dx.abs() > dz.abs() { if dx > 0 { "à l'est" } else { "à l'ouest" } } else if dz > 0 { "au sud" } else { "au nord" };
         self.dire_au_bourg(place, &dit("Le village a voté {}. Le chantier s'ouvre {} : apportez un bloc, il servira.", &[self.projet(k), cote]));
     }
@@ -459,9 +619,10 @@ impl Server {
         self.dire_au_bourg(place, &dit("C'est fini : le village a bâti {} ensemble. Merci à tous !", &[self.projet(c.quoi)]));
         // Ceux qui ont aide : le village leur en sait gre.
         let aides: Vec<(u32, u32)> = self.clients.keys().copied().collect::<Vec<_>>().into_iter().filter_map(|id| c.aide.get(&self.compte_de(id)?).map(|n| (id, *n))).collect();
+        let merci = self.commune().map_or(ap::TARTE_POMMES, |c| c.merci);
         for (id, n) in aides {
             self.give_effect(id, shared::effects::Effect::new(shared::effects::HERO_OF_THE_VILLAGE, 0, 24_000));
-            self.give(id, Stack::new(ap::TARTE_POMMES, 1 + (n / 24).min(3) as u8));
+            self.give(id, Stack::new(merci, 1 + (n / 24).min(3) as u8));
             let qui = self.compte_de(id).unwrap_or_default();
             for m in self.mobs.iter_mut().filter(|m| m.kind == mk::VILLAGER && m.pos.distance(place) <= BOURG) {
                 m.folk.add_gossip(&qui, village::gossip::MINOR_POSITIVE, 10);
@@ -506,6 +667,14 @@ impl crate::tour::Tour<'_> {
     /// Ce qui tire un habitant d'Amerique hors de son emploi du temps : la fete, le chantier, le cirque, le porche.
     /// Some(None) : il reste la ou il est.
     pub(crate) fn sortie(&mut self, m: &mut mobs::Mob, t: f64, speed: f64, paths: &mut u32, held: &mut crate::village::Held) -> Option<(Vec3, Option<Vec3>)> {
+        // Qui accompagne un joueur, ou suit un cortege, ne fait que cela.
+        if let Some((vers, regarde)) = self.but_du_cortege(m) {
+            m.folk.porche = None;
+            if Vec3::new(vers.x - m.pos.x, 0.0, vers.z - m.pos.z).length() <= 2.2 {
+                return Some((Vec3::ZERO, Some(Vec3::new(regarde.x - m.pos.x, 0.0, regarde.z - m.pos.z))));
+            }
+            return Some((mobs::steer(&self.srv.world, m, vers, speed * mk::pace(0.8), self.srv.rules.difficulty, &mut self.rng, paths), None));
+        }
         if self.srv.commune().is_none() || m.age < 0.0 || m.tags.iter().any(|t| t == CIRQUE) {
             return None;
         }
@@ -526,7 +695,11 @@ impl crate::tour::Tour<'_> {
             if a.fete.is_some() && (9000.0..16000.0).contains(&t) {
                 return Some((tour(a.place, 4.0 + (m.id % 4) as f64), a.place));
             }
-            if let Some(r) = a.chantier.filter(|_| m.id % 2 == 0 && (1000.0..9000.0).contains(&t)) {
+            // La reunion a main levee : tout le monde en cercle.
+            if a.cercle.is_some() {
+                return Some((tour(a.place, 7.0 + (m.id % 3) as f64 * 1.3), a.place));
+            }
+            if let Some(r) = a.chantier.filter(|_| (a.corvee || m.id % 2 == 0) && (1000.0..9000.0).contains(&t)) {
                 let c = Vec3::new((r[0] + r[2]) as f64 / 2.0 + 0.5, a.place.y, (r[1] + r[3]) as f64 / 2.0 + 0.5);
                 let rayon = ((r[2] - r[0]).max(r[3] - r[1]) / 2 + 3) as f64;
                 return Some((tour(c, rayon), c));
@@ -579,6 +752,13 @@ impl crate::tour::Tour<'_> {
 
     /// Un joueur passe tout pres : on le salue de la main, une fois par minute au plus.
     pub(crate) fn saluer(&mut self, m: &mut mobs::Mob) {
+        // A la reunion, il leve la main quand on appelle le projet qu'il veut.
+        if let Some((a, k)) = self.srv.ambiances.iter().find(|a| a.place.distance(m.pos) <= BOURG).and_then(|a| Some((a, a.cercle??))) {
+            if m.age >= 0.0 && !m.folk.asleep && self.srv.vie.scrutins.get(&a.cle).is_some_and(|s| s.choix[Server::avis(m.id, s.jour)] == k) {
+                m.folk.salut = self.srv.tick;
+            }
+            return;
+        }
         if self.srv.commune().is_none() || m.folk.asleep || self.srv.tick < m.folk.salut + 1200 && m.folk.salut > 0 || (self.srv.tick + m.id as u64) % 10 != 0 {
             return;
         }
@@ -593,3 +773,7 @@ impl crate::tour::Tour<'_> {
 #[cfg(test)]
 #[path = "gens_essais.rs"]
 mod gens_essais;
+
+#[cfg(test)]
+#[path = "alpes_essais.rs"]
+mod alpes_essais;

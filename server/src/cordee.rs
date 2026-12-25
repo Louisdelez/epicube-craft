@@ -17,6 +17,9 @@ pub(crate) struct Cordee {
     pub(crate) avec: Option<u32>,
     /// Son dernier piton plante.
     pub(crate) piton: Option<[i32; 3]>,
+    /// Le pylone ou il a accroche un cable (voir `telesieges`), et la marque des cables qu'on lui a dits.
+    pub(crate) pylone: Option<(shared::terre::Terre, [i32; 3])>,
+    pub(crate) cables: u32,
     /// Pendu au bout de la corde : celui (ou le piton) qui le tient.
     pub(crate) pendu: bool,
     /// Le tick avant lequel il ne souffle pas de nouveau dans son cor.
@@ -36,10 +39,24 @@ impl Server {
     /// Le clic droit d'un outil de montagne tenu. Vrai s'il a servi.
     pub(crate) fn outil_de_montagne(&mut self, id: u32, target: Option<([i32; 3], [i32; 3])>) -> bool {
         let Some(c) = self.clients.get(&id).filter(|c| !c.dead && shared::rules::touches(c.mode)) else { return false };
-        let Some(held) = c.held() else { return false };
+        let vise = target.map(|t| t.0).filter(|p| self.in_reach(id, *p));
+        let tient = c.held();
+        if let Some(p) = vise.filter(|p| !c.sneaking && self.world.get(*p).is_some_and(|b| b.0 == ap::TABLEAU_HEURES)) {
+            self.lire_le_tableau(id, p);
+            return true;
+        }
+        let Some(held) = tient else { return false };
         match held {
             ap::CORDE => {
                 self.encorder(id);
+                true
+            }
+            ap::CHAUDRON_EMIGRANT => vise.is_some_and(|p| self.poser_le_chaudron(id, p)),
+            ap::MONTRE_TRAITE => vise.is_some_and(|p| self.regler_la_montre(id, p)),
+            ap::CABLE => vise.is_some_and(|p| self.tendre(id, p)),
+            shared::items::WATER_BUCKET | shared::items::BUCKET => vise.is_some_and(|p| self.seau_au_pylone(id, p, held == shared::items::WATER_BUCKET)),
+            ap::COR_POSTILLON => {
+                self.sonner_le_postillon(id);
                 true
             }
             ap::PITON => target.is_some_and(|(p, _)| self.in_reach(id, p) && self.planter(id, p)),
@@ -171,7 +188,9 @@ impl Server {
         let c = self.clients.get(&id)?;
         let partenaire = c.cordee.avec.and_then(|a| self.clients.get(&a).map(|o| (a, o))).filter(|(_, o)| o.ready && !o.dead && o.dim == c.dim && (o.on_ground || o.cordee.piton.is_some()));
         if let Some((a, o)) = partenaire {
-            return Some((Vec3::from(o.pos) + Vec3::Y * 0.9, mt::LONGUEUR_CORDE, Some(a)));
+            // Des gants de guide : la corde retient de deux fois plus pres.
+            let court = if shared::suisse::habits::gants(&o.inv) || shared::suisse::habits::gants(&c.inv) { 0.5 } else { 1.0 };
+            return Some((Vec3::from(o.pos) + Vec3::Y * 0.9, mt::LONGUEUR_CORDE * court, Some(a)));
         }
         let p = c.cordee.piton?;
         let fixe = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);

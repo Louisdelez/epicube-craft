@@ -890,7 +890,7 @@ impl Server {
 
     /// De meme, pour une seule creature.
     pub(crate) fn mob_msgs_de(&self, m: &Mob) -> impl Iterator<Item = ServerMsg> + use<> {
-        let state = m.ride.convoi.as_ref().map(|c| c.fantome as i16)
+        let state = m.ride.convoi.as_ref().map(|c| c.etat())
             .or_else(|| faune::shown_state(m))
             .or_else(|| crate::wagons::shown_state(m))
             .or_else(|| compagnons::shown_state(m))
@@ -1460,7 +1460,7 @@ impl Server {
         if m.am.passage && !m.pet.kept && m.name.is_none() && m.leash.to.is_none() {
             return false;
         }
-        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI | mk::LOCOMOTIVE | mk::VOITURE);
+        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI | mk::LOCOMOTIVE | mk::VOITURE | mk::CREMAILLERE | mk::TELESIEGE | mk::CABINE);
         (!mk::spectral(m.kind) || shared::kazari::is(m.kind)) && !reborn(m.kind) && m.raid.is_none() && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
     }
 
@@ -1697,6 +1697,8 @@ impl Server {
         // Les joueurs en vie, hors spectateurs : le piege du hone-uma se declenche a 10 blocs de l'un d'eux.
         let watchers: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         // Ce que les joueurs tiennent dans l'autre main (un animal suit aussi celle-la).
+        // En bredzon, le betail vous suit de plus loin (voir `suisse::habits`).
+        let appels: HashMap<u32, f64> = self.clients.iter().map(|(id, c)| (*id, shared::suisse::habits::appel(&c.armor))).filter(|a| a.1 > 1.0).collect();
         let offhands: HashMap<u32, shared::items::Id> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
         // Les animaux prets a se reproduire : (id, genre, position).
         // Un compagnon ne s'accouple qu'apprivoise et debout.
@@ -2475,7 +2477,7 @@ impl Server {
                 let lured = near.filter(|((pid, _, held, _), d)| {
                     let eats = |h: Option<shared::items::Id>| h.is_some_and(|h| mk::tempts(m.espece(), h));
                     // Seul le neko sauvage se laisse tenter, et a sa facon (voir `compagnons`).
-                    tame_beast && *d < m.tempt_range() && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
+                    tame_beast && *d < m.tempt_range() * appels.get(pid).copied().unwrap_or(1.0) && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
                 });
                 let parent = if tame_beast && m.age < 0.0 && !mk::tamable(m.kind) {
                     adults
@@ -4213,6 +4215,7 @@ impl Server {
                     self.emaki_event(o, shared::emaki::ev::BULLSEYE);
                 }
             }
+            self.trait_sur_la_pomme(c, owner);
             // Le bonsho sonne sous la fleche qui le frappe la ou il le faut (BellBlock.onProjectileHit).
             if let Some((_, m)) = self.world.get(c).filter(|(b, _)| shared::bonsho::est(*b)) {
                 let local = [at.x - c[0] as f64, at.y - c[1] as f64, at.z - c[2] as f64];
@@ -4952,6 +4955,10 @@ impl Server {
         if self.leash_interact(id, mob_id) {
             return;
         }
+        // La sonnaille se passe au cou d'une bete de l'alpage ; ailleurs, elle sonne.
+        if self.clients.get(&id).is_some_and(|c| c.held() == Some(shared::apport::SONNAILLE)) && self.alpage_interact(id, mob_id) {
+            return;
+        }
         // Le lasso, la batte et le sac servent aussi quand une bete est sous le curseur.
         if self.geste(id, None) {
             return;
@@ -5219,6 +5226,7 @@ impl Server {
             }
             if let Some(cid) = breeder {
                 self.emaki_breed(cid, kind);
+                self.cabri_ne(cid, kind);
             }
             // Les umigame n'ont pas de petit : l'une des deux porte ses oeufs (TurtleBreedGoal).
             // Les gama non plus : l'un des deux porte son frai.

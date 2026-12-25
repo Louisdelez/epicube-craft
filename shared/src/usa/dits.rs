@@ -2,7 +2,7 @@
 //! phrase et la redit dans la langue du joueur. « {} » : un nom ou un nombre, lui-meme traduit s'il est connu.
 
 /// Une phrase : en francais, en anglais, en japonais.
-type Dit = [&'static str; 3];
+pub type Dit = [&'static str; 3];
 
 pub static DITS: &[Dit] = &[
     // La vie des villages (H13).
@@ -169,11 +169,16 @@ pub static DITS: &[Dit] = &[
     ["La tornade se défait, domptée", "The tornado comes undone, tamed", "竜巻がほどけた。てなずけた"],
 ];
 
-fn rang(fr: &str) -> Option<usize> {
+/// Les phrases de tous les pays.
+fn toutes() -> impl Iterator<Item = &'static Dit> {
+    DITS.iter().chain(crate::suisse::dits::DITS)
+}
+
+fn rang(fr: &str) -> Option<&'static Dit> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
-    static R: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
-    R.get_or_init(|| DITS.iter().enumerate().map(|(k, d)| (d[0], k)).collect()).get(fr).copied()
+    static R: OnceLock<HashMap<&'static str, &'static Dit>> = OnceLock::new();
+    R.get_or_init(|| toutes().map(|d| (d[0], d)).collect()).get(fr).copied()
 }
 
 /// La phrase connue, ses « {} » remplis dans l'ordre.
@@ -220,17 +225,17 @@ pub fn traduire(texte: &str, lang: u8, mot: &dyn Fn(&str) -> Option<String>) -> 
         let dedans = texte[a + "§|".len()..].strip_suffix("§}")?;
         return traduire(dedans, lang, mot).map(|t| format!("{}§|{t}§}}", &texte[..a]));
     }
-    if let Some(k) = rang(texte) {
-        return Some(DITS[k][l].to_string());
+    if let Some(d) = rang(texte) {
+        return Some(d[l].to_string());
     }
     // La phrase au plus long texte fixe d'abord : « {} : {} » ne doit pas prendre la place d'une autre.
     let fixe = |d: &Dit| d[0].replace("{}", "").len();
-    let (d, vals) = DITS.iter().filter(|d| d[0].contains("{}")).filter_map(|d| lire(d[0], texte).map(|v| (d, v))).max_by_key(|(d, _)| fixe(d))?;
+    let (d, vals) = toutes().filter(|d| d[0].contains("{}")).filter_map(|d| lire(d[0], texte).map(|v| (d, v))).max_by_key(|(d, _)| fixe(d))?;
     // Deux « {} » et presque rien autour : il faut au moins reconnaitre le premier mot.
     if fixe(d) <= 3 && !vals.first().is_some_and(|v| rang(v).is_some()) {
         return None;
     }
-    let dits: Vec<String> = vals.iter().map(|v| rang(v).map(|k| DITS[k][l].to_string()).or_else(|| mot(v)).unwrap_or_else(|| v.to_string())).collect();
+    let dits: Vec<String> = vals.iter().map(|v| rang(v).map(|d| d[l].to_string()).or_else(|| mot(v)).unwrap_or_else(|| v.to_string())).collect();
     Some(remplir(d[l], &dits.iter().map(|s| s.as_str()).collect::<Vec<_>>()))
 }
 
@@ -241,7 +246,7 @@ mod tests {
     #[test]
     fn chaque_phrase_a_ses_trois_langues() {
         let mut vus = std::collections::HashSet::new();
-        for d in DITS {
+        for d in toutes() {
             assert!(vus.insert(d[0]), "deux fois : {}", d[0]);
             let n = d[0].matches("{}").count();
             assert!(d.iter().all(|t| !t.is_empty() && t.matches("{}").count() == n), "{}", d[0]);
@@ -259,9 +264,9 @@ mod tests {
         let lien = crate::texte::event(crate::texte::EV_RUN, "/voter 2", &dit("[ {} ]", &["une maison"]));
         assert_eq!(crate::texte::events(&t(&lien, 1).unwrap()), vec![(0, 11, crate::texte::EV_RUN, "/voter 2".to_string())]);
         // Chaque phrase se reconnait elle-meme, ses trous remplis.
-        for d in DITS.iter().filter(|d| d[0].matches("{}").count() > 0 && d[0].replace("{}", "").len() > 3) {
+        for d in toutes().filter(|d| d[0].matches("{}").count() > 0 && d[0].replace("{}", "").len() > 3) {
             let n = d[0].matches("{}").count();
-            let args = ["une maison", "7", "4"];
+            let args = ["une maison", "7", "4", "9", "2"];
             assert!(t(&dit(d[0], &args[..n]), 1).is_some(), "{}", d[0]);
         }
     }

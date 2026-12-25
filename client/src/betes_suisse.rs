@@ -139,7 +139,8 @@ mod tests {
     /// Chacune a son modele, a ses couleurs d'ema, et le nez-noir a sa laine.
     #[test]
     fn chaque_bete_de_ferme_a_son_modele() {
-        for e in shared::betes::de(shared::terre::SUISSE) {
+        // L'habitant a le sien dans `betes_pays`.
+        for e in shared::betes::de(shared::terre::SUISSE).filter(|e| !shared::betes::habitant(*e)) {
             let mut v = Vec::new();
             assert!(brut(e, &mut v) && v.len() > 10, "{}", shared::mobs::label(e));
             assert!(crate::betes_pays::peint(e).is_some() && crate::betes_pays::couleurs(e).is_some());

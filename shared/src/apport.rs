@@ -320,7 +320,7 @@ pub static NEUFS: &[Neuf] = &[
     ch(poste("pressoir_a_vin", "Pressoir à vin", 2.5, T_HACHE)),
     ch(poste("bureau_des_guides", "Bureau des guides", 2.5, T_HACHE)),
     ch(poste("etau_a_cristaux", "Étau à cristaux", 3.0, T_PIOCHE)),
-    ch(poste("conche", "Conche à chocolat", 3.0, T_PIOCHE)),
+    ch(machine("conche", "Conche à chocolat", 4)),
     ch(poste("four_a_pain", "Four à pain", 3.0, T_PIOCHE)),
     ch(poste("etabli_a_gouges", "Établi à gouges", 2.5, T_HACHE)),
     ch(poste("metier_a_broder", "Métier à broder", 2.0, T_HACHE)),
@@ -379,6 +379,41 @@ pub static NEUFS: &[Neuf] = &[
     suisse(plante("gentiane_bleue", "Gentiane bleue", Genre::Plante)),
     suisse(plante("narcisse", "Narcisse", Genre::Plante)),
     suisse(Neuf { textures: 2, ..plante("palmier_du_tessin", "Palmier du Tessin", Genre::Haute) }),
+    // Etape 4, la maison et la campagne (M3) : le poele a catelles chauffe la piece ; ses catelles se posent aussi seules.
+    suisse(machine("poele_a_catelles", "Poêle à catelles", 3)),
+    suisse(roche("catelles_vertes", "Catelles vertes", 1.5, 6.0, 0)),
+    suisse(meuble("banc_de_coin", "Banc de coin", 0)),
+    suisse(meuble("berceau_sculpte", "Berceau sculpté", 1)),
+    suisse(meuble("volet_peint", "Volet peint", 1)),
+    suisse(meuble("jardiniere_de_geraniums", "Jardinière de géraniums", 1)),
+    suisse(meuble("bassin_de_tronc", "Bassin de tronc", 1)),
+    suisse(Neuf { resistance: 6.0, ..meuble("pilotis_a_disque", "Pilotis à disque de pierre", 0) }),
+    suisse(meuble("vaisselier", "Vaisselier", 1)),
+    suisse(fer("boille_a_lait", "Boille à lait", 0)),
+    // La ville et l'hotel vers 1900 (M4).
+    suisse(Neuf { lumiere: 15, ..fer("lustre_de_cristal", "Lustre de cristal", 1) }),
+    suisse(vitre("balcon_de_fer", "Balcon de fer forgé", T_PIOCHE)),
+    suisse(vitre("vitrail_alpestre", "Vitrail alpestre", T_AUCUN)),
+    suisse(fer("bitte_d_amarrage", "Bitte d'amarrage", 0)),
+    suisse(fer("voie_de_tram", "Voie de tram", 0)),
+    suisse(fer("mat_de_tram", "Mât de tram", 0)),
+    suisse(meuble("miroir_dore", "Miroir doré", 1)),
+    suisse(meuble("fauteuil_de_velours", "Fauteuil de velours", 0)),
+    suisse(meuble("gueridon", "Guéridon de marbre", 0)),
+    suisse(fer("telescope_de_terrasse", "Télescope de terrasse", 0)),
+    suisse(meuble("malles_de_voyage", "Malles de voyage", 1)),
+    // Le chocolat (M7), la fondue et la raclette (M11).
+    suisse(machine("torrefacteur", "Torréfacteur", 2)),
+    suisse(machine("broyeur_a_cacao", "Broyeur à cacao", 1)),
+    suisse(meuble("caquelon_a_fondue", "Caquelon à fondue", 2)),
+    suisse(meuble("demi_meule_au_feu", "Demi-meule à racler", 2)),
+    // La vie ensemble, les fetes et les jeux (G8 a G13), les cables (M10).
+    suisse(meuble("tableau_des_heures", "Tableau des heures", 1)),
+    suisse(fer("tete_de_pylone", "Tête de pylône", 0)),
+    suisse(meuble("table_de_jass", "Table de jass", 1)),
+    suisse(Neuf { lumiere: 14, durete: 0.2, outil: T_AUCUN, ..meuble("lampion", "Lampion de papier", 1) }),
+    suisse(meuble("poteau_a_la_pomme", "Poteau à la pomme", 1)),
+    suisse(meuble("rampe_de_hornuss", "Rampe de hornuss", 0)),
 ];
 
 /// Un bloc de la Suisse.
@@ -426,6 +461,11 @@ suite! { HORLOGE_GARE + 1; RATELIER }
 suite! { RATELIER + 1; VIGNE CROCUS_SAFRAN GENTIANE CERISES_BRANCHE ABRICOTS_BRANCHE NOIX_BRANCHE CHATAIGNES_BRANCHE BISSE ANDAIN FOIN_SEC BOTTE_FOIN }
 // Etape 3, eaux et glaces
 suite! { BOTTE_FOIN + 1; GLACE_GLACIER PONT_NEIGE EDELWEISS GENTIANE_BLEUE NARCISSE PALMIER }
+// Etape 4, les gens.
+suite! { PALMIER + 1; POELE CATELLES BANC_COIN BERCEAU VOLET GERANIUMS BASSIN_TRONC DISQUE_PIERRE VAISSELIER BOILLE
+    LUSTRE BALCON_FER VITRAIL_ALPESTRE BITTE VOIE_TRAM MAT_TRAM MIROIR FAUTEUIL_VELOURS GUERIDON TELESCOPE BAGAGES
+    TORREFACTEUR BROYEUR CAQUELON DEMI_MEULE
+    TABLEAU_HEURES PYLONE TABLE_JASS LAMPION POTEAU_POMME RAMPE_HORNUSS }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -747,6 +787,61 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     suisse_o(Objet { pile: 1, usure: 250, ..objet("faux", "Faux") }),
     suisse_o(objet("foin", "Foin")),
     suisse_o(Objet { pile: 16, ..objet("sonnaille", "Sonnaille") }),
+    // Etape 4, le chocolat (M7) : la ration du marcheur, qui donne de l'elan plus qu'elle ne nourrit.
+    suisse_o(objet("feves_torrefiees", "Fèves torréfiées")),
+    suisse_o(objet("pate_de_cacao", "Pâte de cacao")),
+    suisse_o(mets("chocolat_noir", "Chocolat noir", 3.0, 1.2)),
+    suisse_o(mets("chocolat_au_lait", "Chocolat au lait", 4.0, 2.4)),
+    // La cuisine des regions (M11).
+    suisse_o(mets("rosti", "Rösti", 6.0, 7.2)),
+    suisse_o(mets("emince_a_la_creme", "Émincé à la crème", 9.0, 9.6)),
+    suisse_o(mets("muesli", "Müesli", 5.0, 4.8)),
+    suisse_o(mets("soupe_a_l_orge", "Soupe à l'orge", 6.0, 8.0)),
+    suisse_o(mets("choucroute_garnie", "Choucroute garnie", 10.0, 7.2)),
+    suisse_o(mets("papet_aux_poireaux", "Papet aux poireaux", 8.0, 9.6)),
+    suisse_o(mets("filets_de_perche", "Filets de perche", 7.0, 8.4)),
+    suisse_o(mets("gateau_au_fromage", "Gâteau au fromage", 7.0, 6.0)),
+    suisse_o(mets("taille", "Taillé aux greubons", 5.0, 7.2)),
+    suisse_o(mets("malakoff", "Malakoff", 5.0, 8.4)),
+    suisse_o(mets("soupe_aux_legumes", "Soupe aux légumes", 7.0, 6.0)),
+    suisse_o(mets("macaronis_du_vacher", "Macaronis du vacher", 9.0, 8.4)),
+    suisse_o(mets("raclette", "Raclette au feu", 8.0, 8.4)),
+    suisse_o(mets("meringues_a_la_creme_double", "Meringues à la crème double", 4.0, 2.4)),
+    suisse_o(mets("serac_grille", "Sérac grillé", 5.0, 6.0)),
+    suisse_o(mets("assiette_de_viande_sechee", "Assiette de viande séchée", 6.0, 10.8)),
+    suisse_o(mets("cholera_aux_pommes_de_terre", "Choléra aux pommes de terre", 9.0, 7.2)),
+    suisse_o(mets("tarte_aux_abricots", "Tarte aux abricots", 6.0, 3.6)),
+    suisse_o(mets("risotto_au_safran", "Risotto au safran", 8.0, 7.2)),
+    suisse_o(mets("capuns", "Capuns", 7.0, 9.6)),
+    suisse_o(mets("soupe_d_orge_des_grisons", "Soupe d'orge des Grisons", 8.0, 9.0)),
+    suisse_o(mets("viande_des_grisons", "Viande des Grisons", 5.0, 9.6)),
+    suisse_o(mets("pizokel", "Pizokel", 8.0, 8.0)),
+    suisse_o(mets("tourte_aux_noix", "Tourte aux noix", 6.0, 8.4)),
+    suisse_o(mets("polenta", "Polenta", 6.0, 6.0)),
+    suisse_o(mets("brasato", "Brasato", 10.0, 8.4)),
+    suisse_o(mets("pain_de_chataignes", "Pain de châtaignes", 5.0, 6.0)),
+    suisse_o(mets("minestrone", "Minestrone", 7.0, 7.2)),
+    suisse_o(mets("tourte_au_pain", "Tourte au pain", 5.0, 3.6)),
+    suisse_o(mets("pain_d_anis", "Pain d'anis", 3.0, 2.4)),
+    suisse_o(mets("soupe_du_premier_aout", "Soupe du premier août", 8.0, 8.4)),
+    suisse_o(mets("gateau_des_rois", "Gâteau des Rois", 5.0, 4.8)),
+    // Les vetements (M12).
+    suisse_o(Objet { pile: 1, usure: 160, ..objet("pelerine_de_loden", "Pèlerine de loden") }),
+    suisse_o(Objet { pile: 1, usure: 140, ..objet("bredzon", "Bredzon du vacher") }),
+    suisse_o(Objet { pile: 1, usure: 180, ..objet("souliers_cloutes", "Souliers cloutés") }),
+    suisse_o(Objet { pile: 1, usure: 120, ..objet("bonnet_de_nez_noir", "Bonnet de laine de nez-noir") }),
+    suisse_o(Objet { pile: 1, ..objet("gants_de_guide", "Gants de guide") }),
+    // Les transports, les fetes et les jeux (G8 a G14, M10).
+    suisse_o(objet("cable_de_montagne", "Câble de montagne")),
+    suisse_o(objet("billet_de_montagne", "Billet de montagne")),
+    suisse_o(Objet { pile: 1, ..objet("cor_de_postillon", "Cor de postillon") }),
+    suisse_o(Objet { pile: 16, ..objet("palet_de_hornuss", "Palet de hornuss") }),
+    suisse_o(Objet { pile: 1, ..objet("planchette_de_hornuss", "Planchette de hornuss") }),
+    suisse_o(Objet { pile: 1, ..objet("pierre_du_berger", "Pierre du berger") }),
+    suisse_o(Objet { pile: 16, ..objet("pierre_de_curling", "Pierre de curling") }),
+    suisse_o(Objet { pile: 1, ..objet("carnet_de_suisse", "Carnet de Suisse") }),
+    suisse_o(Objet { pile: 1, ..objet("chaudron_de_l_emigrant", "Chaudron de l'émigrant") }),
+    suisse_o(Objet { pile: 1, ..objet("montre_du_traite", "Montre du traité") }),
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -784,6 +879,14 @@ suite! { BURGER_ALPAGE + 1; RAQUETTES SKIS LUGE }
 // Etape 3, alpage.
 suite! { LUGE + 1; RAISIN SARMENT JUS_RAISIN CERISES ABRICOT NOIX CHATAIGNE CHATAIGNES_GRILLEES BULBE_SAFRAN SAFRAN GRAINES_GENTIANE RACINE_GENTIANE
     REMEDE_GENTIANE FAUX FOIN SONNAILLE }
+// Etape 4, les gens.
+suite! { SONNAILLE + 1;
+    FEVES_TORREFIEES PATE_CACAO CHOCOLAT_NOIR CHOCOLAT_LAIT ROSTI EMINCE MUESLI SOUPE_ORGE CHOUCROUTE PAPET
+    FILETS_PERCHE GATEAU_FROMAGE TAILLE MALAKOFF SOUPE_LEGUMES MACARONIS RACLETTE MERINGUES SERAC_GRILLE
+    ASSIETTE_SECHEE CHOLERA TARTE_ABRICOTS RISOTTO_SAFRAN CAPUNS SOUPE_GRISONS VIANDE_GRISONS PIZOKEL TOURTE_NOIX
+    POLENTA BRASATO PAIN_CHATAIGNES MINESTRONE TOURTE_PAIN PAIN_ANIS SOUPE_AOUT GATEAU_ROIS PELERINE_LODEN BREDZON
+    SOULIERS_CLOUTES BONNET_NEZ_NOIR GANTS_GUIDE CABLE BILLET_MONTAGNE COR_POSTILLON PALET PLANCHETTE PIERRE_BERGER
+    PIERRE_CURLING CARNET_SUISSE CHAUDRON_EMIGRANT MONTRE_TRAITE }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -993,7 +1096,7 @@ pub fn machine_de(b: B) -> bool {
 
 /// Un vitrail : translucide, comme une cloison shoji teinte.
 pub fn vitrail_de(b: B) -> bool {
-    matches!(b, VITRAIL_ROSE | VITRAIL_BLEU | VITRAIL_DORE)
+    matches!(b, VITRAIL_ROSE | VITRAIL_BLEU | VITRAIL_DORE | VITRAIL_ALPESTRE)
 }
 
 /// La meta d'un poste a cinq dessins qui montre le cinquieme (l'automate a figure, en plein geste).
@@ -1061,12 +1164,12 @@ pub fn icone(id: Id) -> Option<Tile> {
 
 /// Un habit d'un pays (la case ou il se porte, ses points d'armure) : ceux des USA, les crampons de la Suisse.
 pub fn habit(id: Id) -> Option<(u8, f64)> {
-    crate::usa::habits::habit(id).or_else(|| crate::suisse::montagne::habit(id)).or_else(|| crate::suisse::ski::habit(id))
+    crate::usa::habits::habit(id).or_else(|| crate::suisse::montagne::habit(id)).or_else(|| crate::suisse::ski::habit(id)).or_else(|| crate::suisse::habits::habit(id))
 }
 
 /// Ce qui raccommode un habit d'un pays a l'enclume.
 pub fn raccommode(id: Id) -> Option<Id> {
-    crate::usa::habits::raccommode(id).or_else(|| crate::suisse::montagne::raccommode(id))
+    crate::usa::habits::raccommode(id).or_else(|| crate::suisse::montagne::raccommode(id)).or_else(|| crate::suisse::habits::raccommode(id))
 }
 
 /// Le poste ou se fait cet objet, s'il ne se fait pas sur n'importe quel etabli (les montres : l'etabli d'horloger).
@@ -1102,9 +1205,9 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, PALMIER + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, RAMPE_HORNUSS + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, SONNAILLE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, MONTRE_TRAITE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());

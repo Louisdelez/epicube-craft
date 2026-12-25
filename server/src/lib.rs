@@ -3,6 +3,7 @@ pub mod accounts;
 mod lieu;
 mod gens;
 mod cordee;
+mod correspondances;
 mod horlogerie;
 mod heros;
 mod croisees;
@@ -106,6 +107,10 @@ mod attelage;
 mod horaires;
 mod commune;
 mod contes;
+mod fetes_alpes;
+mod jeux_alpes;
+mod passeurs;
+mod table;
 mod fetes;
 mod jeux;
 mod portail;
@@ -119,6 +124,7 @@ mod tana;
 mod nouka;
 mod sommeil;
 mod sim;
+mod telesieges;
 mod tempete;
 mod avalanches;
 mod verger;
@@ -868,6 +874,8 @@ struct Client {
     /// Mode de jeu (voir `shared::rules`).
     mode: u8,
     fall_peak: f64,
+    /// Au chaud jusqu'a ce tick : le poele, la fondue (voir `table`).
+    pub(crate) chaud: u64,
     dead: bool,
     regen_t: f64,
     last_dig: Instant,
@@ -1133,6 +1141,8 @@ struct Server {
     pub(crate) vie: vie::Vie,
     /// Les automates en mouvement, les cors qui ont sonne (voir `horlogerie`, `cordee`).
     pub(crate) atelier: horlogerie::Atelier,
+    /// Ce qui pend aux cables (voir `telesieges`).
+    pub(crate) telesieges: telesieges::Telesieges,
     /// Les troupeaux de Suisse et le foin donne a la main (voir `suisse_alpage`).
     pub(crate) alpage: suisse_alpage::Alpage,
     /// Ce qui se passe dans les villes d'Amerique pres des joueurs (voir `commune`, `fetes`, `contes`, `jeux`).
@@ -1146,6 +1156,11 @@ struct Server {
     pub(crate) musiques: HashMap<(Terre, [i32; 3]), (usize, u64)>,
     pub(crate) parties_de_billes: HashMap<u32, croisees::Partie>,
     pub(crate) recits: Vec<contes::Recit>,
+    /// Le dernier bonjour entendu par chacun, et le village ou il est entre (G11).
+    pub(crate) saluts: HashMap<u32, u64>,
+    pub(crate) au_village: HashMap<u32, String>,
+    /// Les jeux des bergers et la fete en cours (G12, G13).
+    pub(crate) alpes: jeux_alpes::Jeux,
     pub(crate) parties: Vec<jeux::Partie>,
     pub(crate) fers: Vec<(u32, u32, Vec3)>,
     pub(crate) rodeos: HashMap<u32, (u32, u64)>,
@@ -1433,6 +1448,7 @@ impl Server {
             portails: portail::Paires::lire(&save_dir),
             vie: vie::Vie::lire(&save_dir),
             atelier: Default::default(),
+            telesieges: Default::default(),
             alpage: Default::default(),
             ambiances: Vec::new(),
             airs: Vec::new(),
@@ -1442,6 +1458,9 @@ impl Server {
             musiques: HashMap::new(),
             parties_de_billes: HashMap::new(),
             recits: Vec::new(),
+            saluts: HashMap::new(),
+            au_village: HashMap::new(),
+            alpes: Default::default(),
             parties: Vec::new(),
             fers: Vec::new(),
             rodeos: HashMap::new(),
@@ -2094,6 +2113,7 @@ impl Client {
                         fly: false,
                         mode: 0,
                         fall_peak: spawn[1],
+                        chaud: 0,
                         dead: false,
                         regen_t: 0.0,
                         last_dig: now,
@@ -3247,6 +3267,7 @@ impl Server {
                 if miss {
                     self.deflect_fireball(id);
                     self.batte(id);
+                    self.lever_la_main(id);
                     // Et detruit la balle d'une sazae-oni (voir `mobs::sazae`).
                     self.strike_bullet(id);
                 }
@@ -4075,7 +4096,7 @@ impl Server {
                 // (HayBlock.fallOn), 80 % ; le futon, la moitie de la hauteur ; arrondi par defaut, comme
                 // calculateFallDamage.
                 // G20 : la chute sans mal et le multiplicateur des degats de chute de ses attributs.
-                let safe = c.attrs.value(shared::zokusei::SAFE_FALL_DISTANCE, 3.0);
+                let safe = c.attrs.value(shared::zokusei::SAFE_FALL_DISTANCE, 3.0) + shared::suisse::habits::chute(&c.armor);
                 let raw = c.fall_peak - pos[1] - safe - c.effects.safe_fall_bonus();
                 landed = match under_block {
                     _ if spike => shared::shonyu::spike(c.fall_peak - pos[1], c.effects.safe_fall_bonus()),
@@ -4672,7 +4693,7 @@ impl Server {
                     let (a, b) = (&drops[i], &drops[j]);
                     let max = items::max_stack(a.stack.id);
                     let near = (a.pos.x - b.pos.x).abs() < 0.75 && (a.pos.z - b.pos.z).abs() < 0.75 && (a.pos.y - b.pos.y).abs() < 0.25;
-                    if !near || !items::same(&a.stack, &b.stack) || a.stack.n as u16 + b.stack.n as u16 > max as u16 || a.age > 300.0 || b.age > 300.0 {
+                    if !near || !items::same(&a.stack, &b.stack) || a.stack.n as u16 + b.stack.n as u16 > max as u16 || a.age > 300.0 || b.age > 300.0 || a.delay.max(b.delay) > 1e9 {
                         continue;
                     }
                     let (big, small) = if b.stack.n > a.stack.n { (j, i) } else { (i, j) };
@@ -5415,6 +5436,7 @@ impl Server {
                 // Portes et trappes de bois ou d'akagane s'ouvrent a la main ; celles de fer attendent le ki.
                 _ if blocks::opens_by_hand(b) => {
                     self.toggle_door(pos, b, bm);
+                    self.ouvrir_aux_masques(id, pos);
                     return true;
                 }
                 _ => {}
@@ -5430,6 +5452,7 @@ impl Server {
                 if let Some(h) = held {
                     self.stat_item(id, h, shared::kiroku::USED, 1);
                     self.plante_pour_quete(id, h as blocks::B);
+                    self.pont_avance(id, place);
                 }
                 self.vibrate_at(place, shared::sasayaki::PLACE, Some(sasayaki::Who::Player(id)));
                 return true;
@@ -7387,7 +7410,7 @@ impl Server {
                 let wet = |dy: f64| self.world.water(at(dy));
                 if whole < 2.0 && c.riding.is_none() {
                     let (soleil, pluie) = ciel.get(id).copied().unwrap_or_default();
-                    let repos = shared::usa::habits::fatigue(&c.armor, soleil, pluie || wet(0.1));
+                    let repos = shared::usa::habits::fatigue(&c.armor, soleil, pluie || wet(0.1)) * c.repos_des_alpes(pluie);
                     c.exhaustion += repos * if wet(1.62) {
                         0.01 * whole
                     } else if wet(0.1) {
@@ -7610,7 +7633,7 @@ impl Server {
             // La neige poudreuse (voir `shared::kori`) : le froid monte dedans et redescend dehors, sauf vetu de cuir ;
             // gele, un point toutes les 40 ticks ; qui y entre en feu s'y eteint, et elle fond.
             let powder = shared::kori::powder_at(|q| self.world.get(q).map_or(AIR, |x| x.0), [p.x, p.y, p.z], c.hw(), c.h());
-            let can_freeze = !shared::rules::invulnerable(c.mode) && !shared::kori::warm(&c.armor);
+            let can_freeze = !shared::rules::invulnerable(c.mode) && !shared::kori::warm(&c.armor) && self.tick >= c.chaud;
             let was = c.frozen;
             c.frozen = shared::kori::chill(c.frozen, powder.is_some() || transis.contains(id), can_freeze);
             if was / 10 != c.frozen / 10 || (was == 0) != (c.frozen == 0) || shared::kori::frozen(was) != shared::kori::frozen(c.frozen) {
@@ -7989,15 +8012,20 @@ impl Server {
         crate::chrono::mark("tick_leashes");
         self.tick_attelages();
         self.tick_alpage();
+        self.mener_les_corteges();
         self.tick_mobs();
         crate::chrono::mark("tick_mobs");
         self.place_attelages();
         self.tick_horaires();
+        self.tick_telesieges();
         crate::chrono::mark("tick_horaires");
         self.tick_commune();
         self.tick_contes();
         self.tick_du_pays();
         self.tick_jeux();
+        self.tick_jeux_alpes();
+        self.tick_passeurs();
+        self.tick_tables();
         crate::chrono::mark("tick_commune");
         self.cram();
         crate::chrono::mark("cram");

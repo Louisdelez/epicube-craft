@@ -184,6 +184,9 @@ pub fn move_body(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, hw: f32, 
     MoveResult { on_ground: r.on_ground, hit_wall: r.hit_wall }
 }
 
+/// Ce que la glace prend a la vitesse d'un objet qui file, par seconde.
+pub const FROTTE_GLACE: f64 = 0.6;
+
 /// Un pas de simulation d'un objet au sol ; identique sur le client et le serveur.
 pub fn step_drop(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, dt: f32) {
     let (mut p, mut v) = (pos.as_dvec3(), vel.as_dvec3());
@@ -287,7 +290,9 @@ pub mod d {
     pub fn step_drop(w: &impl BlockSource, pos: &mut DVec3, vel: &mut DVec3, dt: f64) {
         vel.y = (vel.y - 22.0 * dt).max(-40.0);
         let r = move_body(w, pos, vel, 0.125, 0.25, 0.0, dt);
-        let k = if r.on_ground { (1.0 - 8.0 * dt).max(0.0) } else { (1.0 - 0.5 * dt).max(0.0) };
+        // Sur la glace, il file (une pierre de curling y fait quinze blocs).
+        let glace = r.on_ground && w.cell(pos.x.floor() as i32, (pos.y - 0.1).floor() as i32, pos.z.floor() as i32).is_some_and(|c| crate::suisse::montagne::glace(c.0));
+        let k = if glace { 1.0 - super::FROTTE_GLACE * dt } else if r.on_ground { (1.0 - 8.0 * dt).max(0.0) } else { (1.0 - 0.5 * dt).max(0.0) };
         vel.x *= k;
         vel.z *= k;
     }

@@ -268,7 +268,7 @@ mod tests {
             assert!(de(e).unwrap().chasse.iter().all(|x| fiche(*x).is_some()));
         }
         assert!(!sauvage(FAUNE - 1) && !sauvage(FAUNE + SAUVAGES.len() as Espece));
-        assert!(fiche(super::super::betes::FERME + 7).is_none(), "la ferme ne deborde pas sur la faune");
+        assert!(fiche(super::super::betes::FERME + 8).is_none(), "la ferme ne deborde pas sur la faune");
     }
 
     /// B7 : la harde est au plus haut ; le parc est au sud des Alpes, toujours le meme pour une graine.

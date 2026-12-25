@@ -114,6 +114,7 @@ pub(crate) const RAYON: i32 = 84;
 pub(crate) type Case = Option<(B, u8)>;
 
 /// Un batiment dans son repere : la facade est en z = 0 et regarde vers les z negatifs ; y = 0 remplace le dessus du sol.
+#[derive(Clone)]
 pub struct Maquette {
     pub dim: [i32; 3],
     pub(crate) cases: Vec<Case>,
@@ -339,6 +340,67 @@ impl Chantier<'_> {
             return false;
         }
         self.v.batis.push(Bati { pose, gabarit: Template { lo: [0; 3], hi, conns: &[], rigid: true, beard: true }, maquette: q.clone() });
+        true
+    }
+
+    /// Pose `q` sur l'eau la plus proche au bout d'une des quatre rues : son bord (z = 0) mord de `mord` blocs sur la rive
+    /// et regarde la terre. `ecarts` : de combien il peut se decaler le long de la rive, du plus voulu au moins voulu.
+    pub(crate) fn sur_l_eau(&mut self, q: &Rc<Maquette>, mord: i32, ecarts: &[i32]) -> bool {
+        // La facade vers les v negatifs : l'eau est vers les v positifs ; puis par quarts de tour.
+        let sens = |t: u8| {
+            let d = transform([0, 0, 1], 0, t);
+            [d[0], d[2]]
+        };
+        let mer = self.seed.sea();
+        for &e in ecarts {
+            let rive = |t: u8| {
+                let (d, c) = (sens(t), sens((t + 1) & 3));
+                let eau = |k: i32| self.hauteur(d[0] * k + c[0] * e, d[1] * k + c[1] * e) < mer;
+                (12..RAYON + 20).step_by(2).find(|k| (0..5).all(|i| eau(k + i * 4))).map(|k| (k, t))
+            };
+            let mut choix: Vec<(i32, u8)> = (0..4u8).filter_map(rive).collect();
+            choix.sort();
+            if choix.into_iter().any(|(k, t)| self.amarrer(q, mord, e, k, t)) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn amarrer(&mut self, q: &Rc<Maquette>, mord: i32, ecart: i32, k: i32, t: u8) -> bool {
+        let mer = self.seed.sea();
+        let sens = |t: u8| {
+            let d = transform([0, 0, 1], 0, t);
+            [d[0], d[2]]
+        };
+        let (d, cote) = (sens(t), sens((t + 1) & 3));
+        let (l, p) = (q.dim[0], q.dim[2]);
+        let debut = [d[0] * (k - mord) + cote[0] * ecart, d[1] * (k - mord) + cote[1] * ecart];
+        let bout = [debut[0] + d[0] * (p - 1), debut[1] + d[1] * (p - 1)];
+        let demi = [cote[0] * (l / 2), cote[1] * (l / 2)];
+        let xs = [debut[0] - demi[0], debut[0] + demi[0], bout[0] - demi[0], bout[0] + demi[0]];
+        let zs = [debut[1] - demi[1], debut[1] + demi[1], bout[1] - demi[1], bout[1] + demi[1]];
+        let coin = [*xs.iter().min().unwrap(), *zs.iter().min().unwrap()];
+        let fin = [*xs.iter().max().unwrap(), *zs.iter().max().unwrap()];
+        let c = self.cadre(coin, fin);
+        if self.v.batis.iter().any(|b| b.pose.lo[0] <= c[2] && b.pose.hi[0] >= c[0] && b.pose.lo[2] <= c[3] && b.pose.hi[2] >= c[1]) {
+            return false;
+        }
+        let rot = (t + self.axe) & 3;
+        let hi = [q.dim[0] - 1, q.dim[1] - 1, q.dim[2] - 1];
+        let e = transform(hi, 0, rot);
+        let origin = [c[0] - e[0].min(0), mer, c[1] - e[2].min(0)];
+        let pose = Placed { t: 0, origin, rot, lo: [c[0], mer, c[1]], hi: [c[2], mer + hi[1], c[3]], depth: 0, seed: self.graine };
+        self.v.batis.push(Bati { pose, gabarit: Template { lo: [0; 3], hi, conns: &[], rigid: true, beard: false }, maquette: q.clone() });
+        // La rue va jusqu'a la rive, et un quai la longe jusque-la.
+        let k = k - mord - 1;
+        for (a, b, u, v) in [(9, k.max(10), 0, 0), (k, k, 0, ecart)] {
+            let p = [d[0] * a + cote[0] * u, d[1] * a + cote[1] * u];
+            let q = [d[0] * b + cote[0] * v, d[1] * b + cote[1] * v];
+            let large = if u == v { [2 * cote[0].abs(), 2 * cote[1].abs()] } else { [2 * d[0].abs(), 2 * d[1].abs()] };
+            let r = self.cadre([p[0].min(q[0]) - large[0], p[1].min(q[1]) - large[1]], [p[0].max(q[0]) + large[0], p[1].max(q[1]) + large[1]]);
+            self.v.rues.push(r);
+        }
         true
     }
 
@@ -678,6 +740,7 @@ pub(crate) fn sol_dresse(seed: Seed, v: &Village, x: i32, z: i32) -> i32 {
 
 /// Pose sur ce chunk ce qui lui revient du village : les rues, les reverberes, les batiments et leurs fondations.
 pub fn dresser(c: &mut Chunk, seed: Seed, v: &Village, cx: i32, cz: i32, mer: i32, hs: &[[i32; 16]; 16]) {
+    let parler = crate::terre::nation(seed.terre).and_then(|n| n.commune).and_then(|c| c.parler);
     let chene = urbanisme(seed).map_or(w::CHENE_BLANC, |u| u.bois);
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z, h) = (cx * 16 + lx as i32, cz * 16 + lz as i32, hs[lz][lx]);
@@ -738,7 +801,11 @@ pub fn dresser(c: &mut Chunk, seed: Seed, v: &Village, cx: i32, cz: i32, mer: i3
                 c.m[i] = if bloc == CHEST { m } else { turn_meta(bloc, m, 0, b.pose.rot) };
                 if let Some((_, t)) = b.maquette.textes.iter().find(|(q, _)| *q == p) {
                     let mut s = crate::kanban::Sign::default();
-                    s.sides[0].lines[1] = t.to_string();
+                    // L'enseigne est dans la langue du lieu ; la gare et la poste disent aussi le nom du village.
+                    s.sides[0].lines[1] = parler.map_or(*t, |p| (p.enseigne)(seed, v.site[0], v.site[2], t)).to_string();
+                    if let Some(p) = parler.filter(|_| matches!(*t, "GARE" | "POSTE")) {
+                        s.sides[0].lines[2] = (p.village)(seed, v);
+                    }
                     c.text.insert(i as u32, s.encode());
                 }
             }

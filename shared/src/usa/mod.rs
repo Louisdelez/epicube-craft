@@ -83,7 +83,7 @@ pub const NATION: Nation = Nation {
     commune: Some(&ouvrages::COMMUNE),
     ciel: Some(&Ciel { temps: ciel::temps, tornades: ciel::tornades, geyser: merveilles::geyser_proche, teintes: &ciel::TEINTES, avalanches: false }),
     nature: Nature { oeuf: betes::POULE, poissons: &[crate::apport::POISSON_CHAT, crate::apport::ACHIGAN], rivage: Some(crate::apport::PALOURDES) },
-    lignes: true,
+    lignes: Some(&voies::LIGNES),
     pont: Some((crate::woods::SAKURA, "port_baleinier")),
     ferme: Some(&betes::FERME),
     ..VIERGE

@@ -11,15 +11,30 @@ use crate::woods::LEAF_WILD;
 use std::collections::HashMap;
 
 pub mod avalanches;
+pub mod bourgs;
 pub mod ciel;
+pub mod cite;
+pub mod coffres;
 pub mod contrees;
 pub mod croisees;
+pub mod meubles;
+pub mod habits;
+pub mod haltes;
+pub mod cuisine;
+pub mod langues;
+pub mod airs;
+pub mod carnet;
+pub mod dits;
+pub mod jass;
+pub mod ouvrages;
 pub mod metiers;
 pub mod mines;
 pub mod regions;
 pub mod relief;
 pub mod ski;
 pub mod villages;
+pub mod voies;
+pub mod bateaux;
 pub mod betes;
 pub mod faune;
 pub mod cultures;
@@ -58,7 +73,7 @@ pub const NATION: Nation = Nation {
         colonne,
         dessus,
         arbres: |p| contrees::terrain(p).arbres,
-        habitant: crate::mobs::VILLAGER,
+        habitant: betes::HABITANT,
         villages: Some(&villages::URBANISME),
         lieux,
         chercher,
@@ -80,6 +95,9 @@ pub const NATION: Nation = Nation {
         bisse::recettes(v);
         foin::recettes(v);
         alpage::recettes(v);
+        meubles::recettes(v);
+        cuisine::recettes(v);
+        habits::recettes(v);
     },
     // Les betes de ferme et les chiens (B4, B6), les creatures de la nuit (B11) et les betes sauvages (B7 a B10),
     // chacune dans sa tranche ; le fromage et les champs
@@ -90,13 +108,17 @@ pub const NATION: Nation = Nation {
     ciel: Some(&crate::ciel::Ciel { temps: ciel::temps, tornades: ciel::tornades, geyser: ciel::geyser, teintes: &ciel::TEINTES, avalanches: true }),
     // Etape 2 : on peut y vivre, elle entre au tirage du pays de depart.
     pret: true,
+    coffres: coffres::table,
+    lignes: Some(&voies::LIGNES),
+    commune: Some(&ouvrages::COMMUNE),
+    carnet: Some(&carnet::CARNET),
     ..VIERGE
 };
 
 /// Les lieux que `/sagasu` trouve ici : les villages, les merveilles, les grottes.
 fn lieux() -> Vec<String> {
     let villes = villages::SORTES.iter().map(|s| s.mot().to_string());
-    villes.chain(merveilles::SORTES.iter().map(|m| m.mot().to_string())).chain(grottes::SORTES.iter().map(|g| g.mot().to_string())).collect()
+    villes.chain(haltes::HALTES.iter().map(|h| h.mot.to_string())).chain(merveilles::SORTES.iter().map(|m| m.mot().to_string())).chain(grottes::SORTES.iter().map(|g| g.mot().to_string())).collect()
 }
 
 fn chercher(seed: Seed, mot: &str, x: i32, z: i32) -> Option<(&'static str, Option<[i32; 3]>)> {
@@ -105,6 +127,9 @@ fn chercher(seed: Seed, mot: &str, x: i32, z: i32) -> Option<(&'static str, Opti
     }
     if let Some(g) = grottes::SORTES.into_iter().find(|g| g.mot() == mot) {
         return Some((g.nom(), grottes::chercher(seed, g, x, z, 6400)));
+    }
+    if let Some(h) = haltes::HALTES.iter().find(|h| h.mot == mot) {
+        return Some((h.sorte.nom, haltes::chercher(seed, mot, x, z, 6400)));
     }
     let s = villages::SORTES.iter().find(|s| s.mot() == mot)?;
     Some((s.nom, crate::villages::chercher_sorte(seed, x, z, 12_800, |v| std::ptr::eq(v, s))))
@@ -200,6 +225,7 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
         autour.vues.borrow_mut().insert((x, z), (col.h, p));
     }
     let bourgs = crate::villages::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
+    let voies = crate::voies::autour(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
     let raide = |lx: usize, lz: usize| {
         let h = |x: usize, z: usize| hs[z.min(15)][x.min(15)];
         h(lx, lz + 1) - h(lx, lz.saturating_sub(1)) >= 4 || h(lx.saturating_sub(1), lz) - h(lx + 1, lz) >= 4 || h(lx, lz.saturating_sub(1)) - h(lx, lz + 1) >= 5 || h(lx + 1, lz) - h(lx.saturating_sub(1), lz) >= 5
@@ -284,7 +310,7 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let couloirs = avalanches::couloirs_dans(seed, x0 - LOIN, z0 - LOIN, x0 + 15 + LOIN, z0 + 15 + LOIN);
     for z in z0 - LOIN..z0 + 16 + LOIN {
         for x in x0 - LOIN..x0 + 16 + LOIN {
-            if bourgs.iter().any(|v| v.tient(x, z, 8)) || avalanches::dans(&couloirs, x, z) {
+            if bourgs.iter().any(|v| v.tient(x, z, 8)) || avalanches::dans(&couloirs, x, z) || voies.iter().any(|v| v.touche([x - 4, z - 4, x + 4, z + 4])) {
                 continue;
             }
             let Some(kind) = arbre(&autour, x, z) else { continue };
@@ -300,9 +326,13 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
             planter(&mut c, &autour, x0, z0, (x, z), kind);
         }
     }
+    for v in &voies {
+        crate::voies::poser(&mut c, seed, v, cx, cz, &hs);
+    }
     for v in &bourgs {
         crate::villages::dresser(&mut c, seed, v, cx, cz, mer, &hs);
     }
+    bateaux::poser_relais(&mut c, seed, cx, cz, &hs);
     let familles = pays.map(|r| r.map(|p| p.family()));
     crate::gen::freeze_top(&mut c, seed, &familles, &pays, &hs, (x0, z0));
     c

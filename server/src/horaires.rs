@@ -9,14 +9,14 @@
 //!   54 cases comprises ; rien ne le casse, et il ne disparait jamais avec quelqu'un a bord.
 use super::*;
 use crate::vie::Nom;
-use shared::apport::BILLET;
 use shared::blocks::*;
 use shared::gen::Seed;
 use shared::mobs as mk;
-use shared::usa::{eaux, voies};
+use shared::usa::eaux;
+use shared::voies;
 
 /// Ce que suit une locomotive ou une voiture.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Convoi {
     pub voie: Nom,
     /// Sa place sur la voie, en rails depuis le depart.
@@ -28,6 +28,28 @@ pub(crate) struct Convoi {
     pub fantome: bool,
     /// La locomotive est le rang 0.
     pub rang: u8,
+    /// La pente, en degres, le nez en l'air ; la ou une diligence s'arretera pour celui qui l'appelle.
+    pub pente: i16,
+    pub arret: Option<f64>,
+}
+
+impl Convoi {
+    /// Ce que son etat dit aux joueurs.
+    pub(crate) fn etat(&self) -> i16 {
+        mk::etat_du_convoi(self.fantome, self.pente as f64)
+    }
+
+    /// Prend cette pente. Vrai si cela se voit.
+    pub(crate) fn pencher(&mut self, pente: f64) -> bool {
+        // De deux en deux degres : rien ne tremble.
+        let neuve = (pente / 2.0).round() as i16 * 2;
+        std::mem::replace(&mut self.pente, neuve) != neuve
+    }
+}
+
+/// L'allure d'une ligne, et le nombre de ses voitures : la cremaillere en pousse une seule, au pas.
+pub(crate) fn rame(voie: Nom) -> (f64, u8) {
+    if voie.2 == 2 { (crate::correspondances::ALLURE_CREMAILLERE, 1) } else { (ALLURE, VOITURES) }
 }
 
 /// Blocs par tick.
@@ -35,7 +57,7 @@ const ALLURE: f64 = 0.36;
 const ALLURE_FANTOME: f64 = 0.5;
 const ALLURE_VAPEUR: f64 = 0.17;
 /// D'une voiture a la suivante.
-const ATTELAGE: f64 = 6.1;
+pub(crate) const ATTELAGE: f64 = 6.1;
 const VOITURES: u8 = 2;
 /// L'arret en gare, a l'escale.
 const EN_GARE: u32 = 600;
@@ -47,8 +69,13 @@ pub(crate) const LUNE: u64 = 8;
 
 impl Server {
     /// La graine de ce pays, si des trains et des bateaux y suivent leur ligne.
-    fn graine_des_lignes(&self) -> Option<Seed> {
-        shared::terre::nation(self.dim).filter(|n| n.lignes).map(|_| self.world.graine())
+    pub(crate) fn graine_des_lignes(&self) -> Option<Seed> {
+        shared::terre::nation(self.dim).filter(|n| n.lignes.is_some()).map(|_| self.world.graine())
+    }
+
+    /// Le train y roule-t-il ? Une voie entierement reparee ; une ligne a l'heure qui n'a jamais eu de trou.
+    pub(crate) fn ligne_ouverte(&self, v: &voies::Voie) -> bool {
+        self.vie.lignes.contains(&v.nom) || v.manques.is_empty() && v.nom.2 == 2
     }
 
     /// Est-ce une nuit de pleine lune ?
@@ -67,11 +94,15 @@ impl Server {
         if self.tick % 40 == 7 {
             self.appeler_les_trains(seed);
         }
-        if self.tick % 100 == 31 {
-            self.appeler_le_vapeur(seed);
+        if voies::lignes(seed).is_some_and(|l| l.horaire) {
+            self.tick_correspondances(seed);
+        } else {
+            if self.tick % 100 == 31 {
+                self.appeler_le_vapeur(seed);
+            }
+            self.naviguer(seed);
         }
         self.rouler(seed);
-        self.naviguer(seed);
     }
 
     // ------------------------------------------------------------------------------------------------ le train
@@ -112,7 +143,8 @@ impl Server {
 
     /// Les convois naissent quand on est assez pres pour les voir.
     fn appeler_les_trains(&mut self, seed: Seed) {
-        let lune = self.pleine_lune();
+        let horaire = voies::lignes(seed).is_some_and(|l| l.horaire);
+        let lune = self.pleine_lune() && !horaire;
         let jour = self.day;
         for (_, p) in self.presents() {
             let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
@@ -131,6 +163,17 @@ impl Server {
                     let s = (i as f64 - sens * 130.0).clamp(1.0, n as f64 - 2.0);
                     self.vie.fantomes.insert(cle, jour);
                     self.former(&v, s, sens, true, 0);
+                } else if horaire && self.ligne_ouverte(&v) {
+                    // Il est la ou le veut l'horaire ; trop loin d'ici, il attend pour naitre.
+                    let (t, k) = self.heure_des_lignes();
+                    let (part, sens, attente) = self.horaire_du_train(&v).etat(t);
+                    let traine = ATTELAGE * rame(v.nom).1 as f64;
+                    let part = if sens > 0.0 { part } else { 1.0 - part };
+                    let d = part * (v.pts.len() as f64 - 9.0 - traine);
+                    let s = if sens > 0.0 { 4.0 + traine + d } else { v.pts.len() as f64 - 5.0 - traine - d };
+                    if Vec3::from(v.place(s).0).distance(p) < VU - 20.0 {
+                        self.former(&v, s, sens, false, (attente / k) as u32);
+                    }
                 } else if self.vie.lignes.contains(&v.nom) && !lune {
                     // Il attend a la gare la plus proche.
                     let n = v.pts.len() as f64;
@@ -143,29 +186,32 @@ impl Server {
 
     /// Met un convoi sur les rails.
     pub(crate) fn former(&mut self, v: &voies::Voie, s: f64, sens: f64, fantome: bool, attente: u32) {
-        for rang in 0..=VOITURES {
+        let cremaillere = v.nom.2 == 2;
+        for rang in 0..=rame(v.nom).1 {
             let ici = s - sens * ATTELAGE * rang as f64;
             let (p, yaw) = v.place(ici);
-            let Some(id) = self.spawn_vehicle(if rang == 0 { mk::LOCOMOTIVE } else { mk::VOITURE }, Vec3::from(p), if sens > 0.0 { yaw } else { yaw + std::f64::consts::PI }) else { return };
+            let Some(id) = self.spawn_vehicle(if rang > 0 { mk::VOITURE } else if cremaillere { mk::CREMAILLERE } else { mk::LOCOMOTIVE }, Vec3::from(p), if sens > 0.0 { yaw } else { yaw + std::f64::consts::PI }) else { return };
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
-                m.ride.convoi = Some(Convoi { voie: v.nom, s: ici, sens, attente, fantome, rang });
+                m.ride.convoi = Some(Convoi { voie: v.nom, s: ici, sens, attente, fantome, rang, ..Default::default() });
             }
-            self.broadcast(ServerMsg::MobState { id, state: fantome as i16, metier: 0 }, None);
+            self.broadcast(ServerMsg::MobState { id, state: mk::etat_du_convoi(fantome, 0.0), metier: 0 }, None);
         }
     }
 
     fn rouler(&mut self, seed: Seed) {
-        let tetes: Vec<(u32, Convoi)> = self.mobs.iter().filter(|m| m.kind == mk::LOCOMOTIVE).filter_map(|m| m.ride.convoi.clone().map(|c| (m.id, c))).collect();
+        let tetes: Vec<(u32, Convoi)> = self.mobs.iter().filter(|m| matches!(m.kind, mk::LOCOMOTIVE | mk::CREMAILLERE)).filter_map(|m| m.ride.convoi.clone().map(|c| (m.id, c))).collect();
         if tetes.is_empty() {
             return;
         }
         let joueurs = self.presents();
-        for (tete, mut c) in tetes {
+        let horaire = voies::lignes(seed).is_some_and(|l| l.horaire);
+        for (_, mut c) in tetes {
             let Some(v) = voies::voie(seed, c.voie) else { continue };
             let rames: Vec<u32> = self.mobs.iter().filter(|m| m.ride.convoi.as_ref().is_some_and(|k| k.voie == c.voie)).map(|m| m.id).collect();
             let passagers: Vec<u32> = self.clients.iter().filter(|(_, k)| k.riding.is_some_and(|r| rames.contains(&r))).map(|(id, _)| *id).collect();
             let at = Vec3::from(v.place(c.s).0);
             let n = v.pts.len() as f64;
+            let (vite, wagons) = rame(c.voie);
             // Seul au monde, ou au matin : il s'efface (jamais avec quelqu'un a bord).
             let seul = passagers.is_empty() && joueurs.iter().all(|(_, p)| p.distance(at) > VU);
             let bout = if c.sens > 0.0 { n - 5.0 } else { 4.0 };
@@ -188,15 +234,20 @@ impl Server {
                 // Le convoi repart dans l'autre sens : la locomotive passe en tete.
                 self.siffler(at);
                 c.sens = -c.sens;
-                c.s += c.sens * ATTELAGE * VOITURES as f64;
-                c.attente = EN_GARE;
+                c.s += c.sens * ATTELAGE * wagons as f64;
+                c.attente = if horaire {
+                    let (t, k) = self.heure_des_lignes();
+                    (self.horaire_du_train(&v).prochain((c.sens < 0.0) as usize, t) / k).max(100.0) as u32
+                } else {
+                    EN_GARE
+                };
             } else {
                 // Un rail qui manque devant l'arrete, sauf s'il est d'un autre monde.
                 let devant = (c.s + c.sens * 4.5).clamp(1.0, n - 2.0) as usize;
                 let libre = c.fantome || self.world.get(v.pts[devant]).is_none_or(|b| shared::signal::is_rail(b.0));
                 if libre {
                     let reste = ((bout - c.s) * c.sens).max(0.0);
-                    let allure = if c.fantome { ALLURE_FANTOME } else { ALLURE };
+                    let allure = if c.fantome { ALLURE_FANTOME } else { vite };
                     c.s += c.sens * allure.min(0.04 + reste * 0.02);
                 } else if self.tick % 200 == 0 {
                     self.siffler(at);
@@ -205,6 +256,7 @@ impl Server {
                     }
                 }
             }
+            let mut penches = Vec::new();
             for r in rames {
                 let Some(m) = self.mobs.iter_mut().find(|m| m.id == r) else { continue };
                 let Some(k) = m.ride.convoi.as_mut() else { continue };
@@ -215,7 +267,13 @@ impl Server {
                 m.pos = Vec3::from(p);
                 m.vel = (m.pos - avant) / DT;
                 m.yaw = if c.sens > 0.0 { yaw } else { yaw + std::f64::consts::PI };
-                let _ = tete;
+                if k.pencher(v.pente(k.s) * c.sens) {
+                    let (id, state) = (m.id, k.etat());
+                    penches.push(ServerMsg::MobState { id, state, metier: 0 });
+                }
+            }
+            for m in penches {
+                self.broadcast(m, None);
             }
         }
     }
@@ -233,7 +291,7 @@ impl Server {
         }
     }
 
-    fn siffler(&self, at: Vec3) {
+    pub(crate) fn siffler(&self, at: Vec3) {
         self.sound([at.x.floor() as i32, at.y.floor() as i32 + 2, at.z.floor() as i32], shared::proto::sound::HORN, 4);
     }
 
@@ -337,17 +395,16 @@ impl Server {
         }
     }
 
-    /// Monter dans le bateau demande un ticket ; le train, rien. Vrai si le joueur peut monter.
+    /// Monter dans le bateau, la diligence ou la cremaillere demande un billet ; les autres trains, rien. Vrai si le
+    /// joueur peut monter.
     pub(crate) fn embarquer(&mut self, id: u32, v: u32) -> bool {
-        if !self.mobs.iter().any(|m| m.id == v && m.kind == mk::VAPEUR) {
-            return true;
-        }
+        let Some((billet, sans)) = self.billet(v) else { return true };
         let Some(c) = self.clients.get_mut(&id) else { return false };
         if c.mode == shared::rules::CREATIVE {
             return true;
         }
-        let Some(s) = c.inv.iter_mut().find(|s| s.is_some_and(|s| s.id == BILLET)) else {
-            self.info(id, "Il faut un ticket de bateau : le marchand et le cheminot en vendent");
+        let Some(s) = c.inv.iter_mut().find(|s| s.is_some_and(|s| s.id == billet)) else {
+            self.info(id, sans);
             return false;
         };
         *s = s.and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
@@ -359,6 +416,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::apport::BILLET;
 
     fn pays() -> (Server, Seed) {
         let mut srv = Server::new(7, None);

@@ -271,7 +271,7 @@ fn poste(b: u32, f: Tile) -> Art {
     use ap::*;
     let graine = 16500 + (b - BLOCS) * 4;
     let bois = match b {
-        CONCHE | PRESSOIR_VIN => [0x4A3020, 0x5E3E2A, 0x764E36],
+        PRESSOIR_VIN => [0x4A3020, 0x5E3E2A, 0x764E36],
         ETAU_CRISTAUX | ETABLI_GOUGES => [0xA8865A, 0xC09C6C, 0xD6B482],
         FOUR_PAIN => [0x8E8C76, 0x9E9C86, 0xB0AE98],
         _ => [0x8C6438, 0xA67A48, 0xC0945C],
@@ -302,9 +302,6 @@ fn poste(b: u32, f: Tile) -> Art {
         // L'etau du cristallier : une pointe serree entre deux machoires.
         (ETAU_CRISTAUX, 0) => &["", "", "", "...gggg..gggg", "...glllaalllg", "...gllaaaallg", "...gllaawallg", "...glllaalllg", "...gggg..gggg", "", "", "......kkkk", "......kggk", "......kkkk"],
         (ETAU_CRISTAUX, _) => &["", "", ".......a", "......aaa", "...ggawaagg", "...glawaalg", "...gggggggg", "....kkkkkk", ".....kggk", ".....kggk", "....kkkkkk"],
-        // La conche : le chocolat qu'on brasse des jours entiers, et son rouleau de granit.
-        (CONCHE, 0) => &["", "", "..kkkkkkkkkkkk", "..kCCCCCCCCCCk", "..kCcCCcCCcCCk", "..kCCgggggCCCk", "..kCcglllgcCCk", "..kCCgggggCCCk", "..kCCcCCCcCCCk", "..kCCCCCCCCCCk", "..kkkkkkkkkkkk"],
-        (CONCHE, _) => &["", "", "", "..kkkkkkkkkkkk", "..kCCCCCCCCCCk", "..kgggggggggggk", "..kgllgllgllgk", "..kgggggggggggk", "..kkkkkkkkkkkk", "...k........k", "...k........k"],
         // Le four a pain : la bouche, la braise, la pelle.
         (FOUR_PAIN, 0) => &["", "", "....eeeeeeee", "...eennnnnnee", "...ennnnnnnne", "...ennnnnnnne", "...eennnnnnee", "....eeeeeeee"],
         (FOUR_PAIN, _) => &["", "", "", "", "", ".....kkkkkk", "....kkCCCCkk", "...kkCCCCCCkk", "...kCCyoryCCk", "...kCoyrroyCk", "...kkkkkkkkkk"],

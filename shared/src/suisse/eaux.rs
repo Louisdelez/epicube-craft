@@ -267,6 +267,11 @@ pub fn colonne(seed: Seed, x: i32, z: i32) -> Colonne {
         if let Some(l) = &t.lac {
             let d = ((fx - l.c[0]).powi(2) + (fz - l.c[1]).powi(2)).sqrt();
             if d < l.r {
+                // Le chemin des cols passe sur une digue, au ras de l'eau (G9).
+                if c.trait_ == Trait::Chemin {
+                    c.h = l.niveau;
+                    return c;
+                }
                 let fond = (l.niveau as f64 - 1.0 - l.creux * (1.0 - (d / l.r).powi(2))).round() as i32;
                 c.h = c.h.min(fond);
                 (c.eau, c.trait_, c.riviere) = (l.niveau, Trait::LacHaut, true);
@@ -288,6 +293,10 @@ pub fn colonne(seed: Seed, x: i32, z: i32) -> Colonne {
             }
         }
         if let Some((n, creux)) = niveau {
+            if c.trait_ == Trait::Chemin {
+                c.h = c.h.max(n);
+                return c;
+            }
             c.h = c.h.min(n - creux);
             (c.eau, c.riviere) = (n, true);
             return c;

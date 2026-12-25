@@ -31,6 +31,15 @@ pub(crate) const DOMPTE: u8 = 3;
 const AU_JAPON: u32 = 1;
 const EN_AMERIQUE: u32 = 2;
 
+pub(crate) const PONT: u8 = 4;
+pub(crate) const CABRI: u8 = 5;
+
+/// Les contes de la Suisse, par leur rang.
+pub(crate) const POMME: u8 = 6;
+pub(crate) const PONT_D_UNE_NUIT: u8 = 7;
+pub(crate) const PETITE_FILLE: u8 = 9;
+pub(crate) const LONGUEUR_DU_PONT: u32 = 40;
+
 /// Une quete : son nom, ce qu'elle demande, ce qu'elle compte, combien, et le temps qu'elle laisse (ticks ; 0 : tout).
 struct Defi {
     nom: &'static str,
@@ -38,51 +47,27 @@ struct Defi {
     compte: u8,
     but: u32,
     temps: u64,
+    /// Ce qu'elle donne en plus du prix de tous.
+    cadeau: Option<items::Id>,
 }
 
-const DEFIS: [Defi; 6] = [
-    Defi { nom: "Contre la machine", quoi: "percez 120 blocs de roche en cinq minutes", compte: ROCHE, but: 120, temps: 6000 },
-    Defi { nom: "Le bûcheron géant", quoi: "abattez 64 troncs de séquoia, de douglas ou de pin", compte: TRONC, but: 64, temps: 0 },
-    Defi { nom: "Des pommiers partout", quoi: "plantez 10 pousses de pommier", compte: POMMIER, but: 10, temps: 0 },
-    Defi { nom: "Plus têtu qu'un mustang", quoi: "domptez 2 montures sauvages", compte: DOMPTE, but: 2, temps: 0 },
-    Defi { nom: "Deux arbres", quoi: "plantez un cornouiller au Japon et un cerisier en Amérique", compte: 255, but: 3, temps: 0 },
-    Defi { nom: "Le cadeau", quoi: "portez le plan du télégraphe à un forgeron du Japon", compte: 255, but: 1, temps: 0 },
-];
-
-/// Les quatre recits. La derniere phrase lance le defi.
-const RECITS: [&[&str]; 4] = [
-    &[
-        "« John Henry était né un marteau à la main. C'est ce que disait sa mère, et elle avait mal aux bras rien que d'en parler. »",
-        "« Un homme noir, libre, le plus fort du chemin de fer. Quand il frappait, on remettait sa montre à l'heure trois vallées plus loin. »",
-        "« Un jour, la compagnie apporte une foreuse à vapeur. Le contremaître dit : plus besoin d'hommes. John Henry dit : on verra. »",
-        "« Du lever au coucher, la machine d'un côté, lui de l'autre. La montagne en a perdu une dent. »",
-        "« Il a gagné. Et il s'est couché là, le marteau contre lui, fatigué pour toujours. Les trains passent encore dans son tunnel. »",
-        "« Et toi ? La machine perce cent vingt blocs en cinq minutes. Tu fais mieux ? »",
-    ],
-    &[
-        "« Paul Bunyan ? Il a fallu cinq cigognes pour le livrer. Il se peignait la barbe avec un pin. »",
-        "« Son bœuf Babe était bleu, parce que cet hiver-là, la neige aussi était bleue. Ses pas ont fait les dix mille lacs. »",
-        "« Le matin, il faisait ses crêpes sur une poêle si grande qu'on la graissait en patins, un jambon sous chaque pied. »",
-        "« Il a coupé le Dakota en une semaine. Le lundi, il avait un peu mal à la tête. »",
-        "« Il fait moins froid depuis, mais les arbres ont gardé la peur : écoutez-les craquer. »",
-        "« Soixante-quatre troncs de géants, et je dirai ton nom après le sien. »",
-    ],
-    &[
-        "« Johnny Appleseed marchait pieds nus, une casserole sur la tête, un sac de pépins sur l'épaule. »",
-        "« Celui-là a vraiment vécu : il s'appelait John Chapman, il venait du Massachusetts. »",
-        "« Il plantait, il faisait une barrière, il repartait. Dix ans après, quelqu'un ouvrait sa porte sur un verger. »",
-        "« On dit qu'il a éteint son feu une nuit, parce que les moustiques s'y brûlaient. »",
-        "« Ses pommes étaient aigres comme tout. On en faisait du cidre, et personne ne s'en est plaint. »",
-        "« Dix pommiers. Pas pour toi : pour celui qui passera. »",
-    ],
-    &[
-        "« Pecos Bill est tombé du chariot à un an. Les coyotes l'ont élevé. Il a cru longtemps qu'il en était un. »",
-        "« Son fouet était un serpent à sonnette. Vivant, oui. Ils s'entendaient bien. »",
-        "« Une année de sécheresse, il a pris une tornade au lasso et l'a chevauchée jusqu'à ce qu'elle pleure. »",
-        "« Ça a fait le golfe de Californie. Enfin, c'est ce qu'il a dit, et qui allait le contredire ? »",
-        "« Son cheval s'appelait Faiseur-de-veuves. Personne d'autre n'est resté dessus assez longtemps pour le raconter. »",
-        "« Deux montures sauvages, à toi tout seul, et je te compte parmi les siens. »",
-    ],
+const DEFIS: [Defi; 15] = [
+    Defi { nom: "Contre la machine", quoi: "percez 120 blocs de roche en cinq minutes", compte: ROCHE, but: 120, temps: 6000, cadeau: None },
+    Defi { nom: "Le bûcheron géant", quoi: "abattez 64 troncs de séquoia, de douglas ou de pin", compte: TRONC, but: 64, temps: 0, cadeau: None },
+    Defi { nom: "Des pommiers partout", quoi: "plantez 10 pousses de pommier", compte: POMMIER, but: 10, temps: 0, cadeau: None },
+    Defi { nom: "Plus têtu qu'un mustang", quoi: "domptez 2 montures sauvages", compte: DOMPTE, but: 2, temps: 0, cadeau: None },
+    Defi { nom: "Deux arbres", quoi: "plantez un cornouiller au Japon et un cerisier en Amérique", compte: 255, but: 3, temps: 0, cadeau: None },
+    Defi { nom: "Le cadeau", quoi: "portez le plan du télégraphe à un forgeron du Japon", compte: 255, but: 1, temps: 0, cadeau: None },
+    // Les quatre contes de la Suisse, puis les quetes de ceux qui vont d'un pays a l'autre (voir `passeurs`).
+    Defi { nom: "La pomme", quoi: "abattez une pomme sur son poteau, à quarante blocs, d'un seul trait", compte: 255, but: 1, temps: 0, cadeau: None },
+    Defi { nom: "Le pont d'une nuit", quoi: "avant l'aube, quarante blocs de pierre au-dessus du vide ; puis une chèvre passe la première", compte: PONT, but: LONGUEUR_DU_PONT, temps: 0, cadeau: None },
+    Defi { nom: "Les trois cabris", quoi: "faites naître trois petits bouquetins", compte: CABRI, but: 3, temps: 0, cadeau: Some(ap::CLOCHETTE_CIMES) },
+    Defi { nom: "La petite fille de l'alpage", quoi: "ramenez l'enfant à un alpage", compte: 255, but: 1, temps: 0, cadeau: Some(ap::BONNET_NEZ_NOIR) },
+    Defi { nom: "Le chaudron", quoi: "posez le chaudron dans la prairie, en Amérique, puis revenez le dire", compte: 255, but: 1, temps: 0, cadeau: Some(ap::BREDZON) },
+    Defi { nom: "L'heure de Yokohama", quoi: "réglez la montre sur la cloche d'un temple du Japon, puis rapportez-la", compte: 255, but: 1, temps: 0, cadeau: Some(ap::MONTRE_REPETITION) },
+    Defi { nom: "Le refuge de l'arête", quoi: "bâtissez sur une arête un toit, un lit et un feu, puis revenez le dire", compte: 255, but: 1, temps: 0, cadeau: Some(ap::GANTS_GUIDE) },
+    Defi { nom: "La montagne de l'histoire", quoi: "menez la voyageuse là où pousse l'edelweiss", compte: 255, but: 1, temps: 0, cadeau: Some(ap::PELERINE_LODEN) },
+    Defi { nom: "Huit vaches", quoi: "faites passer huit vaches brunes en Amérique, puis revenez le dire", compte: 255, but: 1, temps: 0, cadeau: Some(ap::SONNAILLE) },
 ];
 
 /// Un recit en cours : qui raconte, ou, lequel, la phrase suivante et quand.
@@ -98,6 +83,11 @@ pub(crate) struct Recit {
 const PHRASE: u64 = 90;
 /// L'etiquette de Manzo.
 const MANZO: &str = "manzo";
+
+/// Ce defi vient-il d'un conte, qu'on accepte d'un clic ?
+fn conte_de(k: u8) -> bool {
+    shared::terre::NATIONS.iter().filter_map(|n| n.commune).any(|c| c.contes.iter().any(|x| x.defi == k))
+}
 
 impl Server {
     /// Le temps du monde, en ticks depuis le premier matin.
@@ -172,8 +162,12 @@ impl Server {
         let la = self.mobs.iter().any(|m| m.id == id && m.pos.distance(feu) < 5.0);
         let public = self.presents().iter().any(|x| x.1.distance(feu) < 8.0);
         if la && public {
+            let n = self.commune().map_or(0, |c| c.contes.len());
+            if n == 0 {
+                return;
+            }
             self.vie.contes.insert(a.cle.clone(), jour);
-            let conte = (shared::util::hash(a.place.x as i32, 0xC047, a.place.z as i32, 1) as u64 + jour) as usize % RECITS.len();
+            let conte = (shared::util::hash(a.place.x as i32, 0xC047, a.place.z as i32, 1) as u64 + jour) as usize % n;
             self.recits.push(Recit { conteur: id, feu, conte, ligne: 0, quand: self.tick + 20 });
         }
     }
@@ -189,14 +183,15 @@ impl Server {
             if public.is_empty() || !self.mobs.iter().any(|m| m.id == r.conteur && m.hp > 0.0) {
                 return false;
             }
-            let Some(phrase) = RECITS[r.conte].get(r.ligne) else {
-                let d = &DEFIS[r.conte];
+            let Some(conte) = self.commune().and_then(|c| c.contes.get(r.conte)) else { return false };
+            let Some(phrase) = conte.phrases.get(r.ligne) else {
+                let d = &DEFIS[conte.defi as usize];
                 for id in public {
-                    if self.quete_de(id, r.conte as u8).is_some_and(|q| q.fini) {
+                    if self.quete_de(id, conte.defi).is_some_and(|q| q.fini) {
                         continue;
                     }
                     self.tell(id, &dit("Défi « {} » : {}.", &[d.nom, d.quoi]), shared::proto::chat::INFO);
-                    self.tell(id, &shared::texte::event(shared::texte::EV_RUN, &format!("/quete accepter {}", r.conte + 1), &dit("[ Relever le défi ]", &[])), shared::proto::chat::INFO);
+                    self.tell(id, &shared::texte::event(shared::texte::EV_RUN, &format!("/quete accepter {}", conte.defi + 1), &dit("[ Relever le défi ]", &[])), shared::proto::chat::INFO);
                 }
                 return false;
             };
@@ -218,10 +213,17 @@ impl Server {
         self.vie.quetes.get(&self.compte_de(id)?)?.get(&k)
     }
 
-    fn commencer(&mut self, id: u32, k: u8) {
+    /// Cette quete est-elle prise, et pas finie ?
+    pub(crate) fn quete_en_cours(&self, id: u32, k: u8) -> bool {
+        !self.vie.quetes.is_empty() && self.quete_de(id, k).is_some_and(|q| !q.fini)
+    }
+
+    pub(crate) fn commencer(&mut self, id: u32, k: u8) {
         let (Some(qui), maintenant) = (self.compte_de(id), self.instant()) else { return };
         let d = &DEFIS[k as usize];
-        self.vie.quetes.entry(qui).or_default().insert(k, Quete { fait: 0, fin: if d.temps > 0 { maintenant + d.temps } else { 0 }, fini: false });
+        // Le pont se batit en une nuit : jusqu'a la prochaine aube.
+        let fin = if k == PONT_D_UNE_NUIT { (self.day + 1) * 24_000 } else if d.temps > 0 { maintenant + d.temps } else { 0 };
+        self.vie.quetes.entry(qui).or_default().insert(k, Quete { fait: 0, fin, fini: false });
         self.tell(id, &dit("Quête commencée : {} ({}).", &[d.nom, d.quoi]), shared::proto::chat::INFO);
     }
 
@@ -229,11 +231,12 @@ impl Server {
     pub(crate) fn cmd_quete(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
         match args {
             ["accepter" | "accept", n] => {
-                let k = n.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|k| *k < RECITS.len()).ok_or_else(|| dit("Cette quête n'existe pas.", &[]))?;
+                let k = n.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|k| conte_de(*k as u8)).ok_or_else(|| dit("Cette quête n'existe pas.", &[]))?;
                 if self.quete_de(id, k as u8).is_some_and(|q| q.fini) {
                     return Err(dit("Vous avez déjà fini cette quête.", &[]));
                 }
                 self.commencer(id, k as u8);
+                self.quete_commencee(id, k as u8);
                 Ok(String::new())
             }
             _ => {
@@ -257,13 +260,15 @@ impl Server {
         let Some(qui) = self.compte_de(id) else { return };
         let Some(l) = self.vie.quetes.get_mut(&qui) else { return };
         let mut avance = Vec::new();
-        for (k, q) in l.iter_mut().filter(|(k, q)| !q.fini && DEFIS[(**k as usize).min(5)].compte == quoi) {
+        for (k, q) in l.iter_mut().filter(|(k, q)| !q.fini && DEFIS[(**k as usize).min(DEFIS.len() - 1)].compte == quoi) {
             q.fait += n;
             avance.push((*k, q.fait));
         }
         for (k, fait) in avance {
             let d = &DEFIS[k as usize];
-            if fait >= d.but {
+            if fait >= d.but && k == PONT_D_UNE_NUIT {
+                self.pont_fini(id);
+            } else if fait >= d.but {
                 self.finir(id, k);
             } else if fait % (d.but / 8).max(1) == 0 {
                 self.info(id, &dit("{} : {} sur {}", &[d.nom, &fait.to_string(), &d.but.to_string()]));
@@ -271,15 +276,17 @@ impl Server {
         }
     }
 
-    fn finir(&mut self, id: u32, k: u8) {
+    pub(crate) fn finir(&mut self, id: u32, k: u8) {
         let Some(qui) = self.compte_de(id) else { return };
         if let Some(q) = self.vie.quetes.entry(qui).or_default().get_mut(&k) {
             q.fini = true;
         }
         let d = &DEFIS[k as usize];
         self.tell(id, &dit("Quête finie : {} !", &[d.nom]), shared::proto::chat::INFO);
-        for st in [Stack::new(ap::DOLLAR, 12), Stack::new(ap::TARTE_PECANS, 2)] {
-            self.give(id, st);
+        // Le prix, dans la monnaie de ceux qui l'ont demandee.
+        let prix = if k <= CADEAU { shared::usa::ouvrages::COMMUNE.prix } else { shared::suisse::ouvrages::COMMUNE.prix };
+        for (o, n) in prix.iter().copied().chain(d.cadeau.map(|c| (c, 1))) {
+            self.give(id, Stack::new(o, n));
         }
         self.give_xp(id, 60);
         self.legendes_dues();
@@ -301,7 +308,8 @@ impl Server {
             let perdues: Vec<u8> = l.iter().filter(|(_, q)| !q.fini && q.fin > 0 && (t > q.fin || t + 24_000 < q.fin)).map(|(k, _)| *k).collect();
             for k in perdues {
                 l.remove(&k);
-                self.tell(id, &dit("La machine a gagné cette fois. Revenez écouter le conteur pour la défier encore.", &[]), shared::proto::chat::INFO);
+                let mot = if k == PONT_D_UNE_NUIT { "L'aube est là, le pont n'est pas fini : le diable ricane. Revenez écouter le conteur." } else { "La machine a gagné cette fois. Revenez écouter le conteur pour la défier encore." };
+                self.tell(id, &dit(mot, &[]), shared::proto::chat::INFO);
                 return;
             }
         }
@@ -375,6 +383,9 @@ impl Server {
         let Some((est_manzo, metier, pos)) = self.mobs.iter().find(|m| m.id == mob && m.kind == mk::VILLAGER && m.hp > 0.0).map(|m| (m.tags.iter().any(|t| t == MANZO), m.folk.prof, m.pos)) else { return false };
         if self.clients.get(&id).is_none_or(|c| c.dead || c.sneaking || c.eye().distance(pos) > 6.0) {
             return false;
+        }
+        if self.parler_au_passeur(id, mob) {
+            return true;
         }
         if !est_manzo {
             return self.donner_le_plan(id, metier);
@@ -469,13 +480,18 @@ impl Server {
 
     /// Ouvre le carnet de route du pays (voir `carnet::ouvert`) : le client l'ecrit dans sa langue.
     pub(crate) fn ouvrir_le_carnet(&mut self, id: u32) {
-        let Some(qui) = self.compte_de(id) else { return };
         // Sur la Terre, celui du pays ou l'on est.
         let ici = self.clients.get(&id).filter(|_| shared::terre::globe(self.dim)).and_then(|c| {
             let (la, lo) = shared::planete::globe::latlon_de(c.pos[0], c.pos[2]);
             shared::planete::faune::pays(la, lo)
         });
-        let Some((n, carnet)) = carnet::ouvert(ici.unwrap_or(self.dim)) else { return };
+        self.ouvrir_le_carnet_de(id, ici.unwrap_or(self.dim));
+    }
+
+    /// Celui d'un pays donne : le carnet de Suisse se relit partout.
+    pub(crate) fn ouvrir_le_carnet_de(&mut self, id: u32, pays: shared::terre::Terre) {
+        let Some(qui) = self.compte_de(id) else { return };
+        let Some((n, carnet)) = carnet::ouvert(pays) else { return };
         let mien = self.vie.carnets.get(&qui).cloned().unwrap_or_default();
         let lignes: Vec<u16> = (0..carnet.lignes.len()).filter(|k| carnet.visible(*k) && mien.contains(&carnet::cle(n, carnet, *k))).map(|k| k as u16).collect();
         if let Some(c) = self.clients.get(&id) {

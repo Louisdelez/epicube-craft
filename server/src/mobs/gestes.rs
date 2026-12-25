@@ -87,6 +87,27 @@ impl Server {
                 }
                 true
             }
+            shared::apport::CARNET_SUISSE => {
+                if pret {
+                    self.repos(id, 10);
+                    self.relire_la_suisse(id);
+                }
+                true
+            }
+            shared::apport::PIERRE_CURLING => {
+                if pret {
+                    self.repos(id, 10);
+                    self.glisser_la_pierre(id);
+                }
+                true
+            }
+            shared::apport::SONNAILLE => {
+                if pret {
+                    self.repos(id, 6);
+                    self.sonner_l_hiver(id);
+                }
+                true
+            }
             BATTE | BATTE_LAQUEE => {
                 self.batte(id);
                 true

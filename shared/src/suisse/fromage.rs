@@ -200,6 +200,9 @@ mod tests {
         let mut trouve: std::collections::HashSet<Id> = crate::craft::recipes().iter().map(|r| r.out).collect();
         trouve.extend(RECETTES.iter().map(|r| r.sort));
         trouve.extend(crate::apport::objets().filter_map(|id| (crate::suisse::NATION.cuit)(id)));
+        trouve.extend(crate::suisse::cuisine::RECETTES.iter().map(|r| r.sort));
+        // La raclette se racle a la demi-meule, le billet se prend au guichet, le reste recompense une quete (G14).
+        trouve.extend([RACLETTE, BILLET_MONTAGNE, CHAUDRON_EMIGRANT, MONTRE_TRAITE]);
         // La monnaie, que paient les habitants.
         trouve.insert(crate::suisse::NATION.monnaie);
         let sb = &crate::suisse::betes::BETES_DE_FERME;

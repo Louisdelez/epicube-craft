@@ -35,6 +35,11 @@ fn table() -> &'static Table<Bete> {
     T.get_or_init(|| Table::de(|n| n.betes))
 }
 
+/// Les gens d'un pays : le corps d'un villageois, dans les habits de chez eux.
+pub fn habitant(e: Espece) -> bool {
+    matches!(e, crate::usa::betes::HABITANT | crate::suisse::betes::HABITANT)
+}
+
 /// La fiche d'une creature de pays.
 #[inline]
 pub fn fiche(e: Espece) -> Option<&'static Bete> {

@@ -35,13 +35,13 @@ pub fn brut(e: Espece) -> Option<Vec<Raw>> {
         VAPEUR => vapeur(&mut v),
         LOCOMOTIVE => locomotive(&mut v),
         VOITURE => voiture(&mut v),
-        _ => return None,
+        _ => return crate::vehicules_suisse::brut(e),
     }
     Some(v)
 }
 
 /// Une roue : sa jante en huit pans, ses rayons, son moyeu. `x` : sa place de cote (et `-x`, l'autre).
-fn roue(v: &mut Vec<Raw>, [x, y, z]: [f32; 3], rr: f32, ep: f32, leg: i8, jante: Col, rayons: Col) {
+pub(crate) fn roue(v: &mut Vec<Raw>, [x, y, z]: [f32; 3], rr: f32, ep: f32, leg: i8, jante: Col, rayons: Col) {
     for x in [x, -x] {
         let pivot = Vec3::new(x, y, z);
         let mut piece = |c: [f32; 3], h: [f32; 3], color: Col, a: f32| v.push(Raw { c: pivot + Vec3::from(c), h: Vec3::from(h), color, rot: Vec3::new(a, 0.0, 0.0), pivot, leg });
