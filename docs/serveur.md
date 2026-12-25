@@ -109,7 +109,7 @@ Les jeux du serveur Epicube (2014-2018) sont refaits pour Epicube Craft, d'aprè
 |---|---|
 | SheepWars | deux navires dans le ciel, des arcs, et des moutons aux pouvoirs à lancer sur l'ennemi |
 | PvPSwap | chacun sur son île, on s'équipe ; toutes les 40 secondes tout le monde change de place |
-| Fallen Kingdoms | des royaumes en survie ; combat après 2 min, assauts après 5 ; on détruit le cœur des autres |
+| Fallen Kingdoms | de deux à six royaumes en survie, une salle d'attente, deux cartes ; on détruit le cœur des autres |
 | Age Of Empire | Fallen Kingdoms qui traverse les âges : pierre, fer, diamant |
 | PayDay | braqueurs contre policiers : dix lingots de la banque à rapporter au fourgon |
 | PitchOut | une plateforme, cinq vies, un bâton qui envoie valser |
@@ -134,6 +134,18 @@ Les jeux du serveur Epicube (2014-2018) sont refaits pour Epicube Craft, d'aprè
 | Rush | deux îles, deux lits : l'ancêtre du Bed Wars |
 
 Onze de ces jeux avaient une présentation sur le site d'Epicube et la suivent (SheepWars, PvPSwap, Fallen Kingdoms, PayDay, PitchOut, Hunger Games, Catch The Cow, Domination, MouTron, Survivor, UHC), ainsi que Totem et IceRunner, décrits par des joueurs de l'époque. Les autres n'avaient pas de fiche : leurs règles sont reconstituées d'après leur nom et le genre. Ce que le moteur ne sait pas faire est adapté : MouTron se court à pied, les moutons de SheepWars vont d'eux-mêmes à l'ennemi le plus proche, la glace d'IceRunner se pose à la main.
+
+**Fallen Kingdoms.** De deux à six royaumes. On attend dans une salle d'attente suspendue au-dessus de la carte et l'on choisit son royaume en marchant sur le tapis de sa couleur (ou avec `/royaume rouge`, `bleue`, `verte`, `jaune`, `orange`, `magenta`) ; les équipes restent égales à un joueur près.
+
+- **Bases.** Chaque royaume reçoit une base toute prête : une esplanade bordée de sa couleur, un torii, un coffre garni, un établi, un fourneau, une mine sous la base, et son **cœur**.
+- **Cartes.** Au choix de l'hôte : **Royaumes**, sur le relief du monde, ou **Archipel céleste**, des îles dans le ciel que l'on relie par des ponts (on y pose des blocs partout) ; ou l'une des deux au hasard. Un trésor est enfoui sous le sanctuaire du centre.
+- **Pomme dorée.** Une pomme entourée de huit lingots d'or ; elle rend quatre cœurs (réglable). Le trésor en contient trois.
+- **Construction.** On ne pose de blocs que dans sa base, sauf échelles, lanternes, eau et, une fois les assauts ouverts, feux d'artifice. Les bases ennemies (blocs, coffres, cœur) sont intouchables jusqu'aux assauts.
+- **Temps.** Par défaut : 5 minutes de paix, le Yomi et Takamagahara à 10 minutes, les assauts à 15, le match à mort à 40 (tous les cœurs tombent), une heure au plus.
+- **Cœur.** Chaque coup porté lui retire un point (dix par défaut). Tant qu'il bat, l'équipe revient en jeu après chaque mort et un joueur déconnecté garde sa place ; détruit, chacun n'a plus qu'une vie. Un nouveau venu rejoint le royaume le moins peuplé dont le cœur bat.
+- **Victoire.** Le dernier royaume debout gagne ; au temps, celui dont le cœur a le plus de vie. Vingt secondes après, tout le monde revient en salle d'attente, et la partie suivante se joue sur une carte neuve.
+- **Chat.** En partie, un message va à son royaume ; commencé par `!`, à tous.
+- **Écran.** Le tableau à droite montre chaque royaume, la vie de son cœur, ses joueurs et la distance à sa base.
 
 Un mode de jeu est un [mod](mods.md#modes-de-jeu) : chacun peut en écrire d'autres. Ceux du jeu sont dans le dossier `modes`.
 

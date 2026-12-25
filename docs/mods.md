@@ -358,6 +358,8 @@ minijeu.New(minijeu.Def{
 
 `g` donne `g.OX, g.OY, g.OZ` (le centre de l'arène), `g.Clock`, `g.Count`, `g.Kills`, `g.Data` (ce que le jeu veut retenir), `g.Players()`, `g.Alive(p)`, `g.Team(p)`, `g.Mates(n)`, `g.Ring(i, rayon)`, `g.Roll(n)`, `g.Out(p, raison)` et `g.Win(texte)`. Les autres champs de `Def` : `Countdown`, `Height`, `Places`, `Mode`, `NoPvP`, `FriendlyFire`, `Endless` (pas de victoire au dernier debout), `Limit` et `Timeout`, `Start`, `Tick`, `Second`, `Respawn`.
 
+Facultatifs aussi : `Lobby` bâtit une salle d'attente (une fois) et rend où y placer les joueurs, qui y attendent sans rien porter, sans faim ni blessure ; `Waiting` tourne chaque seconde de l'attente ; `Assign` répartit les joueurs dans les équipes au départ ; `Keep` garde en lice un joueur qui se déconnecte (il reprend sa place en revenant) ; `Late` fait entrer un nouveau venu en pleine partie dans une équipe ; `Again` ramène tout le monde en salle d'attente tant de secondes après la fin, pour une nouvelle partie (`g.Round` la numérote). `g.Members(n)` rend les pseudos encore en jeu d'une équipe, présents ou partis, et `g.Drop(pseudo, raison)` élimine un joueur parti. [`modes/fallenkingdoms`](../modes/fallenkingdoms) se sert de tout cela.
+
 Les 31 jeux du dossier [`modes`](../modes) en sont autant d'exemples, de [`modes/pitchout`](../modes/pitchout) (une centaine de lignes) à [`modes/uhc`](../modes/uhc) ou [`modes/bedwars`](../modes/bedwars).
 
 Un mode de jeu installé depuis la bibliothèque (dossier `mods`) s'héberge comme ceux du jeu.

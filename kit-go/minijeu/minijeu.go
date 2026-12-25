@@ -37,15 +37,30 @@ type Def struct {
 	Void         int  // tomber de tant de blocs sous l'arène tue (0 : pas de vide)
 	Limit        int  // durée de la partie en secondes (0 : sans fin)
 
-	Build   func(g *Game)                                   // bâtit la carte autour de g.OX, g.OY, g.OZ
-	Spawn   func(g *Game, p Player, i, team int)            // place le joueur numéro i (de 1) au départ ; team de 1, ou 0
-	Start   func(g *Game)                                   // une fois tout le monde en place
-	Tick    func(g *Game)                                   // à chaque tick de la partie
-	Second  func(g *Game, clock int)                        // chaque seconde de la partie
-	Death   func(g *Game, p Player, killer string) bool     // rend vrai si le joueur reste en jeu (il reviendra)
-	Respawn func(g *Game, p Player)                         // retour en jeu d'un joueur resté en lice
-	Status  func(g *Game, p Player) string                  // ce qu'affiche l'écran de ce joueur
-	Timeout func(g *Game)                                   // fin de partie au temps (Limit)
+	Build   func(g *Game)                               // bâtit la carte autour de g.OX, g.OY, g.OZ
+	Spawn   func(g *Game, p Player, i, team int)        // place le joueur numéro i (de 1) au départ ; team de 1, ou 0
+	Start   func(g *Game)                               // une fois tout le monde en place
+	Tick    func(g *Game)                               // à chaque tick de la partie
+	Second  func(g *Game, clock int)                    // chaque seconde de la partie
+	Death   func(g *Game, p Player, killer string) bool // rend vrai si le joueur reste en jeu (il reviendra)
+	Respawn func(g *Game, p Player)                     // retour en jeu d'un joueur resté en lice
+	Status  func(g *Game, p Player) string              // ce qu'affiche l'écran de ce joueur
+	Timeout func(g *Game)                               // fin de partie au temps (Limit)
+
+	// La salle d'attente, facultative. Lobby la bâtit (une fois, à l'arrivée du premier joueur) et rend où y
+	// placer les joueurs ; on y attend sans rien porter, sans faim ni blessure. Waiting tourne chaque seconde de
+	// l'attente (choix d'une équipe, affichage).
+	Lobby   func(g *Game) (x, y, z float64)
+	Waiting func(g *Game)
+	// Assign rend l'équipe (de 1) de chaque joueur de la liste, au départ ; sans lui, les joueurs sont répartis
+	// tour à tour.
+	Assign func(g *Game, list []Player) []int
+	// Keep : un joueur qui part en pleine partie reste en lice si elle rend vrai ; il reprend sa place en revenant.
+	Keep func(g *Game, p Player) bool
+	// Late : un nouveau venu en pleine partie y entre dans l'équipe qu'elle rend (de 1 ; 0 : il regarde).
+	Late func(g *Game, p Player) int
+	// Again : secondes après la fin avant de revenir en salle d'attente pour une nouvelle partie (0 : jamais).
+	Again int
 }
 
 // Game est une partie en cours.
@@ -60,9 +75,15 @@ type Game struct {
 	Kills              map[string]int
 	Data               map[string]any // ce que le jeu veut retenir
 
+	Round int // numéro de la partie depuis le lancement du serveur (de 1)
+	// LX, LY, LZ : où l'on attend, dans la salle d'attente (Lobby).
+	LX, LY, LZ float64
+
 	alive  map[string]bool
 	teamOf map[string]int
 	seed   int64
+	lobby  bool // la salle d'attente est bâtie
+	ended  int  // Ticks à la fin de la partie
 }
 
 // New installe un mini-jeu : à appeler dans server.Start.
@@ -143,7 +164,7 @@ func (g *Game) Win(text string) {
 	if g.Phase == "fin" {
 		return
 	}
-	g.Phase = "fin"
+	g.Phase, g.ended = "fin", g.Ticks
 	server.SetRule("pvp", false)
 	server.Announce(text)
 	server.Say(text)
@@ -182,18 +203,84 @@ func (g *Game) Check() {
 }
 
 // Out élimine un joueur ; why complète le message (" par Aki").
-func (g *Game) Out(p Player, why string) {
-	if g.Phase != "jeu" || !g.alive[p.Name] {
+func (g *Game) Out(p Player, why string) { g.Drop(p.Name, why) }
+
+// Drop élimine un joueur par son pseudo, qu'il soit là ou parti (Keep).
+func (g *Game) Drop(name, why string) {
+	if g.Phase != "jeu" || !g.alive[name] {
 		return
 	}
-	delete(g.alive, p.Name)
+	delete(g.alive, name)
 	g.Count--
 	s := ""
 	if g.Count > 1 {
 		s = "s"
 	}
-	server.Say(p.Name + " est elimine" + why + ". Il reste " + itoa(g.Count) + " joueur" + s + ".")
+	server.Say(name + " est elimine" + why + ". Il reste " + itoa(g.Count) + " joueur" + s + ".")
 	g.Check()
+}
+
+// Members rend les pseudos encore en jeu de l'équipe n, présents ou partis.
+func (g *Game) Members(n int) []string {
+	var out []string
+	for name, t := range g.teamOf {
+		if t == n && g.alive[name] {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Enter place un joueur dans la salle d'attente : rien en main, pleine vie, en aventure.
+func (g *Game) Enter(p Player) {
+	if g.Def.Lobby == nil {
+		p.SetMode("aventure")
+		return
+	}
+	if !g.lobby {
+		g.lobby = true
+		g.LX, g.LY, g.LZ = g.Def.Lobby(g)
+	}
+	p.Clear()
+	p.SetMode("aventure")
+	p.SetHealth(20)
+	p.SetHunger(20)
+	p.SetHome(g.LX, g.LY, g.LZ)
+	p.Teleport(g.LX, g.LY, g.LZ)
+}
+
+// late fait entrer un nouveau venu dans la partie en cours, si Late lui trouve une équipe ; rend l'équipe, ou 0.
+func (g *Game) late(p Player) int {
+	if g.Phase != "jeu" || g.Def.Late == nil || g.Count >= g.Def.Places {
+		return 0
+	}
+	t := g.Def.Late(g, p)
+	if t < 1 || t > len(g.Def.Teams) {
+		return 0
+	}
+	g.teamOf[p.Name], g.alive[p.Name] = t, true
+	g.Count++
+	g.Total++
+	p.Clear()
+	p.SetMode(g.Def.Mode)
+	p.SetHealth(20)
+	p.SetHunger(20)
+	if g.Def.Spawn != nil {
+		g.Def.Spawn(g, p, g.Total, t)
+	}
+	p.Tell("Vous rejoignez la partie dans l'equipe " + g.TeamName(t) + ".")
+	return t
+}
+
+// reset ramène tout le monde en salle d'attente pour une nouvelle partie.
+func (g *Game) reset() {
+	g.Phase, g.Wait, g.Clock = "attente", g.Def.Countdown, 0
+	g.alive, g.teamOf, g.Count, g.Started = map[string]bool{}, map[string]int{}, 0, 0
+	server.SetRule("pvp", false)
+	for _, p := range server.Players() {
+		g.Enter(p)
+	}
+	server.Say("Retour en salle d'attente : la prochaine partie de " + g.Def.Name + " se prepare.")
 }
 
 // Begin lance la partie.
@@ -207,15 +294,27 @@ func (g *Game) Begin() {
 	}
 	g.alive, g.teamOf, g.Count, g.Kills, g.Data = map[string]bool{}, map[string]int{}, 0, map[string]int{}, map[string]any{}
 	g.Total = min(len(list), g.Def.Places)
+	g.Round++
+	var picks []int
+	if g.Def.Assign != nil && len(g.Def.Teams) > 0 {
+		picks = g.Def.Assign(g, list[:g.Total])
+	}
+	// Les équipes sont connues avant de bâtir la carte : Build sait lesquelles ont des joueurs.
+	for i, p := range list {
+		if i < g.Def.Places && len(g.Def.Teams) > 0 {
+			team := i%len(g.Def.Teams) + 1
+			if i < len(picks) && picks[i] >= 1 && picks[i] <= len(g.Def.Teams) {
+				team = picks[i]
+			}
+			g.teamOf[p.Name] = team
+		}
+	}
 	if g.Def.Build != nil {
 		g.Def.Build(g)
 	}
 	for i, p := range list {
 		if i < g.Def.Places {
-			team := 0
-			if len(g.Def.Teams) > 0 {
-				team = i%len(g.Def.Teams) + 1
-			}
+			team := g.teamOf[p.Name]
 			g.teamOf[p.Name], g.alive[p.Name] = team, true
 			g.Count++
 			p.Clear()
@@ -264,14 +363,28 @@ func (g *Game) install() {
 	server.SetRule("mobs", false)
 	server.OnJoin(func(p Player) {
 		if g.Phase == "attente" {
-			p.SetMode("aventure")
+			g.Enter(p)
 			p.Tell("Bienvenue dans " + d.Name + " ! La partie commence des que " + itoa(d.Min) + " joueurs sont la.")
+		} else if g.Phase == "jeu" && g.alive[p.Name] {
+			// Un joueur resté en lice (Keep) reprend sa place, là où il était.
+			p.SetMode(d.Mode)
+			p.Tell("Vous reprenez votre place dans la partie.")
+			server.Say(p.Name + " revient dans la partie.")
+		} else if t := g.late(p); t > 0 {
+			server.Say(p.Name + " rejoint la partie dans l'equipe " + g.TeamName(t) + ".")
 		} else {
 			p.SetMode("spectateur")
+			p.Teleport(float64(g.OX)+0.5, float64(g.OY)+12, float64(g.OZ)+0.5)
 			p.Tell("La partie est en cours : vous la regardez en spectateur.")
 		}
 	})
-	server.OnLeave(func(p Player) { g.Out(p, " (parti)") })
+	server.OnLeave(func(p Player) {
+		if g.Phase == "jeu" && g.alive[p.Name] && d.Keep != nil && d.Keep(g, p) {
+			server.Say(p.Name + " s'est deconnecte : il garde sa place s'il revient.")
+			return
+		}
+		g.Out(p, " (parti)")
+	})
 	// Pas de coup entre coéquipiers (sauf FriendlyFire).
 	server.OnHit(func(p Player, victim string) bool {
 		if len(d.Teams) > 0 && !d.FriendlyFire && g.teamOf[p.Name] != 0 && g.teamOf[p.Name] == g.teamOf[victim] {
@@ -297,6 +410,9 @@ func (g *Game) install() {
 	})
 	server.OnRespawn(func(p Player) {
 		if g.Phase == "attente" {
+			if d.Lobby != nil {
+				g.Enter(p)
+			}
 			return
 		}
 		if g.alive[p.Name] && d.Respawn != nil {
@@ -318,6 +434,15 @@ func (g *Game) install() {
 		list := server.Players()
 		switch g.Phase {
 		case "attente":
+			if d.Lobby != nil {
+				for _, p := range list {
+					p.SetHealth(20)
+					p.SetHunger(20)
+				}
+			}
+			if d.Waiting != nil {
+				d.Waiting(g)
+			}
 			if len(list) >= d.Min {
 				g.Wait--
 				if g.Wait <= 0 {
@@ -347,6 +472,10 @@ func (g *Game) install() {
 				} else {
 					g.Win(d.Name + " : temps ecoule.")
 				}
+			}
+		case "fin":
+			if d.Again > 0 && g.Ticks-g.ended >= d.Again*20 {
+				g.reset()
 			}
 		}
 		for _, p := range list {
