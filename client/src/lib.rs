@@ -20,6 +20,7 @@ mod lumiere;
 mod atlas;
 mod betes_pays;
 mod betes_suisse;
+mod betes_suisse_legendes;
 mod betes_suisse_nuits;
 mod betes_suisse_faune;
 mod betes_legende;
@@ -31,6 +32,7 @@ mod pages;
 mod pixel_pays;
 mod pixel_suisse_ferme;
 mod pixel_suisse_gens;
+mod pixel_suisse_legendes;
 mod pixel_usa;
 mod pixel_usa_gens;
 mod pixel_usa_legende;
@@ -2082,10 +2084,10 @@ fn habits_des_alpes(gear: [shared::items::Id; 4], bx: &mut dyn FnMut([f32; 3], [
                 bx([x + s * 0.13, 0.02, z], [0.016, 0.02, 0.018], fer, leg);
             }
         }
-        if gear[3] == ap::SKIS {
+        if matches!(gear[3], ap::SKIS | ap::SKIS_LAQUES) {
             // Une longue planche de frene, la spatule relevee, la laniere au milieu. Elle reste a plat : si elle suivait
             // la jambe (dernier argument), sa pointe passerait sous la neige.
-            let (frene, bout, cuir) = ([204, 168, 112], [168, 130, 80], [92, 58, 36]);
+            let (frene, bout, cuir) = if gear[3] == ap::SKIS { ([204, 168, 112], [168, 130, 80], [92, 58, 36]) } else { ([168, 32, 36], [224, 178, 84], [40, 30, 34]) };
             bx([x, 0.03, 0.1], [0.075, 0.016, 0.8], frene, 0);
             bx([x, 0.055, 0.95], [0.07, 0.016, 0.07], bout, 0);
             bx([x, 0.1, 1.02], [0.06, 0.04, 0.016], bout, 0);
@@ -7318,7 +7320,7 @@ impl App {
             // En mangeant ou l'oeil a la tōmegane, a 20 % (comme Minecraft).
             // Le pop-corn au soja se mange en marchant.
             let mange = if self.use_off { self.offhand } else { self.inv.get(self.sel).copied().flatten() };
-            let gene = self.eat_t > 0.0 && mange.map(|st| st.id) != Some(shared::apport::POP_CORN);
+            let gene = self.eat_t > 0.0 && !mange.is_some_and(|st| matches!(st.id, shared::apport::POP_CORN | shared::apport::TABLETTE_PACANES));
             if gene || self.scope > 0.0 {
                 speed *= 0.2;
             }
@@ -8954,6 +8956,7 @@ impl App {
             let Some(bouches): Option<&[Vec3]> = (match m.kind {
                 mk::LOCOMOTIVE => Some(&[Vec3::new(0.0, 2.95, 2.3)][..]),
                 mk::CREMAILLERE => Some(&[Vec3::new(0.0, 2.55, 1.55)][..]),
+                mk::EXPRESS_CIMES if m.state > 0.0 => Some(&[Vec3::new(0.0, 1.3, 0.62)][..]),
                 mk::LOCO_PACIFIQUE if m.state > 0.0 => Some(&[Vec3::new(0.0, 1.6, 0.58)][..]),
                 mk::VAPEUR => Some(&[Vec3::new(1.15, 6.5, 3.05), Vec3::new(-1.15, 6.5, 3.05)][..]),
                 _ => None,
@@ -9476,6 +9479,11 @@ impl App {
             let k = ((shared::ciel::MER - dessus_lac) / 1.5).clamp(0.0, 1.0) * temps_ici.mer;
             horizon = mix3(horizon, gris, k);
             zenith = mix3(zenith, gris, k * 0.9);
+        }
+        // Les lunettes de neige : ni tempete ni mer de brouillard ne ferment la vue a moins de trente blocs.
+        if self.armor.first().copied().flatten().is_some_and(|c| c.id == shared::apport::LUNETTES_NEIGE) {
+            fog[3] = fog[3].max(30.0);
+            fog_end = fog_end.max(72.0);
         }
         // Les vrais chunks sont charges dans un cercle de `view` chunks autour de celui du joueur, mais le dernier anneau
         // n'est pas maille (il lui manque ses voisins), d'autres arrivent encore, ou la carte n'a plus de place : le

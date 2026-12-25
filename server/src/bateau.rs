@@ -692,7 +692,7 @@ impl Server {
 }
 
 /// Le premier point vise, a moins de `max` blocs, sur de l'eau (de toute hauteur) ou sur un bloc solide (sa boite
-/// de collision), comme ClipContext.Fluid.ANY.
+/// de collision, sans y entrer), comme ClipContext.Fluid.ANY.
 fn aim_water_or_block(world: &World, eye: Vec3, dir: Vec3, max: f64) -> Option<Vec3> {
     let steps = (max / 0.02) as i32;
     for k in 0..=steps {
@@ -708,7 +708,8 @@ fn aim_water_or_block(world: &World, eye: Vec3, dir: Vec3, max: f64) -> Option<V
                 (0..3).all(|a| q[a] >= bx[a] as f64 && q[a] <= bx[a + 3] as f64)
             });
             if inside {
-                return Some(p);
+                // Le point d'avant, juste hors du bloc : dedans, la barque chevaucherait le sol et ne se poserait pas.
+                return Some(eye + dir * ((k - 1).max(0) as f64 * 0.02));
             }
         }
     }

@@ -78,7 +78,7 @@ impl Server {
     }
 
     /// Le coup du Nio sur une creature : elle s'envole.
-    pub(super) fn nio_smash(&mut self, victim: u32, dmg: f64, knock: Vec3, nio: u32) {
+    pub(crate) fn nio_smash(&mut self, victim: u32, dmg: f64, knock: Vec3, nio: u32) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == victim && m.hp > 0.0) else { return };
         if m.hurt_cd > 0.0 {
             return;

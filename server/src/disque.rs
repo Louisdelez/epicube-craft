@@ -62,7 +62,10 @@ fn voie() -> &'static Mutex<(std::collections::VecDeque<(PathBuf, Facon)>, bool)
 /// L'ecriture : chaque fichier confie, dans l'ordre, la derniere version seulement. Avec chaque fichier : faut-il le
 /// compresser (les chunks, n° 138 de l'audit Horizon) ? L'encodage et la compression se font ici, pas dans le fil du
 /// jeu. Elle
-/// tourne sur un fil de la reserve commune (n° 100, `shared::fils`), un fichier apres l'autre, tant qu'il en reste.
+/// tourne sur un fil a elle, un fichier apres l'autre, tant qu'il en reste : elle attend surtout le disque
+/// (`sync_all`), jusqu'a vingt secondes par sauvegarde sur un disque externe. Dans la reserve commune
+/// (`shared::fils`), elle tenait le fil que le terrain lointain laisse libre : plus rien ne se maillait, et un bloc pose
+/// restait invisible tout ce temps.
 fn ecrire_la_file() {
     let attente = en_attente();
     loop {
@@ -213,8 +216,14 @@ fn confier(path: PathBuf, data: Contenu, z: Facon) {
         !std::mem::replace(&mut v.1, true)
     };
     // Sans fils (le web), on ecrit tout de suite.
-    if lancer && !shared::fils::confier(shared::fils::Urgence::Proche, ecrire_la_file) {
-        ecrire_la_file();
+    if lancer {
+        let fil = std::thread::Builder::new().name("sauvegarde".into()).spawn(|| {
+            shared::fils::priorite_basse();
+            ecrire_la_file();
+        });
+        if fil.is_err() {
+            ecrire_la_file();
+        }
     }
 }
 
@@ -385,6 +394,29 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// La sauvegarde ne prend pas un fil de la reserve, et n'en attend pas : meme tous pris, elle s'ecrit.
+    #[test]
+    fn la_sauvegarde_a_son_fil() {
+        let d = dossier("fil");
+        let (lacher, attendre_ici) = std::sync::mpsc::channel::<()>();
+        let porte = Arc::new(Mutex::new(attendre_ici));
+        for _ in 0..shared::fils::reserve_fils() {
+            let porte = porte.clone();
+            // Un seul tient la porte, les autres attendent son verrou : tous sont pris jusqu'a ce qu'on lache.
+            shared::fils::confier_devant(shared::fils::Urgence::Urgent, move || drop(porte.lock().unwrap_or_else(|e| e.into_inner()).recv()));
+        }
+        let f = d.join("chunk.bin");
+        ecrire_en_gardant_plus_tard(f.clone(), b"ok : ecrit".to_vec());
+        let debut = std::time::Instant::now();
+        while !f.exists() && debut.elapsed().as_secs() < 20 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let ecrit = f.exists();
+        drop(lacher);
+        assert!(ecrit, "la sauvegarde attend un fil de la reserve");
+        let _ = fs::remove_dir_all(&d);
     }
 
     fn texte(d: &[u8]) -> Option<String> {

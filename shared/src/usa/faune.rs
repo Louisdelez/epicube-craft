@@ -121,7 +121,7 @@ pub fn nageuse(e: Espece) -> bool {
 }
 
 pub fn volante(e: Espece) -> bool {
-    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || e == crate::planete::faune::ARA || crate::suisse::faune::volante(e)
+    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || e == crate::planete::faune::ARA || crate::suisse::faune::volante(e) || crate::suisse::betes::legende_ailee(e)
 }
 
 /// Celles qui vont de fleur en fleur, comme le colibri.
@@ -131,12 +131,12 @@ pub fn butineuse(e: Espece) -> bool {
 
 /// Une creature de legende (V16 a V19) : sa conduite est dans `server::mobs::legendes`.
 pub fn legende(e: Espece) -> bool {
-    (JACKALOPE..=MARTEAU_VAPEUR).contains(&e)
+    (JACKALOPE..=MARTEAU_VAPEUR).contains(&e) || crate::suisse::betes::de_legende(e) || e == crate::suisse::betes::SERVANTE
 }
 
 /// Un boss, dont la barre de vie se montre.
 pub fn boss(e: Espece) -> bool {
-    matches!(e, BALEINE_BLANCHE | MARTEAU_VAPEUR)
+    matches!(e, BALEINE_BLANCHE | MARTEAU_VAPEUR) || crate::suisse::betes::boss(e)
 }
 
 /// Les poissons : ils vont comme le saba ou le sake.

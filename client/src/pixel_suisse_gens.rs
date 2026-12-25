@@ -29,7 +29,7 @@ fn catelles(graine: u32) -> Art {
 }
 
 /// Un liquide epais et calme : trois tons, un reflet.
-fn epais(t: [u32; 3], graine: u32) -> Art {
+pub(crate) fn epais(t: [u32; 3], graine: u32) -> Art {
     shape(N, graine, true, move |x, y| {
         let n = noise(x / 32.0, y / 32.0, 4, graine);
         let l = (x + y * 1.6 + n * 14.0).rem_euclid(16.0);
@@ -170,7 +170,7 @@ fn pieces(t: [u32; 4]) -> Art {
 }
 
 /// Une tablette de chocolat, un coin deballe.
-fn tablette(t: [u32; 3], papier: [u32; 2]) -> Art {
+pub(crate) fn tablette(t: [u32; 3], papier: [u32; 2]) -> Art {
     image(&["..kkkkkkkkkkkk", ".kaabkaabkaabk", ".kabbkabbkabbk", ".kkkkkkkkkkkkk", ".kaabkaabkaabk", ".kabbkabbkabbk", ".kkkkkkkkkkkkk", ".kaabkaabllllk", ".klllllllppppk", ".kppppppppPPpk", ".kpPPPPpppPPpk", ".kpPppPpppppPk", ".kpPPPPppppppk", ".kppppppppPPPk", ".kPPPPPPPPPPPk", "..kkkkkkkkkkk"], &[('k', t[2]), ('a', t[0]), ('b', t[1]), ('l', 0xE8ECF0), ('p', papier[0]), ('P', papier[1])])
 }
 

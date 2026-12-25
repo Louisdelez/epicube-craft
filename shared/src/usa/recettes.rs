@@ -214,6 +214,9 @@ fn ville(v: &mut Vec<Recipe>) {
     add_any(v, &[PETROLE, GRAVEL as Id, SAND as Id], BITUME as Id, 8);
     // L'asphalte du Jura fait la meme route lisse que le petrole (A5) ; le cristal de roche se met en bloc.
     add_any(v, &[ASPHALTE, GRAVEL as Id, SAND as Id], BITUME as Id, 8);
+    // Et comme le petrole, il fait l'encre et la colle : une partie suisse ne doit rien aux autres pays (M18).
+    add_any(v, &[crate::craft::ANY_COAL, ASPHALTE], INK_SAC, 2);
+    add(v, &["O", "K"], &[('O', ASPHALTE), ('K', PISTON as Id)], STICKY_PISTON as Id, 1);
     add(v, &["CC", "CC"], &[('C', CRISTAL_ROCHE)], BLOC_CRISTAL as Id, 1);
     add_any(v, &[BLOC_CRISTAL as Id], CRISTAL_ROCHE, 4);
     for (e, c) in [(ENSEIGNE_ROUGE, crate::dyes::RED), (ENSEIGNE_BLEUE, crate::dyes::BLUE), (ENSEIGNE_DOREE, crate::dyes::YELLOW)] {

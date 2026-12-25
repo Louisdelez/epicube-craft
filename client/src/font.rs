@@ -125,6 +125,7 @@ fn base(ch: char) -> Option<&'static [&'static str]> {
         '—' => &["......", "", "", "######", "", "", ""],
         '♪' => &["..##.", "..#.#", "..#..", "..#..", ".##..", "###..", ".#..."],
         'œ' => &["", "", ".#.##.", "#.#..#", "#.####", "#.#...", ".#.###"],
+        'Œ' => &[".#.####", "#.##...", "#..#...", "#..###.", "#..#...", "#.##...", ".#.####"],
         '♥' => &[".....", "", ".#.#.", "#####", "#####", ".###.", "..#.."],
         _ => return None,
     })
@@ -268,8 +269,8 @@ pub fn ja_shape(i: usize) -> Shape {
     Shape { rows, top: 0 }
 }
 
-/// Les voyelles longues du japonais, hors du Latin-1 : elles ont leur dessin (un trait au-dessus de la lettre).
-pub const LONG: [char; 10] = ['ā', 'ē', 'ī', 'ō', 'ū', 'Ā', 'Ē', 'Ī', 'Ō', 'Ū'];
+/// Hors du Latin-1, ce qui a son dessin : les voyelles longues du japonais (un trait au-dessus), puis le « œ » (cœur, bœuf).
+pub const LONG: [char; 12] = ['ā', 'ē', 'ī', 'ō', 'ū', 'Ā', 'Ē', 'Ī', 'Ō', 'Ū', 'œ', 'Œ'];
 
 /// Largeur d'un dessin, en points.
 pub fn width(shape: &Shape) -> usize {

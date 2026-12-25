@@ -346,6 +346,52 @@ pub static LIGNES: &[Ligne] = &[
     l("grotte_du_jura", "L'eau a dessiné des colonnes, une goutte à la fois. Ne parlez pas trop fort, elle travaille.", "Water has drawn columns, a drop at a time. Do not talk too loud, it is working.", "水が一滴ずつ柱をえがいた。仕事中なので静かに。"),
     l("gouffre", "Lâchez un caillou, comptez. Vous comptez encore ? Attachez la corde.", "Drop a pebble, count. Still counting? Tie the rope.", "小石を落として数えよう。まだ数えている？ ロープを結ぼう。"),
     l("galerie_a_cristaux", "Votre lampe entre, et mille autres s'allument.", "Your lamp goes in, and a thousand others light up.", "明かりを一つ入れると、千の明かりがともる。"),
+    // ---------------------------------------------------------------- les legendes et les liens (etape 5)
+    // les creatures rares
+    l("vouivre", "Un serpent ailé qui porte sa pierre au front. Elle la pose pour se baigner, et ne regarde plus que l'eau.", "A winged serpent with a stone on its brow. She sets it down to bathe, and then watches only the water.", "額に石をつけた翼のあるへび。水あびの時だけ石を置き、水しか見ていない。"),
+    l("basilic", "Ne le regardez pas. Montrez-lui plutôt de quoi il a l'air.", "Do not look at it. Show it what it looks like instead.", "目を合わせないこと。自分の顔を見せてやろう。"),
+    l("dahu", "Deux pattes courtes, deux longues : parfait dans la pente, tant qu'il ne se retourne pas. Appelez-le de derrière.", "Two short legs, two long ones: perfect on a slope, as long as it never turns around. Call it from behind.", "短い足が二本、長い足が二本。坂では完ぺき、ふり返らなければ。後ろから呼ぼう。"),
+    l("diable_du_pont", "Il bâtit bien, et vite. C'est sur le prix qu'il faut l'écouter jusqu'au bout.", "He builds well, and fast. It is about the price that you should listen to the end.", "仕事は早くて上手。ただし、代金の話は最後まで聞くこと。"),
+    l("nain_de_montagne", "Une gorgée de lait d'alpage, et vos outils sont neufs. Ne riez pas de sa taille : il entend tout.", "A sip of alpine milk, and your tools are new. Do not laugh at his size: he hears everything.", "高原のミルクを一口あげると、道具が新品に。背たけを笑わないこと。全部聞こえている。"),
+    l("servan", "Laissez-lui un seau de lait, il rangera l'étable. Oubliez-le, il la rangera aussi, à sa façon.", "Leave him a pail of milk and he will tidy the barn. Forget him, and he will tidy it too, his own way.", "ミルクを置けば牛小屋を片づけてくれる。忘れると、彼なりのやり方で片づける。"),
+    l("automate_horloger", "Il s'arrête, et l'on croit qu'il est fini. La clef est dans son dos : tournez-la.", "It stops, and you think it is done for. The key is in its back: turn it.", "止まると、もうだめだと思う。背中の鍵を回してみよう。"),
+    l("creature_du_glacier", "Elle fuit qui va bien. Elle vient à qui tombe dans la neige.", "It flees those who are well. It comes to those who fall in the snow.", "元気な人からは逃げる。雪にたおれた人のところへ来る。"),
+    l("marcheur_du_glacier", "La nuit, ils passent en file, une lanterne chacun. Laissez la porte ouverte, et le chemin libre.", "At night they pass in single file, one lantern each. Leave your door open, and their path clear.", "夜、一人ずつちょうちんを持って列で通る。戸は開け、道は空けておこう。"),
+    l("rollibock", "Le bouc du grand glacier. On ne le réveille qu'en criant son nom ; on ne le bat qu'en le faisant tomber.", "The billy goat of the great glacier. Only shouting its name wakes it; only a fall beats it.", "大氷河のおすヤギ。名前を叫ばないと起きず、落とさないと勝てない。"),
+    l("dragon_du_pilate", "Il dort au sommet, là où le vent tourne. Marchez doucement, et gardez le vent dans le dos.", "It sleeps at the summit, where the wind turns. Walk softly, and keep the wind at your back.", "風の回る山頂で眠っている。そっと歩き、追い風を背に。"),
+    // les objets d'or
+    l("arbalete_de_tell", "Un seul carreau par jour. Le premier a pris une pomme, et tout le monde a respiré.", "One bolt a day. The first one took an apple, and everyone breathed again.", "一日に一本だけ。最初の一本はリンゴに当たり、みんなほっとした。"),
+    l("escarboucle", "La pierre de la vouivre. Dans la main, la nuit s'éclaire et l'eau se respire.", "The vouivre's stone. In your hand, the night grows bright and water can be breathed.", "ヴイーヴルの石。手に持つと夜が明るくなり、水の中で息ができる。"),
+    l("pierre_du_dragon", "Tiède, même en hiver. Une fois par jour, elle prend tous vos maux.", "Warm, even in winter. Once a day, it takes away all your pains.", "冬でも温かい。一日に一度、痛みをすべて取ってくれる。"),
+    l("corne_du_rollibock", "Elle dit « gèle » à l'eau, et « casse » à la glace. Elle ne sait rien dire d'autre.", "It says “freeze” to water, and “break” to ice. It can say nothing else.", "水には「凍れ」、氷には「割れろ」と言う。ほかの言葉は知らない。"),
+    l("clef_de_l_horloger", "Trois tours, et le temps repart à zéro pour un objet. Une fois tous les huit jours.", "Three turns, and time starts afresh for one object. Once every eight days.", "三回まわすと、道具一つの時間がはじめにもどる。八日に一度。"),
+    // ce que l'on fait a deux, a trois
+    l("servante_a_the", "Née au Japon, remontée par un horloger du Jura. Elle porte la tasse aux autres, jamais à vous.", "Born in Japan, wound by a clockmaker of the Jura. It carries the cup to others, never to you.", "日本で生まれ、ジュラの時計師が巻いた。お茶はほかの人へ運び、自分には来ない。"),
+    l("skis_laques", "Douze couches de laque sur un bon frêne. La neige n'a rien compris.", "Twelve coats of lacquer on good ash wood. The snow never understood.", "よいトネリコに漆を十二回。雪は何が起きたかわからない。"),
+    l("chocolat_au_the_vert", "Doux, puis amer, puis doux. On en reprend pour vérifier.", "Sweet, then bitter, then sweet. You take another to make sure.", "甘く、苦く、また甘い。たしかめるために、もう一つ。"),
+    l("table_a_caquelon", "Les pieds au chaud sous la couverture, la fondue au milieu. Personne ne se lève plus.", "Feet warm under the blanket, fondue in the middle. Nobody gets up any more.", "足はこたつ、まん中にフォンデュ。もうだれも立たない。"),
+    l("paravent_grave", "Du papier noir découpé comme au Pays-d'Enhaut, dans un cadre du Japon. Il y a seize images : touchez-le.", "Black paper cut as in the Pays-d'Enhaut, in a Japanese frame. It has sixteen pictures: touch it.", "ペイ・ダンオーの切り絵を日本の屏風に。絵は十六枚。さわってみよう。"),
+    l("jardin_de_poche", "Une mousse, une pierre, un edelweiss, une cloche de verre. Une montagne qui tient dans la main.", "Some moss, a stone, an edelweiss, a glass bell. A mountain that fits in your hand.", "こけと石とエーデルワイス、ガラスの鐘。手のひらにのる山。"),
+    l("bob_a_quatre", "Quatre personnes, un seul frein. Choisissez bien celle qui le tient.", "Four people, one brake. Choose well who holds it.", "四人乗りで、ブレーキは一つ。だれに持たせるかはよく選ぼう。"),
+    l("grande_cabine", "Huit places, cent soixante blocs de vide, et quelqu'un qui dit toujours « ne regardez pas en bas ».", "Eight places, a hundred and sixty blocks of nothing, and someone who always says “don't look down”.", "八人乗り、足の下は百六十ブロックの空。「下を見ないで」と必ずだれかが言う。"),
+    l("pont_suspendu", "Il se déroule d'une rive à l'autre, et se remporte sous le bras.", "It unrolls from one side to the other, and leaves again under your arm.", "向こう岸までのばして渡り、わきにかかえて持ち帰る。"),
+    l("accordeon_des_deux_rives", "Un air d'ici, un air de là-bas. Le soufflet ne fait pas la différence.", "One tune from here, one from over there. The bellows cannot tell them apart.", "こちらの曲と、向こうの曲。ふいごに区別はない。"),
+    l("tablette_aux_pacanes", "Du lait des alpages, des noix du Sud. Elle se croque en marchant.", "Milk from the alps, nuts from the South. You can munch it as you walk.", "高原のミルクと南部の木の実。歩きながらかじれる。"),
+    l("chocolat_chaud_a_l_erable", "Il chasse le froid pour trois minutes de plus que le courage.", "It drives off the cold for three minutes longer than courage does.", "勇気より三分長く、寒さを追いはらう。"),
+    l("express_des_cimes", "Il monte à la vitesse où les autres descendent. Huit wagons derrière lui.", "It climbs as fast as others come down. Eight carts behind it.", "ほかの列車が下る速さで登る。後ろに貨車を八両。"),
+    l("planetaire", "Trois pays, trois heures, une seule lune. Tout le monde regarde la même.", "Three countries, three hours, one moon. Everyone looks at the same one.", "三つの国、三つの時刻、月は一つ。みんな同じ月を見ている。"),
+    l("poste_des_trois_mondes", "Neuf cases, une pièce, un cor qui sonne à l'autre bout du monde.", "Nine slots, one coin, and a horn that sounds at the other end of the world.", "九つのますと硬貨一枚。世界の反対側で角笛が鳴る。"),
+    l("vitrail_des_heures", "Il a la couleur du ciel de là-bas. Quand il rougit, quelqu'un y ferme ses volets.", "It wears the color of the sky over there. When it reddens, someone there is closing their shutters.", "遠い国の空の色をしている。赤くなるころ、だれかが雨戸をしめている。"),
+    l("bouquet_final", "Trois étages, trois pays. Le silence d'après fait partie du feu d'artifice.", "Three stages, three countries. The silence afterwards is part of the fireworks.", "三段の花火、三つの国。そのあとの静けさも花火のうち。"),
+    l("banquet_des_trois_tables", "Huit parts, huit bienfaits. On ne se sert qu'une fois : il faut donc inviter.", "Eight shares, eight boons. You serve yourself only once: so you have to invite.", "八皿に八つのめぐみ。食べられるのは一度だけ。だから人を招こう。"),
+    // les donjons
+    l("mine_de_sel", "On y descend sec. On en remonte plus vite qu'on ne voudrait : l'eau aussi.", "You go down dry. You come up faster than you meant to: so does the water.", "下りる時は乾いている。上がる時は急ぎ足。水もいっしょに上がってくる。"),
+    l("mine_d_or_du_col", "Le plafond n'aime pas qu'on se presse. Accroupi, il vous laisse passer.", "The ceiling dislikes haste. Crouch, and it lets you by.", "天井は急ぐ人がきらい。しゃがめば通してくれる。"),
+    l("chateau_du_reitre", "Le pont est levé, et la garde n'a pas été relevée depuis longtemps. Il reste une cloche.", "The drawbridge is up, and the guard has not been relieved for a long time. There is still a bell.", "橋は上がったまま、見張りもずっと交代していない。鐘だけが残っている。"),
+    l("manufacture_arretee", "Mille montres à la même heure. Trois rouages, et elles se remettent à en discuter.", "A thousand watches at the same hour. Three gears, and they start arguing about it again.", "千の時計が同じ時刻で止まっている。歯車三つで、また言い合いを始める。"),
+    l("grand_hotel_ferme", "Les lustres sont encore là. La clef de la suite est quelque part dans les étages.", "The chandeliers are still there. The key to the suite is somewhere upstairs.", "シャンデリアはまだある。特別室の鍵は、上の階のどこかに。"),
+    l("coeur_du_glacier", "Tout est bleu, et rien n'est chaud. Gardez une flamme à la main.", "Everything is blue, and nothing is warm. Keep a flame in your hand.", "すべてが青く、温かいものは何もない。火を手放さないこと。"),
+    l("antre_du_dragon", "Un nid de pierre au sommet. Ce qui brille au fond n'a pas été oublié.", "A nest of stone at the summit. What shines at the bottom has not been forgotten.", "山頂の石の巣。底で光るものは、忘れ物ではない。"),
     // ---------------------------------------------------------------- les pages noires
     l("page_vote_des_femmes", "Ici, tout le monde lève la main. En vrai, les femmes n'ont voté dans tout le pays qu'en 1971, et en 1991 à Appenzell Rhodes-Intérieures.", "Here, everyone raises a hand. In truth, women could vote nationwide only from 1971, and in Appenzell Innerrhoden from 1991.", "ここではみんなが手を挙げる。実際には、女性が国の選挙で投票できたのは1971年から、アッペンツェル・インナーローデンでは1991年から。"),
     l("page_commerce_colonial", "Le pays n'avait ni mer ni colonies. Des maisons suisses ont pourtant pris part à la traite et aux plantations. Le coton, le cacao et le sucre en portent la trace.", "The country had no sea and no colonies. Yet Swiss firms took part in the slave trade and in plantations. Cotton, cocoa and sugar carry the trace.", "海も植民地もない国だった。それでもスイスの商会は奴隷貿易や農園に加わった。綿、カカオ、砂糖にその跡が残る。"),
@@ -382,6 +428,7 @@ const PAREILS: &[(&str, &str)] = &[
     ("ressort", "mouvement_d_horlogerie"), ("rouage", "mouvement_d_horlogerie"), ("echappement", "mouvement_d_horlogerie"), ("cadran", "mouvement_d_horlogerie"), ("boitier_de_montre", "mouvement_d_horlogerie"), ("verre_de_cristal", "mouvement_d_horlogerie"),
     ("catelles_vertes", "poele_a_catelles"), ("mat_de_tram", "voie_de_tram"), ("torrefacteur", "chocolat_noir"), ("broyeur_a_cacao", "chocolat_noir"), ("feves_torrefiees", "chocolat_noir"), ("pate_de_cacao", "chocolat_noir"),
     ("soupe_d_orge_des_grisons", "soupe_a_l_orge"), ("rampe_de_hornuss", "palet_de_hornuss"), ("planchette_de_hornuss", "palet_de_hornuss"),
+    ("tablier_suspendu", "pont_suspendu"), ("grande_horloge", "manufacture_arretee"),
 ];
 
 /// Le rang d'une ligne par sa cle.
@@ -447,6 +494,7 @@ pub fn lieux_ici(seed: Seed, x: i32, y: i32, z: i32) -> Vec<String> {
         v.extend(PAGES.iter().filter(|p| p.0 == w.sorte.mot()).map(|p| p.1.to_string()));
     }
     v.extend(super::haltes::autour(seed, x - 8, z - 8, x + 8, z + 8).iter().map(|w| w.sorte.mot()));
+    v.extend(super::donjons::autour(seed, x - 8, z - 8, x + 8, z + 8).iter().map(|w| w.sorte.mot()));
     v.extend(super::merveilles::autour(seed, x - 20, z - 20, x + 20, z + 20).iter().map(|w| w.sorte.mot().to_string()));
     if y < seed.sea() - 4 {
         v.extend(super::grottes::autour(seed, x, z, x, z).iter().map(|w| w.sorte.mot().to_string()));

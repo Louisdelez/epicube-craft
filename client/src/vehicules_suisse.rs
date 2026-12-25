@@ -1,10 +1,10 @@
 //! Les vehicules de la Suisse (lots G8, G9 et M10) : la locomotive a cremaillere, la diligence postale et ses deux
 //! chevaux, le siege et la cabine d'un cable. Decrits comme ceux d'Amerique (voir `vehicules_usa`).
-use crate::models::{b, pair, r, Col, Raw};
+use crate::models::{b, pair, pair_r, r, Col, Raw};
 use crate::vehicules_usa::roue;
 use glam::Vec3;
 use shared::cables::PENDANT;
-use shared::mobs::{Espece, CABINE, CREMAILLERE, POSTALE, TELESIEGE};
+use shared::mobs::{Espece, BOB, CABINE, CREMAILLERE, EXPRESS_CIMES, GRANDE_CABINE, POSTALE, TELESIEGE};
 
 pub fn brut(e: Espece) -> Option<Vec<Raw>> {
     let mut v = Vec::new();
@@ -13,6 +13,9 @@ pub fn brut(e: Espece) -> Option<Vec<Raw>> {
         POSTALE => postale(&mut v),
         TELESIEGE => siege(&mut v),
         CABINE => cabine(&mut v),
+        BOB => bob(&mut v),
+        EXPRESS_CIMES => express(&mut v),
+        GRANDE_CABINE => grande_cabine(&mut v),
         _ => return None,
     }
     Some(v)
@@ -187,4 +190,106 @@ fn cabine(v: &mut Vec<Raw>) {
     b(v, [0.0, (h + 2.05) / 2.0, 0.0], [0.05, (h - 2.05) / 2.0, 0.05], fer);
     b(v, [0.0, h + 0.05, 0.0], [0.06, 0.12, 0.4], noir);
     b(v, [0.0, 1.86, 0.0], [0.07, 0.05, 0.07], [255, 230, 150]);
+}
+
+/// Le bob a quatre (M15) : une coque effilee, quatre places en file, deux paires de patins, un guidon de corde.
+fn bob(v: &mut Vec<Raw>) {
+    let (rouge, creme, acier, sombre, bois, cuir) = ([186, 46, 42], [240, 232, 210], [170, 180, 194], [58, 60, 70], [176, 128, 78], [96, 60, 38]);
+    b(v, [0.0, 0.26, -0.15], [0.4, 0.04, 1.35], bois);
+    pair_r(v, [0.42, 0.46, -0.2], [0.035, 0.22, 1.3], rouge, [0.0, 0.0, -6.0]);
+    pair(v, [0.47, 0.54, -0.2], [0.008, 0.035, 1.28], creme);
+    pair(v, [0.44, 0.69, -0.2], [0.05, 0.025, 1.32], creme);
+    // Le nez, releve.
+    r(v, [0.0, 0.42, 1.36], [0.36, 0.06, 0.34], rouge, [24.0, 0.0, 0.0]);
+    r(v, [0.0, 0.62, 1.2], [0.34, 0.05, 0.28], rouge, [34.0, 0.0, 0.0]);
+    b(v, [0.0, 0.36, 1.62], [0.26, 0.09, 0.07], creme);
+    b(v, [0.0, 0.46, -1.52], [0.4, 0.22, 0.035], rouge);
+    // Les quatre places.
+    for z in [0.62, 0.04, -0.54, -1.12] {
+        b(v, [0.0, 0.32, z], [0.34, 0.03, 0.2], cuir);
+        b(v, [0.0, 0.45, z - 0.24], [0.34, 0.13, 0.025], bois);
+    }
+    // Les patins d'acier, et ceux de devant qui tournent.
+    for (z, l) in [(0.95, 0.42), (-0.95, 0.5)] {
+        b(v, [0.0, 0.2, z], [0.42, 0.03, 0.05], sombre);
+        pair(v, [0.4, 0.13, z], [0.03, 0.08, 0.05], sombre);
+        pair(v, [0.4, 0.035, z], [0.022, 0.03, l], acier);
+        pair_r(v, [0.4, 0.1, z + l + 0.06], [0.022, 0.03, 0.1], acier, [-40.0, 0.0, 0.0]);
+    }
+    b(v, [0.0, 0.66, 0.96], [0.2, 0.02, 0.02], acier);
+    pair(v, [0.2, 0.66, 0.9], [0.025, 0.025, 0.07], cuir);
+    pair(v, [0.3, 0.72, -1.5], [0.02, 0.1, 0.02], acier);
+}
+
+/// L'express des cimes (M15) : la cremaillere a la taille d'un wagon, rouge et creme, un fanal, une roue dentee.
+fn express(v: &mut Vec<Raw>) {
+    let (rouge, creme, noir, laiton, verre, gris) = ([172, 42, 42], [242, 232, 204], [46, 46, 54], [230, 186, 88], [128, 170, 196], [132, 134, 146]);
+    b(v, [0.0, 0.26, 0.0], [0.44, 0.07, 0.86], noir);
+    b(v, [0.0, 0.26, 0.9], [0.46, 0.09, 0.04], rouge);
+    let penche = [12.0, 0.0, 0.0];
+    let au = |d: f32| [0.0, 0.74 - d * 0.212, d];
+    r(v, au(0.32), [0.2, 0.32, 0.5], rouge, penche);
+    r(v, au(0.32), [0.32, 0.2, 0.5], rouge, penche);
+    for d in [0.0, 0.36, 0.7] {
+        r(v, au(d), [0.21, 0.335, 0.02], laiton, penche);
+        r(v, au(d), [0.335, 0.21, 0.02], laiton, penche);
+    }
+    r(v, au(0.84), [0.22, 0.22, 0.03], noir, penche);
+    b(v, [0.0, 0.98, 0.62], [0.08, 0.26, 0.08], noir);
+    b(v, [0.0, 1.24, 0.62], [0.12, 0.04, 0.12], laiton);
+    b(v, [0.0, 1.06, 0.2], [0.11, 0.1, 0.11], laiton);
+    b(v, [0.0, 0.5, 0.92], [0.075, 0.075, 0.05], laiton);
+    b(v, [0.0, 0.5, 0.975], [0.05, 0.05, 0.008], [255, 246, 196]);
+    // La cabine.
+    pair(v, [0.42, 0.68, -0.5], [0.025, 0.34, 0.38], rouge);
+    pair(v, [0.449, 0.74, -0.5], [0.006, 0.08, 0.34], creme);
+    b(v, [0.0, 0.62, -0.88], [0.42, 0.28, 0.025], rouge);
+    b(v, [0.0, 0.66, -0.12], [0.42, 0.32, 0.02], rouge);
+    pair(v, [0.27, 1.16, -0.12], [0.1, 0.12, 0.012], verre);
+    for z in [-0.14, -0.86] {
+        pair(v, [0.41, 1.18, z], [0.025, 0.2, 0.025], creme);
+    }
+    b(v, [0.0, 1.4, -0.5], [0.5, 0.035, 0.46], noir);
+    b(v, [0.0, 1.45, -0.5], [0.34, 0.02, 0.34], creme);
+    for z in [-0.6, 0.0, 0.6] {
+        roue(v, [0.4, 0.2, z], 0.19, 0.03, 3, noir, gris);
+    }
+    roue(v, [0.04, 0.2, 0.3], 0.19, 0.035, 4, laiton, gris);
+}
+
+/// La grande cabine (M15) : huit places debout, des vitres tout autour, un toit arrondi, le long bras de son chariot.
+fn grande_cabine(v: &mut Vec<Raw>) {
+    let (rouge, creme, noir, bois, verre, fer) = ([180, 44, 42], [244, 236, 214], [50, 50, 58], [158, 112, 70], [150, 190, 212], [108, 114, 128]);
+    b(v, [0.0, 0.05, 0.0], [1.12, 0.05, 1.7], noir);
+    b(v, [0.0, 0.12, 0.0], [1.06, 0.02, 1.64], bois);
+    pair(v, [1.1, 0.5, 0.0], [0.035, 0.38, 1.7], rouge);
+    pair(v, [1.14, 0.84, 0.0], [0.01, 0.05, 1.7], creme);
+    pair(v, [1.14, 0.24, 0.0], [0.01, 0.03, 1.66], creme);
+    for z in [-1.66, -0.84, 0.0, 0.84, 1.66] {
+        pair(v, [1.1, 1.42, z], [0.035, 0.54, 0.045], rouge);
+    }
+    for z in [-1.25, -0.42, 0.42, 1.25] {
+        pair(v, [1.09, 1.42, z], [0.01, 0.52, 0.37], verre);
+    }
+    for s in [1.0, -1.0] {
+        b(v, [0.0, 0.5, 1.68 * s], [1.08, 0.38, 0.035], rouge);
+        b(v, [0.0, 0.84, 1.72 * s], [1.08, 0.05, 0.01], creme);
+        b(v, [0.0, 1.42, 1.67 * s], [1.0, 0.52, 0.01], verre);
+        b(v, [0.0, 1.42, 1.68 * s], [0.04, 0.54, 0.03], rouge);
+        // Une lanterne a chaque bout.
+        b(v, [0.0, 0.55, 1.74 * s], [0.09, 0.09, 0.03], [255, 240, 180]);
+    }
+    // Les barres ou l'on se tient.
+    pair(v, [0.5, 1.72, 0.0], [0.018, 0.018, 1.5], fer);
+    b(v, [0.0, 2.0, 0.0], [1.18, 0.05, 1.78], creme);
+    b(v, [0.0, 2.1, 0.0], [0.86, 0.06, 1.46], rouge);
+    b(v, [0.0, 2.18, 0.0], [0.4, 0.04, 0.9], noir);
+    let h = PENDANT as f32;
+    for s in [1.0, -1.0] {
+        r(v, [0.0, (h + 2.2) / 2.0, 0.24 * s], [0.05, (h - 2.2) / 2.0, 0.06], fer, [-10.0 * s, 0.0, 0.0]);
+    }
+    b(v, [0.0, h + 0.02, 0.0], [0.07, 0.09, 0.8], noir);
+    for z in [-0.62, -0.2, 0.2, 0.62] {
+        b(v, [0.0, h + 0.1, z], [0.085, 0.085, 0.085], fer);
+    }
 }

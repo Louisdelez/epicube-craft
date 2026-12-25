@@ -105,6 +105,36 @@ pub fn boites(b: B, haut: bool, etat: u8) -> Option<Vec<([f32; 6], Mat)>> {
         }
         // La rampe : deux rails de fer releves, d'ou part le palet.
         RAMPE_HORNUSS => v.extend([([5.0, 0.0, 0.0, 11.0, 1.0, 16.0], EPICEA), ([6.0, 1.0, 0.0, 7.0, 3.0, 8.0], FER), ([9.0, 1.0, 0.0, 10.0, 3.0, 8.0], FER), ([6.0, 3.0, 6.0, 7.0, 5.0, 12.0], FER), ([9.0, 3.0, 6.0, 10.0, 5.0, 12.0], FER), ([6.0, 5.0, 10.0, 7.0, 8.0, 16.0], FER), ([9.0, 5.0, 10.0, 10.0, 8.0, 16.0], FER)]),
+        // La table a caquelon : le plateau de natte sur une couverture, le poele dessous, la fondue au milieu.
+        TABLE_CAQUELON => {
+            v.extend([([3.0, 0.0, 3.0, 13.0, 5.0, 13.0], CATELLE), ([0.5, 1.0, 0.5, 15.5, 6.5, 15.5], Laine(14)), ([0.0, 6.5, 0.0, 16.0, 8.0, 16.0], Soi(0)), ([5.0, 8.0, 5.0, 11.0, 9.0, 11.0], FONTE), ([4.5, 9.0, 4.5, 11.5, 11.0, 11.5], Laine(12))]);
+            if etat != 0 {
+                v.push(([5.0, 11.0, 5.0, 11.0, 11.3, 11.0], Soi(1)));
+            }
+        }
+        // Le paravent : trois feuilles de papier dans un cadre laque.
+        PARAVENT => v.extend([([0.0, 0.0, 6.5, 16.0, 1.0, 9.5], NOYER), ([0.0, 1.0, 7.5, 16.0, 15.0, 8.5], Soi(etat & 15)), ([0.0, 15.0, 7.0, 16.0, 16.0, 9.0], NOYER), ([0.0, 1.0, 7.0, 0.8, 15.0, 9.0], NOYER), ([15.2, 1.0, 7.0, 16.0, 15.0, 9.0], NOYER)]),
+        // Le jardin de poche : un plateau, la mousse, l'edelweiss, et l'arete de sa cloche de verre.
+        JARDIN_POCHE => v.extend([([3.0, 0.0, 3.0, 13.0, 2.0, 13.0], NOYER), ([4.0, 2.0, 4.0, 12.0, 3.5, 12.0], Bloc(blocks::HAIGOKE)), ([9.0, 3.5, 5.0, 11.0, 5.0, 7.0], GNEISS), ([4.0, 3.5, 8.0, 12.0, 10.0, 8.0], Soi(0)), ([8.0, 3.5, 4.0, 8.0, 10.0, 12.0], Soi(0)), ([3.5, 2.0, 3.5, 4.0, 12.0, 4.0], LAITON), ([12.0, 2.0, 3.5, 12.5, 12.0, 4.0], LAITON), ([3.5, 2.0, 12.0, 4.0, 12.0, 12.5], LAITON), ([12.0, 2.0, 12.0, 12.5, 12.0, 12.5], LAITON), ([3.5, 12.0, 3.5, 12.5, 12.6, 12.5], Soi(1)), ([7.0, 12.6, 7.0, 9.0, 14.0, 9.0], LAITON)]),
+        // Le planetaire : trois globes, un par pays, autour d'un soleil de laiton.
+        PLANETAIRE => v.extend([([3.0, 0.0, 3.0, 13.0, 2.0, 13.0], NOYER), ([2.0, 2.0, 2.0, 14.0, 3.0, 14.0], Soi(0)), ([7.5, 3.0, 7.5, 8.5, 9.0, 8.5], LAITON), ([6.0, 9.0, 6.0, 10.0, 13.0, 10.0], Soi(1)), ([1.0, 7.0, 7.6, 15.0, 7.6, 8.4], LAITON), ([7.6, 5.0, 1.0, 8.4, 5.6, 8.0], LAITON), ([0.0, 7.6, 6.5, 3.0, 10.6, 9.5], Laine(14)), ([13.0, 7.6, 6.5, 16.0, 10.6, 9.5], Bloc(BLOC_TURQUOISE)), ([6.5, 5.6, 0.0, 9.5, 8.6, 3.0], CATELLE)]),
+        // Le poste des trois mondes : un guichet, neuf cases, un cor de laiton pendu.
+        POSTE_MONDES => v.extend([([0.0, 0.0, 1.0, 16.0, 9.0, 15.0], NOYER), ([0.0, 9.0, 1.0, 16.0, 10.0, 16.0], CUIVRE), ([0.0, 10.0, 1.0, 16.0, 16.0, 8.0], Bois(w::ERABLE)), ([1.0, 10.5, 8.0, 15.0, 15.5, 8.4], Soi(0)), ([4.0, 1.0, 15.0, 12.0, 8.0, 15.4], Soi(1)), ([12.0, 10.0, 11.0, 14.0, 11.5, 14.0], LAITON)]),
+        VITRAIL_HEURES => v.extend([([0.0, 0.0, 6.0, 16.0, 1.0, 10.0], GNEISS), ([0.0, 1.0, 7.0, 16.0, 16.0, 9.0], Soi(etat & 7))]),
+        // Le banquet : une longue nappe, et ce qu'il en reste, de huit parts a rien.
+        BANQUET => {
+            pieds(&mut v, [1.0, 1.0, 15.0, 15.0], 11.0, 2.0, NOYER);
+            v.push(([0.0, 9.0, 0.0, 16.0, 13.2, 16.0], Laine(0)));
+            for k in 0..(8 - etat.min(8)) {
+                let (x, z) = (1.0 + (k % 4) as f32 * 3.6, if k < 4 { 2.0 } else { 9.5 });
+                let m = [Soi(0), Bloc(blocks::KABOCHA), Soi(1), Laine(1)][(k % 4) as usize];
+                v.extend([([x, 13.2, z, x + 3.0, 13.7, z + 4.0], Pierre(ishi::MARBRE_POLI)), ([x + 0.6, 13.7, z + 0.8, x + 2.4, 15.2, z + 3.2], m)]);
+            }
+        }
+        // Le tablier : trois planches de hickory, une corde de chaque cote.
+        TABLIER => v.extend([([0.0, 13.0, 0.0, 5.0, 14.5, 16.0], Bois(w::HICKORY)), ([5.5, 13.0, 0.0, 10.5, 14.5, 16.0], Bois(w::HICKORY)), ([11.0, 13.0, 0.0, 16.0, 14.5, 16.0], Bois(w::HICKORY)), ([0.0, 12.0, 0.0, 16.0, 13.0, 1.5], FONTE), ([0.0, 12.0, 14.5, 16.0, 13.0, 16.0], FONTE)]),
+        // La grande horloge de la manufacture : arretee, puis en marche.
+        GRANDE_HORLOGE => v.extend([([0.0, 0.0, 0.0, 16.0, 16.0, 13.0], NOYER), ([1.0, 1.0, 13.0, 15.0, 15.0, 14.0], Soi(etat & 1)), ([0.0, 0.0, 13.0, 16.0, 1.0, 15.0], LAITON), ([0.0, 15.0, 13.0, 16.0, 16.0, 15.0], LAITON), ([0.0, 1.0, 13.0, 1.0, 15.0, 15.0], LAITON), ([15.0, 1.0, 13.0, 16.0, 15.0, 15.0], LAITON)]),
         _ => return None,
     }
     Some(v)
@@ -132,8 +162,10 @@ pub fn mince(b: B) -> bool {
 /// Ce que montre un meuble a plusieurs etats : les parts d'une fondue (0 : vide), ce qu'on a racle, la pomme tombee.
 pub fn etat(b: B, m: u8) -> Option<u8> {
     match b {
-        CAQUELON | DEMI_MEULE => Some(m >> 2 & 7),
-        POTEAU_POMME => Some(m >> 2 & 1),
+        CAQUELON | DEMI_MEULE | TABLE_CAQUELON => Some(m >> 2 & 7),
+        POTEAU_POMME | GRANDE_HORLOGE => Some(m >> 2 & 1),
+        PARAVENT | BANQUET => Some(m >> 2 & 15),
+        VITRAIL_HEURES => Some(m >> 2 & 7),
         _ => None,
     }
 }
@@ -173,10 +205,14 @@ pub fn recettes(v: &mut Vec<Recipe>) {
     add(v, &["GIG", "PPP"], &[('G', blocks::STONE as Id), ('I', fer), ('P', p(w::NOYER))], BROYEUR as Id, 1);
     add(v, &["B B", "BBB", " I "], &[('B', blocks::BRICK as Id), ('I', fer)], CAQUELON as Id, 1);
     add_any(v, &[RACLER_MI_VIEUX, RACLER_MI_VIEUX, ANY_WOOD_SLAB], DEMI_MEULE as Id, 1);
-    add(v, &["PPP", "PWP", "PPP"], &[('P', p(w::NOYER)), ('W', items::WASHI)], TABLEAU_HEURES as Id, 1);
     add(v, &["IRI", " I "], &[('I', fer), ('R', ROUAGE)], PYLONE as Id, 1);
-    add_any(v, &[TABLE_FERME as Id, laine(13), items::WASHI], TABLE_JASS as Id, 1);
-    add(v, &["WWW", "WTW", "WWW"], &[('W', items::WASHI), ('T', blocks::TORCH as Id)], LAMPION as Id, 4);
+    // Le papier d'ici se fait de chiffons de lin ; celui du Japon va aussi.
+    add(v, &["FFF"], &[('F', FIBRE_LIN)], PAPIER_CHIFFON, 3);
+    for papier in [items::WASHI, PAPIER_CHIFFON] {
+        add(v, &["PPP", "PWP", "PPP"], &[('P', p(w::NOYER)), ('W', papier)], TABLEAU_HEURES as Id, 1);
+        add_any(v, &[TABLE_FERME as Id, laine(13), papier], TABLE_JASS as Id, 1);
+        add(v, &["WWW", "WTW", "WWW"], &[('W', papier), ('T', blocks::TORCH as Id)], LAMPION as Id, 4);
+    }
     add(v, &["A", "S", "S"], &[('A', items::APPLE), ('S', ANY_PLANKS)], POTEAU_POMME as Id, 1);
     add(v, &["I I", "PPP"], &[('I', fer), ('P', ANY_PLANKS)], RAMPE_HORNUSS as Id, 1);
     // Les cables, les transports, les jeux et le carnet.

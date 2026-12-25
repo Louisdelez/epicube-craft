@@ -4,7 +4,7 @@
 //!
 //! Le joueur porte lui-meme son corps : ces regles se calculent chez lui, et la descente reste fluide quel que soit le
 //! retard du reseau.
-use crate::apport::{LUGE, RAQUETTES, SKIS};
+use crate::apport::{LUGE, RAQUETTES, SKIS, SKIS_LAQUES};
 use crate::blocks::{B, SNOW_BLOCK, SNOW_LAYER};
 use crate::items::{Id, Slot, FEET};
 
@@ -28,7 +28,9 @@ pub fn profonde(b: B, m: u8) -> bool {
 pub fn pas(tenue: &[Slot], sous: B, m: u8) -> f32 {
     match aux_pieds(tenue) {
         Some(SKIS) if neige(sous) || crate::suisse::montagne::glace(sous) => 1.7,
-        Some(SKIS) => 0.45,
+        // Laques d'urushi, ils sont les plus rapides (X36).
+        Some(SKIS_LAQUES) if neige(sous) || crate::suisse::montagne::glace(sous) => 2.1,
+        Some(SKIS | SKIS_LAQUES) => 0.45,
         Some(RAQUETTES) if profonde(sous, m) => 1.0,
         Some(RAQUETTES) => 0.9,
         _ if profonde(sous, m) => 0.6,
@@ -38,8 +40,9 @@ pub fn pas(tenue: &[Slot], sous: B, m: u8) -> f32 {
 
 /// La glissance du sol : les skis glissent sur la neige comme sur la glace. Les crampons tiennent sur la glace.
 pub fn friction(sous: B, tenue: &[Slot]) -> f32 {
-    if aux_pieds(tenue) == Some(SKIS) && (neige(sous) || crate::suisse::montagne::glace(sous)) {
-        0.985
+    let skis = aux_pieds(tenue).filter(|x| matches!(*x, SKIS | SKIS_LAQUES));
+    if skis.is_some() && (neige(sous) || crate::suisse::montagne::glace(sous)) {
+        if skis == Some(SKIS_LAQUES) { 0.988 } else { 0.985 }
     } else {
         crate::suisse::montagne::friction(sous, tenue)
     }
@@ -58,7 +61,7 @@ pub fn luge(sous: B) -> Option<f64> {
 
 /// Ce qui se porte aux pieds.
 pub fn habit(id: Id) -> Option<(u8, f64)> {
-    matches!(id, RAQUETTES | SKIS).then_some((FEET, 1.0))
+    matches!(id, RAQUETTES | SKIS | SKIS_LAQUES).then_some((FEET, 1.0))
 }
 
 pub fn recettes(v: &mut Vec<crate::craft::Recipe>) {
@@ -95,5 +98,7 @@ mod tests {
         assert_eq!(friction(blocks::ICE, &chausse(crate::apport::CRAMPONS)), 0.6);
         assert!(luge(SNOW_LAYER).is_some() && luge(blocks::ICE) > luge(SNOW_LAYER) && luge(blocks::GRASS).is_none());
         assert_eq!(crate::items::wear_slot(SKIS), Some(FEET));
+        // M15 : laques, ils filent encore plus.
+        assert!(pas(&chausse(SKIS_LAQUES), SNOW_LAYER, 0) > pas(&chausse(SKIS), SNOW_LAYER, 0) && friction(SNOW_BLOCK, &chausse(SKIS_LAQUES)) > friction(SNOW_BLOCK, &chausse(SKIS)));
     }
 }

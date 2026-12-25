@@ -419,7 +419,7 @@ impl Server {
 
 /// Un poele ou une cheminee allumes.
 pub(crate) fn chauffe(b: blocks::B, m: u8) -> bool {
-    b == ap::POELE && m & shared::ro::LIT != 0
+    b == ap::POELE && m & shared::ro::LIT != 0 || b == ap::TABLE_CAQUELON
 }
 
 impl crate::tour::Tour<'_> {

@@ -55,6 +55,16 @@ pub(crate) fn jumeau(b: B) -> bool {
     matches!(b, ap::TELEGRAPHE_PORTAILS | ap::MALLE_JUMELLE)
 }
 
+/// Un bloc qui garde son numero une fois ramasse : les jumeaux, et la boite a secret avec ce qu'elle tient.
+pub(crate) fn numerote(b: B) -> bool {
+    jumeau(b) || b == ap::BOITE_SECRET
+}
+
+/// Un bloc dont les cases sont celles d'une paire.
+pub(crate) fn ouvre_une_paire(b: B) -> bool {
+    matches!(b, ap::MALLE_JUMELLE | ap::BOITE_SECRET | ap::POSTE_MONDES)
+}
+
 /// Un tick de montgolfiere : `keys`, les touches de qui la mene ; `vent`, la rose du moment.
 pub(crate) fn ballon(world: &World, m: &mut Mob, keys: Option<u8>, vent: [f32; 2]) {
     use shared::proto::steer::*;
@@ -93,7 +103,7 @@ pub(crate) fn ballon(world: &World, m: &mut Mob, keys: Option<u8>, vent: [f32; 2
 impl Server {
     // ------------------------------------------------------------------ les paires
 
-    fn nouvelle_paire(&mut self) -> u64 {
+    pub(crate) fn nouvelle_paire(&mut self) -> u64 {
         self.vie.paires += 1;
         self.vie.paires
     }
@@ -197,9 +207,14 @@ impl Server {
             }
             p => p,
         };
-        self.vie.malles.entry(paire).or_insert_with(|| vec![None; MALLE]).resize(MALLE, None);
-        self.open_window(id, Win::Jumelle(pos, paire));
+        self.ouvrir_la_paire(id, pos, paire, MALLE);
         true
+    }
+
+    /// Ouvre en `pos` les `n` cases de cette paire.
+    pub(crate) fn ouvrir_la_paire(&mut self, id: u32, pos: [i32; 3], paire: u64, n: usize) {
+        self.vie.malles.entry(paire).or_insert_with(|| vec![None; n]).resize(n, None);
+        self.open_window(id, Win::Jumelle(pos, paire));
     }
 
     // ------------------------------------------------------------------ les meubles
@@ -335,9 +350,10 @@ impl Server {
 
     // ------------------------------------------------------------------ les vehicules et la selle
 
-    /// La locomotive du Pacifique tire les huit wagons qui la suivent.
+    /// La locomotive du Pacifique et l'express des cimes tirent les huit wagons qui les suivent.
     pub(crate) fn tirer_les_wagons(&mut self) {
-        let locos: Vec<usize> = (0..self.mobs.len()).filter(|&i| self.mobs[i].kind == mk::LOCO_PACIFIQUE && self.mobs[i].hp > 0.0).collect();
+        let tire = |k| matches!(k, mk::LOCO_PACIFIQUE | mk::EXPRESS_CIMES);
+        let locos: Vec<usize> = (0..self.mobs.len()).filter(|&i| tire(self.mobs[i].kind) && self.mobs[i].hp > 0.0).collect();
         if locos.is_empty() {
             return;
         }
@@ -350,7 +366,7 @@ impl Server {
             for k in 0..WAGONS {
                 let p = self.mobs[devant].pos;
                 let suivant = (0..self.mobs.len())
-                    .filter(|&j| !pris.contains(&j) && j != l && mk::is_cart(self.mobs[j].kind) && self.mobs[j].kind != mk::LOCO_PACIFIQUE && self.mobs[j].hp > 0.0)
+                    .filter(|&j| !pris.contains(&j) && j != l && mk::is_cart(self.mobs[j].kind) && !tire(self.mobs[j].kind) && self.mobs[j].hp > 0.0)
                     .map(|j| (j, self.mobs[j].pos - p))
                     .filter(|(_, d)| d.length() < 2.8 && d.y.abs() < 1.6 && (k > 0 || d.dot(sens) < 0.2))
                     .min_by(|a, b| a.1.length().total_cmp(&b.1.length()));

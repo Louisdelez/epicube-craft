@@ -203,6 +203,8 @@ mod tests {
         trouve.extend(crate::suisse::cuisine::RECETTES.iter().map(|r| r.sort));
         // La raclette se racle a la demi-meule, le billet se prend au guichet, le reste recompense une quete (G14).
         trouve.extend([RACLETTE, BILLET_MONTAGNE, CHAUDRON_EMIGRANT, MONTRE_TRAITE]);
+        // Les cinq objets d'or se gagnent une fois par personne (M13).
+        trouve.extend([ARBALETE_TELL, ESCARBOUCLE, PIERRE_DRAGON, CORNE_ROLLIBOCK, CLEF_HORLOGER]);
         // La monnaie, que paient les habitants.
         trouve.insert(crate::suisse::NATION.monnaie);
         let sb = &crate::suisse::betes::BETES_DE_FERME;

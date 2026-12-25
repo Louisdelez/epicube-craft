@@ -640,6 +640,7 @@ impl Server {
         if let Some(e) = (st.id == items::AYASHI_JIRU).then(|| shared::ayashi::effect(st.art)).flatten() {
             self.give_effect(id, e);
         }
+        self.avale(id, st.id);
         // Le lait chasse tous les effets.
         if st.id == items::MILK_BUCKET {
             self.clear_effects(id, None);

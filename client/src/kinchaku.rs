@@ -87,6 +87,8 @@ pub fn weight(st: &Stack) -> u32 {
     if st.id == shared::apport::ATLAS {
         // L'atlas se compte en pages.
         (bag(st).len() as u32 * kc::CAPACITY).div_ceil(kc::CARTES as u32)
+    } else if st.id == shared::apport::SAC_GUIDE {
+        (bag(st).len() as u32 * kc::CAPACITY).div_ceil(kc::CASES_DU_GUIDE as u32)
     } else if kc::is(st.id) {
         inner_weight(st.art, 0)
     } else {
@@ -114,6 +116,8 @@ pub fn lines(st: &Stack, chosen: Option<usize>) -> Vec<String> {
     }
     if st.id == shared::apport::ATLAS {
         out.push(format!("  {}/{} cartes", list.len(), kc::CARTES));
+    } else if st.id == shared::apport::SAC_GUIDE {
+        out.push(format!("  {}/{} cases", list.len(), kc::CASES_DU_GUIDE));
     } else {
         out.push(format!("  {}/{}", weight(st), kc::CAPACITY));
     }

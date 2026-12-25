@@ -25,7 +25,7 @@ pub(crate) struct Faune {
     /// Son geste (`shared::usa::faune::geste`), ce que les joueurs en ont vu, et ce qu'il en reste en ticks.
     pub(crate) geste: i16,
     pub(super) vu: i16,
-    pub(super) reste: i32,
+    pub(crate) reste: i32,
     /// Avant de recommencer ce qu'elle fait de particulier.
     pub(crate) repos: i32,
     /// Le joueur qu'elle charge, et pour combien de ticks.
@@ -34,7 +34,7 @@ pub(crate) struct Faune {
     pub(super) chasse: Option<(u32, i32)>,
     pub(super) repue: i32,
     /// Ou va celle qui nage ou qui vole, et pour combien de ticks.
-    pub(super) but: Option<(Vec3, i32)>,
+    pub(crate) but: Option<(Vec3, i32)>,
     /// Les PV du tour d'avant.
     pub(super) vie: f64,
     /// Un chien a sa tache (voir `suisse_faune`) : tant que ce n'est pas nul, il ne suit pas son maitre.
@@ -42,13 +42,13 @@ pub(crate) struct Faune {
     pub(super) coup: i32,
     /// Ce que le raton a pris, et depuis quand.
     pub(crate) vol: Option<Stack>,
-    pub(super) garde: i32,
+    pub(crate) garde: i32,
     /// Sa derniere place, pour savoir si elle est coincee.
     pub(super) bloquee: i32,
     /// Les boss et l'automate (voir `boss_usa`) : ce qu'il fait, pour combien de ticks, et l'endroit qu'il garde.
-    pub(super) phase: u8,
-    pub(super) temps: i32,
-    pub(super) chez: Option<Vec3>,
+    pub(crate) phase: u8,
+    pub(crate) temps: i32,
+    pub(crate) chez: Option<Vec3>,
 }
 crate::coutures::suit!(Faune: but, chez);
 

@@ -6,6 +6,8 @@
 
 /// La plus longue portee.
 pub const PORTEE: f64 = 96.0;
+/// Celle d'une grande cabine (X47).
+pub const GRANDE_PORTEE: f64 = 160.0;
 /// Le bas d'un siege pend a cette distance sous le cable.
 pub const PENDANT: f64 = 2.6;
 /// L'ecart entre celui qui monte et celui qui descend, de chaque cote du cable.

@@ -18,7 +18,6 @@ const fn r(machine: crate::blocks::B, entre: Id, sort: Id, n: u8, temps: f64) ->
 /// Ce que font les machines de la cuisine suisse. Conche : c'est le plus long, comme en vrai.
 pub static RECETTES: &[Recette] = &[
     r(TORREFACTEUR, KAKAO_MAME, FEVES_TORREFIEES, 1, 10.0),
-    r(TORREFACTEUR, NOIX, NOIX_PECAN, 1, 8.0),
     r(BROYEUR, FEVES_TORREFIEES, PATE_CACAO, 1, 8.0),
     r(CONCHE, PATE_CACAO, CHOCOLAT_NOIR, 2, 60.0),
     // Le poele chauffe la piece, et cuit doucement.
@@ -76,6 +75,8 @@ pub fn elan(id: Id) -> Option<u32> {
     match id {
         CHOCOLAT_NOIR => Some(30 * 20),
         CHOCOLAT_LAIT => Some(45 * 20),
+        // Au the vert, l'elan tient deux minutes.
+        CHOCOLAT_THE => Some(120 * 20),
         _ => None,
     }
 }

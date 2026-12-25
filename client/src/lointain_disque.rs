@@ -13,7 +13,7 @@ use shared::gen::Seed;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::hash::{Hash, Hasher};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -136,9 +136,13 @@ impl DiskCache {
             let len = file.metadata().ok()?.len();
             let mut at = HEADER;
             let mut rec = [0u8; RECORD as usize];
+            let mut coupe = false;
+            // Par grands morceaux : une lecture par enregistrement (un millier par region) tenait le verrou des regions
+            // plusieurs secondes quand le disque etait occupe, et tous les fils du lointain l'attendaient.
+            let mut lu = BufReader::with_capacity(1 << 18, &mut file);
+            lu.seek(SeekFrom::Start(at)).ok()?;
             while at + RECORD <= len {
-                file.seek(SeekFrom::Start(at)).ok()?;
-                if file.read_exact(&mut rec).is_err() {
+                if lu.read_exact(&mut rec).is_err() {
                     break;
                 }
                 let x = i32::from_le_bytes(rec[0..4].try_into().ok()?);
@@ -146,11 +150,18 @@ impl DiskCache {
                 let n = u32::from_le_bytes(rec[8..12].try_into().ok()?);
                 if n > MAX_RECORD || at + RECORD + n as u64 > len {
                     // Un enregistrement coupe (le jeu s'est arrete pendant l'ecriture) : on reprend avant lui.
-                    file.set_len(at).ok()?;
+                    coupe = true;
                     break;
                 }
                 index.insert((x, z), (at + RECORD, n));
                 at += RECORD + n as u64;
+                if lu.seek_relative(n as i64).is_err() {
+                    break;
+                }
+            }
+            drop(lu);
+            if coupe {
+                file.set_len(at).ok()?;
             }
         }
         Some(Region { file, index })

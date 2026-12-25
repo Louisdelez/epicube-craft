@@ -20,7 +20,7 @@ pub fn brut(e: Espece, v: &mut Vec<Raw>) -> bool {
         NEZ_NOIR => mouton(v),
         SAINT_BERNARD => crate::betes_suisse_faune::saint_bernard(v),
         BOUVIER => crate::betes_suisse_faune::bouvier(v),
-        _ => return crate::betes_suisse_nuits::brut(e, v) || crate::betes_suisse_faune::brut(e, v),
+        _ => return crate::betes_suisse_nuits::brut(e, v) || crate::betes_suisse_legendes::brut(e, v) || crate::betes_suisse_faune::brut(e, v),
     }
     true
 }
@@ -129,7 +129,7 @@ pub const LAINE: u32 = 0xEEE8DA;
 
 /// Ce qui luit dans le noir.
 pub fn luit(e: Espece) -> bool {
-    crate::betes_suisse_nuits::luit(e)
+    crate::betes_suisse_nuits::luit(e) || crate::betes_suisse_legendes::luit(e)
 }
 
 #[cfg(test)]

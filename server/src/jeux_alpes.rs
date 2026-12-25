@@ -1009,8 +1009,8 @@ impl Server {
         }
         let tick = self.tick;
         let glissent: Vec<(u32, Vec3, bool)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).filter_map(|(id, c)| {
-            let luge = c.riding.is_some_and(|r| self.mobs.iter().any(|m| m.id == r && m.kind == mk::LUGE));
-            (luge || shared::suisse::ski::aux_pieds(&c.armor) == Some(ap::SKIS)).then(|| (*id, Vec3::from(c.pos), luge))
+            let luge = c.riding.is_some_and(|r| self.mobs.iter().any(|m| m.id == r && matches!(m.kind, mk::LUGE | mk::BOB)));
+            (luge || matches!(shared::suisse::ski::aux_pieds(&c.armor), Some(ap::SKIS | ap::SKIS_LAQUES))).then(|| (*id, Vec3::from(c.pos), luge))
         }).collect();
         for (id, p, luge) in glissent {
             let Some((q, coul)) = self.poteau(p) else { continue };

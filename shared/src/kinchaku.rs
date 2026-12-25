@@ -13,7 +13,7 @@
 //! - brule ou detruit au sol, il repand son contenu.
 //! Le serveur garde les contenus sous leur cle (la parure `art` de la bourse, 0 : vide) ; ils ne changent jamais
 //! sous une cle, une bourse qui change prend une autre cle.
-use crate::apport::ATLAS;
+use crate::apport::{ATLAS, SAC_GUIDE};
 use crate::items::{self, Id, Stack};
 
 /// La bourse nue, puis les seize teintes dans l'ordre des couleurs (`dyes`).
@@ -25,13 +25,35 @@ pub const CAPACITY: u32 = 64;
 /// Ce que pese une bourse vide dans une bourse.
 pub const BAG_WEIGHT: u32 = 4;
 
-/// Une bourse, nue ou teinte, ou l'atlas, qui range des cartes comme une bourse ses objets.
+/// Une bourse, nue ou teinte, l'atlas, qui range des cartes comme une bourse ses objets, ou le sac de guide.
 pub fn is(id: Id) -> bool {
-    (KINCHAKU..END).contains(&id) || id == ATLAS
+    (KINCHAKU..END).contains(&id) || matches!(id, ATLAS | SAC_GUIDE)
 }
 
 /// Les cartes que range l'atlas.
 pub const CARTES: usize = 27;
+
+/// Les piles entieres que porte le sac de guide.
+pub const CASES_DU_GUIDE: usize = 18;
+
+/// Range `st` dans un sac a cases : les piles pareilles se completent, puis une case neuve. Un sac n'entre pas dans un autre.
+fn par_cases(list: &mut Vec<Stack>, st: &mut Stack) -> u8 {
+    if !fits(st) || is(st.id) {
+        return 0;
+    }
+    let (avant, plein) = (st.n, items::max_stack(st.id).max(1));
+    let pareil = *st;
+    for s in list.iter_mut().filter(|s| items::same(s, &pareil)) {
+        let n = st.n.min(plein.saturating_sub(s.n));
+        s.n += n;
+        st.n -= n;
+    }
+    if st.n > 0 && list.len() < CASES_DU_GUIDE {
+        list.insert(0, *st);
+        st.n = 0;
+    }
+    avant - st.n
+}
 
 /// Sa couleur (None : nue).
 pub fn color(id: Id) -> Option<u8> {
@@ -90,6 +112,9 @@ pub fn insert(list: &mut Vec<Stack>, st: &mut Stack, inner: &dyn Fn(u64) -> u32)
 /// Range `st` dans le contenu de `sac` : l'atlas ne prend que les ezu dessines, vingt-sept au plus, un par page ; la
 /// bourse, tout ce qui y tient.
 pub fn range(sac: Id, list: &mut Vec<Stack>, st: &mut Stack, inner: &dyn Fn(u64) -> u32) -> u8 {
+    if sac == SAC_GUIDE {
+        return par_cases(list, st);
+    }
     if sac != ATLAS {
         return insert(list, st, inner);
     }

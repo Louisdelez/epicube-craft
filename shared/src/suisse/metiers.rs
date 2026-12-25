@@ -113,8 +113,9 @@ fn boulanger(n: u8) -> Vec<Deal> {
     match n {
         1 => vec![d(Buy(WHEAT as Id, 24), 16, 2), d(Sell(1, PAIN_SEIGLE, 1), 16, 1), d(Sell(1, GRAINS_SEIGLE, 6), 12, 1)],
         2 => vec![d(Sell(1, TRESSE, 1), 12, 5), d(Buy(EGG, 20), 12, 10), d(Sell(1, GRAINS_EPEAUTRE, 6), 12, 5)],
-        3 => vec![d(Sell(1, BISCOME, 2), 12, 10), d(Sell(1, GRAINS_ORGE, 6), 12, 10)],
-        4 => vec![d(Sell(2, TRESSE, 2), 12, 15)],
+        3 => vec![d(Sell(1, BISCOME, 2), 12, 10), d(Sell(1, GRAINS_ORGE, 6), 12, 10), d(Sell(2, HACHIMITSU, 1), 12, 10)],
+        // Le mais passe le col deja moulu : la polenta se cuit donc sans aller en Amerique.
+        4 => vec![d(Sell(2, TRESSE, 2), 12, 15), d(Sell(1, SEMOULE, 3), 12, 15)],
         _ => vec![d(Sell(3, PAIN_SEIGLE, 2), 12, 30)],
     }
 }
@@ -167,6 +168,7 @@ fn hotelier(n: u8) -> Vec<Deal> {
         2 => vec![d(Sell(2, LIT as Id, 1), 6, 5), d(Sell(1, TRESSE, 1), 12, 5)],
         3 => vec![d(Sell(3, LAMPE_PETROLE as Id, 1), 12, 10), d(Sell(1, GRAINES_CHOU, 4), 12, 10), d(Sell(1, GRAINES_POIREAU, 4), 12, 10)],
         4 => vec![d(Sell(4, BILLET, 1), 12, 15), d(Sell(1, OIGNON, 4), 12, 15), d(Sell(1, GRAINES_BETTERAVE, 4), 12, 15)],
-        _ => vec![d(Sell(6, HORLOGE_HAUTE as Id, 1), 6, 30)],
+        // Le riz, lui, n'arrive que cuisine.
+        _ => vec![d(Sell(6, HORLOGE_HAUTE as Id, 1), 6, 30), d(Sell(2, RISOTTO_SAFRAN, 1), 12, 30)],
     }
 }

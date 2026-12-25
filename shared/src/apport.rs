@@ -414,6 +414,16 @@ pub static NEUFS: &[Neuf] = &[
     suisse(Neuf { lumiere: 14, durete: 0.2, outil: T_AUCUN, ..meuble("lampion", "Lampion de papier", 1) }),
     suisse(meuble("poteau_a_la_pomme", "Poteau à la pomme", 1)),
     suisse(meuble("rampe_de_hornuss", "Rampe de hornuss", 0)),
+    // Etape 5 : les objets a deux et trois pays (M15), les donjons (G16).
+    suisse(Neuf { lumiere: 5, ..meuble("table_a_caquelon", "Table à caquelon", 2) }),
+    suisse(meuble("paravent_grave", "Paravent gravé", 16)),
+    suisse(Neuf { lumiere: 4, durete: 0.4, outil: T_AUCUN, ..meuble("jardin_de_poche", "Jardin de poche", 2) }),
+    suisse(Neuf { lumiere: 9, ..fer("planetaire", "Planétaire", 2) }),
+    suisse(meuble("poste_des_trois_mondes", "Poste des trois mondes", 2)),
+    suisse(Neuf { lumiere: 10, durete: 0.8, outil: T_AUCUN, ..meuble("vitrail_des_heures", "Vitrail des heures", 8) }),
+    suisse(meuble("banquet_des_trois_tables", "Banquet des trois tables", 2)),
+    suisse(meuble("tablier_suspendu", "Tablier de pont suspendu", 1)),
+    suisse(fer("grande_horloge", "Grande horloge de manufacture", 2)),
 ];
 
 /// Un bloc de la Suisse.
@@ -466,6 +476,8 @@ suite! { PALMIER + 1; POELE CATELLES BANC_COIN BERCEAU VOLET GERANIUMS BASSIN_TR
     LUSTRE BALCON_FER VITRAIL_ALPESTRE BITTE VOIE_TRAM MAT_TRAM MIROIR FAUTEUIL_VELOURS GUERIDON TELESCOPE BAGAGES
     TORREFACTEUR BROYEUR CAQUELON DEMI_MEULE
     TABLEAU_HEURES PYLONE TABLE_JASS LAMPION POTEAU_POMME RAMPE_HORNUSS }
+// Etape 5, legendes et liens.
+suite! { RAMPE_HORNUSS + 1; TABLE_CAQUELON PARAVENT JARDIN_POCHE PLANETAIRE POSTE_MONDES VITRAIL_HEURES BANQUET TABLIER GRANDE_HORLOGE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -842,6 +854,24 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     suisse_o(Objet { pile: 1, ..objet("carnet_de_suisse", "Carnet de Suisse") }),
     suisse_o(Objet { pile: 1, ..objet("chaudron_de_l_emigrant", "Chaudron de l'émigrant") }),
     suisse_o(Objet { pile: 1, ..objet("montre_du_traite", "Montre du traité") }),
+    // Etape 5 : les cinq objets de legende (M13)...
+    suisse_o(arme("arbalete_de_tell", "Arbalète de Tell", 0, 3.0, 1.6)),
+    suisse_o(Objet { pile: 1, ..objet("escarboucle", "Escarboucle de la vouivre") }),
+    suisse_o(Objet { pile: 1, ..objet("pierre_du_dragon", "Pierre du dragon") }),
+    suisse_o(Objet { pile: 1, ..objet("corne_du_rollibock", "Corne du Rollibock") }),
+    suisse_o(Objet { pile: 1, ..objet("clef_de_l_horloger", "Clef de l'horloger") }),
+    // ... et ceux que l'on fait avec deux ou trois pays (M15).
+    suisse_o(Objet { pile: 1, ..objet("servante_a_the", "Servante à thé") }),
+    suisse_o(Objet { pile: 1, usure: 600, ..objet("skis_laques", "Skis laqués") }),
+    suisse_o(mets("chocolat_au_the_vert", "Chocolat au thé vert", 4.0, 2.4)),
+    suisse_o(Objet { pile: 1, ..objet("bob_a_quatre", "Bob à quatre") }),
+    suisse_o(Objet { pile: 1, ..objet("grande_cabine", "Grande cabine") }),
+    suisse_o(Objet { pile: 1, ..objet("pont_suspendu", "Pont suspendu") }),
+    suisse_o(Objet { pile: 1, ..objet("accordeon_des_deux_rives", "Accordéon des deux rives") }),
+    suisse_o(mets("tablette_aux_pacanes", "Tablette aux pacanes", 5.0, 6.0)),
+    suisse_o(Objet { pile: 16, ..mets("chocolat_chaud_a_l_erable", "Chocolat chaud à l'érable", 5.0, 4.8) }),
+    suisse_o(Objet { pile: 1, ..objet("express_des_cimes", "Express des cimes") }),
+    suisse_o(Objet { pile: 16, ..objet("bouquet_final", "Bouquet final") }),
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -887,6 +917,9 @@ suite! { SONNAILLE + 1;
     POLENTA BRASATO PAIN_CHATAIGNES MINESTRONE TOURTE_PAIN PAIN_ANIS SOUPE_AOUT GATEAU_ROIS PELERINE_LODEN BREDZON
     SOULIERS_CLOUTES BONNET_NEZ_NOIR GANTS_GUIDE CABLE BILLET_MONTAGNE COR_POSTILLON PALET PLANCHETTE PIERRE_BERGER
     PIERRE_CURLING CARNET_SUISSE CHAUDRON_EMIGRANT MONTRE_TRAITE }
+// Etape 5, legendes et liens.
+suite! { MONTRE_TRAITE + 1; ARBALETE_TELL ESCARBOUCLE PIERRE_DRAGON CORNE_ROLLIBOCK CLEF_HORLOGER
+    SERVANTE_THE SKIS_LAQUES CHOCOLAT_THE BOB GRANDE_CABINE PONT_SUSPENDU ACCORDEON TABLETTE_PACANES CHOCOLAT_ERABLE EXPRESS_CIMES BOUQUET_FINAL }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -1205,9 +1238,9 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, RAMPE_HORNUSS + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, GRANDE_HORLOGE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, MONTRE_TRAITE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, BOUQUET_FINAL + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());

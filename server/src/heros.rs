@@ -15,7 +15,7 @@ const TORNADE_PORTEE: f64 = 70.0;
 const VERGER: i32 = 6;
 
 /// Les objets de legende, et la quete des contes qui donne chacun (le marteau et le fer viennent d'un combat).
-pub(crate) const DES_CONTES: [(u8, shared::items::Id); 3] = [(1, ap::HACHE_BUNYAN), (2, ap::BESACE_JOHNNY), (3, ap::LASSO_PECOS)];
+pub(crate) const DES_CONTES: [(u8, shared::items::Id); 4] = [(1, ap::HACHE_BUNYAN), (2, ap::BESACE_JOHNNY), (3, ap::LASSO_PECOS), (crate::contes::POMME, ap::ARBALETE_TELL)];
 
 impl Server {
     /// Qui a deja fini un conte recoit son objet de legende, meme s'il l'a fini avant qu'il existe.

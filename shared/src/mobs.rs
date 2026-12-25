@@ -371,6 +371,11 @@ pub const POSTALE: Espece = 240;
 pub const TELESIEGE: Espece = 241;
 pub const CABINE: Espece = 242;
 pub const CREMAILLERE: Espece = 243;
+/// Ceux des croises de la Suisse (lot M15) : le bob a quatre places, l'Express des cimes qui tire huit wagons meme
+/// dans la pente, la grande cabine d'un cable de 160 blocs.
+pub const BOB: Espece = 244;
+pub const EXPRESS_CIMES: Espece = 245;
+pub const GRANDE_CABINE: Espece = 246;
 /// G17 : les entites techniques (voir `kazari`).
 pub const SHIRUSHI: Espece = crate::kazari::SHIRUSHI;
 pub const SAWARI: Espece = crate::kazari::SAWARI;
@@ -635,6 +640,9 @@ pub fn sheet(kind: Espece) -> Sheet {
         SHIRUSHI..=KAZARI_MOJI | KAKEJIKU_E..=HOTARU_E => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.0, 0.0)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT | CANOE | CANOE_LAQUE | LUGE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
+        BOB => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.7)),
+        EXPRESS_CIMES => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 1.3)),
+        GRANDE_CABINE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (1.1, 2.4)),
         CHARIOT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.95, 1.4)),
         MONTGOLFIERE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.8, 1.2)),
         WAGON_SALON | LOCO_PACIFIQUE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 1.2)),
@@ -1202,27 +1210,27 @@ pub fn model_of(kind: Espece, state: i16) -> Espece {
 
 /// Un chariot : il roule sur les rails.
 pub fn is_cart(kind: Espece) -> bool {
-    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA | NOROI_GURUMA | WAGON_SALON | LOCO_PACIFIQUE)
+    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA | NOROI_GURUMA | WAGON_SALON | LOCO_PACIFIQUE | EXPRESS_CIMES)
 }
 
 /// Une barque : elle flotte.
 pub fn is_boat(kind: Espece) -> bool {
-    matches!(kind, BOAT | CHEST_BOAT | CANOE | CANOE_LAQUE | LUGE)
+    matches!(kind, BOAT | CHEST_BOAT | CANOE | CANOE_LAQUE | LUGE | BOB)
 }
 
 /// Une locomotive que l'on charge de charbon.
 pub fn a_vapeur(kind: Espece) -> bool {
-    matches!(kind, FURNACE_CART | LOCO_PACIFIQUE)
+    matches!(kind, FURNACE_CART | LOCO_PACIFIQUE | EXPRESS_CIMES)
 }
 
 /// Un vehicule qui suit sa ligne tout seul : le bateau a aubes, le train. Rien ne le casse, personne ne le conduit.
 pub fn a_horaire(kind: Espece) -> bool {
-    matches!(kind, VAPEUR | LOCOMOTIVE | VOITURE | POSTALE | TELESIEGE | CABINE | CREMAILLERE)
+    matches!(kind, VAPEUR | LOCOMOTIVE | VOITURE | POSTALE | TELESIEGE | CABINE | CREMAILLERE | GRANDE_CABINE)
 }
 
 /// Un vehicule d'Amerique ou de Suisse : il a son modele a lui.
 pub fn d_amerique(kind: Espece) -> bool {
-    (CANOE..=CREMAILLERE).contains(&kind)
+    (CANOE..=GRANDE_CABINE).contains(&kind)
 }
 
 /// A quelle distance on monte dans un vehicule : le bateau a aubes est grand.
@@ -1259,8 +1267,8 @@ pub fn siege_en_pente(kind: Espece, etat: i16, off: [f64; 3], yaw: f64) -> [f64;
 pub fn seats(kind: Espece) -> usize {
     match kind {
         BOAT | CANOE | CANOE_LAQUE | LUGE | MONTGOLFIERE | CHARIOT | LOCOMOTIVE | TELESIEGE | CREMAILLERE => 2,
-        WAGON_SALON => 4,
-        VAPEUR | CABINE => 8,
+        WAGON_SALON | BOB => 4,
+        VAPEUR | CABINE | GRANDE_CABINE => 8,
         VOITURE | POSTALE => 6,
         RAKUDA | MIIRA_RAKUDA => 2,
         ITTAN_MOMEN => crate::momen::SEATS,
@@ -1344,6 +1352,8 @@ pub fn vehicle_item(kind: Espece) -> Option<Id> {
         WAGON_SALON => crate::apport::WAGON_SALON,
         LOCO_PACIFIQUE => crate::apport::LOCO_PACIFIQUE,
         LUGE => crate::apport::LUGE,
+        BOB => crate::apport::BOB,
+        EXPRESS_CIMES => crate::apport::EXPRESS_CIMES,
         _ => return None,
     })
 }
@@ -1354,7 +1364,7 @@ pub fn vehicle_of_item(id: Id) -> Option<Espece> {
     if let Some((_, chest)) = items::fune_of(id) {
         return Some(if chest { CHEST_BOAT } else { BOAT });
     }
-    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, GURUMA, BOAT, CHEST_BOAT, CANOE, CHARIOT, MONTGOLFIERE, CANOE_LAQUE, WAGON_SALON, LOCO_PACIFIQUE, LUGE].into_iter().find(|k| vehicle_item(*k) == Some(id))
+    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, GURUMA, BOAT, CHEST_BOAT, CANOE, CHARIOT, MONTGOLFIERE, CANOE_LAQUE, WAGON_SALON, LOCO_PACIFIQUE, LUGE, BOB, EXPRESS_CIMES].into_iter().find(|k| vehicle_item(*k) == Some(id))
 }
 
 /// Ou s'assied le passager numero `k` (sur `n`) d'un vehicule tourne vers `yaw`, par rapport au vehicule (ses
@@ -1377,6 +1387,11 @@ pub fn seat_offset(kind: Espece, yaw: f64, k: usize, n: usize, player: bool, ani
             let f = if n > 1 { if k == 0 { 0.45 } else { -0.75 } } else { -0.15 };
             [yaw.sin() * f, if player { -0.35 } else { 0.1875 }, yaw.cos() * f]
         }
+        // Le bob : quatre a la file, bien serres.
+        BOB => {
+            let f = 0.95 - k as f64 * 0.62;
+            [yaw.sin() * f, if player { -0.35 } else { 0.1875 }, yaw.cos() * f]
+        }
         // La nacelle : cote a cote, debout presque ; le wagon-salon : deux rangs de deux fauteuils, face a la voie.
         MONTGOLFIERE => {
             let c = if n > 1 { if k == 0 { 0.32 } else { -0.32 } } else { 0.0 };
@@ -1388,7 +1403,7 @@ pub fn seat_offset(kind: Espece, yaw: f64, k: usize, n: usize, player: bool, ani
         }
         // Le banc du chariot, les bancs du pont du bateau, la cabine et les banquettes du train : (cote, hauteur,
         // avant), le joueur assis s'enfonce de 0,6.
-        CHARIOT | VAPEUR | LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE | TELESIEGE | CABINE => {
+        CHARIOT | VAPEUR | LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE | TELESIEGE | CABINE | GRANDE_CABINE => {
             let cote = if k % 2 == 0 { 1.0 } else { -1.0 };
             let (c, y, f) = match kind {
                 CHARIOT => (0.36 * cote, 0.72, 1.12),
@@ -1399,7 +1414,7 @@ pub fn seat_offset(kind: Espece, yaw: f64, k: usize, n: usize, player: bool, ani
                 POSTALE if k < 4 => (0.38 * cote, 0.72, 0.35 - (k / 2) as f64 * 0.95),
                 POSTALE => (0.38 * cote, 2.02, -0.1),
                 TELESIEGE => (0.36 * cote, -0.05, 0.05),
-                CABINE => (0.5 * cote, 0.0, 1.0 - (k / 2) as f64 * 0.66),
+                CABINE | GRANDE_CABINE => (0.5 * cote, 0.0, 1.0 - (k / 2) as f64 * 0.66),
                 _ => (0.44 * cote, 0.82, 1.5 - (k / 2) as f64 * 1.5),
             };
             [yaw.sin() * f + yaw.cos() * c, y, yaw.cos() * f - yaw.sin() * c]

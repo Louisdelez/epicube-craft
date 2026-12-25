@@ -21,6 +21,7 @@ pub mod meubles;
 pub mod habits;
 pub mod haltes;
 pub mod cuisine;
+pub mod donjons;
 pub mod langues;
 pub mod airs;
 pub mod carnet;
@@ -102,7 +103,7 @@ pub const NATION: Nation = Nation {
     // Les betes de ferme et les chiens (B4, B6), les creatures de la nuit (B11) et les betes sauvages (B7 a B10),
     // chacune dans sa tranche ; le fromage et les champs
     // ont leurs recettes (M5, B1), l'horlogerie (M6) et la montagne (M8) aussi.
-    betes: &[(betes::NUITS_DEBUT, betes::NUITS), (betes::FERME, betes::BETES_DE_FERME), (faune::FAUNE, faune::SAUVAGES)],
+    betes: &[(betes::NUITS_DEBUT, betes::NUITS), (betes::FERME, betes::BETES_DE_FERME), (faune::FAUNE, faune::SAUVAGES), (betes::LEGENDES_DEBUT, betes::LEGENDES), (betes::AIDES_DEBUT, betes::AIDES)],
     ferme: Some(&betes::FERME_SUISSE),
     cuit: |id| fromage::cuit(id).or_else(|| vergers::cuit(id)),
     ciel: Some(&crate::ciel::Ciel { temps: ciel::temps, tornades: ciel::tornades, geyser: ciel::geyser, teintes: &ciel::TEINTES, avalanches: true }),
@@ -115,10 +116,10 @@ pub const NATION: Nation = Nation {
     ..VIERGE
 };
 
-/// Les lieux que `/sagasu` trouve ici : les villages, les merveilles, les grottes.
+/// Les lieux que `/sagasu` trouve ici : les villages, les petits lieux, les donjons, les merveilles, les grottes.
 fn lieux() -> Vec<String> {
     let villes = villages::SORTES.iter().map(|s| s.mot().to_string());
-    villes.chain(haltes::HALTES.iter().map(|h| h.mot.to_string())).chain(merveilles::SORTES.iter().map(|m| m.mot().to_string())).chain(grottes::SORTES.iter().map(|g| g.mot().to_string())).collect()
+    villes.chain(haltes::HALTES.iter().map(|h| h.mot.to_string())).chain(donjons::DONJONS.iter().map(|d| d.mot.to_string())).chain(merveilles::SORTES.iter().map(|m| m.mot().to_string())).chain(grottes::SORTES.iter().map(|g| g.mot().to_string())).collect()
 }
 
 fn chercher(seed: Seed, mot: &str, x: i32, z: i32) -> Option<(&'static str, Option<[i32; 3]>)> {
@@ -127,6 +128,9 @@ fn chercher(seed: Seed, mot: &str, x: i32, z: i32) -> Option<(&'static str, Opti
     }
     if let Some(g) = grottes::SORTES.into_iter().find(|g| g.mot() == mot) {
         return Some((g.nom(), grottes::chercher(seed, g, x, z, 6400)));
+    }
+    if let Some(d) = donjons::DONJONS.iter().find(|d| d.mot == mot) {
+        return Some((d.sorte.nom, donjons::chercher(seed, mot, x, z, 12_800)));
     }
     if let Some(h) = haltes::HALTES.iter().find(|h| h.mot == mot) {
         return Some((h.sorte.nom, haltes::chercher(seed, mot, x, z, 6400)));
@@ -373,15 +377,18 @@ fn recettes(v: &mut Vec<crate::craft::Recipe>) {
     add(v, &["II", "PP"], &[('I', IRON_INGOT), ('P', p(TILLEUL))], ETABLI_GOUGES as Id, 1);
     add(v, &["SSS", "PPP"], &[('S', STRING), ('P', p(CERISIER))], METIER_BRODER as Id, 1);
     add(v, &["LL", "SS"], &[('L', crate::woods::log(SAPIN_BLANC) as Id), ('S', STICK)], CHEVALET as Id, 1);
-    add(v, &["WWW", "PPP"], &[('W', WASHI), ('P', p(FRENE))], POSTE_GUICHET as Id, 1);
     add(v, &["BB", "PP"], &[('B', BOOK), ('P', p(HETRE))], RECEPTION as Id, 1);
     add_any(v, &[WHEAT as Id, WHEAT as Id, EGG, MILK_BUCKET], TRESSE, 2);
     add_any(v, &[WHEAT as Id, crate::items::KAKAO_MAME, HACHIMITSU], BISCOME, 2);
     add_any(v, &[CRISTAL_ROCHE, CRISTAL_ROCHE], LENTILLE, 1);
     add_any(v, &[STRING, STRING, STRING], DENTELLE, 1);
     add_any(v, &[crate::woods::planks(crate::woods::AROLE) as Id, crate::dyes::dye(14)], MASQUE_FETE, 1);
-    add_any(v, &[WASHI, STRING], COLIS, 1);
-    add_any(v, &[WASHI, CRISTAL_ROCHE, INK_SAC], CARTE_COLS, 1);
+    // Le papier de lin d'ici vaut le washi.
+    for papier in [WASHI, PAPIER_CHIFFON] {
+        add(v, &["WWW", "PPP"], &[('W', papier), ('P', p(FRENE))], POSTE_GUICHET as Id, 1);
+        add_any(v, &[papier, STRING], COLIS, 1);
+        add_any(v, &[papier, CRISTAL_ROCHE, INK_SAC], CARTE_COLS, 1);
+    }
 }
 
 /// Pose sur ce chunk ce qui lui revient de l'arbre au pied en (`x`, `z`).

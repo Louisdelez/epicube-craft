@@ -74,6 +74,13 @@ fn plat(a: Vec3, b: Vec3) -> f64 {
 }
 
 impl Server {
+    /// Le servan content a soigne l'etable : les betes d'alentour sont nourries pour un jour (voir `suisse_legendes`).
+    pub(crate) fn nourrir_autour(&mut self, p: Vec3, r: f64) {
+        let jusqu = self.tick + foin::JOUR;
+        let ids: Vec<u32> = self.mobs.iter().filter(|m| shared::suisse::betes::de_la_ferme(m.skin) && m.pos.distance(p) < r).map(|m| m.id).collect();
+        self.alpage.nourries.extend(ids.into_iter().map(|id| (id, jusqu)));
+    }
+
     // ------------------------------------------------------------ les champs (B2)
 
     /// Un bisse en eau arrose-t-il la terre labouree en `p` ?

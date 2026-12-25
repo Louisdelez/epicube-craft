@@ -487,15 +487,29 @@ fn geste_usa(pitch: u8) -> Option<&'static str> {
     Some(nom).filter(|n| audio::has(n))
 }
 
-/// La voix a elle d'une bete d'Amerique, si elle est generee : `usa_<mot>_<cri, blesse, mort>`.
-fn voix_usa(e: shared::mobs::Espece, quoi: &str) -> Option<String> {
-    let mot = shared::betes::fiche(e)?.mot;
-    Some(format!("usa_{mot}_{quoi}")).filter(|n| audio::has(n))
+/// La voix a elle d'une bete de pays, si elle est generee : `<pays>_<mot>_<cri, blesse, mort>`, comme
+/// `usa_bison_cri` ou `suisse_vouivre_mort` (voir `docs/sons-usa.md` et `docs/sons-suisse.md`).
+fn voix_du_pays(e: shared::mobs::Espece, quoi: &str) -> Option<String> {
+    let (mot, pays) = (shared::betes::fiche(e)?.mot, shared::betes::nation(e)?.mot);
+    Some(format!("{pays}_{mot}_{quoi}")).filter(|n| audio::has(n))
+}
+
+/// La cloche au cou d'une bete des alpages : grave pour une vache, claire pour une chevre ou un mouton.
+fn cloche(e: shared::mobs::Espece, at: Vec3) {
+    use shared::suisse::betes::*;
+    let (nom, ton) = match e {
+        VACHE_BRUNE | VACHE_TACHETEE | VACHE_D_HERENS => ("suisse_cloche_grave", 0.55),
+        CHEVRE_COL_NOIR | NEZ_NOIR => ("suisse_cloche_aigue", 1.1),
+        _ => return,
+    };
+    let (nom, ton) = if audio::has(nom) { (nom, 1.0) } else if let Some(n) = mc("block.note_block.cow_bell") { (n, ton) } else { return };
+    audio::play_tuned(nom, Some(at), 0.5, ton, 40.0);
 }
 
 /// La voix et les pas d'une espece : ceux de quelle creature du jeu, et a quelle hauteur (0 : elle se tait).
 fn comme(e: shared::mobs::Espece) -> (shared::mobs::Espece, f32) {
     use shared::planete::faune as mo;
+    use shared::suisse::{betes as sb, faune as sf};
     use shared::usa::betes::*;
     match e {
         ANTILOPE => (mk::YAGI, 1.2),
@@ -529,6 +543,32 @@ fn comme(e: shared::mobs::Espece) -> (shared::mobs::Espece, f32) {
         CAVALIER => (mk::UMA, 0.7),
         DIABLE_JERSEY => (mk::YAGI, 0.6),
         SNALLYGASTER => (mk::MEJIRO, 0.4),
+        // Celles de la Suisse, de meme (voir `docs/sons-suisse.md`).
+        sb::VOUIVRE => (mk::KOMORI, 0.45),
+        sb::BASILIC => (mk::CHICKEN, 0.55),
+        sb::DAHU => (mk::KAMOSHIKA, 1.1),
+        sb::ROLLIBOCK => (mk::YAGI, 0.35),
+        sb::DRAGON_DU_PILATE => (mk::HIGUMA, 0.45),
+        sb::AUTOMATE_HORLOGER => (mk::NIO, 0.9),
+        sb::CREATURE_DU_GLACIER => (mk::HIGUMA, 0.6),
+        sb::DIABLE_DU_PONT | sb::NAIN | sb::SERVAN | sb::PROCESSION | sb::SERVANTE => (mk::USAGI, 0.0),
+        // Sa faune : sans ces lignes, l'ours et l'ecureuil meugleraient.
+        sf::MARMOTTE => (mk::MEJIRO, 1.5),
+        sf::HERMINE | sf::ECUREUIL => (mk::USAGI, 1.3),
+        sf::AIGLE_ROYAL => (mk::MEJIRO, 0.6),
+        sf::GYPAETE => (mk::MEJIRO, 0.5),
+        sf::CERF_ELAPHE => (mk::COW, 1.1),
+        sf::CHEVREUIL => (mk::KITSUNE, 0.8),
+        sf::LYNX => (mk::YAMANEKO, 0.8),
+        sf::OURS_BRUN => (mk::HIGUMA, 0.95),
+        sf::BLAIREAU => (mk::PIG, 1.3),
+        sf::GRAND_TETRAS => (mk::CHICKEN, 0.7),
+        sf::CASSENOIX => (mk::CHICKEN, 1.3),
+        sf::SANGLIER => (mk::PIG, 0.75),
+        sf::CYGNE => (mk::CHICKEN, 0.6),
+        sf::GREBE => (mk::CHICKEN, 0.85),
+        sf::CIGOGNE => (mk::CHICKEN, 0.8),
+        sf::SALAMANDRE | sf::APOLLON | sf::ECREVISSE | sf::VIPERE => (mk::USAGI, 0.0),
         BIGFOOT => (mk::HIGUMA, 0.75),
         AUTOMATE | MARTEAU_VAPEUR => (mk::NIO, 0.7),
         HOMME_PAPILLON => (mk::USAGI, 0.0),
@@ -652,7 +692,10 @@ fn imite(kind: shared::mobs::Espece, at: Vec3) {
 pub fn speak_in(espece: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, wet: bool) {
     // Une bete de pays emprunte la voix d'une bete du jeu, a sa hauteur ; celles qui se taisent se taisent.
     let (mut kind, mut haut) = comme(espece);
-    let sienne = voix_usa(espece, ["cri", "blesse", "mort"][stress.min(2) as usize]);
+    if stress == 0 {
+        cloche(espece, at);
+    }
+    let sienne = voix_du_pays(espece, ["cri", "blesse", "mort"][stress.min(2) as usize]);
     if sienne.is_some() {
         (kind, haut) = (shared::mobs::base(espece), 1.0);
     }
@@ -1853,5 +1896,25 @@ mod tests {
         // La banniere nobori, debout ou au mur, et le metier hataori : du bois.
         assert_eq!((material(shared::dyes::banner(3)), material(shared::dyes::wall_banner(15)), material(LOOM)), (("bois", "bois"), ("bois", "bois"), ("bois", "bois")));
         assert!(voice(mk::CART, false).is_none());
+    }
+
+    /// M16 : la liste des sons de la Suisse nomme chaque bete qui a une voix, ses cloches et chaque musique du pays.
+    #[test]
+    fn aucun_son_de_la_suisse_ne_manque_a_la_liste() {
+        let liste = include_str!("../../docs/sons-suisse.md");
+        let mut noms: Vec<String> = ["suisse_cloche_grave", "suisse_cloche_aigue", "suisse_boss"].map(String::from).to_vec();
+        for e in shared::betes::de(shared::terre::SUISSE).filter(|e| comme(*e).1 > 0.0 && !shared::mobs::is_fish(shared::mobs::base(*e))) {
+            let mot = shared::betes::fiche(e).unwrap().mot;
+            noms.extend(["cri", "blesse", "mort"].map(|q| format!("suisse_{mot}_{q}")));
+        }
+        for k in 0..100 {
+            for l in -20..20 {
+                noms.push(shared::suisse::contrees::theme(shared::gen::Seed::current(2026), k * 256 - 12_800, l * 320).to_string());
+            }
+        }
+        noms.sort();
+        noms.dedup();
+        let manque: Vec<&String> = noms.iter().filter(|n| !liste.contains(&format!("`{n}`"))).collect();
+        assert!(noms.len() > 60 && manque.is_empty(), "{manque:?}");
     }
 }

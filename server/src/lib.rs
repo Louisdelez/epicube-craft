@@ -82,7 +82,9 @@ mod kumiki;
 mod kensa;
 mod ashiba;
 mod kubi;
+mod donjons_suisses;
 mod suisse_alpage;
+mod suisse_objets;
 mod epreuve;
 mod fiche;
 mod contenu;
@@ -151,6 +153,8 @@ mod geant;
 mod temoin;
 #[cfg(test)]
 mod vieux_mondes_essais;
+#[cfg(test)]
+mod liens_essais;
 mod admin;
 
 use glam::DVec3 as Vec3;
@@ -1292,6 +1296,9 @@ struct Server {
     orochi_shown: bool,
     /// Les creatures de legende des USA (voir `mobs::legendes`).
     legendes: mobs::legendes::Legendes,
+    rares: mobs::suisse_legendes::Rares,
+    /// Ce que retiennent les objets faits a plusieurs pays (voir `suisse_objets`).
+    pub(crate) liens: suisse_objets::Liens,
     /// Les vibrations du tick, celles en route vers un mimi-goke, les hurlements en cours (voir `sasayaki`).
     vibes: Vec<sasayaki::Vibe>,
     heard: HashMap<[i32; 3], sasayaki::Heard>,
@@ -1520,6 +1527,8 @@ impl Server {
             blast_skull: 0,
             orochi_shown: false,
             legendes: Default::default(),
+            rares: Default::default(),
+            liens: Default::default(),
             vibes: Vec::new(),
             heard: HashMap::new(),
             shrieks: HashMap::new(),
@@ -5012,7 +5021,7 @@ impl Server {
                 st.art = hive_art;
             }
             // G49 : la tete de joueur garde son profil.
-            for st in won.iter_mut().filter(|st| (b == shared::dokuro::HITO || croisees::jumeau(b)) && st.id == b as shared::items::Id) {
+            for st in won.iter_mut().filter(|st| (b == shared::dokuro::HITO || croisees::numerote(b)) && st.id == b as shared::items::Id) {
                 st.art = art;
             }
             // La jarre haniwa eclate sous ce qui la brise, ou tombe entiere avec ses ornements.
@@ -5149,7 +5158,7 @@ impl Server {
         }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
-        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CANOE_LAQUE | shared::mobs::LUGE | shared::mobs::MONTGOLFIERE | shared::mobs::CHARIOT)))) {
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CANOE_LAQUE | shared::mobs::LUGE | shared::mobs::BOB | shared::mobs::MONTGOLFIERE | shared::mobs::CHARIOT)))) {
             self.place_boat(id);
             return true;
         }
@@ -5286,6 +5295,7 @@ impl Server {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
                     if shared::bonsho::proper_hit(bm, n, self.clients.get(&id).map_or(0.5, |c| c.hit[1])) {
                         self.ring_bell_from(pos, Some(n));
+                        self.sonner_le_pont(id, pos);
                         self.stat(id, shared::kiroku::BELL_RING, 1);
                         return true;
                     }
@@ -5396,6 +5406,7 @@ impl Server {
                     return true;
                 }
                 shared::apport::ASCENSEUR if self.prendre_l_ascenseur(id, pos) => return true,
+                shared::apport::BOITE_SECRET if self.boite_use(id, pos) => return true,
                 _ if shared::apport::meuble_de(b) && self.meuble_use(id, pos, b) => return true,
                 _ if shared::apport::poste_de(b) && self.poste_use(id, pos, b) => return true,
                 _ if blocks::is_bed(b) => {
@@ -6403,6 +6414,9 @@ impl Server {
             self.world.set_art(cell, st.art);
         }
         // Les jumeaux gardent le numero de leur paire.
+        if nb == shared::apport::BOITE_SECRET && st.art != 0 {
+            self.world.set_art(cell, st.art);
+        }
         if croisees::jumeau(nb) {
             let paire = self.paire_posee(id, nb, st.art);
             self.world.set_art(cell, paire);
@@ -7635,7 +7649,7 @@ impl Server {
             let powder = shared::kori::powder_at(|q| self.world.get(q).map_or(AIR, |x| x.0), [p.x, p.y, p.z], c.hw(), c.h());
             let can_freeze = !shared::rules::invulnerable(c.mode) && !shared::kori::warm(&c.armor) && self.tick >= c.chaud;
             let was = c.frozen;
-            c.frozen = shared::kori::chill(c.frozen, powder.is_some() || transis.contains(id), can_freeze);
+            c.frozen = shared::kori::chill(c.frozen, powder.is_some() || transis.contains(id) || self.liens.geles.contains(id), can_freeze);
             if was / 10 != c.frozen / 10 || (was == 0) != (c.frozen == 0) || shared::kori::frozen(was) != shared::kori::frozen(c.frozen) {
                 c.stats_dirty = true;
             }
@@ -8032,6 +8046,7 @@ impl Server {
         self.cart_push();
         self.tirer_les_wagons();
         self.tick_croisees();
+        self.tick_liens();
         self.tick_horlogerie();
         self.tick_cordee();
         crate::chrono::mark("cart_push");
@@ -8169,7 +8184,7 @@ impl Server {
                         Win::Ishikiri(p) => (p, blocks::ISHIKIRI),
                         Win::Toro(p) => (p, shared::toro::TORO),
                         Win::Shinbitsu(p) => (p, shared::shinbitsu::SHINBITSU),
-                        Win::Jumelle(p, _) => (p, shared::apport::MALLE_JUMELLE),
+                        Win::Jumelle(p, _) => (p, self.world.get(p).map(|b| b.0).filter(|b| croisees::ouvre_une_paire(*b)).unwrap_or(shared::apport::MALLE_JUMELLE)),
                         Win::Kajiba(p) => (p, blocks::KAJIBA),
                         Win::Ezudai(p) => (p, shared::ezu::EZUDAI),
                         _ => return false,

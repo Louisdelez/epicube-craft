@@ -72,6 +72,20 @@ pub(crate) struct Vie {
     pub funiculaires: BTreeSet<(shared::terre::Terre, [i32; 3])>,
     /// Le record de chacun a la table de billes (O11).
     pub billes: BTreeMap<String, u32>,
+    /// Le dernier jour ou chacun s'est servi d'un objet d'or : « compte objet » (M13).
+    pub usages: BTreeMap<String, u64>,
+    /// Les gestes de chaque boite a secret, par son numero ; ce qu'elle tient est dans `malles` (M14).
+    pub secrets: BTreeMap<u64, Vec<u8>>,
+    /// Le poste des trois mondes (M15) : le plateau de chacun (son numero dans `malles`), le nom des abonnes, a qui
+    /// chacun ecrit, et les colis arrives : de qui, et ce qu'il y a dedans.
+    pub casiers: BTreeMap<String, u64>,
+    pub adresses: BTreeMap<String, String>,
+    pub envois: BTreeMap<String, String>,
+    pub colis: BTreeMap<String, Vec<(String, Vec<Slot>)>>,
+    /// Les ponts suspendus deroules, et leurs planches (M15).
+    pub tabliers: BTreeMap<String, Vec<[i32; 3]>>,
+    /// Les portees des grandes cabines (M15).
+    pub grandes: BTreeSet<(shared::terre::Terre, [i32; 3], [i32; 3])>,
 }
 
 /// Un bout de telegraphe : son monde, sa case, s'il emet ; la clef tenue, et le silence qui suit une reception.

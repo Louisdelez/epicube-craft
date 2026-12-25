@@ -66,6 +66,11 @@ fn roll_of(world: &World, m: &crate::mobs::Mob, ridden: bool, top: f64) -> crate
             let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
             Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: if wet { PACIFIQUE_TOP * 0.5 } else { PACIFIQUE_TOP.min(top) }, engine, wet }
         }
+        // L'express des cimes : la meme allure en montee, voir `cart_tick`.
+        mk::EXPRESS_CIMES => {
+            let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
+            Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: if wet { PACIFIQUE_TOP * 0.5 } else { PACIFIQUE_TOP.min(top) }, engine, wet }
+        }
         mk::FURNACE_CART => {
             let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
             Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: if wet { ENGINE_TOP * 0.75 } else { ENGINE_TOP }, engine, wet }
@@ -181,6 +186,14 @@ pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Ve
     let mut loose = m.ride.loose;
     let moved = crate::rails::cart_step(world, &mut m.pos, &mut m.vel, &mut m.yaw, steer, roll, &mut loose);
     m.ride.loose = loose;
+    // Sa cremaillere mord : la pente ne lui prend rien.
+    if m.kind == mk::EXPRESS_CIMES && roll.engine {
+        let v = Vec3::new(m.vel.x, 0.0, m.vel.z);
+        if v.length() > 0.3 {
+            let voulu = (v.length() + 0.4).min(roll.top).max(v.length());
+            m.vel = v / v.length() * voulu + Vec3::Y * m.vel.y;
+        }
+    }
     let flat = Vec3::new(m.vel.x, 0.0, m.vel.z);
     // Le kikansha suit la voie : sa poussee prend le sens ou il roule.
     if mk::a_vapeur(m.kind) && m.ride.push.length_squared() > 1e-4 && (flat * DT).length_squared() > 0.001 {
@@ -232,7 +245,7 @@ pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Ve
 /// L'etat visible d'un vehicule : le kikansha allume (1) ou non (0), la meche du daihachi a poudre (-1 : eteinte).
 pub(crate) fn shown_state(m: &crate::mobs::Mob) -> Option<i16> {
     match m.kind {
-        mk::FURNACE_CART | mk::LOCO_PACIFIQUE => Some((m.ride.fuel > 0) as i16),
+        mk::FURNACE_CART | mk::LOCO_PACIFIQUE | mk::EXPRESS_CIMES => Some((m.ride.fuel > 0) as i16),
         mk::TNT_CART => Some(m.ride.fuse.map_or(-1, |f| f.min(i16::MAX as i32) as i16)),
         _ => None,
     }
@@ -241,7 +254,7 @@ pub(crate) fn shown_state(m: &crate::mobs::Mob) -> Option<i16> {
 /// L'etat visible, s'il vient de changer (le kikansha s'allume ou s'eteint, la meche s'allume).
 pub(crate) fn state_change(m: &mut crate::mobs::Mob) -> Option<i16> {
     let key = match m.kind {
-        mk::FURNACE_CART | mk::LOCO_PACIFIQUE => (m.ride.fuel > 0) as i16,
+        mk::FURNACE_CART | mk::LOCO_PACIFIQUE | mk::EXPRESS_CIMES => (m.ride.fuel > 0) as i16,
         mk::TNT_CART => m.ride.fuse.is_some() as i16,
         _ => return None,
     };
@@ -272,7 +285,7 @@ impl Server {
         }
         match m.kind {
             mk::CHEST_CART | mk::HOPPER_CART => self.open_cargo(id, v),
-            mk::FURNACE_CART | mk::LOCO_PACIFIQUE => self.feed_engine(id, v),
+            mk::FURNACE_CART | mk::LOCO_PACIFIQUE | mk::EXPRESS_CIMES => self.feed_engine(id, v),
             mk::TNT_CART | mk::NOROI_GURUMA => {}
             // G17 : le meirei-guruma ouvre son ecran au createur.
             mk::GURUMA => {

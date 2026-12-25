@@ -447,7 +447,7 @@ fn le_carnet_se_remplit_tout_seul() {
 fn chaque_phrase_a_sa_traduction() {
     let connues: std::collections::HashSet<&str> = shared::usa::dits::DITS.iter().chain(shared::suisse::dits::DITS).map(|d| d[0]).collect();
     let mut sans = Vec::new();
-    for (f, source) in [("commune", include_str!("commune.rs")), ("fetes", include_str!("fetes.rs")), ("jeux", include_str!("jeux.rs")), ("contes", include_str!("contes.rs")), ("fetes_alpes", include_str!("fetes_alpes.rs")), ("jeux_alpes", include_str!("jeux_alpes.rs")), ("passeurs", include_str!("passeurs.rs")), ("table", include_str!("table.rs"))] {
+    for (f, source) in [("commune", include_str!("commune.rs")), ("fetes", include_str!("fetes.rs")), ("jeux", include_str!("jeux.rs")), ("contes", include_str!("contes.rs")), ("fetes_alpes", include_str!("fetes_alpes.rs")), ("jeux_alpes", include_str!("jeux_alpes.rs")), ("passeurs", include_str!("passeurs.rs")), ("table", include_str!("table.rs")), ("suisse_legendes", include_str!("mobs/suisse_legendes.rs")), ("boss_suisse", include_str!("mobs/boss_suisse.rs")), ("donjons_suisses", include_str!("donjons_suisses.rs")), ("suisse_objets", include_str!("suisse_objets.rs"))] {
         for ligne in source.split("#[cfg(test)]").next().unwrap().lines().map(str::trim).filter(|l| !l.starts_with("//")) {
             if ligne.contains("format!(") {
                 continue;

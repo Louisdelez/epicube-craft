@@ -105,6 +105,7 @@ impl Server {
                 if pret {
                     self.repos(id, 6);
                     self.sonner_l_hiver(id);
+                    self.appeler_le_dahu(id);
                 }
                 true
             }
@@ -116,6 +117,9 @@ impl Server {
                 if pret {
                     self.repos(id, 10);
                     self.sac(id);
+                    if self.clients.get(&id).is_some_and(|c| c.sleeping.is_some()) {
+                        self.sous_la_couverture(id);
+                    }
                 }
                 true
             }
@@ -130,11 +134,11 @@ impl Server {
                 }
                 true
             }
-            _ => false,
+            _ => self.geste_des_liens(id, held, target, pret),
         }
     }
 
-    fn repos(&mut self, id: u32, ticks: u64) {
+    pub(crate) fn repos(&mut self, id: u32, ticks: u64) {
         let t = self.tick + ticks;
         if let Some(c) = self.clients.get_mut(&id) {
             c.gestes.attend = t;

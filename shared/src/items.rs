@@ -2019,6 +2019,10 @@ pub fn rarity_of(st: &Stack) -> u8 {
 /// Ce que laisse le bloc casse avec l'objet `held` : la cisaille rend les feuillages tels quels (les tables de
 /// butin de Minecraft : `shears` ou Toucher de soie) ; pour le reste, `drops_with`.
 pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec<Stack> {
+    // Un pont suspendu se reprend d'un seul geste ; une planche seule ne vaut rien. Un banquet entame ne se remporte pas.
+    if b == crate::apport::TABLIER || b == crate::apport::BANQUET && m >> 2 != 0 {
+        return vec![];
+    }
     if held == Some(SHEARS) && crate::apport::plante_de(b) {
         return if crate::apport::haute(b) && m & DOOR_UPPER != 0 { vec![] } else { vec![Stack::new(b as Id, 1)] };
     }

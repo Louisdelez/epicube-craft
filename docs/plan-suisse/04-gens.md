@@ -205,3 +205,13 @@ Ces points viennent de connaissances générales ou n'ont pas été confirmés p
 - **G13.** Huit jeux, avec `/jeu` : lutte, pierre, arbalète, hornuss, curling, jass, luge, slalom. Les habitants remplacent les joueurs qui manquent. Une victoire paie une fois par jour et par jeu.
 - **G14.** Quatre contes du soir (la pomme, le pont d'une nuit, les trois cabris, la petite fille de l'alpage) et cinq services demandés par quatre personnages : le chaudron, l'heure de Yokohama, le refuge de l'arête, la montagne de l'histoire, huit vaches. Un objet de quête perdu se redonne.
 - **G15.** Le carnet de Suisse s'ouvre d'un clic droit et se relit partout, même au Japon. Une ligne de carnet par chose, en trois langues ; les choses faites l'une de l'autre partagent la leur. Les faits viennent de ces fiches ; rien de la section « À vérifier » n'y entre. Quatre pages noires sont écrites mais éteintes, en attendant leur relecture : les enfants yéniches, les Yéniches et les Sinti, les enfants placés, Sutter. Deux se lisent : le vote des femmes, le commerce colonial.
+
+**Les choix faits en programmant (étape 5 : G16) :**
+
+- **G16.** Six donjons, et l'antre du dragon en plus. `/sagasu` les connaît. Leurs pièges ne retiennent rien : ce qui est posé dans le monde dit où l'on en est.
+  - **Mine de sel** : l'eau monte d'un étage toutes les dix secondes quand on entre dans la chambre du trésor, et redescend quand on en sort.
+  - **Mine d'or du col** : le gravier du plafond tombe sur qui marche debout. Accroupi, on ne réveille rien.
+  - **Château du reître** : la cloche de la rive baisse le pont-levis.
+  - **Manufacture arrêtée** : trois rouages remettent la grande horloge en marche, et la grille se lève.
+  - **Grand Hôtel fermé** : cinq étages, un ascenseur, une salle de bal gelée.
+  - **Cœur du glacier** : le froid prend partout où aucune flamme n'éclaire.

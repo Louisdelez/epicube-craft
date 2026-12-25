@@ -79,7 +79,7 @@ pub const CRISTALLIER: Espece = NUITS_DEBUT + 2;
 pub const BONHOMME_HIVER: Espece = NUITS_DEBUT + 3;
 
 pub static NUITS: &[Bete] = &[
-    Bete { mot: "porteur_de_borne", nom: "un porteur de borne", base: mk::ZOMBIE, hp: 30.0, degats: 5.0, pas: 0.8, taille: (0.35, 2.0), butin: &[(BORNE as items::Id, 0, 1), (items::COAL, 0, 2)], mange: &[] },
+    Bete { mot: "porteur_de_borne", nom: "un porteur de borne", base: mk::ZOMBIE, hp: 30.0, degats: 5.0, pas: 0.8, taille: (0.35, 2.0), butin: &[(BORNE as items::Id, 0, 1), (items::COAL, 0, 2), (items::SPORE, 0, 2)], mange: &[] },
     Bete { mot: "reitre_de_fer", nom: "un reître de fer", base: mk::ZOMBIE, hp: 24.0, degats: 4.0, pas: 0.7, taille: (0.3, 1.95), butin: &[(items::IRON_NUGGET, 1, 3)], mange: &[] },
     Bete { mot: "cristallier_de_glace", nom: "un cristallier de glace", base: mk::ZOMBIE, hp: 18.0, degats: 4.0, pas: 1.05, taille: (0.3, 1.7), butin: &[(CRISTAL_ROCHE, 0, 2)], mange: &[] },
     Bete { mot: "bonhomme_d_hiver", nom: "un bonhomme d'hiver", base: mk::ZOMBIE, hp: 20.0, degats: 4.0, pas: 1.1, taille: (0.4, 1.9), butin: &[(items::SNOWBALL, 1, 4), (items::STICK, 0, 2)], mange: &[] },
@@ -88,6 +88,77 @@ pub static NUITS: &[Bete] = &[
 /// Les creatures de la nuit de Suisse.
 pub fn de_la_nuit(e: Espece) -> bool {
     (NUITS_DEBUT..NUITS_DEBUT + NUITS.len() as Espece).contains(&e)
+}
+
+// ------------------------------------------------------------------ les creatures de legende (lots B12 a B14)
+
+/// La tranche des creatures de legende : apres celles de la nuit. Leur conduite est dans `server::mobs::suisse_legendes`
+/// et `server::mobs::boss_suisse`.
+pub const LEGENDES_DEBUT: Espece = PAYS + 0x700;
+/// La vouivre du Jura : elle pose son escarboucle pour se baigner.
+pub const VOUIVRE: Espece = LEGENDES_DEBUT;
+/// Le basilic : son regard fige ; un miroir le lui rend.
+pub const BASILIC: Espece = LEGENDES_DEBUT + 1;
+/// Le dahu : deux pattes plus courtes, un seul sens de marche.
+pub const DAHU: Espece = LEGENDES_DEBUT + 2;
+/// Le diable du pont : il batit en une nuit, et prend le premier qui passe.
+pub const DIABLE_DU_PONT: Espece = LEGENDES_DEBUT + 3;
+/// Le nain de montagne : il repare un outil contre du lait.
+pub const NAIN: Espece = LEGENDES_DEBUT + 4;
+/// Le servan : l'esprit de la ferme, qui range ou derange.
+pub const SERVAN: Espece = LEGENDES_DEBUT + 5;
+/// L'automate horloger : il garde la manufacture ; remonte, il obeit.
+pub const AUTOMATE_HORLOGER: Espece = LEGENDES_DEBUT + 6;
+/// La Creature du glacier : elle fuit, observe, et aide qui se perd.
+pub const CREATURE_DU_GLACIER: Espece = LEGENDES_DEBUT + 7;
+/// Un marcheur de la procession du glacier.
+pub const PROCESSION: Espece = LEGENDES_DEBUT + 8;
+/// Les deux boss : le belier de glace, et le dragon du Pilate.
+pub const ROLLIBOCK: Espece = LEGENDES_DEBUT + 9;
+pub const DRAGON_DU_PILATE: Espece = LEGENDES_DEBUT + 10;
+
+pub static LEGENDES: &[Bete] = &[
+    Bete { mot: "vouivre", nom: "la vouivre", base: mk::KOMORI, hp: 60.0, degats: 6.0, pas: 1.0, taille: (0.6, 1.2), butin: &[(items::LEATHER, 1, 3)], mange: &[] },
+    Bete { mot: "basilic", nom: "un basilic", base: mk::ZOMBIE, hp: 30.0, degats: 4.0, pas: 0.9, taille: (0.4, 1.1), butin: &[(items::FEATHER, 1, 3), (crate::blocks::STONE as Id, 1, 3)], mange: &[] },
+    Bete { mot: "dahu", nom: "un dahu", base: mk::COW, hp: 12.0, degats: 0.0, pas: 1.2, taille: (0.36, 1.2), butin: &[(FOURRURE, 0, 1)], mange: &[GRAINS_SEIGLE, CHOU] },
+    Bete { mot: "diable_du_pont", nom: "le diable du pont", base: mk::COW, hp: 40.0, degats: 0.0, pas: 1.0, taille: (0.3, 1.95), butin: &[], mange: &[] },
+    Bete { mot: "nain_de_montagne", nom: "un nain de montagne", base: mk::COW, hp: 20.0, degats: 0.0, pas: 1.0, taille: (0.25, 1.0), butin: &[], mange: &[] },
+    Bete { mot: "servan", nom: "un servan", base: mk::COW, hp: 10.0, degats: 0.0, pas: 1.5, taille: (0.22, 0.8), butin: &[], mange: &[] },
+    Bete { mot: "automate_horloger", nom: "un automate horloger", base: mk::ZOMBIE, hp: 50.0, degats: 7.0, pas: 0.85, taille: (0.4, 1.95), butin: &[(ROUAGE, 1, 3), (RESSORT, 0, 1)], mange: &[] },
+    Bete { mot: "creature_du_glacier", nom: "la Créature du glacier", base: mk::COW, hp: 80.0, degats: 6.0, pas: 1.8, taille: (0.45, 2.4), butin: &[], mange: &[] },
+    Bete { mot: "marcheur_du_glacier", nom: "un marcheur de la procession", base: mk::COW, hp: 20.0, degats: 0.0, pas: 0.8, taille: (0.3, 1.9), butin: &[], mange: &[] },
+    Bete { mot: "rollibock", nom: "le Rollibock", base: mk::ZOMBIE, hp: 300.0, degats: 9.0, pas: 1.1, taille: (0.95, 2.5), butin: &[(CRISTAL_ROCHE, 6, 12)], mange: &[] },
+    Bete { mot: "dragon_du_pilate", nom: "le dragon du Pilate", base: mk::KOMORI, hp: 300.0, degats: 9.0, pas: 1.0, taille: (1.5, 2.2), butin: &[(items::LEATHER, 4, 8), (items::GOLD_INGOT, 4, 10)], mange: &[] },
+];
+
+// ------------------------------------------------------------------ les aides (lot M15)
+
+/// La tranche de ce que l'on fabrique et qui marche : la servante a the.
+pub const AIDES_DEBUT: Espece = PAYS + 0x780;
+/// La servante a the : un corps de karakuri sur un mouvement d'horloger ; elle porte la tasse a qui n'est pas son maitre,
+/// salue, et revient.
+pub const SERVANTE: Espece = AIDES_DEBUT;
+
+pub static AIDES: &[Bete] = &[Bete { mot: "servante_a_the", nom: "une servante à thé", base: mk::COW, hp: 12.0, degats: 0.0, pas: 0.8, taille: (0.25, 0.95), butin: &[(SERVANTE_THE, 1, 1)], mange: &[] }];
+
+/// Une bete de la ferme.
+pub fn de_la_ferme(e: Espece) -> bool {
+    (FERME..FERME + BETES_DE_FERME.len() as Espece).contains(&e)
+}
+
+/// Une creature de legende de la Suisse.
+pub fn de_legende(e: Espece) -> bool {
+    (LEGENDES_DEBUT..LEGENDES_DEBUT + LEGENDES.len() as Espece).contains(&e)
+}
+
+/// Celles qui volent.
+pub fn legende_ailee(e: Espece) -> bool {
+    matches!(e, VOUIVRE | DRAGON_DU_PILATE)
+}
+
+/// Les deux boss.
+pub fn boss(e: Espece) -> bool {
+    matches!(e, ROLLIBOCK | DRAGON_DU_PILATE)
 }
 
 #[cfg(test)]
@@ -129,5 +200,24 @@ mod tests {
             assert_eq!(crate::commands::mob_from(b.mot), Some(e));
         }
         assert!(crate::usa::betes::BETES.len() < 0x600);
+    }
+
+    /// B12 a B14 : neuf rares et deux boss, dans leur tranche, apres toutes les autres dans la fiche du pays (le rang d'une
+    /// stele maudite deja posee ne change pas).
+    #[test]
+    fn les_legendes_ont_leur_tranche() {
+        assert_eq!(LEGENDES.len(), 11);
+        for (k, b) in LEGENDES.iter().enumerate() {
+            let e = LEGENDES_DEBUT + k as Espece;
+            assert_eq!(crate::commands::mob_from(b.mot), Some(e), "{}", b.mot);
+            assert!(de_legende(e) && !de_la_nuit(e) && crate::usa::faune::legende(e), "{}", b.mot);
+            assert_eq!(crate::usa::faune::boss(e), k >= 9);
+            assert_eq!(crate::usa::faune::volante(e), matches!(e, VOUIVRE | DRAGON_DU_PILATE));
+            // Les douces ne sont pas des monstres.
+            assert_eq!(mk::hostile(e), matches!(e, BASILIC | AUTOMATE_HORLOGER | ROLLIBOCK) || mk::hostile(mk::KOMORI) && legende_ailee(e), "{}", b.mot);
+        }
+        let n = crate::betes::de(crate::terre::SUISSE).collect::<Vec<_>>();
+        assert_eq!(n[n.len() - 2..], [DRAGON_DU_PILATE, SERVANTE]);
+        assert!(!mk::hostile(SERVANTE) && crate::usa::faune::legende(SERVANTE) && !de_legende(SERVANTE));
     }
 }

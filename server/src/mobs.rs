@@ -58,6 +58,8 @@ pub(crate) mod suisse_faune;
 pub(crate) mod faune;
 pub(crate) mod legendes;
 pub(crate) mod boss_usa;
+pub(crate) mod suisse_legendes;
+pub(crate) mod boss_suisse;
 pub(crate) mod gestes;
 pub(crate) mod nobushi;
 pub(crate) mod onmyoji;
@@ -1460,7 +1462,7 @@ impl Server {
         if m.am.passage && !m.pet.kept && m.name.is_none() && m.leash.to.is_none() {
             return false;
         }
-        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI | mk::LOCOMOTIVE | mk::VOITURE | mk::CREMAILLERE | mk::TELESIEGE | mk::CABINE);
+        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI | mk::LOCOMOTIVE | mk::VOITURE | mk::CREMAILLERE | mk::TELESIEGE | mk::CABINE | mk::GRANDE_CABINE);
         (!mk::spectral(m.kind) || shared::kazari::is(m.kind)) && !reborn(m.kind) && m.raid.is_none() && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
     }
 
@@ -1944,9 +1946,10 @@ impl Server {
                     mk::CANOE => 0.056,
                     mk::CANOE_LAQUE => 0.066,
                     mk::LUGE => 0.05,
+                    mk::BOB => 0.066,
                     _ => 0.04,
                 };
-                m.ride.luge = m.kind == mk::LUGE;
+                m.ride.luge = matches!(m.kind, mk::LUGE | mk::BOB);
                 let (fall, eject) = crate::bateau::boat_step(&ile.srv.world, &mut m.pos, &mut m.vel, &mut m.yaw, &mut m.ride, keys, elan);
                 if eject {
                     lane.acts.push(Act::Eject(m.id));
@@ -5018,6 +5021,10 @@ impl Server {
         }
         // Les betes de ferme de Suisse : la sonnaille, le foin, la neige (voir `suisse_alpage`).
         if self.alpage_interact(id, mob_id) {
+            return;
+        }
+        // Les creatures de legende de la Suisse (voir `suisse_legendes`).
+        if self.rare_interact(id, mob_id) {
             return;
         }
         // Le cerf, le yagi : le seau s'emplit de lait (voir `yagi`).

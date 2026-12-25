@@ -40,7 +40,7 @@ fn plat(v: Vec3) -> Vec3 {
 }
 
 /// Rend au boss la part du coup que sa cuirasse arrete. Vrai : il a ete touche.
-fn cuirasse(m: &mut Mob, part: f64, joueurs: usize) -> bool {
+pub(super) fn cuirasse(m: &mut Mob, part: f64, joueurs: usize) -> bool {
     let vie = m.am.faune.vie;
     let pris = vie - m.hp;
     // Un coup qui prend tout d'un seul coup vient d'une commande.
@@ -377,10 +377,15 @@ impl Server {
         let (objet, dit_de) = match e {
             BALEINE_BLANCHE => (ap::FER_BALEINE, "La Baleine blanche sombre. Dans son flanc, il y avait un vieux fer de harpon."),
             MARTEAU_VAPEUR => (ap::MARTEAU_HENRY, "La machine s'arrête. Contre la roche, là où elle s'est tue, il y a un marteau."),
-            _ => return,
+            _ => match self.boss_des_alpes(e, at) {
+                Some(x) => x,
+                None => return,
+            },
         };
         let jour = self.day;
-        if e == MARTEAU_VAPEUR {
+        if shared::suisse::betes::boss(e) {
+            // Son repos est deja note ; son tresor tombe avec lui.
+        } else if e == MARTEAU_VAPEUR {
             // La cle du tunnel est celle de sa salle, ou que la machine soit tombee.
             let s = shared::usa::donjons::salle_du_marteau(self.world.graine(), at.x as i32, at.z as i32).unwrap_or(cell(at));
             self.vie.tunnels.insert(format!("{} {}", s[0] >> 7, s[2] >> 7), jour);

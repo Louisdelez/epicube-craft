@@ -213,3 +213,18 @@ La numérotation suit celle des USA (X1 à X30).
 - **M10.** Un câble se tend d'un pylône au suivant, sur 96 blocs au plus, à raison d'un rouleau pour seize blocs ; les sièges y tournent d'eux-mêmes. Un seau d'eau versé au pylône du haut en fait un funiculaire à deux cabines. Si un câble casse, les passagers descendent doucement.
 - **M11.** Trente-six plats, par région. La **fondue** se partage : du fromage qui fond et du jus de raisin au caquelon, puis chacun plonge son pain et le remonte entre une et trois secondes ; un pain perdu vaut un gage. Plus on est nombreux, jusqu'à six, plus elle réchauffe. La **raclette** fond près d'un feu : huit parts par demi-meule.
 - **M12.** Cinq vêtements, un service chacun, comme décrit plus haut. Ils passent les portails et se voient sur le joueur, comme les skis et les raquettes. Les gants de guide restent dans le sac.
+
+**Les choix faits en programmant (étape 5 : M13, M15 à M18) :**
+
+- **M13.** Cinq objets d'or, un de chaque par personne : l'arbalète de Tell (un carreau par jour qui ne manque pas), l'escarboucle (voir dans le noir, respirer l'eau), la pierre du dragon (guérit tout, une fois par jour), la corne du Rollibock (gèle l'eau, brise la glace), la clef de l'horloger (remonte un objet usé).
+- **M14, ce qui restait.** La montre de cheminot dit les départs, la boîte à secret s'ouvre par quatre gestes choisis, le sac de guide a ses dix-huit cases, les lunettes percent le brouillard, la couverture de refuge tient chaud.
+- **M15.** Les douze autres recettes croisées et les six luxes à trois pays. Le **poste des trois mondes** n'a qu'une règle : un colis est toujours quelque part, et à un seul endroit. L'**Express des cimes** se fait de pétrole et non d'asphalte : sans les USA, pas d'Express.
+- **M16.** La liste est dans [sons-suisse.md](../sons-suisse.md) : les cloches d'abord, 45 créatures, neuf thèmes. Le jeu cherche `suisse_<bête>_cri`, `suisse_cloche_grave`, `suisse_boss`. **Aucun son n'est encore généré** ; en attendant, chaque bête prend la voix la plus proche.
+- **M17.** Tout est dans l'inventaire créatif, avec un nom en trois langues et une ligne de carnet.
+- **M18.** L'essai `equilibre` joue une partie sans sortir de Suisse. Il a trouvé des manques, comblés ainsi :
+  - la betterave teint en rouge, le poireau en vert ;
+  - l'asphalte fait l'encre et la colle du piston, comme le pétrole aux USA ;
+  - le lin fait du papier, qui remplace le washi dans toutes les recettes du pays ;
+  - le porteur de borne laisse des spores, pour les feux d'artifice ;
+  - le boulanger vend du miel et de la semoule de maïs, l'hôtelier un risotto tout fait.
+  - Une noix torréfiée ne devient plus une noix de pécan : la tablette aux pacanes demande donc bien les USA.

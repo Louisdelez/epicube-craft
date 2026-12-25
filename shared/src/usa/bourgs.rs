@@ -281,7 +281,7 @@ impl Patron {
         let (x0, x1, z0, z1, xm) = (1, self.l, 2, self.p + 1, (self.l + 1) / 2);
         let bois = w::planks(self.s.bois);
         for x in x0 + 1..xm + 1 {
-            q.mets(x, 1, z0 + 4, w::planks(w::HICKORY));
+            q.mets(x, 1, z0 + 4, w::planks(beau_bois(self.s.bois)));
         }
         q.met(xm, 1, z0 + 4, f.poste, MZ);
         if super::meubles::double(f.poste) {
@@ -316,6 +316,11 @@ pub(crate) fn patron(s: Style, g: u32) -> Patron {
 }
 
 // ---------------------------------------------------------------- les batiments communs
+
+/// Le bois d'un comptoir ou d'un choeur : le hickory en Amerique ; ailleurs, celui de la maison.
+fn beau_bois(bois: w::Essence) -> w::Essence {
+    if bois >= w::EPICEA { bois } else { w::HICKORY }
+}
 
 /// Une eglise de bois : la nef, ses bancs, et la fleche au-dessus de la porte.
 pub(crate) fn eglise(s: Style, fleche: i32, vitrail: B) -> Rc<Maquette> {
@@ -356,7 +361,7 @@ pub(crate) fn eglise(s: Style, fleche: i32, vitrail: B) -> Rc<Maquette> {
             q.met(x, 1, z, BANC, Z);
         }
     }
-    q.plein([4, 1, 17], [8, 1, 19], w::planks(w::HICKORY));
+    q.plein([4, 1, 17], [8, 1, 19], w::planks(beau_bois(s.bois)));
     meuble(&mut q, 6, 2, 17, KENDAI, 0);
     for z in [8, 14] {
         q.plein([2, 7, z], [10, 7, z], w::planks(s.bois));

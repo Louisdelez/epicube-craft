@@ -61,6 +61,15 @@ pub fn de(terre: Terre) -> impl Iterator<Item = Espece> {
     crate::terre::nation(terre).into_iter().flat_map(|n| n.betes).flat_map(|(debut, l)| (0..l.len() as u32).map(move |k| debut + k))
 }
 
+/// Les creatures d'un pays que gardent aussi les steles des autres : le mineur fantome hante toutes les vieilles mines.
+/// Leur meta se compte a partir de la fin. On en ajoute a la fin.
+const PARTOUT: &[Espece] = &[crate::usa::betes::MINEUR_FANTOME];
+
+/// Le meta d'une stele qui garde, dans ce pays, une creature qui n'est pas d'ici.
+pub fn stele_d_ailleurs(e: Espece) -> u8 {
+    PARTOUT.iter().position(|x| *x == e).map_or(0, |k| u8::MAX - k as u8)
+}
+
 /// Le meta d'une stele maudite : le rang de la creature dans la table de son pays, un de plus (0 : une stele ordinaire).
 pub fn stele(e: Espece) -> u8 {
     nation(e).and_then(|n| de(n.terre).position(|x| x == e)).and_then(|k| u8::try_from(k + 1).ok()).unwrap_or(0)
@@ -68,7 +77,7 @@ pub fn stele(e: Espece) -> u8 {
 
 /// La creature que garde une stele dressee dans ce pays.
 pub fn gardien(terre: Terre, meta: u8) -> Option<Espece> {
-    de(terre).nth((meta as usize).checked_sub(1)?)
+    de(terre).nth((meta as usize).checked_sub(1)?).or_else(|| PARTOUT.get((u8::MAX - meta) as usize).copied())
 }
 
 /// La meme, comme une creature de mod : ce que le serveur et l'ecran savent deja faire vivre.

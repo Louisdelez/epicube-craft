@@ -50,7 +50,7 @@ static VIVANTS: &[(Terre, Vivant)] = &[(
 ), (
     SUISSE,
     // Ses betes de ferme et ses chiens (B4, B6), ses sauvages, ses eaux et ses airs (B7 a B10), ses creatures de la
-    // nuit (B11) ; la harde des bouquetins et le parc (B7). Ses legendes viennent avec leur lot.
+    // nuit (B11) ; la harde des bouquetins et le parc (B7) ; ses legendes (B12 a B14).
     Vivant {
         betes: suisse_faune::betes_de,
         monstres: suisse_nuits::monstres_de,
@@ -59,8 +59,8 @@ static VIVANTS: &[(Terre, Vivant)] = &[(
         volantes: suisse_faune::volantes_de,
         partie: Server::partie_suisse,
         suivi: Server::suivi_suisse,
-        legendes: |_| {},
-        ecouter: |_, _, _| {},
+        legendes: Server::tick_rares,
+        ecouter: Server::ecouter_les_alpes,
         parc: Server::parc_suisse,
     },
 )];
@@ -95,7 +95,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     /// F3 : le code commun du serveur ne nomme aucun pays. Ces fichiers-ci sont a un pays, ou disent ce qu'il a a lui.
-    const A_UN_PAYS: &[&str] = &["pays.rs", "mobs/amerique.rs", "mobs/legendes.rs", "mobs/boss_usa.rs", "mobs/suisse_ferme.rs", "mobs/suisse_nuits.rs", "mobs/suisse_faune.rs", "fromage.rs", "suisse_alpage.rs", "passeurs.rs"];
+    const A_UN_PAYS: &[&str] = &["pays.rs", "mobs/amerique.rs", "mobs/legendes.rs", "mobs/boss_usa.rs", "mobs/suisse_ferme.rs", "mobs/suisse_nuits.rs", "mobs/suisse_faune.rs", "mobs/suisse_legendes.rs", "mobs/boss_suisse.rs", "donjons_suisses.rs", "suisse_objets.rs", "fromage.rs", "suisse_alpage.rs", "passeurs.rs"];
     /// Celui-ci n'est que des essais.
     const ESSAIS: &str = "equilibre.rs";
 

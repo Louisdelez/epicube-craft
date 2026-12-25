@@ -51,7 +51,7 @@ pub enum Urgence {
     Urgent = 0,
     /// Ce qui arrive bientot : la generation des chunks demandes.
     Proche = 1,
-    /// Ce qui peut attendre : le terrain lointain, l'ecriture des sauvegardes. Il ne prend jamais tous les fils.
+    /// Ce qui peut attendre : le terrain lointain. Il ne prend jamais tous les fils.
     Lointain = 2,
 }
 

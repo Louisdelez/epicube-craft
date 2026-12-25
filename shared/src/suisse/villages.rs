@@ -73,6 +73,7 @@ pub static URBANISME: Urbanisme = Urbanisme {
     halte: |seed, [x0, z0, x1, z1]| !super::haltes::autour(seed, x0, z0, x1, z1).is_empty(),
     lieux: |seed, [x0, z0, x1, z1]| {
         let mut v = super::haltes::autour(seed, x0, z0, x1, z1);
+        v.extend(super::donjons::autour(seed, x0, z0, x1, z1));
         let gares = crate::voies::autour(seed, x0, z0, x1, z1).iter().flat_map(|v| v.gares.clone()).collect::<Vec<_>>();
         let quais = super::bateaux::autour(seed, x0, z0, x1, z1).iter().flat_map(|r| r.gares.clone()).collect::<Vec<_>>();
         v.extend(gares.into_iter().chain(quais).filter(|g| {

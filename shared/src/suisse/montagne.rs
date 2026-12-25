@@ -68,7 +68,7 @@ pub fn friction(b: B, tenue: &[Slot]) -> f32 {
 /// Le piolet en main, une paroi de glace ou de neige dure contre soi (aux pieds ou a la tete, sur un cote) : on y
 /// tient comme a une echelle. `pieds` : la position des pieds ; `bloc` lit le monde. Le dessus ne compte jamais.
 pub fn accroche(tenu: Option<Id>, pieds: [f64; 3], bloc: impl Fn([i32; 3]) -> B) -> bool {
-    if tenu != Some(PIOLET) {
+    if !matches!(tenu, Some(PIOLET | PIOLET_ARETE)) {
         return false;
     }
     let ici = [pieds[0].floor() as i32, pieds[2].floor() as i32];

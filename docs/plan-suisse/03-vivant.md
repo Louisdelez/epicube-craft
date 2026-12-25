@@ -128,3 +128,19 @@ Leur force suit le nombre de joueurs, comme aux USA.
 - **Noms.** La Terre à 1:1 a déjà un « bouquetin », un « cerf élaphe », et le Japon un « sanglier ». Ceux de la Suisse s'appellent donc bouquetin des Alpes, cerf des Alpes et sanglier d'Europe.
 - **B7.** Une seule harde de bouquetins vit au sommet d'un massif perdu. Trois bouquetins élevés à la main et relâchés dans un autre massif l'y font revenir, pour tous les joueurs ; le monde le garde. Dans le parc, au sud des Alpes, rien ne se chasse ni ne se coupe.
 - **B8 à B10.** Vingt-huit bêtes sauvages, dans leur tranche de numéros (`PAYS + 0x1100`), de la marmotte à la cigogne. La marmotte siffle à l'approche d'un aigle ou d'un monstre. Le cassenoix oublie une cache sur quatre, et un arole y pousse. La vipère prévient avant de mordre. L'okami, le kitsune et l'usagi du Japon, et le castor des USA, vivent aussi en Suisse.
+
+**Les choix faits en programmant (étape 5 : B12 à B14) :**
+
+- **B12.** Neuf créatures rares, chacune conduite par son conte. Aucune ne sort chaque soir.
+  - La **vouivre** pose son escarboucle sur la rive pour se baigner vingt secondes. Qui la prend l'a sur le dos une minute.
+  - Le **basilic** fige qui croise son regard. Un miroir, tenu ou posé, le change en pierre.
+  - Le **dahu**, appelé de derrière, se retourne et roule jusqu'en bas.
+  - Le **diable du pont** bâtit en une nuit un pont de 48 blocs au plus, et prend le premier qui passe. Une bête fait l'affaire.
+  - Le **nain** répare un outil contre du lait.
+  - Le **servan** range le coffre de la ferme si on lui a laissé du lait ; sinon il le dérange, sans rien perdre.
+  - L'**automate horloger** garde les coffres. Remonté quand son ressort est à bout, il obéit un jour.
+  - La **Créature du glacier** fuit, sauf devant qui va mourir : elle le soigne et lui montre le village.
+  - La **procession** passe à sept. On s'écarte, on ouvre sa porte, et la chance entre.
+- **B13.** Le **Rollibock** se réveille quand on crie son nom dans un cor des Alpes, sur le glacier. Sa cuirasse n'est percée qu'à 15 % ; une chute dans une crevasse, ou dans un trou qu'il a fait lui-même, lui coûte 12 % de sa vie. Il casse la glace et la neige, jamais ce qu'on a bâti.
+- **B14.** Le **dragon du Pilate** dort dans son antre. Le vent du sommet tourne toutes les vingt secondes : une flèche ne porte que dans le sens du vent. Un plongeon manqué le laisse à terre, à portée de lame.
+- Les deux boss reviennent au bout de huit jours. Leur cuirasse s'épaissit d'une moitié par joueur de plus, et chacun de ceux qui se sont battus reçoit son objet, une seule fois.

@@ -252,8 +252,9 @@ impl Server {
                 self.sound(mort, shared::proto::sound::SMITH, 0);
             }
         }
-        // Chacun sait ou pendent les cables de son monde.
-        let portees = self.portees();
+        // Chacun sait ou pendent les cables de son monde, ceux des grandes cabines compris.
+        let mut portees = self.portees();
+        portees.extend(self.grandes_portees());
         let marque = portees.iter().fold(0u32, |h, p| h ^ shared::util::hash(p.0[0] ^ p.1[2] << 8, p.0[1] ^ p.1[1] << 9, p.0[2] ^ p.1[0] << 7, 0xCAB)).max(!portees.is_empty() as u32);
         let dim = self.dim;
         for c in self.clients.values_mut().filter(|c| c.ready && c.dim == dim && c.cordee.cables != marque) {

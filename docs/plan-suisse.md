@@ -72,7 +72,7 @@ On peut s'arrêter après chaque étape : le jeu reste entier.
 4. ~~**M1** : dix textures témoins.~~ Faites, et approuvées par Louis le 21 décembre 2026.
 5. ~~**Étape 3** : la montagne entière.~~ Faite le 23 décembre 2026.
 6. ~~**Étape 4** : les gens.~~ Faite le 25 décembre 2026.
-7. **Étape 5** : légendes et liens.
+7. ~~**Étape 5** : légendes et liens.~~ Faite le 25 décembre 2026.
 
 ## Ce qui peut mal tourner
 

@@ -280,7 +280,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// Au grand jour, une creature de la nuit s'en va.
-    fn partie_au_jour(&mut self, m: &mut Mob, day: bool) -> bool {
+    pub(super) fn partie_au_jour(&mut self, m: &mut Mob, day: bool) -> bool {
         if day && !m.pet.kept && m.name.is_none() && self.srv.fits(m.skin, m.pos) && self.rng.range(0, 60) == 0 {
             let c = cell(m.pos);
             m.dead = self.srv.top_solid(c[0], c[2]).is_none_or(|top| top < c[1] + 1 || self.srv.world.get([c[0], top, c[2]]).is_some_and(|(b, _)| woods::is_leaves(b)));
@@ -306,7 +306,7 @@ impl crate::tour::Tour<'_> {
             BIGFOOT => self.bigfoot(m),
             AUTOMATE => self.automate(m, players, frappee, speed, difficulty, paths, acts),
             MARTEAU_VAPEUR => self.marteau_step(m, players, speed, difficulty, paths, acts),
-            _ => None,
+            _ => self.rare_step(m, players, speed, day, difficulty, paths, acts),
         };
         if r.is_some() {
             m.am.faune.vie = m.hp;
@@ -636,7 +636,7 @@ impl crate::tour::Tour<'_> {
 
     /// L'automate : immobile tant qu'on ne touche a rien ; puis il leve le bras, et l'abat.
     #[allow(clippy::too_many_arguments)]
-    fn automate(&mut self, m: &mut Mob, players: &[Joueur], frappee: bool, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Pas {
+    pub(super) fn automate(&mut self, m: &mut Mob, players: &[Joueur], frappee: bool, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Pas {
         let chez = m.am.faune.but.get_or_insert((m.pos, 0)).0;
         if m.am.faune.proie.is_none() {
             m.target = None;
@@ -687,11 +687,16 @@ impl crate::tour::Tour<'_> {
         let sol = self.srv.world.column_find(c[0], c[2], |b, _| b == WATER || blocks::solid(b, 0)).map_or(m.pos.y - 8.0, |y| y as f64 + 1.0);
         let pres = self.voyageur(m, players, 72.0);
         let frappee = m.hp < m.am.faune.vie;
-        m.am.faune.vie = m.hp;
+        // Le dragon du Pilate compte lui-meme les coups que ses ecailles arretent.
+        if m.skin != shared::suisse::betes::DRAGON_DU_PILATE {
+            m.am.faune.vie = m.hp;
+        }
         m.panic = 0.0;
         // Le jour les chasse ; l'homme-papillon reste tant que l'orage n'est pas la.
         let fini = match m.skin {
             HOMME_PAPILLON => self.srv.weather.rain && self.srv.weather.thunder || m.am.faune.garde > 3600,
+            shared::suisse::betes::DRAGON_DU_PILATE => false,
+            shared::suisse::betes::VOUIVRE => day && m.am.faune.phase == 0,
             _ => day,
         };
         let (veut, vif, regarde) = if fini && !m.pet.kept {
@@ -712,6 +717,10 @@ impl crate::tour::Tour<'_> {
                 }
                 None => (Vec3::Y * (sol + 8.0 - m.pos.y).clamp(-1.0, 2.0), 0.1, None),
             }
+        } else if m.skin == shared::suisse::betes::DRAGON_DU_PILATE {
+            self.dragon(m, players, sol, acts)
+        } else if m.skin == shared::suisse::betes::VOUIVRE {
+            self.vouivre_vole(m, players, day, sol, acts)
         } else {
             self.rapace_de_nuit(m, pres, sol, frappee, acts)
         };
@@ -729,7 +738,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// Le Diable et le snallygaster tournent au-dessus de leur proie, crient, puis plongent.
-    fn rapace_de_nuit(&mut self, m: &mut Mob, pres: Option<(u32, Vec3, f64)>, sol: f64, frappee: bool, acts: &mut Vec<Act>) -> (Vec3, f64, Option<Vec3>) {
+    pub(super) fn rapace_de_nuit(&mut self, m: &mut Mob, pres: Option<(u32, Vec3, f64)>, sol: f64, frappee: bool, acts: &mut Vec<Act>) -> (Vec3, f64, Option<Vec3>) {
         let diable = m.skin == DIABLE_JERSEY;
         // Son vol fait, le Diable file avec.
         if m.am.faune.vol.is_some() {

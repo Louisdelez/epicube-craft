@@ -60,7 +60,7 @@ impl Server {
                 true
             }
             ap::PITON => target.is_some_and(|(p, _)| self.in_reach(id, p) && self.planter(id, p)),
-            ap::PIOLET => target.is_some_and(|(p, _)| self.in_reach(id, p) && self.tailler(id, p)),
+            ap::PIOLET | ap::PIOLET_ARETE => target.is_some_and(|(p, _)| self.in_reach(id, p) && self.tailler(id, p)),
             ap::COR_DES_ALPES => {
                 self.sonner_du_cor(id);
                 true
@@ -170,6 +170,10 @@ impl Server {
         if let Some((p, _)) = repond {
             let d = p - ici;
             self.info(id, &format!("Vous répondez au cor, à {:.0} blocs {}", d.length(), mt::direction(d.x, d.z)));
+        }
+        self.appeler_le_dahu(id);
+        if self.clients.get(&id).is_some_and(|c| c.sneaking) {
+            self.reveiller_le_rollibock(id);
         }
         self.cor_appelle_le_troupeau(id, ici);
         self.atelier.cors.retain(|x| x.1 != id);

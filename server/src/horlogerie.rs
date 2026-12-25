@@ -104,6 +104,13 @@ impl Server {
                     .collect::<Vec<_>>()
                     .join(" — ")
             }
+            // La montre de cheminot (M14) : le prochain depart, et d'ou.
+            ap::MONTRE_CHEMINOT => {
+                let ici = self.clients.get(&id).map_or([0; 3], |c| [c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32]);
+                let departs = self.prochains_departs(ici);
+                let suite = if departs.is_empty() { "Aucun départ d'ici".to_string() } else { departs.join(" · ") };
+                format!("{} ({pays}) — {suite}", hl::dire(h, mn))
+            }
             _ => format!("{} ({pays})", hl::dire(h, mn)),
         };
         self.info(id, &dit);

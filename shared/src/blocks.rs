@@ -1880,6 +1880,8 @@ pub fn is_signal(b: B) -> bool {
         // L'horloge de clocher donne le reiseki ; l'automate a figure y repond.
         || b == crate::apport::HORLOGE_CLOCHER
         || b == crate::apport::AUTOMATE_FIGURE
+        // Le vitrail des heures change de couleur avec elles : le serveur doit savoir ou il est.
+        || b == crate::apport::VITRAIL_HEURES
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
