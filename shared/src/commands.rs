@@ -426,7 +426,8 @@ pub fn item_from(word: &str) -> Option<Id> {
         return (bloc || crate::mods::with_item(n, |_| ()).is_some() || (n < crate::registre::PAYS && plain_items().any(|i| i == n))).then_some(n);
     }
     if let Some(id) = game_words().0.get(&word) {
-        return Some(*id);
+        // Ce qu'un pays apporte ne prend pas son mot a un mod, qui a pu l'avoir avant lui.
+        return if *id < crate::registre::PAYS { Some(*id) } else { crate::mods::item_by_word(&word).or(Some(*id)) };
     }
     crate::mods::item_by_word(&word).or_else(|| old_word(&word)).or_else(|| crate::apport::par_mot_nu(&word))
 }

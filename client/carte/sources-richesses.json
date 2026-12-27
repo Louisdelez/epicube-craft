@@ -1,0 +1,116 @@
+[
+  {
+    "nom": "RESOLVE Ecoregions 2017",
+    "version": "2017",
+    "licence": "CC BY 4.0",
+    "credit": "Dinerstein, E., et al., 2017, An Ecoregion-Based Approach to Protecting Half the Terrestrial Realm, BioScience, 67(6), 534-545, https://doi.org/10.1093/biosci/bix014. Ecoregions 2017 (c) Resolve.\nDonnées regroupées, simplifiées et adaptées au jeu."
+  },
+  {
+    "nom": "EcoregionsTreeFinder",
+    "version": "2024.08",
+    "licence": "CC BY 4.0",
+    "credit": "Kindt, R., 2024, EcoregionsTreeFinder - a global dataset documenting observations of 48,129 tree species in 828 terrestrial ecoregions, https://doi.org/10.5281/zenodo.13166796.\nKindt, R. and Pedercini, F., 2025, Global Ecology and Biogeography, 34: e70064, https://doi.org/10.1111/geb.70064.\nDonnées regroupées, simplifiées et adaptées au jeu."
+  },
+  {
+    "nom": "GBIF, observations d'animaux et de plantes",
+    "version": "décembre 2026",
+    "licence": "CC0 1.0 et CC BY 4.0 seulement",
+    "credit": "GBIF.org, Global Biodiversity Information Facility, décembre 2026, https://www.gbif.org. Merci à tous ceux qui publient leurs observations.\nLe jeu n'en garde que des comptes par espèce et par écorégion."
+  },
+  {
+    "nom": "USGS, gisements du monde",
+    "version": "MRDS, OFR 2005-1294 et bases par matière",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "U.S. Geological Survey, Mineral Resources Data System (MRDS); Major mineral deposits of the world (Open-File Report 2005-1294); sediment-hosted copper; potash; phosphate; Ni-Cr-PGE; podiform chromite; Ni-Co laterite; carbonatite; sediment-hosted gold; mineral operations outside the United States. https://mrdata.usgs.gov"
+  },
+  {
+    "nom": "USGS, terres rares du monde",
+    "version": "2018",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "Orris, G.J., Seo, Yuna, Briggs, D.A., Dunlap, P., and Cocker, M.D., 2018, Global rare earth element occurrence database: U.S. Geological Survey data release, https://doi.org/10.5066/F7DR2TN4."
+  },
+  {
+    "nom": "USGS, porphyres cuprifères",
+    "version": "2025",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "Magnin, B.P., Graham, G.E., Huston, D.L., and Eglington, B.M., 2025, A global database of porphyry copper deposits and prospects: U.S. Geological Survey data release, https://doi.org/10.5066/P14CCESQ."
+  },
+  {
+    "nom": "USGS, pegmatites à lithium",
+    "version": "2.0, juin 2026",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "Rosera, J.M., Wintzer, N.E., and McCaffrey, D.M., 2024, Grade and tonnage data for lithium, cesium, and rubidium pegmatite deposits (ver. 2.0, June 2026): U.S. Geological Survey data release, https://doi.org/10.5066/P13YWFSF."
+  },
+  {
+    "nom": "USGS, uranium des calcrètes",
+    "version": "2017",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "Hall, S.M., and Mihalasky, M.J., 2017, Grade, tonnage, and location data for world calcrete-type surficial uranium deposits: U.S. Geological Survey data release, https://doi.org/10.5066/F7MS3RQS."
+  },
+  {
+    "nom": "USGS, salars du triangle du lithium",
+    "version": "2020",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "Mihalasky, M.J., Briggs, D.A., Baker, M.S., Jaskula, B.W., Cheriyan, K., and DeLoach-Overton, S.W., 2020, Lithium Occurrences and Processing Facilities of Argentina, and Salars of the Lithium Triangle, Central South America: U.S. Geological Survey data release, https://doi.org/10.5066/P9RLUH4F."
+  },
+  {
+    "nom": "USGS, mines d'Afrique, d'Asie, du Pacifique et d'Amérique latine",
+    "version": "2016 à 2024",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "U.S. Geological Survey, National Minerals Information Center, Compilation of Geospatial Data (GIS) for the Mineral Industries: Africa, 2021, https://doi.org/10.5066/P97EQWXP; Southwest Asia, 2022, https://doi.org/10.5066/P9OCRYYO; People's Republic of China, 2023, https://doi.org/10.5066/P9HK2K8I; Indo-Pacific, 2024, https://doi.org/10.5066/P13YRCDU.\nBaker, M.S., and Wilburn, D.R., 2016, Mineral exploration sites of Latin America and the Caribbean, https://doi.org/10.5066/F7GQ6VWG."
+  },
+  {
+    "nom": "USGS, bassins de charbon et de potasse, hydrates de gaz",
+    "version": "1998 à 2023",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "Waite, W.F., Ruppel, C.D., Boze, L-G., Lorenson, T.D., Buczkowski, B.J., McMullen, K.Y., and Kvenvolden, K.A., 2020, Preliminary global database of known and inferred gas hydrate locations: U.S. Geological Survey data release, https://doi.org/10.5066/P9llFVJM.\nHow, A.R., and Ruppel, C.D., 2023, Global compilation of published gas hydrate-related bottom simulating reflections: U.S. Geological Survey data release, https://doi.org/10.5066/P9IW5CL7.\nU.S. Geological Survey, coal and potash maps of the Americas, Africa, China, Mongolia, the former Soviet Union and the world."
+  },
+  {
+    "nom": "Geoscience Australia, zinc et plomb",
+    "version": "Record 2022/10",
+    "licence": "CC BY 4.0",
+    "credit": "Huston, D., Eglington, B., Pehrsson, S., Piercey, S., 2022, Global database of zinc-lead-bearing mineral deposits. Record 2022/10. Commonwealth of Australia (Geoscience Australia). http://dx.doi.org/10.11636/Record.2022.010\nDonnées regroupées, simplifiées et adaptées au jeu."
+  },
+  {
+    "nom": "Kimberlites du monde",
+    "version": "2023",
+    "licence": "CC BY 4.0",
+    "credit": "Hincks, T.K. and Gernon, T.M., 2023, Supplementary files for Gernon et al. (2023) Rift-induced disruption of cratonic keels drives kimberlite volcanism, https://doi.org/10.5281/zenodo.7849142.\nDonnées regroupées, simplifiées et adaptées au jeu."
+  },
+  {
+    "nom": "Gisements de manganèse",
+    "version": "1.1.0",
+    "licence": "MIT",
+    "credit": "Müller, R.D., Bermanec, M., Li, Y., Boulila, S., Dutkiewicz, A. and Hazen, R.M., 2026, Manganese paleogeography, https://doi.org/10.5281/zenodo.23900460."
+  },
+  {
+    "nom": "Open database on global coal and metal mine production",
+    "version": "1.0.3",
+    "licence": "CC BY 4.0",
+    "credit": "Jasansky, S., Lieber, M., Giljum, S. and Maus, V., 2022, https://doi.org/10.5281/zenodo.7369478.\nDonnées regroupées, simplifiées et adaptées au jeu."
+  },
+  {
+    "nom": "Oil and Gas Infrastructure Mapping (OGIM)",
+    "version": "3.1",
+    "licence": "CC BY 4.0",
+    "credit": "O'Brien, M., Omara, M., Himmelberger, A., Weatherby, K. and Gautam, R., 2026, Environmental Defense Fund and MethaneSAT, https://doi.org/10.5281/zenodo.24505991. Quatre de ses sources, à la licence incertaine, sont laissées de côté.\nDonnées regroupées, simplifiées et adaptées au jeu."
+  },
+  {
+    "nom": "Global Energy Monitor, pétrole, gaz et charbon",
+    "version": "2026",
+    "licence": "CC BY 4.0",
+    "credit": "Global Oil and Gas Extraction Tracker and Global Coal Mine Tracker, Global Energy Monitor, https://globalenergymonitor.org.\nDonnées regroupées, simplifiées et adaptées au jeu."
+  },
+  {
+    "nom": "Champs de pétrole et de gaz de Norvège",
+    "version": "décembre 2026",
+    "licence": "NLOD (Norwegian Licence for Open Government Data)",
+    "credit": "Contains data under the Norwegian licence for Open Government data (NLOD) distributed by the Norwegian Offshore Directorate (Sodir), https://factpages.sodir.no."
+  },
+  {
+    "nom": "Wikidata, mines et champs",
+    "version": "décembre 2026",
+    "licence": "CC0 1.0",
+    "credit": "Wikidata contributors, https://www.wikidata.org."
+  }
+]

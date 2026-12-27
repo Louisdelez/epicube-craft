@@ -1,0 +1,847 @@
+1;7;11;Toundra de la terre Adélie
+2;4;1;Forêts humides de plaine des îles de l'Amirauté
+3;0;12;Forêts sclérophylles de l'Égée et de Turquie occidentale
+4;0;13;Semi-désert des montagnes afghanes
+5;1;11;Toundra des hautes terres d'Ahklun et Kilbuck
+6;0;8;Bois clairs arides du piémont d'Al-Hajar
+7;0;8;Bois clairs et fourrés de montagne d'Al-Hajar
+8;0;8;Steppe de l'Alaï et du Tian Shan occidental
+9;0;13;Semi-désert du plateau d'Alashan
+10;1;11;Toundra de la chaîne de l'Alaska et du Saint-Élie
+11;1;6;Taïga de montagne de la péninsule d'Alaska
+12;2;12;Fourrés d'Albany
+13;1;5;Forêts des contreforts d'Alberta et de Colombie-Britannique
+14;2;1;Forêts de montagne du rift Albertin
+15;2;13;Fourrés arides de l'île d'Aldabra
+16;1;11;Toundra des îles Aléoutiennes
+17;1;4;Forêts des hautes terres des Allegheny
+18;0;5;Forêts mixtes et de conifères des Alpes
+19;0;10;Prairies alpines et toundra de l'Altaï
+20;0;5;Forêt et steppe boisée de montagne de l'Altaï
+21;0;8;Steppe et semi-désert de l'Altaï
+22;3;1;Forêts atlantiques du Haut-Parana
+23;3;14;Mangroves de l'Amazone à l'Orénoque et aux Caraïbes
+24;2;8;Prairies des îles Amsterdam et Saint-Paul
+25;0;9;Steppe humide de l'Amour
+26;0;12;Forêts mixtes d'Anatolie
+27;5;1;Forêts humides des îles Andaman
+28;2;10;Forêts et prairies de montagne d'Angola
+29;2;7;Bois clairs de mopane d'Angola
+30;2;7;Savane et bois clairs de l'escarpement angolais
+31;2;7;Miombo humide d'Angola
+32;4;11;Toundra des îles Antipodes subantarctiques
+33;1;4;Forêts des Appalaches et de la Blue Ridge
+34;1;4;Forêts mésophiles mixtes des Appalaches
+35;1;4;Forêts du Piedmont des Appalaches
+36;0;4;Forêts caducifoliées de montagne des Apennins
+37;3;2;Forêts sèches d'Apure et Villavicencio
+38;0;13;Désert de sable d'Arabie
+39;3;1;Forêts humides d'araucarias
+40;3;13;Fourrés arides d'Araya et Paria
+41;1;11;Toundra côtière arctique
+42;0;11;Désert arctique russe
+43;1;11;Toundra des piémonts arctiques
+44;1;5;Forêts des montagnes de l'Arizona
+45;4;7;Savane tropicale de la terre d'Arnhem
+46;2;7;Fourrés et prairies de l'île de l'Ascension
+47;3;13;Désert d'Atacama
+48;3;1;Restingas de la côte atlantique
+49;0;13;Désert côtier atlantique du Sahara
+50;1;5;Landes à pins de la côte atlantique
+51;2;1;Forêts côtières du Congo
+52;0;4;Forêts mixtes atlantiques d'Europe
+53;4;10;Prairies de montagne des Alpes australiennes
+54;0;13;Steppe et désert buissonnant d'Azerbaïdjan
+55;0;4;Forêts mixtes des Açores
+56;0;13;Semi-désert du Badghyz et du Karabil
+57;3;14;Mangroves des Bahamas et des Antilles
+58;3;1;Forêts côtières de Bahia
+59;3;1;Forêts intérieures de Bahia
+60;1;13;Désert de Basse-Californie
+61;3;2;Forêts sèches du Bajio
+62;0;4;Forêts mixtes des Balkans
+63;3;2;Forêts sèches du Balsas
+64;0;4;Forêts mixtes de la Baltique
+65;0;13;Bois clairs arides du Baloutchistan
+66;4;1;Forêts caducifoliées des îles de la mer de Banda
+67;3;7;Savanes à pins du Belize
+68;3;7;Savane du Beni
+69;0;11;Toundra russe de Béring
+70;1;11;Toundra de plaine de Béringie
+71;1;11;Toundra d'altitude de Béringie
+72;1;3;Forêts subtropicales de conifères des Bermudes
+73;4;1;Forêts humides de Biak et Numfoor
+74;1;5;Forêts des Blue Mountains
+75;0;9;Prairie salée de la mer de Bohai
+76;3;2;Forêts sèches de montagne de Bolivie
+77;3;1;Yungas boliviennes
+78;5;1;Forêts humides de plaine de Bornéo
+80;5;1;Forêts marécageuses tourbeuses de Bornéo
+81;5;1;Forêts semi-sempervirentes du Brahmapoutre
+82;4;7;Savane tropicale à brigalow
+83;1;5;Forêts côtières de conifères de Colombie-Britannique
+84;1;11;Toundra de la chaîne Brooks et des monts British
+85;4;1;Forêts humides de Buru
+86;3;2;Caatinga
+87;3;1;Forêts humides enclavées de la Caatinga
+88;0;5;Forêt calédonienne d'Écosse
+89;1;8;Prairies de la Vallée centrale de Californie
+90;1;12;Maquis côtier et chaparral de Californie
+91;1;12;Chaparral et bois clairs de l'intérieur californien
+92;1;12;Chaparral de montagne de Californie
+93;2;1;Forêts des hautes terres du Cameroun
+94;3;7;Savane de montagne des campos rupestres
+95;1;8;Forêts-parcs à trembles du Canada
+96;1;11;Toundra du Bas-Arctique canadien
+97;0;12;Forêts et bois secs des îles Canaries
+98;0;4;Forêts mixtes cantabriques
+99;4;8;Prairies à touffes du Canterbury et d'Otago
+100;2;2;Forêts sèches du Cap-Vert
+101;4;7;Savane tropicale de la péninsule du cap York
+102;3;1;Forêts humides du Caqueta
+103;5;1;Forêts humides des monts des Cardamomes
+104;3;13;Fourrés des Caraïbes
+105;4;13;Fourrés arides de Carnarvon
+106;6;1;Forêts humides des îles Carolines
+107;0;5;Forêts de montagne des Carpates
+108;4;7;Savane tropicale de Carpentarie
+109;0;4;Forêts mixtes hyrcaniennes de la Caspienne
+110;0;13;Désert des basses terres caspiennes
+111;3;1;Forêts humides du Catatumbo
+112;3;2;Forêts sèches de la vallée du Cauca
+113;3;1;Forêts de montagne de la vallée du Cauca
+114;0;4;Forêts mixtes du Caucase
+115;3;1;Forêts humides de San Andrès et des Cayos Miskitos
+116;0;4;Forêts celtiques de feuillus
+117;0;13;Bois clairs arides du centre de l'Afghanistan
+118;2;14;Mangroves d'Afrique centrale
+119;3;1;Forêts humides atlantiques d'Amérique centrale
+120;3;2;Forêts sèches d'Amérique centrale
+121;3;1;Forêts de montagne d'Amérique centrale
+122;3;3;Forêts de pins et chênes d'Amérique centrale
+123;0;8;Steppe d'Anatolie centrale
+124;0;4;Steppe et bois clairs d'Anatolie centrale
+125;1;5;Forêts des Cascades centrales et méridionales
+126;1;8;Prairies mixtes du centre et du sud des États-Unis
+127;3;10;Puna sèche des Andes centrales
+128;3;10;Puna des Andes centrales
+129;3;10;Puna humide des Andes centrales
+130;0;13;Désert septentrional d'Asie centrale
+131;0;13;Bois clairs riverains d'Asie centrale
+132;0;13;Désert méridional d'Asie centrale
+133;1;5;Forêts de montagne du centre de la Colombie-Britannique
+134;2;7;Bushveld central
+135;1;6;Forêts du centre du Bouclier canadien
+136;0;4;Forêts mixtes du plateau de loess de Chine
+137;2;1;Forêts de plaine du Congo central
+138;5;2;Forêts sèches du centre du Deccan
+139;0;4;Forêts mixtes d'Europe centrale
+140;1;8;Transition forêt-prairie du centre des États-Unis
+141;5;2;Forêts sèches du centre de l'Indochine
+142;0;4;Forêts caducifoliées du centre de la Corée
+143;1;13;Matorral du Mexique central
+144;1;5;Forêts côtières du centre du Nord-Ouest Pacifique
+145;0;13;Bassins désertiques du centre de la Perse
+146;6;1;Forêts humides de Polynésie centrale
+147;4;1;Forêts de montagne de la cordillère centrale papoue
+148;4;10;Prairies subalpines de la cordillère centrale papoue
+149;4;13;Fourrés arides des Central Ranges
+150;7;11;Toundra du centre-sud de la péninsule Antarctique
+151;1;8;Grande prairie à herbes hautes du centre
+152;0;10;Steppe alpine du centre du plateau tibétain
+153;2;7;Miombo humide du Zambèze central
+154;3;7;Cerrado
+155;0;4;Forêts mixtes des monts Changbai
+156;0;4;Forêts sempervirentes de la plaine du Yangzi
+157;5;1;Forêts marécageuses d'eau douce du Chao Phraya
+158;5;1;Forêts caducifoliées humides du Chao Phraya
+159;4;4;Forêts tempérées de l'île Chatham
+160;0;11;Toundra de montagne du Tcherski et de la Kolyma
+161;5;2;Forêts sèches du Chhota-Nagpur
+162;3;2;Forêts sèches de la dépression du Chiapas
+163;3;1;Forêts de montagne du Chiapas
+164;1;13;Désert de Chihuahua
+165;3;12;Matorral chilien
+166;3;1;Forêts de montagne des Chimalapas
+167;5;1;Forêts des monts Chin et de l'Arakan
+168;3;2;Forêts sèches de Chiquitanie
+169;3;1;Forêts humides du Choco et du Darien
+170;5;1;Forêts des îles Christmas et Cocos
+171;0;11;Toundra de la péninsule des Tchouktches
+172;3;7;Fourrés et prairies de l'île Clipperton
+173;3;1;Forêts humides de l'île Cocos
+174;1;13;Fourrés du plateau du Colorado
+175;1;5;Forêts des Rocheuses du Colorado
+176;2;1;Forêts des Comores
+177;1;6;Taïga du golfe de Cook
+178;6;1;Forêts humides des îles Cook
+179;4;12;Bois clairs de Coolgardie
+180;1;6;Taïga du plateau de la Copper River
+181;3;10;Paramo de la cordillère Centrale
+182;3;10;Paramo de la cordillère de Mérida
+183;3;1;Forêts de montagne de la cordillère de la Côte
+184;3;1;Forêts de montagne de la cordillère Orientale
+185;0;12;Forêts de montagne de Corse
+186;3;1;Forêts humides saisonnières du Costa Rica
+187;0;12;Forêts méditerranéennes de Crète
+188;0;4;Forêts subméditerranéennes de Crimée
+189;2;1;Forêts de transition entre Cross et Niger
+190;2;1;Forêts côtières de Cross-Sanaga et de Bioko
+191;1;8;Savane boisée des Cross Timbers
+192;3;13;Fourrés à cactus de Cuba
+193;3;2;Forêts sèches de Cuba
+194;3;1;Forêts humides de Cuba
+195;3;3;Pinèdes de Cuba
+196;3;9;Zones humides de Cuba
+197;0;12;Forêts méditerranéennes de Chypre
+198;0;5;Forêts de conifères du Grand Khingan et du Djagdy
+199;0;4;Forêts sempervirentes des monts Daba
+200;0;8;Steppe boisée de Daourie
+201;1;11;Toundra des hautes terres de Davis
+202;5;13;Forêts épineuses du Deccan
+203;0;4;Forêts mixtes des Alpes dinariques
+204;2;13;Fourrés arides de Djibouti
+205;2;7;Savane et fourrés de l'escarpement du Drakensberg
+206;2;7;Prairies du Drakensberg
+207;8;11;Roche et glace
+208;3;7;Chaco sec
+209;0;5;Forêts de conifères de l'est de l'Afghanistan
+210;2;9;Végétation salée d'Afrique de l'Est
+211;2;14;Mangroves d'Afrique de l'Est
+213;7;11;Toundra de l'Antarctique oriental
+214;0;13;Désert de sable et fourrés à brumes d'Arabie orientale
+215;1;4;Forêts du centre-est du Texas
+216;5;2;Forêts sèches sempervirentes de l'est du Deccan
+217;0;4;Steppe boisée d'Europe orientale
+218;0;13;Désert du Sahara oriental
+219;0;13;Bois clairs arides de montagne du Sahara oriental
+220;0;6;Taïga de Sibérie orientale
+221;2;7;Savane du Soudan oriental
+222;0;4;Forêts caducifoliées d'Anatolie orientale
+223;0;8;Steppe de montagne d'Anatolie orientale
+225;4;8;Fourrés à mulga de l'est de l'Australie
+226;4;4;Forêts tempérées de l'est de l'Australie
+227;1;6;Forêts de l'est du Canada
+228;1;6;Taïga de l'est du Bouclier canadien
+229;1;5;Forêts des Cascades orientales
+230;2;1;Forêts marécageuses de l'est du Congo
+231;3;1;Forêts de montagne de la cordillère Royale orientale
+232;1;4;Transition forêt-taïga de l'est du Canada
+233;0;13;Steppe désertique de l'est du Gobi
+234;1;4;Forêts de plaine de l'est des Grands Lacs
+235;2;1;Forêts de Guinée orientale
+236;5;1;Forêts caducifoliées humides de l'est du Deccan
+237;0;10;Fourrés et prairies alpines de l'Himalaya oriental
+238;5;4;Forêts de feuillus de l'Himalaya oriental
+239;5;5;Forêts subalpines de conifères de l'Himalaya oriental
+240;5;1;Forêts de montagne de l'est de Java et de Bali
+241;5;1;Forêts humides de l'est de Java et de Bali
+242;0;12;Forêts de Méditerranée orientale
+243;6;1;Forêts humides de Micronésie orientale
+244;3;1;Forêts de montagne de l'est du Panama
+245;3;2;Forêts sèches de l'Équateur
+246;1;8;Savane du plateau d'Edwards
+247;4;7;Savane des hautes terres d'Einasleigh
+248;0;5;Steppe boisée de l'Elbourz
+249;7;11;Toundra de la terre d'Ellsworth
+250;7;11;Toundra des monts Ellsworth
+251;0;8;Steppe de la vallée de l'Emin
+252;7;11;Toundra de la terre d'Enderby
+253;0;4;Hêtraies des plaines anglaises
+254;3;9;Zones humides d'Enriquillo
+255;2;13;Désert côtier d'Érythrée
+256;4;12;Mallee d'Esperance
+257;3;8;Espinal
+258;2;1;Forêts de montagne d'Éthiopie
+259;2;10;Prairies et bois clairs de montagne d'Éthiopie
+260;2;10;Landes de montagne d'Éthiopie
+261;2;9;Végétation salée de la cuvette d'Etosha
+262;0;4;Forêts de feuillus de Colchide et du Pont-Euxin
+263;3;9;Prairies inondées des Everglades
+264;4;12;Mallee d'Eyre et d'York
+265;0;8;Prairies boréales des îles Féroé
+266;3;1;Forêts de Fernando de Noronha et de l'atoll das Rocas
+267;6;2;Forêts sèches des Fidji
+268;6;1;Forêts humides des Fidji
+269;4;4;Forêts tempérées du Fiordland
+270;4;12;Bois clairs de montagne de Flinders et Lofty
+271;1;8;Prairie à herbes hautes des Flint Hills
+272;1;5;Forêts de conifères du plateau et bassin du Fraser
+273;2;12;Fynbos
+274;3;13;Fourrés arides des îles Galapagos
+275;2;13;Karoo du Gariep
+276;0;10;Prairie alpine du Ghorat et du Hazarajat
+277;4;13;Désert de Gibson
+278;0;8;Bois ouverts du Ghissar et de l'Alaï
+279;5;13;Mangroves de la Godavari et de la Krishna
+280;0;13;Steppe désertique de la vallée des Lacs de Gobi
+281;2;1;Forêts des Seychelles granitiques
+282;1;5;Forêts de montagne du Grand Bassin
+283;1;13;Steppe arbustive du Grand Bassin
+284;0;13;Steppe désertique du bassin des Grands Lacs
+285;4;13;Grand désert de Sable et désert de Tanami
+286;4;13;Grand désert de Victoria
+287;5;1;Forêts humides de Negros et Panay
+288;3;13;Fourrés arides de Guajira et Barranquilla
+289;3;9;Prairies inondées de Guayaquil
+290;3;1;Forêts marécageuses d'eau douce des Guyanes
+291;3;1;Forêts humides du plateau des Guyanes
+292;3;1;Forêts humides de plaine des Guyanes
+293;3;1;Forêts humides du piémont des Guyanes
+294;3;7;Savane des Guyanes
+295;2;7;Mosaïque forêt-savane de Guinée
+296;2;14;Mangroves de Guinée
+297;2;1;Forêts de montagne de Guinée
+298;0;1;Forêts mixtes du plateau du Guizhou
+299;1;13;Fourrés arides du golfe de Californie
+300;1;4;Forêts de plaine du golfe du Saint-Laurent
+301;3;1;Varzéa de Gurupa
+302;5;1;Forêts de mousson de l'île de Hainan
+303;4;1;Forêts humides d'Halmahera
+304;4;12;Mallee et bois clairs de Hampton
+305;6;2;Forêts sèches d'Hawaï
+306;6;7;Fourrés d'altitude d'Hawaï
+307;6;7;Fourrés de basse altitude d'Hawaï
+308;6;1;Forêts humides d'Hawaï
+309;0;5;Forêts de conifères des monts Helan
+310;0;5;Forêts subalpines de conifères des monts Hengduan
+311;1;11;Toundra du Haut-Arctique canadien
+312;3;10;Haut Monte
+313;2;10;Prairies du Highveld
+314;5;1;Forêts subtropicales de feuillus de l'Himalaya
+315;5;3;Forêts subtropicales de pins de l'Himalaya
+316;0;10;Prairie alpine de l'Hindou Kouch
+317;3;2;Forêts sèches d'Hispaniola
+318;3;1;Forêts humides d'Hispaniola
+319;3;3;Pinèdes d'Hispaniola
+320;2;13;Prairies et fourrés d'Hobyo
+321;0;4;Forêts caducifoliées d'Hokkaido
+322;0;5;Forêts de conifères de montagne d'Hokkaido
+323;0;5;Forêts alpines de conifères de Honshu
+324;2;7;Brousse aride de la Corne de l'Afrique
+325;0;4;Forêts mixtes de la plaine du fleuve Jaune
+326;3;7;Chaco humide
+327;3;8;Pampa humide
+328;4;1;Forêts de montagne de la péninsule de Huon
+329;0;12;Forêts de conifères ibériques
+330;0;12;Forêts sclérophylles ibériques
+331;0;6;Forêts de bouleaux et toundra alpine d'Islande
+332;0;12;Forêts caducifoliées d'Illyrie
+333;5;14;Mangroves d'Indochine
+334;5;14;Mangroves du delta de l'Indus et de la mer d'Arabie
+335;5;13;Désert de la vallée de l'Indus
+336;2;9;Savane inondée du delta intérieur du Niger
+337;1;6;Taïga de plaine de l'Alaska et du Yukon intérieurs
+338;1;4;Forêts de feuillus des plateaux intérieurs américains
+339;1;11;Toundra alpine intérieure du Yukon et de l'Alaska
+340;3;1;Varzéa d'Iquitos
+341;5;2;Forêts sèches de l'Irrawaddy
+342;5;1;Forêts marécageuses d'eau douce de l'Irrawaddy
+343;5;1;Forêts caducifoliées humides de l'Irrawaddy
+344;3;2;Forêts sèches des îles Revillagigedo
+345;3;1;Forêts humides atlantiques de l'isthme
+346;3;1;Forêts humides pacifiques de l'isthme
+347;0;12;Forêts sclérophylles d'Italie
+348;2;7;Fourrés d'Itigi et Sumbu
+349;3;2;Forêts sèches du Jalisco
+350;3;2;Forêts sèches de la Jamaïque
+351;3;1;Forêts humides de la Jamaïque
+352;3;1;Forêts humides du Japura au Solimoes et au Negro
+353;4;12;Forêts et fourrés à jarrah et karri
+354;5;1;Forêts subtropicales sempervirentes du Jiangnan
+355;2;10;Forêts et prairies du plateau de Jos
+356;3;4;Forêts tempérées des îles Juan Fernandez
+357;0;13;Semi-désert du bassin de Dzoungarie
+358;3;1;Forêts humides du Jurua et du Purus
+359;1;11;Toundra du Haut-Arctique groenlandais
+360;2;7;Bois clairs d'acacias du Kalahari
+361;2;13;Savane aride du Kalahari
+362;0;6;Prairies et forêts claires du Kamtchatka et des Kouriles
+363;0;6;Taïga du Kamtchatka
+364;2;13;Désert du Kaokoveld
+365;0;10;Steppe alpine du Karakoram et du Tibet occidental
+366;5;1;Forêts de montagne des monts Kayah et Karen
+367;0;8;Steppe boisée kazakhe
+368;0;13;Semi-désert kazakh
+369;0;8;Steppe kazakhe
+370;0;8;Steppe des hautes terres kazakhes
+371;6;1;Forêts humides des îles Kermadec
+372;0;10;Prairie alpine des monts Khangaï
+373;0;5;Forêts de conifères des monts Khangaï
+374;5;2;Forêts sèches de Khathiar et Gir
+375;4;7;Savane tropicale du Kimberley
+377;1;5;Forêts des Klamath et des Siskiyou
+378;2;1;Forêts de montagne de Knysna et Amatole
+379;0;11;Toundra de la péninsule de Kola
+380;0;13;Semi-désert du Kopet-Dag
+381;0;10;Bois clairs et steppe boisée du Kopet-Dag
+382;0;10;Bois clairs de montagne du Kuh Rud et d'Iran oriental
+383;2;1;Forêts côtières du KwaZulu-Natal et du Cap
+384;3;13;Fourrés arides de la côte vénézuélienne
+385;2;9;Savane inondée du lac Tchad
+386;3;2;Forêts sèches de Lara et Falcon
+387;3;1;Forêts humides des îles Sous-le-Vent
+388;4;2;Forêts caducifoliées des petites îles de la Sonde
+389;2;7;Lowveld du Limpopo
+390;3;7;Llanos
+391;4;1;Forêts subtropicales de l'île Lord Howe
+392;4;1;Forêts humides de l'archipel des Louisiades
+393;3;8;Bas Monte
+394;5;1;Forêts caducifoliées humides du bas Gange
+395;5;1;Forêts de montagne de Luang Prabang
+396;5;1;Forêts humides de montagne de Luçon
+397;5;1;Forêts humides de Luçon
+398;5;3;Pinèdes tropicales de Luçon
+399;2;2;Forêts sèches caducifoliées de Madagascar
+400;2;10;Fourrés éricoïdes de Madagascar
+401;2;1;Forêts humides de Madagascar
+402;2;14;Mangroves de Madagascar
+403;2;13;Fourrés épineux de Madagascar
+404;2;1;Forêts subhumides de Madagascar
+405;2;13;Bois clairs à plantes grasses de Madagascar
+406;3;1;Forêts humides du Madeira et du Tapajos
+407;0;4;Forêts sempervirentes de Madère
+408;3;1;Forêts humides du Magdalena et d'Uraba
+409;3;2;Forêts sèches de la vallée du Magdalena
+410;3;1;Forêts de montagne de la vallée du Magdalena
+411;3;4;Forêts subpolaires de Magellan
+412;2;9;Végétation salée du Makgadikgadi
+413;5;1;Forêts humides de la côte de Malabar
+414;5;1;Forêts des Maldives et des Chagos et Laquedives
+415;3;13;Fourrés arides de l'île Malpelo
+416;0;4;Forêts mixtes de Mandchourie
+417;2;7;Bois clairs du plateau du Mandara
+418;2;1;Forêts et bois clairs côtiers du Maputaland
+419;3;2;Forêts sèches de Maracaibo
+420;3;1;Varzéa de Marajo
+421;3;2;Forêts à palmiers babaçu du Maranhao
+422;3;1;Forêts sèches du Maranon
+423;6;2;Forêts sèches des îles Mariannes
+424;6;1;Forêts humides des îles Marquises
+425;2;7;Prairies et fourrés arides masaï
+426;2;1;Forêts des Mascareignes
+427;3;1;Forêts sèches du Mato Grosso
+428;0;12;Bois secs à acacias et arganiers de Méditerranée
+429;0;5;Forêts mixtes et de conifères de Méditerranée
+430;0;12;Bois secs et steppe méditerranéens
+431;0;10;Steppe à genévriers du Haut Atlas
+432;0;12;Bois et forêts méditerranéens
+433;5;1;Forêts subtropicales du Meghalaya
+434;5;1;Forêts humides des îles Mentawai
+435;1;13;Matorral de la Meseta centrale
+436;3;14;Mangroves du golfe du Mexique et des Caraïbes
+437;0;13;Désert buissonnant de Mésopotamie
+438;1;6;Forêts des plaines boréales du centre du Canada
+439;1;11;Toundra du Moyen-Arctique canadien
+440;1;8;Savanes côtières du centre-atlantique américain
+441;1;6;Forêts du Bouclier canadien central-ouest
+442;5;1;Forêts humides de Mindanao et des Visayas orientales
+443;5;1;Forêts de montagne de Mindanao
+444;5;1;Forêts humides de Mindoro
+445;3;7;Pinèdes de la Mosquitia
+446;1;4;Forêts de la plaine du Mississippi
+447;4;7;Prairies à herbe de Mitchell
+448;5;1;Forêts humides du Mizoram et du Manipur au Kachin
+449;1;13;Désert des Mojaves
+450;0;8;Prairie de Mongolie et de Mandchourie
+451;1;8;Prairies des vallées et piémonts du Montana
+452;3;1;Varzéa de Monte Alegre
+453;3;13;Fourrés épineux de la vallée du Motagua
+454;2;1;Forêts de montagne du mont Cameroun et de Bioko
+455;2;10;Forêts et prairies de montagne du Mulanje
+456;4;12;Bois clairs et mallee du Murray-Darling
+457;1;6;Taïga de Muskwa et du lac des Esclaves
+458;5;14;Mangroves des côtes de Birmanie
+459;5;1;Forêts humides côtières de Birmanie
+460;2;13;Fourrés du Nama Karoo
+461;2;13;Steppe du Namaqualand et du Richtersveld
+462;2;13;Désert du Namib
+463;2;13;Savane boisée de Namibie
+464;5;1;Forêts sempervirentes des îles Nansei
+465;3;1;Forêts humides du Napo
+466;4;12;Bois clairs de Naracoorte
+467;5;2;Forêts sèches de la vallée de la Narmada
+468;1;8;Prairies mixtes des Sand Hills du Nebraska
+469;3;1;Forêts humides du Negro et du Branco
+470;4;4;Forêts tempérées de la côte de Nelson
+471;0;9;Prairie de la rivière Nen
+472;4;1;Forêts de plaine de Nouvelle-Bretagne et d'Irlande
+473;4;1;Forêts de montagne de Nouvelle-Bretagne et d'Irlande
+474;4;2;Forêts sèches de Nouvelle-Calédonie
+475;4;1;Forêts humides de Nouvelle-Calédonie
+476;1;4;Forêts de Nouvelle-Angleterre et d'Acadie
+477;4;14;Mangroves de Nouvelle-Guinée
+478;5;1;Forêts humides des îles Nicobar
+479;2;1;Forêts marécageuses du delta du Niger
+480;2;1;Forêts de plaine du Nigeria
+481;0;4;Forêts sempervirentes de la mer du Japon
+482;0;4;Forêts de montagne de la mer du Japon
+483;0;9;Savane inondée du delta du Nil
+484;4;1;Forêts subtropicales de l'île Norfolk
+485;7;11;Toundra du nord-est de la péninsule Antarctique
+486;7;11;Toundra du nord-ouest de la péninsule Antarctique
+487;0;13;Désert d'Arabie septentrionale
+488;0;13;Fourrés des hautes terres du nord de l'Arabie
+489;4;4;Forêts de l'île du Nord de Nouvelle-Zélande
+490;0;13;Steppe et bois arides du Sahara septentrional
+491;2;13;Bois clairs arides de montagne de Somalie
+492;0;10;Désert alpin du nord du Tibet et du Kunlun
+493;7;11;Toundra du nord de la terre Victoria
+494;5;1;Forêts caducifoliées du nord des Ghats occidentaux
+495;5;1;Forêts de montagne du nord des Ghats occidentaux
+496;0;4;Forêts caducifoliées de la plaine du nord-est chinois
+497;5;3;Pinèdes du nord-est de l'Inde et de Birmanie
+498;0;11;Toundra côtière du nord-est de la Sibérie
+499;0;6;Taïga du nord-est de la Sibérie
+500;3;1;Restingas du nord-est du Brésil
+501;2;1;Forêts de plaine du nord-est du Congo
+502;0;5;Forêts subalpines du nord-est de l'Himalaya
+503;0;12;Forêts méditerranéennes d'Espagne et du midi français
+504;1;4;Forêts côtières du nord-est des États-Unis
+505;2;7;Brousse à acacias et commiphoras du Nord
+506;0;5;Forêts du nord de l'Anatolie
+507;3;10;Paramo des Andes du Nord
+508;5;1;Forêts humides du nord de la cordillère Annamitique
+509;1;5;Forêts côtières du nord de la Californie
+510;1;6;Taïga du nord du Bouclier canadien
+511;2;7;Mosaïque forêt-savane du nord du Congo
+512;5;2;Forêts sèches du nord du Deccan
+513;5;1;Forêts subtropicales du nord de l'Indochine
+514;5;1;Forêts caducifoliées du nord du plateau de Khorat
+515;3;14;Mangroves pacifiques du nord de la Mésoamérique
+516;4;1;Forêts et marais du nord de la Nouvelle-Guinée
+517;4;1;Forêts de montagne du nord de la Nouvelle-Guinée
+518;1;8;Prairie à herbes courtes du Nord
+519;2;1;Forêts côtières swahilies du Nord
+520;1;8;Prairie à herbes hautes du Nord
+521;5;1;Forêts humides du nord de la Thaïlande et du Laos
+522;5;1;Forêts subtropicales du Triangle du Nord
+523;5;4;Forêts tempérées du Triangle du Nord
+524;5;1;Forêts humides de plaine du nord du Vietnam
+525;4;4;Forêts à kauris du Northland
+526;0;12;Forêts de montagne du nord-ouest ibérique
+527;0;11;Toundra de Russie du Nord-Ouest et de Nouvelle-Zemble
+528;3;1;Forêts de montagne du nord-ouest des Andes
+529;2;1;Forêts de plaine du nord-ouest du Congo
+530;6;7;Fourrés du nord-ouest d'Hawaï
+531;0;10;Fourrés et prairies alpines du nord-ouest de l'Himalaya
+532;5;13;Forêts épineuses à l'ouest des Aravalli
+533;0;11;Désert arctique des îles de Nouvelle-Sibérie
+534;0;5;Forêts alpines des gorges du Nujiang et du Lancang
+535;4;13;Fourrés arides de la plaine de Nullarbor
+536;2;10;Forêts et prairies de Nyanga et Chimanimani
+537;3;1;Forêts de montagne d'Oaxaca
+538;6;1;Forêts humides des îles Ogasawara
+539;1;11;Toundra alpine des monts Ogilvie et Mackenzie
+540;1;5;Forêts sèches de l'Okanogan
+541;0;6;Taïga d'Okhotsk et de Mandchourie
+542;0;10;Steppe du plateau des Ordos
+543;3;1;Forêts marécageuses du delta de l'Orénoque
+544;3;9;Zones humides de l'Orénoque
+545;5;1;Forêts semi-sempervirentes d'Orissa
+546;1;4;Forêts mixtes des hautes terres des Ozarks
+547;1;4;Forêts des monts Ozarks
+548;1;11;Champs de glace et toundra des chaînes côtières
+549;6;1;Forêts humides des Palaos
+550;5;1;Forêts humides de Palawan
+551;1;8;Prairie de la Palouse
+552;0;10;Désert alpin et toundra du Pamir
+553;3;2;Forêts sèches du Panama
+554;0;4;Forêts mixtes de Pannonie
+555;3;9;Pantanal
+556;3;1;Marais de Centla
+557;3;1;Forêts et fourrés du Pantepui
+558;3;13;Fourrés arides de Paraguana
+559;3;9;Savane inondée du Parana
+560;0;13;Bois clairs arides du Paropamisos
+561;3;8;Steppe de Patagonie
+562;3;2;Forêts sèches de la vallée du Patia
+563;5;1;Forêts de montagne de Malaisie péninsulaire
+564;5;1;Forêts tourbeuses de Malaisie péninsulaire
+565;5;1;Forêts humides de Malaisie péninsulaire
+566;3;1;Forêts côtières du Pernambouc
+567;3;1;Forêts intérieures du Pernambouc
+568;3;1;Yungas péruviennes
+569;3;1;Forêts humides du Peten et de Veracruz
+570;4;13;Fourrés du Pilbara
+571;0;12;Forêts mixtes du Pinde
+572;1;5;Piney Woods
+573;0;4;Forêts mixtes de la plaine du Pô
+574;0;8;Steppe pontique
+575;7;11;Toundra des monts du Prince-Charles
+576;3;2;Forêts sèches de Porto Rico
+577;3;1;Forêts humides de Porto Rico
+578;1;5;Forêts de plaine du Puget Sound
+579;3;1;Forêts humides du Purus et du Madeira
+580;3;1;Varzéa du Purus
+581;0;4;Forêts mixtes et de conifères des Pyrénées
+582;0;13;Semi-désert du bassin du Qaidam
+583;0;5;Forêts de conifères des monts Qilian
+584;0;10;Prairies subalpines des monts Qilian
+585;0;4;Forêts caducifoliées des monts Qinling
+586;0;5;Forêts de conifères du Qionglai et du Minshan
+587;4;1;Forêts humides du Queensland
+588;4;4;Forêts tempérées de l'île Rakiura
+589;5;9;Marais salé saisonnier du Rann de Kutch
+590;6;1;Forêts de Rapa Nui et de Sala y Gomez
+591;5;1;Forêts marécageuses du fleuve Rouge
+592;0;13;Fourrés de la mer Rouge et du désert d'Arabie
+593;0;13;Désert côtier de la mer Rouge
+594;2;14;Mangroves de la mer Rouge
+595;0;13;Désert de sable du Registan et du nord du Pakistan
+596;2;12;Renosterveld
+597;4;4;Forêts tempérées de Richmond
+598;3;1;Campinarana du Rio Negro
+599;0;4;Forêts mixtes de montagne des Rhodopes
+600;2;10;Landes de montagne du Rwenzori et des Virunga
+601;0;9;Végétation salée du Sahara
+602;2;7;Savane à acacias du Sahel
+603;0;6;Taïga de l'île Sakhaline
+604;6;1;Forêts humides des Samoa
+605;3;4;Forêts des îles San Félix et San Ambrosio
+606;3;13;Fourrés arides de San Lucas
+607;1;12;Chaparral et bois de montagne de Santa Lucia
+608;3;1;Forêts de montagne de Santa Marta
+609;3;10;Paramo de Santa Marta
+610;2;1;Forêts de Sao Tomé et Principe et d'Annobon
+611;0;4;Forêts mixtes sarmatiques
+612;0;10;Prairies alpines et toundra des Saïan
+613;0;8;Steppe intramontagnarde des Saïan
+614;0;5;Forêts de conifères de montagne des Saïan
+615;0;6;Taïga scandinave et russe
+616;0;5;Forêts côtières de conifères de Scandinavie
+617;0;11;Forêts de bouleaux et prairies des monts scandinaves
+618;7;11;Toundra des îles de la mer du Scotia
+619;3;13;Désert de Sechura
+620;0;8;Steppe boisée de la Selenge et de l'Orkhon
+621;4;1;Forêts humides de Céram
+622;2;7;Prairies volcaniques du Serengeti
+623;3;1;Forêts côtières de la Serra do Mar
+624;0;4;Forêts sempervirentes du bassin du Sichuan
+625;3;2;Forêts sèches de la sierra de la Laguna
+626;3;3;Forêts de pins et chênes de la sierra de la Laguna
+627;3;1;Sierra de los Tuxtlas
+628;3;1;Forêts humides de la sierra Madre du Chiapas
+629;3;3;Forêts de pins et chênes de la sierra Madre d'Oaxaca
+630;3;3;Forêts de pins et chênes de la sierra Madre du Sud
+631;1;3;Forêts de pins et chênes de la sierra Madre occidentale
+632;1;3;Forêts de pins et chênes de la sierra Madre orientale
+633;1;5;Forêts de la Sierra Nevada
+634;4;13;Désert de Simpson
+635;3;2;Forêts sèches du Sinaloa
+636;3;2;Forêts sèches de la vallée du Sinu
+637;1;13;Steppe arbustive de la Snake et de la Columbia
+638;6;1;Forêts humides des îles de la Société
+639;2;13;Fourrés arides de l'île de Socotra
+640;3;1;Forêts humides du Solimoes et du Japura
+641;4;1;Forêts humides des îles Salomon
+642;2;7;Brousse à acacias et commiphoras de Somalie
+643;1;2;Forêt sèche du Sonora et du Sinaloa
+644;1;13;Désert de Sonora
+645;3;14;Mangroves pacifiques d'Amérique du Sud
+646;7;11;Toundra du sud de la péninsule Antarctique
+647;0;12;Forêts de montagne des Apennins du Sud
+648;1;5;Forêts des Rocheuses du centre-sud
+649;5;1;Forêts subtropicales de Chine du Sud et du Vietnam
+650;5;1;Îles de la mer de Chine méridionale
+651;5;2;Forêts sèches du sud du Deccan
+652;0;13;Désert nubo-sindien du sud de l'Iran
+653;4;10;Prairies de montagne de l'île du Sud néo-zélandaise
+654;4;4;Forêts de l'île du Sud de Nouvelle-Zélande
+655;7;11;Toundra des Orcades du Sud
+656;0;13;Désert du Sahara méridional
+657;0;8;Steppe boisée de Sibérie méridionale
+658;5;1;Forêts de mousson du sud de Taïwan
+659;7;11;Toundra du sud de la terre Victoria
+660;5;1;Forêts caducifoliées du sud des Ghats occidentaux
+661;5;1;Forêts de montagne du sud des Ghats occidentaux
+662;4;4;Forêts tempérées du sud-est de l'Australie
+663;4;8;Savane tempérée du sud-est de l'Australie
+664;0;10;Fourrés et prairies du sud-est du Tibet
+665;1;8;Bois clairs et savanes du sud-est des États-Unis
+666;1;8;Savanes à conifères du sud-est des États-Unis
+667;0;12;Fourrés et bois clairs du sud-est ibérique
+668;5;2;Forêts sèches sempervirentes du sud-est indochinois
+669;4;1;Forêts humides du sud-est de la Papouasie
+670;2;7;Brousse à acacias et commiphoras du Sud
+671;2;14;Mangroves d'Afrique australe
+672;0;12;Forêts de montagne du sud de l'Anatolie
+673;3;10;Steppe des Andes méridionales
+674;3;1;Yungas des Andes méridionales
+675;5;1;Forêts du sud de la cordillère Annamitique
+676;3;14;Mangroves atlantiques du sud du Brésil
+677;3;9;Savane mésopotamienne du Cône Sud
+678;2;7;Mosaïque forêt-savane du sud du Congo
+679;1;4;Forêts du sud des Grands Lacs
+680;1;6;Taïga du sud de la baie d'Hudson
+681;7;11;Toundra des îles du sud de l'océan Indien
+682;0;4;Forêts sempervirentes du sud de la Corée
+683;3;14;Mangroves pacifiques du sud de la Mésoamérique
+684;4;1;Forêts marécageuses du sud de la Nouvelle-Guinée
+685;4;1;Forêts de plaine du sud de la Nouvelle-Guinée
+686;3;2;Forêts sèches du Pacifique sud
+687;2;10;Forêts et prairies de montagne du sud du Rift
+688;2;1;Forêts et bois côtiers swahilis du Sud
+689;5;2;Forêts sèches de plaine du sud du Vietnam
+690;3;1;Forêts humides du sud-ouest de l'Amazonie
+691;2;13;Fourrés et bois clairs de l'escarpement d'Arabie
+692;2;13;Fourrés arides des hautes terres du sud-ouest arabique
+693;4;12;Savane du sud-ouest de l'Australie
+694;4;12;Bois clairs du sud-ouest de l'Australie
+695;5;1;Forêts marécageuses du sud-ouest de Bornéo
+696;0;12;Forêts sclérophylles du sud-ouest ibérique
+697;5;2;Forêts sèches sempervirentes du Sri Lanka
+698;5;1;Forêts humides de plaine du Sri Lanka
+699;5;1;Forêts de montagne du Sri Lanka
+700;3;13;Rochers Saint-Pierre et Saint-Paul
+701;2;13;Karoo à plantes grasses
+702;2;9;Prairies inondées du Sudd
+703;0;9;Prairies du Suifen et du lac Khanka
+704;0;10;Prairies alpines des monts Sulaiman
+706;4;1;Forêts humides de montagne de Sulawesi
+707;5;1;Forêts humides de l'archipel de Sulu
+708;5;1;Forêts marécageuses d'eau douce de Sumatra
+709;5;1;Forêts humides de plaine de Sumatra
+710;5;1;Forêts de montagne de Sumatra
+711;5;1;Forêts marécageuses tourbeuses de Sumatra
+712;5;3;Pinèdes tropicales de Sumatra
+713;4;2;Forêts caducifoliées de Sumba
+714;5;14;Mangroves du plateau de la Sonde
+715;5;1;Forêts de landes du Sundaland
+716;5;1;Forêts marécageuses d'eau douce des Sundarbans
+717;5;14;Mangroves des Sundarbans
+718;0;8;Prairies et fourrés arides de Syrie
+719;0;4;Forêts sempervirentes du Japon pacifique
+720;0;4;Forêts de montagne du Japon pacifique
+721;0;11;Toundra du Taïmyr et de Sibérie centrale
+722;5;1;Forêts subtropicales sempervirentes de Taïwan
+723;0;13;Désert du Taklamakan
+724;3;1;Forêts de montagne de Talamanca
+725;1;13;Matorral du Tamaulipas
+726;1;13;Mezquital du Tamaulipas
+727;3;1;Forêts humides du Tapajos et du Xingu
+728;0;4;Forêts et steppe du bassin du Tarim
+729;4;4;Forêts des hautes terres centrales de Tasmanie
+730;4;4;Forêts tempérées de Tasmanie
+731;4;4;Forêts pluviales tempérées de Tasmanie
+732;3;13;Matorral de la vallée de Tehuacan
+733;5;1;Forêts du Tenasserim et du sud de la Thaïlande
+734;5;7;Savane et prairies du Teraï et des Duars
+735;1;8;Prairies des terres noires du Texas
+736;5;13;Désert du Thar
+737;0;8;Steppe aride des piémonts du Tian Shan
+738;0;5;Forêts de conifères de montagne du Tian Shan
+739;0;10;Steppe et prairies de montagne du Tian Shan
+740;0;13;Bois arides de montagne du Tibesti et de l'Uweinat
+741;0;10;Fourrés et prairies alpines du plateau tibétain
+742;0;9;Marais salé du Tigre et de l'Euphrate
+743;4;2;Forêts caducifoliées de Timor et de Wetar
+744;4;13;Désert de pierres de Tirari et Sturt
+745;6;1;Forêts humides des Tonga
+746;5;1;Forêts tourbeuses du Tonlé Sap et du Mékong
+747;5;1;Forêts marécageuses d'eau douce du Tonlé Sap
+748;1;11;Toundra des monts Torngat
+749;0;11;Toundra des monts pelés de Transbaïkalie
+750;0;6;Forêts de conifères de Transbaïkalie
+751;3;3;Forêts de pins de l'axe volcanique transmexicain
+752;4;7;Savane et prairies du Trans-Fly
+753;7;11;Toundra de la chaîne Transantarctique
+754;3;1;Forêt humide de Trinité-et-Tobago
+755;2;8;Fourrés et prairies de Tristan da Cunha et Gough
+756;4;1;Forêts humides des îles Trobriand
+757;6;1;Forêts humides des Tuamotu
+758;6;1;Forêts humides des îles Australes
+759;3;2;Forêts sèches de Tumbes et Piura
+760;0;12;Forêts mixtes tyrrhéniennes et adriatiques
+761;3;1;Forêts humides de l'Uatuma et du Trombetas
+762;3;1;Forêts humides de l'Ucayali
+763;5;1;Forêts caducifoliées humides du haut Gange
+764;1;4;Transition forêt-savane du haut Midwest
+765;0;6;Forêt et taïga de montagne de l'Oural
+766;3;7;Savane d'Uruguay
+767;0;4;Forêts mixtes de l'Oussouri
+768;3;4;Forêts tempérées valdiviennes
+769;4;1;Forêts humides du Vanuatu
+770;3;1;Forêts de montagne des Andes vénézuéliennes
+771;3;2;Forêts sèches de Veracruz
+772;3;1;Forêts humides de Veracruz
+773;3;1;Forêts de montagne de Veracruz
+774;4;7;Savane tropicale des plaines Victoria
+775;4;1;Forêts de plaine du Vogelkop et des îles Aru
+776;4;1;Forêts de montagne du Vogelkop
+777;1;5;Forêts de montagne des monts Wasatch et Uinta
+778;1;6;Taïga des hautes terres de Watson
+779;0;13;Désert du Sahara occidental
+780;0;13;Bois clairs arides de montagne du Sahara occidental
+781;0;6;Taïga de Sibérie occidentale
+782;2;7;Savane du Soudan occidental
+783;4;13;Fourrés à mulga d'Australie-Occidentale
+784;2;1;Forêts marécageuses de l'ouest du Congo
+785;3;1;Forêts humides de l'ouest de l'Équateur
+786;0;4;Forêts de feuillus d'Europe occidentale
+787;1;4;Forêts de l'ouest des Grands Lacs
+788;2;1;Forêts de plaine de Guinée occidentale
+789;1;7;Prairies côtières de l'ouest du golfe du Mexique
+790;0;10;Fourrés et prairies alpines de l'Himalaya occidental
+791;5;4;Forêts de feuillus de l'Himalaya occidental
+792;5;5;Forêts subalpines de l'Himalaya occidental
+793;5;1;Forêts de montagne de l'ouest de Java
+794;5;1;Forêts humides de l'ouest de Java
+795;6;1;Forêts humides de Polynésie occidentale
+796;1;8;Prairie à herbes courtes de l'Ouest
+797;0;4;Forêts hémiboréales de Sibérie occidentale
+798;4;4;Forêts tempérées du Westland
+799;1;8;Savane à chênes de la vallée de la Willamette
+800;3;1;Forêts humides des îles du Vent
+801;0;11;Désert arctique de l'île Wrangel
+802;1;13;Steppe arbustive du bassin du Wyoming
+803;3;1;Forêts humides du Xingu au Tocantins et à l'Araguaia
+804;0;11;Toundra du Yamal et du Gydan
+805;6;2;Forêts sèches de Yap
+806;4;1;Forêts humides de Yapen
+807;0;10;Steppe aride du Yarlung Zangbo
+808;0;9;Prairie salée de la mer Jaune
+809;3;2;Forêts sèches du Yucatan
+810;3;1;Forêts humides du Yucatan
+811;0;1;Forêts subtropicales du plateau du Yunnan
+812;0;4;Steppe boisée des monts Zagros
+813;2;7;Bois clairs mixtes du Zambèze et du Limpopo
+814;2;7;Bois clairs à Baikiaea du Zambèze
+815;2;9;Savane inondée côtière du Zambèze
+816;2;7;Miombo sec
+817;2;2;Forêts sèches sempervirentes du Zambèze
+818;2;9;Prairies inondées du Zambèze
+819;2;7;Bois clairs de mopane du Zambèze
+820;3;2;Forêts sèches atlantiques du Brésil
+821;1;6;Forêts de la Cordillère du Nord
+822;2;7;Fourrés et bois clairs de Sainte-Hélène
+823;2;7;Mosaïque forêt-savane du bassin du Victoria
+824;2;7;Mosaïque forêt-savane de l'ouest du Congo
+825;2;10;Landes de montagne d'Afrique de l'Est
+826;1;5;Forêts de conifères des îles de la Reine-Charlotte
+827;1;5;Forêts côtières du Pacifique nord en Alaska
+828;1;6;Taïga des Territoires du Nord-Ouest
+829;2;13;Fourrés arides côtiers du sud-ouest de l'Arabie
+830;0;13;Désert côtier du golfe Arabo-Persique
+831;0;13;Désert des plaines et plateaux d'Arabie du Sud
+832;0;13;Désert d'Arabie
+833;3;3;Pinèdes des Bahamas
+834;2;13;Fourrés arides d'Europa et Bassas da India
+835;0;11;Toundra du Kamtchatka
+836;3;1;Forêts humides du Tocantins et du Pindaré
+837;1;11;Steppe arctique du Groenland
+838;1;5;Forêts de conifères des Cascades du Nord
+839;1;5;Forêts de conifères des Rocheuses du Nord
+840;3;1;Forêts des îles Trindade et Martin Vaz
+841;2;7;Bois et prairies de montagne du sud-ouest arabique
+842;2;7;Bois et dunes à brumes d'Arabie du Sud
+843;3;2;Forêt sèche de Trinité-et-Tobago
+844;3;2;Forêts sèches des Petites Antilles
+845;0;4;Forêts mixtes humides de l'Atlantique Nord
+846;7;11;Toundra de la terre de la Reine-Maud
+847;7;11;Toundra de la terre Marie-Byrd
+848;4;1;Forêts humides de plaine de Sulawesi
+212;2;1;Forêts de montagne d'Afrique de l'Est
+224;2;1;Forêts de l'Arc oriental
+79;5;1;Forêts humides de montagne de Bornéo
+376;5;10;Prairies alpines du mont Kinabalu

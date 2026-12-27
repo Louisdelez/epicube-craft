@@ -5,12 +5,47 @@ use crate::menu::{GREY, W, WHITE};
 use crate::ui::Ui;
 use crate::vue_globe::{self, Globe};
 use crate::{Input, Screen, Shell};
+use shared::planete::gisements::{self, Gisement};
 use shared::proto::ClientMsg;
 
 const IMAGE: &[u8] = include_bytes!("../carte/monde.png");
 const MER: &str = "C'est la pleine mer : choisissez un point plus près des terres";
 /// De la Terre entiere a une region de deux mille kilometres.
 const ZOOM: std::ops::RangeInclusive<f32> = 1.0..=20.0;
+
+/// Ce que la carte montre du sous-sol, bouton apres bouton : rien, puis les matieres de chaque liste.
+const SOUS_SOL: [(&str, &[u8]); 8] = [
+    ("Sous-sol", &[]),
+    ("Pétrole et gaz", &[55, 56, 57, 53, 54]),
+    ("Charbon", &[1]),
+    ("Or et argent", &[3, 6, 13]),
+    ("Métaux", &[0, 2, 25, 10, 8, 9, 7, 11, 12, 14, 15, 16, 17, 21]),
+    ("Terres rares", &[24, 22, 23, 18, 19, 20]),
+    ("Pierres fines", &[4, 40, 41, 42, 43, 44, 45, 46, 47, 48, 5, 38]),
+    ("Sels et roches", &[50, 27, 26, 28, 49, 51, 52, 29, 30, 31, 32, 33, 34, 35, 36, 37, 39]),
+];
+/// Les couleurs des matieres d'une liste, dans l'ordre.
+const TEINTES: [u32; 17] = [
+    0xFF9A2A, 0x4AD8F0, 0xF05AC8, 0xE8E04A, 0x7CF07A, 0xF05A46, 0x9A7CF8, 0xF4F4F4, 0x4A7CF0, 0xB07A4A, 0x2EA88A, 0xF8B4A8, 0x9AA0A8, 0xA8205A, 0xC8F0C0, 0x3A3A4A, 0xC8A8F8,
+];
+
+fn teinte(k: usize) -> [f32; 3] {
+    [16, 8, 0].map(|d| (TEINTES[k % TEINTES.len()] >> d & 255) as f32 / 255.0)
+}
+
+/// Ce que veut dire chaque couleur, en bas a gauche, au-dessus de `bas`.
+fn legende(wd: &mut W, couche: usize, x: f32, bas: f32) {
+    let s = wd.s;
+    let noms: Vec<&str> = SOUS_SOL[couche].1.iter().map(|m| gisements::matiere(*m).nom).collect();
+    let large = noms.iter().map(|n| Ui::text_width(n, s)).fold(0.0, f32::max) + 14.0 * s;
+    let y = bas - noms.len() as f32 * 10.0 * s - 4.0 * s;
+    wd.ui.rect(x, y, large, bas - y, [0.0, 0.0, 0.02, 0.6]);
+    for (k, n) in noms.iter().enumerate() {
+        let (c, y) = (teinte(k), y + 3.0 * s + k as f32 * 10.0 * s);
+        wd.ui.rect(x + 3.0 * s, y + s, 5.0 * s, 5.0 * s, [c[0], c[1], c[2], 1.0]);
+        wd.ui.text(x + 11.0 * s, y, s, n, WHITE);
+    }
+}
 
 pub struct Carte {
     /// L'image, a envoyer une fois a la carte graphique.
@@ -29,6 +64,10 @@ pub struct Carte {
     vue_du_globe: Option<vue_globe::Camera>,
     /// Les frontieres des pays a l'ecran du globe.
     frontieres: Vec<[(f64, f64); 2]>,
+    /// Le sous-sol : la liste montree, ses gisements (les plus grands d'abord, avec leur couleur), et celui sous la souris.
+    couche: usize,
+    points: Vec<(&'static Gisement, [f32; 3])>,
+    vise: Option<&'static Gisement>,
     /// Depuis quand on attend d'etre au lieu choisi ; le serveur l'a refuse.
     attente: Option<f32>,
     refuse: bool,
@@ -52,7 +91,7 @@ impl Carte {
             }
         };
         let globe = EN_GLOBE.load(std::sync::atomic::Ordering::Relaxed).then(|| Globe::ouvrir(ici));
-        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), attente: None, refuse: false }
+        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), couche: 0, points: Vec::new(), vise: None, attente: None, refuse: false }
     }
 
     pub fn attend(&self) -> bool {
@@ -76,6 +115,50 @@ impl Carte {
             None => Some(Globe::ouvrir(if self.vue.2 > 1.0 { self.lieu(0.5, 0.5) } else { self.choix.unwrap_or(self.ici) })),
         };
         EN_GLOBE.store(self.globe.is_some(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Montre la liste suivante du sous-sol.
+    fn creuser(&mut self) {
+        self.couche = (self.couche + 1) % SOUS_SOL.len();
+        let liste = SOUS_SOL[self.couche].1;
+        self.points = gisements::tous().iter().filter_map(|g| g.matieres().iter().find_map(|m| liste.iter().position(|x| x == m)).map(|k| (g, teinte(k)))).collect();
+        self.points.sort_by_key(|p| std::cmp::Reverse(p.0.taille));
+        self.vise = None;
+    }
+
+    /// Pose les gisements a l'ecran : `ou` donne la place d'un lieu, `metre` ce que vaut un metre en pixels.
+    fn semer(&mut self, wd: &mut W, cadre: [f32; 4], metre: f32, ou: impl Fn(&Gisement) -> Option<(f32, f32)>) {
+        let s = wd.s.max(1.0);
+        let maille = 2.0 * s;
+        let par = ((cadre[2] - cadre[0]) / maille) as usize + 1;
+        let mut pris = vec![false; par * (((cadre[3] - cadre[1]) / maille) as usize + 1)];
+        let (mut vise, mut pres) = (None, 7.0 * s);
+        for (g, c) in &self.points {
+            let Some((x, y)) = ou(g).filter(|p| p.0 >= cadre[0] && p.0 < cadre[2] && p.1 >= cadre[1] && p.1 < cadre[3]) else { continue };
+            // Un seul point par petite case : le plus grand gisement passe d'abord.
+            let case = ((y - cadre[1]) / maille) as usize * par + ((x - cadre[0]) / maille) as usize;
+            if std::mem::replace(&mut pris[case], true) {
+                continue;
+            }
+            let bassin = g.taille == 4;
+            let l = if bassin { (20_000.0 * metre).clamp(1.5 * s, 60.0 * s) } else { (g.rayon() as f32 * 2.0 * metre).clamp([1.5, 2.0, 3.0, 4.0][g.taille.min(3) as usize] * s, 40.0 * s) };
+            let (a, b) = ((x - l / 2.0).max(cadre[0]), (y - l / 2.0).max(cadre[1]));
+            let (w, h) = ((x + l / 2.0).min(cadre[2]) - a, (y + l / 2.0).min(cadre[3]) - b);
+            if !bassin && g.taille > 1 {
+                wd.ui.rect(a - 1.0, b - 1.0, w + 2.0, h + 2.0, [0.05, 0.03, 0.03, 0.8]);
+            }
+            wd.ui.rect(a, b, w, h, [c[0], c[1], c[2], if bassin { 0.5 } else { 0.95 }]);
+            let d = (x - wd.mouse.0).hypot(y - wd.mouse.1) - if bassin { 0.0 } else { l / 2.0 };
+            if d < pres - if bassin { 3.0 * s } else { 0.0 } {
+                (vise, pres) = (Some(*g), d);
+            }
+        }
+        self.vise = vise;
+    }
+
+    /// Le gisement sous la souris, a lire a la suite du lieu.
+    fn dessous(&self) -> String {
+        self.vise.map_or(String::new(), |g| format!("  -  {}", g.ecrit()))
     }
 
     /// La camera du globe pour cette image, s'il est a l'ecran.
@@ -191,6 +274,16 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
             let segments: Vec<_> = p.morceaux(metres / 3.0).iter().filter(|m| vu(&m.cadre)).flat_map(|m| m.points.windows(2)).map(|q| [ecran(q[0]), ecran(q[1])]).collect();
             crate::frontieres::tracer(wd.ui, &segments, cadre, (s * 0.5).max(1.0));
         }
+        if c.couche > 0 {
+            let metre = mw * c.vue.2 / 40_030_000.0;
+            c.semer(wd, [mx, my, mx + mw, my + mh], metre, |g| {
+                let (x, y) = place([g.lat, g.lon]);
+                Some((mx + (x - x0) / (x1 - x0) * mw, my + (y - y0) / (y1 - y0) * mh))
+            });
+        }
+        if c.couche > 0 {
+            legende(wd, c.couche, mx + 2.0 * s, my + mh - 2.0 * s);
+        }
         let mut marque = |l: [f64; 2], rgb: [f32; 3]| {
             let (x, y) = place(l);
             let (a, b) = ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0));
@@ -206,20 +299,23 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
         }
         let ligne = match (c.choix, dessus) {
             _ if c.refuse => MER.into(),
-            (_, true) => crate::frontieres::ecrit(c.lieu(u, v)),
+            (_, true) => crate::frontieres::ecrit(c.lieu(u, v)) + &c.dessous(),
             (Some(l), _) => crate::frontieres::ecrit(l),
             _ => "Cliquez sur la carte ; molette : zoom, glisser : se déplacer".into(),
         };
         wd.ui.text(((w - Ui::text_width(&ligne, s)) / 2.0).floor(), my + mh + 6.0 * s, s, &ligne, if c.choix.is_some() { WHITE } else { GREY });
     }
     let ecart = 4.0 * s;
-    let bw = ((w - 16.0 * s - 3.0 * ecart) / 4.0).min(130.0 * s).floor();
-    let x = ((w - 4.0 * bw - 3.0 * ecart) / 2.0).floor();
+    let bw = ((w - 16.0 * s - 4.0 * ecart) / 5.0).min(118.0 * s).floor();
+    let x = ((w - 5.0 * bw - 4.0 * ecart) / 2.0).floor();
     let aller = wd.button(x, bas, bw, bh, if c.choix.is_some() { "Aller ici" } else { "Choisissez un lieu" });
     let hasard = wd.button(x + bw + ecart, bas, bw, bh, "Au hasard");
     let retour = wd.button(x + 2.0 * (bw + ecart), bas, bw, bh, "Rester ici");
     if wd.button(x + 3.0 * (bw + ecart), bas, bw, bh, if c.globe.is_some() { "Carte à plat" } else { "Globe" }) {
         c.changer();
+    }
+    if wd.button(x + 4.0 * (bw + ecart), bas, bw, bh, SOUS_SOL[c.couche].0) {
+        c.creuser();
     }
     let lieu = if aller { c.choix } else { None };
     if lieu.is_some() || hasard {
@@ -240,7 +336,7 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
 }
 
 /// Une distance a lire : « 340 m », « 12 km ».
-fn loin(m: f64) -> String {
+pub(crate) fn loin(m: f64) -> String {
     if m < 1000.0 { format!("{m:.0} m") } else if m < 20_000.0 { format!("{:.1} km", m / 1000.0).replace('.', ",") } else { format!("{:.0} km", m / 1000.0) }
 }
 
@@ -248,10 +344,17 @@ fn loin(m: f64) -> String {
 fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
     let s = wd.s;
     c.bord = bas - 14.0 * s;
-    let (Some(g), Some(cam)) = (&c.globe, &c.vue_du_globe) else { return };
+    let (Some(g), Some(cam)) = (&c.globe, c.vue_du_globe) else { return };
     let e = |p: (f64, f64)| (p.0 as f32 * w, p.1 as f32 * h);
     let segments: Vec<_> = c.frontieres.iter().map(|q| q.map(e)).collect();
     crate::frontieres::tracer(wd.ui, &segments, [0.0, 0.0, w, c.bord], (s * 0.5).max(1.0));
+    if c.couche > 0 {
+        let metre = h / (0.73 * g.distance() as f32);
+        let bord = c.bord;
+        c.semer(wd, [0.0, 0.0, w, bord], metre, |x| cam.a_l_ecran(vue_globe::point([x.lat, x.lon], 0.0)).map(e));
+        legende(wd, c.couche, 2.0 * s, bord - 2.0 * s);
+    }
+    let Some(g) = &c.globe else { return };
     for (l, sol, rgb) in [(Some(c.ici), c.sols[0], [1.0, 1.0, 1.0]), (c.choix, c.sols[1], [0.95, 0.2, 0.15])] {
         if let Some((u, v)) = l.and_then(|l| cam.a_l_ecran(vue_globe::point(l, sol))) {
             let (px, py) = ((u as f32 * w).floor(), (v as f32 * h).floor());
@@ -263,7 +366,7 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
     let lieu = if wd.mouse.1 < c.bord { g.lieu(uv) } else { None }.or(c.choix);
     let ligne = match lieu {
         _ if c.refuse => MER.into(),
-        Some(l) => format!("{}  -  vu de {}", crate::frontieres::ecrit(l), loin(g.distance())),
+        Some(l) => format!("{}{}  -  vu de {}", crate::frontieres::ecrit(l), c.dessous(), loin(g.distance())),
         None => "Glisser : tourner la Terre ; molette : zoom ; clic droit : pencher ; clic : choisir".into(),
     };
     wd.ui.rect(0.0, bas - 14.0 * s, w, h - bas + 14.0 * s, [0.0, 0.0, 0.02, 0.55]);
@@ -275,6 +378,8 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
 const SOURCES: &str = include_str!("../carte/sources.json");
 /// Celles des pays, que le jeu porte lui-meme.
 const SOURCES_DES_PAYS: &str = include_str!("../carte/sources-pays.json");
+/// Celles des arbres, des plantes, des animaux et des gisements.
+const SOURCES_DES_RICHESSES: &str = include_str!("../carte/sources-richesses.json");
 
 struct Source {
     nom: String,
@@ -284,7 +389,7 @@ struct Source {
 }
 
 fn sources() -> Vec<Source> {
-    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
+    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
     let mot = |s: &serde_json::Value, k: &str| s[k].as_str().unwrap_or_default().to_string();
     v.iter().map(|s| Source { nom: mot(s, "nom"), version: mot(s, "version"), licence: mot(s, "licence"), credit: mot(s, "credit") }).collect()
 }

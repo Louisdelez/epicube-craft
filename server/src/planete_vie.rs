@@ -7,6 +7,7 @@ use planete_recette::terrain::bruit;
 use shared::apport as ap;
 use shared::blocks::*;
 use shared::planete::contrees::{self, choisir, flore};
+use shared::planete::{ecoregions, gisements};
 use shared::trees::{self as tr, Cell, Forme};
 use shared::util::{hash, noise2, Rng};
 
@@ -97,10 +98,23 @@ impl Service {
         if r / 25 % 100 >= part || c.dessus().eau() {
             return None;
         }
+        // Les vrais arbres de l'ecoregion, la ou on les connait.
+        let vrais = (c.couvert != Couvert::Mangrove && self.regles(x as f64, z as f64) >= 2)
+            .then(|| {
+                let (lat, lon) = globe::latlon_de(x as f64 + 0.5, z as f64 + 0.5);
+                ecoregions::peuplement(ecoregions::melee(lat, lon, hash(gx, 0x76, gz, SEL)), c.milieu)
+            })
+            .flatten();
+        let sortes = match (vrais, c.couvert) {
+            (Some(p), Couvert::Foret) => &p.foret[..],
+            (Some(p), Couvert::Fourre) => &p.fourre,
+            (Some(p), _) => &p.isoles,
+            _ => sortes,
+        };
         let dessous = bloc(c.dessus());
         let forme = choisir(sortes, hash(gx, 0x72, gz, SEL))?;
-        // Un palmier vient aussi sur le sable.
-        if !(is_dirt(dessous) || matches!(dessous, GRASS | MOSS) || dessous == SAND && tr::essence(forme) == shared::woods::PALMIER) {
+        // Un palmier vient aussi sur le sable, comme les buissons des deserts.
+        if !(is_dirt(dessous) || matches!(dessous, GRASS | MOSS) || matches!(dessous, SAND | AKASUNA) && matches!(tr::essence(forme), shared::woods::PALMIER | shared::woods::SAXAOUL | shared::woods::TAMARIS)) {
             return None;
         }
         Some(Pied { x, z, y: c.haut, forme, rang: hash(gx, 0x73, gz, SEL) })
@@ -218,6 +232,8 @@ impl Service {
         }
         let (lat, lon) = globe::latlon_de(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0);
         let corail = eau_a_corail(lat, lon);
+        // Les vraies plantes de l'ecoregion ; les parties d'avant gardent celles du milieu.
+        let neuves = self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= 2;
         for (k, c) in ici.c.iter().enumerate() {
             let (x, z) = (k as i32 % 16, k as i32 / 16);
             let mut poser = |y: i32, b: B, m: u8| {
@@ -229,6 +245,7 @@ impl Service {
                 sous_l_eau(c, (gx, gz), corail, &mut poser);
                 continue;
             }
+            let herbier = neuves.then(|| ecoregions::herbier(ecoregions::melee(lat, lon, hash(gx, 0x83, gz, SEL)), c.milieu)).flatten();
             // Un tronc est la, ou la racine d'un arbre.
             if t.get(&(c.haut as i16, z as i8, x as i8)).is_some() {
                 continue;
@@ -237,7 +254,7 @@ impl Service {
                 let (a, b) = (x + d.0, z + d.1);
                 (0..16).contains(&a) && (0..16).contains(&b) && ici.c[(b * 16 + a) as usize].haut <= c.haut && !t.contains_key(&(c.haut as i16, b as i8, a as i8))
             });
-            let Some((b, m, n)) = plante(c, gx, gz).filter(|p| seul(p.0)) else { continue };
+            let Some((b, m, n)) = plante(c, gx, gz, herbier).filter(|p| seul(p.0)) else { continue };
             for i in 0..n {
                 let c = Case { b, y: (c.haut + i) as i16, x: x as i8, z: z as i8, m: if i == 1 && shared::kusa::double(b) { shared::flowers::UPPER } else { m }, force: HERBE };
                 t.entry((c.y, c.z, c.x)).or_insert(c);
@@ -265,7 +282,10 @@ impl Service {
         let ici = self.carre(cx, cz);
         let (y0, y1) = (cy * 16, cy * 16 + 16);
         let (bas, haut) = ici.c.iter().fold((i32::MAX, i32::MIN), |(a, b), c| (a.min(c.fond()), b.max(c.haut)));
-        if y1 <= bas - ROCHES {
+        // Les vrais gisements, qui descendent parfois a des kilometres.
+        let depots = (y0 < haut && y1 > bas - 4_200 && self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= 2).then(|| self.depots(cx, cz));
+        let ici_dessous = depots.as_ref().is_some_and(|d| d.locaux.iter().any(|l| l.touche(bas - y1, haut - y0)));
+        if y1 <= bas - ROCHES && !ici_dessous {
             // Sous les roches nommees de la surface : la croute, puis le manteau.
             let croute = self.croute(cx, cz);
             return Cube::de(|x, y, z| (profondeur::roche(y0 + y as i32, &croute[z * 16 + x]), 0));
@@ -290,7 +310,12 @@ impl Service {
             }
         }
         if y0 < haut && y1 > bas - PROFOND {
-            minerais(&ici, [cx, cy, cz], &mut t);
+            minerais(&ici, [cx, cy, cz], depots.as_ref().map(|d| &d.province[..]), &mut t);
+        }
+        if let Some(d) = depots.as_ref().filter(|_| ici_dessous) {
+            gisements_du_cube(&ici, d, [cx, cy, cz], &mut t);
+        }
+        if y0 < haut && y1 > bas - PROFOND {
             self.grottes(&ici, [cx, cy, cz], &mut t);
         }
         let de = vert.cases.partition_point(|c| (c.y as i32) < y0);
@@ -359,8 +384,51 @@ impl Service {
     }
 }
 
+/// Ce que le sous-sol d'un carre a de connu : ses gisements, et ce dont sa region est riche.
+pub(super) struct Depots {
+    locaux: Vec<gisements::Local>,
+    province: Vec<(u8, f32)>,
+}
+
+impl Service {
+    fn depots(&self, cx: i32, cz: i32) -> Arc<Depots> {
+        if let Some(d) = self.depots.lire(&(cx, cz)) {
+            return d;
+        }
+        let (lat, lon) = globe::latlon_de(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0);
+        self.depots.garder((cx, cz), Depots { locaux: gisements::du_carre(lat, lon), province: gisements::province(lat, lon) })
+    }
+}
+
+/// Les vrais gisements qui passent dans un cube.
+fn gisements_du_cube(ici: &Carre, d: &Depots, [cx, cy, cz]: [i32; 3], t: &mut [(B, u8)]) {
+    let y0 = cy * 16;
+    for (k, c) in ici.c.iter().enumerate() {
+        let (x, z, sol) = (cx * 16 + k as i32 % 16, cz * 16 + k as i32 / 16, c.sol());
+        if y0 >= sol {
+            continue;
+        }
+        let u = globe::direction(x as f64 + 0.5, z as f64 + 0.5);
+        let mut place = gisements::Place { p: u * globe::RAYON, x, z, e: [0.0; 2] };
+        for l in &d.locaux {
+            place.e = l.ecart(u);
+            gisements::colonne(l, &place, sol, sol - c.fond(), (sol - y0 - 15, sol - y0), &mut |s, m| {
+                let y = sol - s;
+                if let Some(q) = usize::try_from(y - y0).ok().filter(|h| *h < 16 && y < sol) {
+                    t[q << 8 | k] = gisements::bloc(m, y < c.fond() && est_sombre(c, y));
+                }
+            });
+        }
+    }
+}
+
+fn est_sombre(c: &Colonne, y: i32) -> bool {
+    matches!(c.roche(y), Matiere::Basalte | Matiere::ArdoiseNoire | Matiere::ArdoiseBleue)
+}
+
 /// Les minerais d'un cube (V7) : des amas tires au sort, dans la roche qui les porte et a la profondeur ou on les trouve.
-fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], t: &mut [(B, u8)]) {
+/// `province` : ce dont la region est riche, d'apres ses vrais gisements ; None : les anciennes regles, qui l'ignorent.
+fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], province: Option<&[(u8, f32)]>, t: &mut [(B, u8)]) {
     let c = &ici.c[8 * 16 + 8];
     let sous = c.haut - (cy * 16 + 8);
     if c.dessus().eau() && sous > 60 {
@@ -369,22 +437,24 @@ fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], t: &mut [(B, u8)]) {
     let sedimentaire = matches!(c.pile, MEUBLE | GRES | CANYON | MIXTE | CARBONATES | ROUGE);
     let cristallin = matches!(c.pile, GRANITES | GNEISS | DIORITES | RHYOLITES);
     let volcanique = matches!(c.pile, BASALTES | ANDESITES | GABBROS);
+    // Ce qui est rare ne l'est moins que pres de ses gisements.
+    let rare = if province.is_some() { 2 } else { 1 };
     // (minerai, amas pour cent cubes, taille, de telle a telle profondeur)
     let sortes: [(B, u32, i32, i32, i32); 8] = [
         (COAL_ORE, if c.pile == CARBONATES { 90 } else if sedimentaire { 230 } else { 0 }, 16, 0, 260),
         (IRON_ORE, if volcanique || c.pile == ROUGE { 230 } else { 160 }, 9, 0, 300),
         (COPPER_ORE, if volcanique || c.pile == DIORITES { 170 } else { 60 }, 10, 0, 200),
-        (GOLD_ORE, if cristallin { 45 } else { 12 }, 8, 40, 300),
-        (GUNJO_ORE, if matches!(c.pile, GNEISS | CARBONATES) { 40 } else { 14 }, 7, 40, 260),
+        (GOLD_ORE, if cristallin { 45 } else { 12 } / rare, 8, 40, 300),
+        (GUNJO_ORE, if matches!(c.pile, GNEISS | CARBONATES) { 40 } else { 14 } / rare, 7, 40, 260),
         (VOLT_ORE, 110, 8, 130, 300),
-        (DIAMOND_ORE, if matches!(c.pile, GNEISS | GABBROS) { 45 } else { 16 }, 6, 170, 300),
+        (DIAMOND_ORE, if matches!(c.pile, GNEISS | GABBROS) { 45 } else { 16 } / rare, 6, 170, 300),
         (shared::maizokin::MAIZOKIN, if cristallin && c.haut > 1200 { 60 } else { 0 }, 3, 10, 300),
     ];
-    for (s, (b, part, taille, de, a)) in sortes.into_iter().enumerate() {
+    let mut amas = |s: u32, (b, part, taille, de, a): (B, u32, i32, i32, i32), deux_roches: bool| {
         if part == 0 || sous + 8 < de || sous - 8 > a {
-            continue;
+            return;
         }
-        let mut rng = Rng::new((hash(cx, cy, cz, SEL + 0x100 + s as u32) as u64) << 32 | hash(cz, cx, cy, SEL + 0x200) as u64);
+        let mut rng = Rng::new((hash(cx, cy, cz, SEL + 0x100 + s) as u64) << 32 | hash(cz, cx, cy, SEL + 0x200) as u64);
         for _ in 0..part / 100 + (rng.range(0, 100) < (part % 100) as i32) as u32 {
             // Un amas marche au hasard depuis son coeur, sans sortir du cube.
             let mut p = [rng.range(1, 15), rng.range(1, 15), rng.range(1, 15)];
@@ -393,19 +463,30 @@ fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], t: &mut [(B, u8)]) {
                 let (c, y) = (&ici.c[k], cy * 16 + p[1]);
                 let sous = c.haut - y;
                 if y < c.fond() && (de..=a).contains(&sous) {
-                    let sombre = matches!(c.roche(y), Matiere::Basalte | Matiere::ArdoiseNoire | Matiere::ArdoiseBleue);
-                    t[(p[1] as usize) << 8 | k] = (b, sombre as u8);
+                    t[(p[1] as usize) << 8 | k] = (b, (deux_roches && est_sombre(c, y)) as u8);
                 }
                 let i = rng.range(0, 3) as usize;
                 p[i] = (p[i] + rng.range(0, 2) * 2 - 1).clamp(0, 15);
             }
         }
+    };
+    for (s, sorte) in sortes.into_iter().enumerate() {
+        amas(s as u32, sorte, true);
+    }
+    for &(m, force) in province.unwrap_or_default() {
+        // Les pierres fines restent rares, meme chez elles.
+        let part = match m {
+            gisements::DIAMANT | 40..=48 => 14.0,
+            gisements::OR | 6 | 13 | 23 => 45.0,
+            _ => 80.0,
+        };
+        amas(0x40 + m as u32, (gisements::matiere(m).bloc, (part * force) as u32, 6, 4, 300), gisements::du_jeu(m));
     }
 }
 
 /// La plante d'une colonne : son bloc, sa meta et sa hauteur.
-fn plante(c: &Colonne, x: i32, z: i32) -> Option<(B, u8, i32)> {
-    let f = flore(c.milieu);
+fn plante(c: &Colonne, x: i32, z: i32, herbier: Option<&ecoregions::Herbier>) -> Option<(B, u8, i32)> {
+    let f = herbier.map_or_else(|| flore(c.milieu), |h| &h.0);
     let dessous = bloc(c.dessus());
     let (part, sortes) = match (c.couvert, dessous) {
         (Couvert::Mangrove, _) => return None,
@@ -414,12 +495,17 @@ fn plante(c: &Colonne, x: i32, z: i32) -> Option<(B, u8, i32)> {
         (Couvert::Fourre, _) => f.buissons,
         // Ni roseaux ni massettes dans les tourbieres du froid : de l'herbe rase.
         (Couvert::Marais, _) if froid(c.milieu) => (380, &[(TALLGRASS, 6), (KAYA, 2)][..]),
+        (Couvert::Marais, _) if herbier.is_some_and(|h| !h.1 .1.is_empty()) => herbier?.1,
         (Couvert::Marais, _) => (520, &[(ap::QUENOUILLE, 5), (TALLGRASS, 6), (KAYA, 3)][..]),
         (Couvert::Herbe | Couvert::Toundra, _) => f.pre,
         (Couvert::Nu, _) => (f.pre.0 / 5, f.pre.1),
         _ => return None,
     };
     let (r, r2) = (hash(x, 0x81, z, SEL), hash(x, 0x82, z, SEL));
+    // Rien ne pousse sur le sel.
+    if herbier.is_some() && dessous == ap::CROUTE_SEL {
+        return None;
+    }
     // Les fleurs et les hautes herbes viennent par taches.
     let tache = noise2(x as f64 * 0.045, z as f64 * 0.045, SEL + 3);
     if (r % 1000) as f32 >= part as f32 * (1.0 + 0.6 * tache) {
@@ -427,7 +513,16 @@ fn plante(c: &Colonne, x: i32, z: i32) -> Option<(B, u8, i32)> {
     }
     let total: u32 = sortes.iter().map(|s| s.1).sum();
     let n = if r2 % 3 == 0 { ((noise2(x as f64 * 0.09, z as f64 * 0.09, SEL + 4) * 0.5 + 0.5).clamp(0.0, 0.999) * total as f32) as u32 } else { r2 / 3 };
-    let b = choisir(sortes, n)?;
+    let mut b = choisir(sortes, n)?;
+    if herbier.is_some() && !ecoregions::herbe(b) {
+        // Les vraies fleurs poussent entre elles, une sorte par tache d'une dizaine de metres, et l'herbe nue entre les taches.
+        let bord = |s: u32, onde: f64| (noise2(x as f64 / 5.0, z as f64 / 5.0, SEL + s) as f64 * 4.0 + if s == 6 { x as f64 } else { z as f64 }).div_euclid(onde) as i32;
+        let (px, pz) = (bord(6, 11.0), bord(7, 11.0));
+        let ilot = hash(px, 0x84, pz, SEL);
+        let l: Vec<(B, u32)> = sortes.iter().copied().filter(|s| ecoregions::herbe(s.0) == (ilot % 100 >= 45 && (r2 >> 12) % 8 != 0)).collect();
+        let la_leur = if (r2 >> 16) % 5 == 0 { r2 / 7 } else { ilot / 100 };
+        b = choisir(&l, la_leur).unwrap_or(b);
+    }
     if !shared::items::support_ok(b, dessous) {
         return None;
     }

@@ -24,6 +24,17 @@ especes! {
     TIGRE YACK CHAMEAU BOUQUETIN CERF_ELAPHE RENNE OURS_BLANC
     JAGUAR VIGOGNE CAPYBARA TAPIR NANDOU ARA
     KANGOUROU EMEU KOALA KIWI MANCHOT PHOQUE CROCODILE
+    // Celles de la vie sauvage du monde entier (docs/plan-terre/08-richesses-et-vie.md).
+    GUEPARD LEOPARD HYENE LYCAON BUFFLE PHACOCHERE SURICATE BABOUIN SPRINGBOK ORYX FENNEC ADDAX GELADA OKAPI
+    CHIMPANZE MANDRILL MAKI SIFAKA FOSSA CAMELEON BEC_EN_SABOT FLAMANT VAUTOUR SERPENTAIRE MANCHOT_DU_CAP MAMBA
+    ELEPHANT_D_ASIE RHINOCEROS_INDIEN ORANG_OUTAN MACAQUE ENTELLE GIBBON PAON NILGAUT AXIS OURS_LIPPU COBRA
+    DRAGON_DE_KOMODO GAVIAL PANTHERE_DES_NEIGES PANDA_ROUX SAIGA CHEVAL_DE_PRZEWALSKI ONAGRE RHINOPITHEQUE
+    PHOQUE_DU_BAIKAL CALAO ORYX_D_ARABIE BISON_D_EUROPE RENARD_POLAIRE HARFANG MACAREUX HERISSON BOEUF_MUSQUE
+    MORSE GLOUTON MONSTRE_DE_GILA TAMANOIR PARESSEUX TOUCAN SINGE_HURLEUR ANACONDA DENDROBATE LOUP_A_CRINIERE
+    GUANACO OURS_A_LUNETTES CONDOR_DES_ANDES MANCHOT_DE_MAGELLAN TORTUE_GEANTE IGUANE_MARIN MORPHO PIRANHA BOTO
+    MARA WOMBAT DIABLE_DE_TASMANIE ORNITHORYNQUE ECHIDNE CASOAR KOOKABURRA CACATOES MOLOCH PARADISIER KEA
+    TUATARA MANCHOT_ADELIE ORQUE BALEINE_BLEUE CACHALOT REQUIN_BLANC REQUIN_BALEINE RAIE_MANTA NARVAL
+    ELEPHANT_DE_MER ALBATROS DUGONG PIEUVRE IGUANE_VERT GOELAND CORBEAU
 }
 
 const fn t(mot: &'static str, nom: &'static str, hp: f64, degats: f64, pas: f64, taille: (f64, f64), butin: &'static [(items::Id, u8, u8)], mange: &'static [items::Id]) -> Bete {
@@ -62,6 +73,106 @@ pub static BETES: &[Bete; COMBIEN] = &[
     t("manchot", "un manchot", 12.0, 0.0, 0.55, (0.25, 1.0), &[(items::FEATHER, 0, 1)], &[items::RAW_FISH]),
     Bete { base: mk::IRUKA, ..t("phoque", "un phoque", 18.0, 0.0, 1.0, (0.45, 0.65), &[(FOURRURE, 0, 1)], &[items::RAW_FISH, items::RAW_SAKE]) },
     Bete { base: mk::IRUKA, ..t("crocodile", "un crocodile", 34.0, 8.0, 1.0, (0.65, 0.6), &[(items::LEATHER, 1, 3)], &[items::RAW_BIRD]) },
+    t("guepard", "un guépard", 20.0, 5.0, 1.7, (0.4, 1.05), &[(FOURRURE, 0, 1)], &[GIBIER_CRU]),
+    t("leopard", "un léopard", 24.0, 6.0, 1.35, (0.42, 1.0), &[(FOURRURE, 0, 1)], &[GIBIER_CRU]),
+    t("hyene", "une hyène tachetée", 24.0, 6.0, 1.2, (0.45, 1.1), &[(FOURRURE, 0, 1)], &[GIBIER_CRU]),
+    t("lycaon", "un lycaon", 16.0, 5.0, 1.4, (0.35, 0.95), &[(FOURRURE, 0, 1)], &[GIBIER_CRU]),
+    t("buffle", "un buffle d'Afrique", 40.0, 9.0, 1.0, (0.75, 1.7), &[(GIBIER_CRU, 2, 4), (items::LEATHER, 1, 3)], &[GERBE_BLE]),
+    t("phacochere", "un phacochère", 18.0, 5.0, 1.15, (0.4, 0.95), &[(GIBIER_CRU, 1, 2)], &[POMME_DE_TERRE, items::APPLE]),
+    t("suricate", "un suricate", 4.0, 0.0, 1.1, (0.15, 0.5), &[], &[items::SPIDER_EYE]),
+    t("babouin", "un babouin", 18.0, 5.0, 1.1, (0.35, 0.95), &[], &[items::APPLE]),
+    t("springbok", "un springbok", 10.0, 0.0, 1.5, (0.34, 1.3), &[(GIBIER_CRU, 1, 2), (items::LEATHER, 0, 1)], &[GERBE_BLE]),
+    t("oryx", "un oryx gazelle", 20.0, 5.0, 1.25, (0.48, 1.7), &[(GIBIER_CRU, 1, 3), (items::LEATHER, 0, 2)], &[GERBE_BLE]),
+    t("fennec", "un fennec", 5.0, 0.0, 1.3, (0.2, 0.55), &[(FOURRURE, 0, 1)], &[items::SPIDER_EYE]),
+    t("addax", "un addax", 20.0, 4.0, 1.1, (0.45, 1.5), &[(GIBIER_CRU, 1, 3), (items::LEATHER, 0, 2)], &[GERBE_BLE]),
+    t("gelada", "un gélada", 18.0, 4.0, 1.0, (0.35, 0.95), &[], &[GERBE_BLE]),
+    t("okapi", "un okapi", 26.0, 4.0, 1.1, (0.5, 2.0), &[(GIBIER_CRU, 1, 3), (items::LEATHER, 0, 2)], &[items::APPLE]),
+    t("chimpanze", "un chimpanzé", 24.0, 6.0, 1.0, (0.4, 1.15), &[], &[items::APPLE]),
+    t("mandrill", "un mandrill", 20.0, 5.0, 1.1, (0.36, 0.95), &[], &[items::APPLE]),
+    t("maki_catta", "un maki catta", 6.0, 0.0, 1.2, (0.22, 0.75), &[], &[items::APPLE]),
+    t("sifaka", "un sifaka", 8.0, 0.0, 1.2, (0.24, 0.9), &[], &[items::APPLE]),
+    t("fossa", "un fossa", 12.0, 4.0, 1.3, (0.28, 0.65), &[(FOURRURE, 0, 1)], &[GIBIER_CRU]),
+    t("cameleon", "un caméléon", 3.0, 0.0, 0.4, (0.14, 0.3), &[], &[items::SPIDER_EYE]),
+    t("bec_en_sabot", "un bec-en-sabot", 12.0, 0.0, 0.8, (0.3, 1.35), &[(items::FEATHER, 0, 2)], &[items::RAW_FISH]),
+    t("flamant", "un flamant rose", 8.0, 0.0, 0.9, (0.25, 1.45), &[(items::FEATHER, 0, 2)], &[items::RAW_FISH]),
+    Bete { base: mk::KOMORI, ..t("vautour", "un vautour", 12.0, 0.0, 1.0, (0.45, 0.85), &[(items::FEATHER, 0, 2)], &[GIBIER_CRU]) },
+    t("serpentaire", "un serpentaire", 10.0, 3.0, 1.3, (0.28, 1.35), &[(items::FEATHER, 0, 2)], &[GIBIER_CRU]),
+    t("manchot_du_cap", "un manchot du Cap", 8.0, 0.0, 0.6, (0.2, 0.7), &[(items::FEATHER, 0, 2)], &[items::RAW_FISH]),
+    t("mamba_noir", "un mamba noir", 8.0, 6.0, 1.2, (0.25, 0.35), &[], &[]),
+    t("elephant_d_asie", "un éléphant d'Asie", 70.0, 10.0, 0.9, (1.05, 2.9), &[], &[items::APPLE]),
+    t("rhinoceros_indien", "un rhinocéros indien", 60.0, 11.0, 1.0, (0.95, 1.85), &[], &[GERBE_BLE]),
+    t("orang_outan", "un orang-outan", 30.0, 5.0, 0.8, (0.45, 1.3), &[], &[items::APPLE]),
+    t("macaque", "un macaque", 12.0, 3.0, 1.1, (0.3, 0.75), &[], &[items::APPLE]),
+    t("entelle", "un entelle", 12.0, 0.0, 1.2, (0.3, 0.85), &[], &[items::APPLE]),
+    t("gibbon", "un gibbon", 10.0, 0.0, 1.1, (0.25, 0.85), &[], &[items::APPLE]),
+    t("paon", "un paon", 8.0, 0.0, 1.0, (0.28, 1.0), &[(items::FEATHER, 0, 2)], &[GRAINS_BLE, items::APPLE]),
+    t("nilgaut", "un nilgaut", 28.0, 4.0, 1.2, (0.5, 1.9), &[(GIBIER_CRU, 1, 3), (items::LEATHER, 0, 2)], &[GERBE_BLE]),
+    t("cerf_axis", "un cerf axis", 14.0, 0.0, 1.3, (0.4, 1.45), &[(GIBIER_CRU, 1, 3), (items::LEATHER, 0, 2)], &[GERBE_BLE]),
+    t("ours_lippu", "un ours lippu", 30.0, 7.0, 1.0, (0.6, 1.2), &[(FOURRURE, 0, 1)], &[items::SPIDER_EYE]),
+    t("cobra", "un cobra", 8.0, 5.0, 0.8, (0.22, 0.6), &[], &[]),
+    t("dragon_de_komodo", "un dragon de Komodo", 36.0, 8.0, 1.0, (0.5, 0.55), &[(items::LEATHER, 1, 2)], &[GIBIER_CRU]),
+    Bete { base: mk::IRUKA, ..t("gavial", "un gavial", 30.0, 5.0, 1.0, (0.6, 0.5), &[(items::LEATHER, 1, 2)], &[items::RAW_FISH]) },
+    t("panthere_des_neiges", "une panthère des neiges", 24.0, 6.0, 1.3, (0.42, 0.95), &[(FOURRURE, 0, 1)], &[GIBIER_CRU]),
+    t("panda_roux", "un panda roux", 10.0, 0.0, 0.9, (0.25, 0.6), &[(FOURRURE, 0, 1)], &[items::APPLE]),
+    t("saiga", "une saïga", 12.0, 0.0, 1.45, (0.36, 1.2), &[(GIBIER_CRU, 1, 2), (items::LEATHER, 0, 1)], &[GERBE_BLE]),
+    t("cheval_de_przewalski", "un cheval de Przewalski", 26.0, 3.0, 1.35, (0.5, 1.6), &[], &[GERBE_BLE]),
+    t("onagre", "un onagre", 22.0, 3.0, 1.4, (0.46, 1.5), &[], &[GERBE_BLE]),
+    t("rhinopitheque", "un rhinopithèque", 14.0, 0.0, 1.1, (0.32, 0.9), &[], &[items::APPLE]),
+    Bete { base: mk::IRUKA, ..t("phoque_du_baikal", "un phoque du Baïkal", 14.0, 0.0, 1.0, (0.4, 0.6), &[(FOURRURE, 0, 1)], &[items::RAW_FISH]) },
+    Bete { base: mk::KOMORI, ..t("calao", "un calao", 8.0, 0.0, 1.0, (0.35, 0.7), &[(items::FEATHER, 0, 2)], &[items::APPLE]) },
+    t("oryx_d_arabie", "un oryx d'Arabie", 18.0, 5.0, 1.2, (0.44, 1.4), &[(GIBIER_CRU, 1, 2), (items::LEATHER, 0, 1)], &[GERBE_BLE]),
+    t("bison_d_europe", "un bison d'Europe", 42.0, 8.0, 1.0, (0.72, 1.9), &[(items::RAW_MEAT, 2, 4), (items::LEATHER, 1, 2)], &[GERBE_BLE]),
+    t("renard_polaire", "un renard polaire", 8.0, 0.0, 1.25, (0.25, 0.6), &[(FOURRURE, 0, 1)], &[GIBIER_CRU]),
+    Bete { base: mk::KOMORI, ..t("harfang", "un harfang des neiges", 8.0, 0.0, 1.0, (0.3, 0.6), &[(items::FEATHER, 0, 2)], &[GIBIER_CRU]) },
+    t("macareux", "un macareux", 5.0, 0.0, 0.7, (0.17, 0.4), &[(items::FEATHER, 0, 2)], &[items::RAW_FISH]),
+    t("herisson", "un hérisson", 4.0, 0.0, 0.7, (0.16, 0.3), &[], &[items::SPIDER_EYE]),
+    t("boeuf_musque", "un bœuf musqué", 36.0, 8.0, 0.95, (0.65, 1.5), &[(items::RAW_MEAT, 2, 4), (FOURRURE, 1, 2)], &[GERBE_BLE]),
+    Bete { base: mk::IRUKA, ..t("morse", "un morse", 50.0, 8.0, 1.0, (0.85, 1.2), &[(items::LEATHER, 1, 2)], &[items::RAW_FISH]) },
+    t("glouton", "un glouton", 16.0, 5.0, 1.05, (0.35, 0.6), &[(FOURRURE, 0, 1)], &[GIBIER_CRU]),
+    t("monstre_de_gila", "un monstre de Gila", 6.0, 3.0, 0.5, (0.25, 0.25), &[], &[items::SPIDER_EYE]),
+    t("tamanoir", "un tamanoir", 22.0, 6.0, 0.95, (0.42, 1.05), &[], &[items::SPIDER_EYE]),
+    t("paresseux", "un paresseux", 10.0, 0.0, 0.2, (0.28, 0.6), &[], &[items::APPLE]),
+    Bete { base: mk::KOMORI, ..t("toucan", "un toucan", 5.0, 0.0, 1.0, (0.2, 0.5), &[(items::FEATHER, 0, 2)], &[items::APPLE]) },
+    t("singe_hurleur", "un singe hurleur", 10.0, 0.0, 1.0, (0.28, 0.75), &[], &[items::APPLE]),
+    Bete { base: mk::IRUKA, ..t("anaconda", "un anaconda", 26.0, 6.0, 1.0, (0.6, 0.4), &[(items::LEATHER, 1, 2)], &[GIBIER_CRU]) },
+    t("dendrobate", "une dendrobate", 2.0, 0.0, 0.6, (0.09, 0.14), &[], &[items::SPIDER_EYE]),
+    t("loup_a_criniere", "un loup à crinière", 14.0, 0.0, 1.35, (0.35, 1.3), &[(FOURRURE, 0, 1)], &[items::APPLE]),
+    t("guanaco", "un guanaco", 16.0, 0.0, 1.3, (0.42, 1.75), &[(GIBIER_CRU, 1, 2), (items::LEATHER, 0, 1)], &[GERBE_BLE]),
+    t("ours_a_lunettes", "un ours à lunettes", 28.0, 6.0, 1.0, (0.58, 1.2), &[(FOURRURE, 0, 1)], &[items::APPLE]),
+    Bete { base: mk::KOMORI, ..t("condor_des_andes", "un condor des Andes", 16.0, 0.0, 1.0, (0.5, 0.9), &[(items::FEATHER, 0, 2)], &[GIBIER_CRU]) },
+    t("manchot_de_magellan", "un manchot de Magellan", 8.0, 0.0, 0.6, (0.2, 0.72), &[(items::FEATHER, 0, 2)], &[items::RAW_FISH]),
+    t("tortue_geante", "une tortue géante", 40.0, 0.0, 0.25, (0.65, 0.95), &[], &[GRAINS_BLE, items::APPLE]),
+    t("iguane_marin", "un iguane marin", 8.0, 0.0, 0.7, (0.3, 0.35), &[], &[GRAINS_BLE, items::APPLE]),
+    Bete { base: mk::KOMORI, ..t("morpho", "un morpho bleu", 1.0, 0.0, 1.0, (0.14, 0.25), &[], &[]) },
+    Bete { base: mk::SABA, ..t("piranha", "un piranha", 4.0, 0.0, 1.2, (0.2, 0.25), &[(items::RAW_FISH, 1, 1)], &[]) },
+    Bete { base: mk::IRUKA, ..t("boto", "un boto", 24.0, 0.0, 1.0, (0.5, 0.75), &[], &[items::RAW_FISH]) },
+    t("mara", "un mara", 8.0, 0.0, 1.4, (0.25, 0.65), &[(GIBIER_CRU, 1, 1)], &[GRAINS_BLE, items::APPLE]),
+    t("wombat", "un wombat", 18.0, 3.0, 0.8, (0.35, 0.6), &[], &[GRAINS_BLE, items::APPLE]),
+    t("diable_de_tasmanie", "un diable de Tasmanie", 12.0, 5.0, 1.0, (0.3, 0.5), &[], &[GIBIER_CRU]),
+    Bete { base: mk::IRUKA, ..t("ornithorynque", "un ornithorynque", 6.0, 0.0, 1.0, (0.2, 0.2), &[(FOURRURE, 0, 1)], &[items::SPIDER_EYE]) },
+    t("echidne", "un échidné", 8.0, 0.0, 0.6, (0.24, 0.35), &[], &[items::SPIDER_EYE]),
+    t("casoar", "un casoar", 24.0, 7.0, 1.4, (0.42, 1.75), &[(GIBIER_CRU, 1, 2), (items::FEATHER, 1, 3)], &[items::APPLE]),
+    t("kookaburra", "un kookaburra", 5.0, 0.0, 1.0, (0.2, 0.45), &[(items::FEATHER, 0, 2)], &[GIBIER_CRU]),
+    Bete { base: mk::KOMORI, ..t("cacatoes", "un cacatoès", 6.0, 0.0, 1.0, (0.22, 0.5), &[(items::FEATHER, 0, 2)], &[GRAINS_BLE, items::APPLE]) },
+    t("moloch", "un moloch", 4.0, 0.0, 0.4, (0.14, 0.18), &[], &[items::SPIDER_EYE]),
+    Bete { base: mk::KOMORI, ..t("paradisier", "un paradisier", 5.0, 0.0, 1.0, (0.2, 0.5), &[(items::FEATHER, 0, 2)], &[items::APPLE]) },
+    Bete { base: mk::KOMORI, ..t("kea", "un kéa", 6.0, 0.0, 1.0, (0.22, 0.5), &[(items::FEATHER, 0, 2)], &[items::APPLE]) },
+    t("tuatara", "un tuatara", 6.0, 0.0, 0.5, (0.2, 0.3), &[], &[items::SPIDER_EYE]),
+    t("manchot_adelie", "un manchot Adélie", 8.0, 0.0, 0.6, (0.2, 0.7), &[(items::FEATHER, 0, 2)], &[items::RAW_FISH]),
+    Bete { base: mk::IRUKA, ..t("orque", "une orque", 60.0, 10.0, 1.0, (1.0, 2.0), &[], &[items::RAW_FISH]) },
+    Bete { base: mk::IRUKA, ..t("baleine_bleue", "une baleine bleue", 150.0, 0.0, 1.0, (1.6, 2.6), &[], &[]) },
+    Bete { base: mk::IRUKA, ..t("cachalot", "un cachalot", 110.0, 12.0, 1.0, (1.4, 2.6), &[], &[items::RAW_FISH]) },
+    Bete { base: mk::IRUKA, ..t("requin_blanc", "un grand requin blanc", 40.0, 9.0, 1.0, (0.7, 1.3), &[(items::RAW_FISH, 1, 1)], &[GIBIER_CRU]) },
+    Bete { base: mk::IRUKA, ..t("requin_baleine", "un requin-baleine", 80.0, 0.0, 1.0, (1.1, 1.8), &[], &[]) },
+    Bete { base: mk::IRUKA, ..t("raie_manta", "une raie manta", 30.0, 0.0, 1.0, (0.9, 0.5), &[], &[]) },
+    Bete { base: mk::IRUKA, ..t("narval", "un narval", 30.0, 5.0, 1.0, (0.6, 1.0), &[], &[items::RAW_FISH]) },
+    Bete { base: mk::IRUKA, ..t("elephant_de_mer", "un éléphant de mer", 50.0, 8.0, 1.0, (0.8, 1.2), &[(items::LEATHER, 1, 2)], &[items::RAW_FISH]) },
+    Bete { base: mk::KOMORI, ..t("albatros", "un albatros hurleur", 10.0, 0.0, 1.0, (0.4, 0.6), &[(items::FEATHER, 0, 2)], &[items::RAW_FISH]) },
+    Bete { base: mk::IRUKA, ..t("dugong", "un dugong", 28.0, 0.0, 1.0, (0.6, 1.0), &[], &[]) },
+    Bete { base: mk::IRUKA, ..t("pieuvre", "une pieuvre", 8.0, 0.0, 1.0, (0.35, 0.5), &[(items::RAW_FISH, 1, 1)], &[]) },
+    t("iguane_vert", "un iguane vert", 8.0, 0.0, 0.8, (0.25, 0.35), &[], &[items::APPLE]),
+    Bete { base: mk::KOMORI, ..t("goeland", "un goéland", 5.0, 0.0, 1.0, (0.25, 0.5), &[(items::FEATHER, 0, 2)], &[items::RAW_FISH]) },
+    Bete { base: mk::KOMORI, ..t("corbeau", "un corbeau", 5.0, 0.0, 1.0, (0.22, 0.5), &[(items::FEATHER, 0, 2)], &[GIBIER_CRU]) },
 ];
 
 /// Le caractere de celles-ci (voir `usa::faune::de`) : qui fuit, qui charge, qui chasse qui.
@@ -93,58 +204,207 @@ pub fn de(e: Espece) -> Caractere {
         KIWI => fuit(5.0),
         PHOQUE => Caractere { allure: (4.0, 0.6), rive: 0.45, niveau: Niveau::Entre, loin: 14, ..CALME },
         CROCODILE => Caractere { approche: 8.0, riposte: true, recul: 5.0, charge: 1.9, allure: (2.6, 1.7), rive: 0.35, niveau: Niveau::Surface, ..CALME },
+        GUEPARD => Caractere { chasse: &[GAZELLE, SPRINGBOK], charge: 2.6, riposte: true, une_fois: true, ..fuit(9.0) },
+        LEOPARD => Caractere { approche: 11.0, nuit: true, riposte: true, charge: 2.1, chasse: &[GAZELLE, SPRINGBOK, AXIS, BABOUIN], ..fuit(9.0) },
+        HYENE => Caractere { approche: 9.0, nuit: true, riposte: true, charge: 2.1, chasse: &[GNOU, ZEBRE, GAZELLE], ..fuit(6.0) },
+        LYCAON => Caractere { riposte: true, une_fois: true, chasse: &[GAZELLE, GNOU, SPRINGBOK], ..fuit(7.0) },
+        BUFFLE => Caractere { approche: 4.0, riposte: true, une_fois: true, charge: 1.9, recul: 15.0, ..CALME },
+        PHACOCHERE => Caractere { riposte: true, une_fois: true, ..fuit(7.0) },
+        SURICATE => fuit(6.0),
+        BABOUIN => Caractere { approche: 2.5, riposte: true, une_fois: true, charge: 1.9, recul: 5.0, ..CALME },
+        SPRINGBOK => fuit(14.0),
+        ORYX => Caractere { riposte: true, une_fois: true, ..fuit(9.0) },
+        FENNEC => fuit(8.0),
+        ADDAX => Caractere { riposte: true, une_fois: true, ..fuit(9.0) },
+        GELADA => Caractere { approche: 2.0, riposte: true, une_fois: true, charge: 1.9, recul: 4.0, ..CALME },
+        OKAPI => Caractere { riposte: true, une_fois: true, ..fuit(10.0) },
+        CHIMPANZE => Caractere { approche: 2.5, riposte: true, une_fois: true, charge: 1.9, recul: 8.0, ..CALME },
+        MANDRILL => Caractere { approche: 2.5, riposte: true, une_fois: true, charge: 1.9, recul: 5.0, ..CALME },
+        MAKI => fuit(4.0),
+        SIFAKA => fuit(6.0),
+        FOSSA => Caractere { riposte: true, une_fois: true, chasse: &[MAKI, SIFAKA], ..fuit(8.0) },
+        FLAMANT => fuit(7.0),
+        SERPENTAIRE => Caractere { chasse: &[COBRA, MAMBA], riposte: true, une_fois: true, ..fuit(8.0) },
+        MAMBA => Caractere { approche: 2.5, riposte: true, une_fois: true, charge: 1.9, recul: 2.0, ..CALME },
+        ELEPHANT_D_ASIE => Caractere { approche: 3.0, riposte: true, une_fois: true, charge: 1.9, recul: 15.0, ..CALME },
+        RHINOCEROS_INDIEN => Caractere { approche: 6.0, riposte: true, une_fois: true, charge: 1.9, recul: 16.0, ..CALME },
+        ORANG_OUTAN => Caractere { riposte: true, une_fois: true, ..CALME },
+        MACAQUE => Caractere { riposte: true, une_fois: true, ..fuit(3.0) },
+        ENTELLE => fuit(4.0),
+        GIBBON => fuit(7.0),
+        PAON => fuit(6.0),
+        NILGAUT => Caractere { riposte: true, une_fois: true, ..fuit(9.0) },
+        AXIS => fuit(11.0),
+        OURS_LIPPU => Caractere { approche: 5.0, riposte: true, une_fois: true, charge: 1.9, recul: 9.0, ..CALME },
+        COBRA => Caractere { approche: 2.5, riposte: true, une_fois: true, charge: 1.9, recul: 2.0, ..CALME },
+        DRAGON_DE_KOMODO => Caractere { approche: 6.0, riposte: true, une_fois: true, charge: 1.9, recul: 6.0, ..CALME },
+        GAVIAL => Caractere { allure: (2.6, 1.2), rive: 0.35, niveau: Niveau::Surface, riposte: true, une_fois: true, ..CALME },
+        PANTHERE_DES_NEIGES => Caractere { riposte: true, une_fois: true, chasse: &[BOUQUETIN], ..fuit(12.0) },
+        PANDA_ROUX => fuit(5.0),
+        SAIGA => fuit(13.0),
+        CHEVAL_DE_PRZEWALSKI => Caractere { riposte: true, une_fois: true, ..fuit(10.0) },
+        ONAGRE => Caractere { riposte: true, une_fois: true, ..fuit(12.0) },
+        RHINOPITHEQUE => fuit(6.0),
+        PHOQUE_DU_BAIKAL => Caractere { allure: (4.0, 0.6), rive: 0.4, niveau: Niveau::Entre, ..CALME },
+        ORYX_D_ARABIE => Caractere { riposte: true, une_fois: true, ..fuit(10.0) },
+        BISON_D_EUROPE => Caractere { approche: 3.5, riposte: true, une_fois: true, charge: 1.9, recul: 14.0, ..CALME },
+        RENARD_POLAIRE => fuit(5.0),
+        MACAREUX => fuit(4.0),
+        BOEUF_MUSQUE => Caractere { approche: 4.0, riposte: true, une_fois: true, charge: 1.9, recul: 13.0, ..CALME },
+        MORSE => Caractere { allure: (3.0, 0.6), rive: 0.45, niveau: Niveau::Entre, approche: 3.0, riposte: true, une_fois: true, charge: 1.9, recul: 9.0, ..CALME },
+        GLOUTON => Caractere { riposte: true, une_fois: true, ..fuit(6.0) },
+        MONSTRE_DE_GILA => Caractere { riposte: true, une_fois: true, ..CALME },
+        TAMANOIR => Caractere { riposte: true, une_fois: true, ..fuit(5.0) },
+        SINGE_HURLEUR => fuit(4.0),
+        ANACONDA => Caractere { allure: (2.0, 0.9), rive: 0.3, niveau: Niveau::Fond, approche: 3.0, riposte: true, une_fois: true, charge: 1.9, recul: 3.0, ..CALME },
+        LOUP_A_CRINIERE => fuit(10.0),
+        GUANACO => fuit(11.0),
+        OURS_A_LUNETTES => Caractere { riposte: true, une_fois: true, ..fuit(9.0) },
+        BOTO => Caractere { allure: (4.0, 0.0), rive: 0.0, niveau: Niveau::Entre, ..CALME },
+        MARA => fuit(11.0),
+        WOMBAT => Caractere { riposte: true, une_fois: true, ..fuit(3.0) },
+        DIABLE_DE_TASMANIE => Caractere { riposte: true, une_fois: true, ..fuit(5.0) },
+        ORNITHORYNQUE => Caractere { allure: (2.0, 0.7), rive: 0.2, niveau: Niveau::Fond, ..CALME },
+        CASOAR => Caractere { approche: 4.0, riposte: true, une_fois: true, charge: 1.9, recul: 11.0, ..CALME },
+        KOOKABURRA => fuit(5.0),
+        TUATARA => fuit(2.0),
+        ORQUE => Caractere { allure: (6.0, 0.0), rive: 0.0, niveau: Niveau::Entre, riposte: true, une_fois: true, chasse: &[PHOQUE], loin: 26, ..CALME },
+        BALEINE_BLEUE => Caractere { allure: (3.0, 0.0), rive: 0.0, niveau: Niveau::Entre, loin: 34, ..CALME },
+        CACHALOT => Caractere { allure: (3.0, 0.0), rive: 0.0, niveau: Niveau::Fond, riposte: true, une_fois: true, loin: 32, ..CALME },
+        REQUIN_BLANC => Caractere { allure: (5.0, 0.0), rive: 0.0, niveau: Niveau::Entre, approche: 9.0, riposte: true, une_fois: true, charge: 1.9, recul: 7.0, chasse: &[PHOQUE], loin: 22, ..CALME },
+        REQUIN_BALEINE => Caractere { allure: (2.0, 0.0), rive: 0.0, niveau: Niveau::Surface, loin: 26, ..CALME },
+        RAIE_MANTA => Caractere { allure: (2.8, 0.0), rive: 0.0, niveau: Niveau::Entre, loin: 20, ..CALME },
+        NARVAL => Caractere { allure: (3.6, 0.0), rive: 0.0, niveau: Niveau::Entre, riposte: true, une_fois: true, loin: 20, ..CALME },
+        ELEPHANT_DE_MER => Caractere { allure: (3.4, 0.6), rive: 0.5, niveau: Niveau::Entre, approche: 3.0, riposte: true, une_fois: true, charge: 1.9, recul: 9.0, ..CALME },
+        DUGONG => Caractere { allure: (1.6, 0.0), rive: 0.0, niveau: Niveau::Fond, loin: 14, ..CALME },
+        PIEUVRE => Caractere { allure: (2.2, 0.0), rive: 0.0, niveau: Niveau::Fond, loin: 8, ..CALME },
+        IGUANE_VERT => fuit(4.0),
         _ => CALME,
     }
 }
 
 /// Celles qui nagent.
 pub fn nageuse(e: Espece) -> bool {
-    matches!(e, HIPPOPOTAME | PHOQUE | CROCODILE)
+    matches!(e, HIPPOPOTAME | PHOQUE | CROCODILE | GAVIAL | PHOQUE_DU_BAIKAL | MORSE | ANACONDA | BOTO | ORNITHORYNQUE | ORQUE | BALEINE_BLEUE | CACHALOT | REQUIN_BLANC | REQUIN_BALEINE | RAIE_MANTA | NARVAL | ELEPHANT_DE_MER | DUGONG | PIEUVRE)
+}
+
+/// Celles qui volent.
+pub fn volante(e: Espece) -> bool {
+    matches!(e, ARA | VAUTOUR | CALAO | HARFANG | TOUCAN | CONDOR_DES_ANDES | MORPHO | CACATOES | PARADISIER | KEA | ALBATROS | GOELAND | CORBEAU)
+}
+
+/// Celles qui vont de fleur en fleur.
+pub fn butineuse(e: Espece) -> bool {
+    e == MORPHO
+}
+
+/// Les poissons.
+pub fn poisson(e: Espece) -> bool {
+    e == PIRANHA
 }
 
 /// Une naissance : l'espece, son poids, le plus petit et le plus grand groupe.
 pub type Naissance = (Espece, u32, u32, u32);
 
-/// Les grandes regions ou vit une espece ; rien : partout ou le jeu la met.
-fn chez(e: Espece) -> &'static [Region] {
-    use Region::*;
-    match e {
-        LION | GIRAFE | ZEBRE | GNOU | HIPPOPOTAME | AUTRUCHE | GORILLE => &[Afrique],
-        ELEPHANT | RHINOCEROS | GAZELLE => &[Afrique, AsieSud, AsieNord],
-        TIGRE => &[AsieSud, AsieNord],
-        YACK | CHAMEAU | mk::PANDA => &[AsieNord, AsieSud],
-        BOUQUETIN => &[Europe, AsieNord, AsieSud],
-        CERF_ELAPHE => &[Europe, AsieNord],
-        RENNE => &[Europe, AsieNord, AmeriqueNord, Islande],
-        OURS_BLANC => &[Europe, AsieNord, AmeriqueNord],
-        JAGUAR | CAPYBARA | NANDOU | ARA | VIGOGNE => &[AmeriqueSud],
-        TAPIR => &[AmeriqueSud, AsieSud],
-        KANGOUROU | EMEU | KOALA | KIWI => &[Oceanie],
-        MANCHOT => &[Austral],
-        PHOQUE => &[Europe, AsieNord, AmeriqueNord, Islande, Austral, Japon],
-        CROCODILE => &[Afrique, AsieSud, AmeriqueSud, Oceanie],
-        // Le Japon chez lui ; ses renards, ses loups, ses sangliers et ses lievres vivent aussi en Eurasie.
-        mk::COW | mk::SHEEP | mk::KAMOSHIKA | mk::OSANSHOUO => &[Japon],
-        mk::CHICKEN | mk::MEJIRO => &[Japon, AsieSud],
-        mk::PIG => &[Japon, Europe, AsieNord, AsieSud, Afrique],
-        mk::KITSUNE | mk::OKAMI | mk::USAGI => &[Japon, Europe, AsieNord, AsieSud, AmeriqueNord, Afrique, Islande],
-        mk::HIGUMA => &[Japon, Europe, AsieNord],
-        mk::SENZANKO => &[Afrique, AsieSud],
-        mk::RAKUDA => &[Afrique, AsieSud, AsieNord, Oceanie],
-        VACHE_BRUNE | VACHE_TACHETEE | VACHE_D_HERENS | CHEVRE_COL_NOIR | NEZ_NOIR => &[Europe],
-        // L'elan et le castor vivent des deux cotes du nord ; le tatou et le puma descendent jusqu'en Patagonie.
-        us::ORIGNAL | us::CASTOR => &[AmeriqueNord, Europe, AsieNord],
-        us::TATOU | us::PUMA | us::CONDOR | us::COLIBRI | us::LAMANTIN => &[AmeriqueNord, AmeriqueSud],
-        us::SILURE | us::SAUMON_DES_LACS | us::BALEINE | us::LUCIOLE => &[],
-        us::OTARIE => &[AmeriqueNord, AmeriqueSud, Oceanie, Austral, Afrique],
-        e if (PAYS..PAYS + 0x600).contains(&e) => &[AmeriqueNord],
-        _ => &[],
+/// Ou une bete se tient (`donnees/betes.txt`, premiere lettre).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Sorte {
+    Terre,
+    Cote,
+    EauDouce,
+    PoissonDouce,
+    Jour,
+    Nuit,
+    Mer,
+    PoissonMer,
+    OiseauMer,
+}
+
+/// Une ligne de `donnees/betes.txt`.
+struct Ligne {
+    e: Espece,
+    sorte: Sorte,
+    poids: u32,
+    groupe: (u32, u32),
+    haut: (i32, i32),
+    /// Les cadres ou elle est sauvage (sud, ouest, nord, est) ; aucun : partout ou on l'a observee.
+    cadres: Vec<[f64; 4]>,
+}
+
+impl Ligne {
+    fn y_est(&self, lat: f64, lon: f64) -> bool {
+        self.cadres.is_empty() || self.cadres.iter().any(|c| (c[0]..=c[2]).contains(&lat) && (c[1]..=c[3]).contains(&lon))
+    }
+
+    fn naissance(&self, poids: u32) -> Naissance {
+        (self.e, poids, self.groupe.0, self.groupe.1)
     }
 }
 
-pub fn y_vit(e: Espece, r: Region) -> bool {
-    let c = chez(e);
-    c.is_empty() || c.contains(&r)
+struct Faune {
+    lignes: Vec<Ligne>,
+    /// Par ecoregion : (la ligne, son poids ici), d'apres les observations de GBIF.
+    ici: Vec<Vec<(u16, u32)>>,
+}
+
+fn table() -> &'static Faune {
+    static T: std::sync::OnceLock<Faune> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        use Sorte::*;
+        let mut mots = std::collections::HashMap::new();
+        let mut lignes = Vec::new();
+        for l in include_str!("../../donnees/betes.txt").lines().filter(|l| !l.starts_with('#')) {
+            let v: Vec<&str> = l.split(';').collect();
+            let sorte = match v.get(1) {
+                Some(&"T") => Terre,
+                Some(&"C") => Cote,
+                Some(&"E") => EauDouce,
+                Some(&"P") => PoissonDouce,
+                Some(&"V") => Jour,
+                Some(&"N") => Nuit,
+                Some(&"M") => Mer,
+                Some(&"Q") => PoissonMer,
+                Some(&"O") => OiseauMer,
+                _ => continue,
+            };
+            let Some(e) = crate::commands::mob_from(v[0]) else { continue };
+            let paire = |t: &str| t.split_once('-').and_then(|(a, b)| Some((a.parse::<i32>().ok()?, b.parse::<i32>().ok()?)));
+            let g = v.get(3).and_then(|t| paire(t)).unwrap_or((1, 1));
+            let cadres = v.get(6).map_or(vec![], |t| {
+                t.split('|').filter_map(|c| <[f64; 4]>::try_from(c.split(' ').filter_map(|x| x.parse().ok()).collect::<Vec<f64>>()).ok()).collect()
+            });
+            // La meme bete peut vivre sur terre et en mer : le fichier des ecoregions ne parle que de la terre.
+            if !matches!(sorte, Mer | PoissonMer | OiseauMer) {
+                mots.insert(v[0], lignes.len() as u16);
+            }
+            lignes.push(Ligne { e, sorte, poids: v[2].parse().unwrap_or(1), groupe: (g.0 as u32, g.1 as u32), haut: v.get(4).and_then(|t| paire(t)).unwrap_or((-500, 9000)), cadres });
+        }
+        let mut ici = vec![Vec::new(); super::ecoregions::COMBIEN];
+        for l in include_str!("../../donnees/faune.txt").lines() {
+            let Some((k, v)) = l.split_once(';') else { continue };
+            ici[k.parse::<usize>().unwrap_or(0)] = v.split(',').filter_map(|x| x.split_once(':')).filter_map(|(m, n)| Some((*mots.get(m)?, n.parse().ok()?))).collect();
+        }
+        Faune { lignes, ici }
+    })
+}
+
+/// Les betes observees dans l'ecoregion de cet endroit.
+fn observees(lat: f64, lon: f64) -> impl Iterator<Item = (&'static Ligne, u32)> {
+    let t = table();
+    t.ici[super::ecoregions::en(lat, lon) as usize].iter().map(|&(k, n)| (&t.lignes[k as usize], n)).filter(move |x| x.0.y_est(lat, lon))
+}
+
+fn marines(lat: f64, lon: f64, sorte: Sorte) -> impl Iterator<Item = &'static Ligne> {
+    table().lignes.iter().filter(move |l| l.sorte == sorte && l.y_est(lat, lon))
+}
+
+/// Cette bete vit-elle a cet endroit, sur terre, dans l'eau ou dans l'air ?
+pub fn vit_ici(e: Espece, lat: f64, lon: f64) -> bool {
+    observees(lat, lon).any(|x| x.0.e == e)
+        || [Sorte::Mer, Sorte::PoissonMer, Sorte::OiseauMer].into_iter().any(|s| marines(lat, lon, s).any(|l| l.e == e))
+        || (0..m::MILIEUX as u8).any(|k| fermes(k, lat, lon).iter().any(|n| n.0 == e))
+        || matches!(e, MANCHOT | MANCHOT_ADELIE | PHOQUE) && lat < -60.0
+        || e == OURS_BLANC && lat > 66.0
 }
 
 /// Les Alpes : la ou montent les troupeaux de la Suisse.
@@ -162,131 +422,95 @@ pub fn pays(lat: f64, lon: f64) -> Option<crate::terre::Terre> {
     }
 }
 
-/// Ce qui marche sur la terre, dans ce milieu, a cet endroit et a cette hauteur au-dessus de la mer.
-pub fn betes_de(milieu: Milieu, lat: f64, lon: f64, haut: i32) -> Vec<Naissance> {
-    use mk::*;
-    let r = region(lat, lon);
-    let mut v: Vec<Naissance> = match milieu {
-        m::AMAZONIE => vec![(CAPYBARA, 10, 3, 6), (TAPIR, 8, 1, 2), (JAGUAR, 3, 1, 1), (us::TATOU, 5, 1, 1)],
-        m::MATA => vec![(CAPYBARA, 8, 3, 6), (TAPIR, 7, 1, 2), (JAGUAR, 3, 1, 1), (us::TATOU, 7, 1, 2)],
-        m::CERRADO => vec![(NANDOU, 9, 2, 5), (CAPYBARA, 7, 3, 6), (us::TATOU, 8, 1, 2), (TAPIR, 4, 1, 2), (JAGUAR, 2, 1, 1)],
-        m::PAMPA => vec![(NANDOU, 12, 3, 6), (CAPYBARA, 6, 3, 5), (us::TATOU, 8, 1, 2), (UMA, 4, 3, 6)],
-        m::VALDIVIE => vec![(us::PUMA, 3, 1, 1), (us::TATOU, 4, 1, 1)],
-        m::PATAGONIE => vec![(VIGOGNE, 12, 4, 8), (NANDOU, 9, 2, 5), (us::TATOU, 6, 1, 2), (us::PUMA, 3, 1, 1)],
-        m::PUNA | m::ATACAMA => vec![(VIGOGNE, 14, 3, 7), (us::PUMA, 2, 1, 1)],
-        m::CONGO => vec![(GORILLE, 8, 2, 5), (ELEPHANT, 5, 2, 4), (SENZANKO, 5, 1, 1), (PIG, 6, 2, 4)],
-        m::SAVANE | m::HAUTS_PLATEAUX => vec![(GNOU, 14, 4, 8), (ZEBRE, 12, 4, 7), (GAZELLE, 14, 4, 8), (GIRAFE, 6, 2, 4), (ELEPHANT, 5, 2, 5), (AUTRUCHE, 5, 1, 3), (LION, 4, 2, 4), (RHINOCEROS, 2, 1, 2), (KANGOUROU, 10, 3, 6)],
-        m::KALAHARI => vec![(GAZELLE, 14, 4, 8), (ZEBRE, 5, 3, 5), (AUTRUCHE, 7, 1, 4), (LION, 3, 1, 3), (RHINOCEROS, 2, 1, 1), (ELEPHANT, 2, 2, 4), (SENZANKO, 3, 1, 1)],
-        m::SAHEL => vec![(GAZELLE, 12, 3, 6), (RAKUDA, 6, 1, 3), (AUTRUCHE, 5, 1, 3), (GIRAFE, 3, 1, 3), (LION, 1, 1, 2)],
-        m::SAHARA => vec![(RAKUDA, 8, 1, 4), (GAZELLE, 6, 2, 4), (USAGI, 3, 1, 2), (KITSUNE, 2, 1, 1)],
-        m::JUNGLE_ASIE => vec![(TIGRE, 3, 1, 1), (ELEPHANT, 5, 2, 4), (TAPIR, 6, 1, 2), (PIG, 8, 2, 4), (SENZANKO, 5, 1, 1), (MEJIRO, 8, 1, 2), (EMEU, 4, 1, 1), (KANGOUROU, 5, 1, 3)],
-        m::MOUSSON => vec![(ELEPHANT, 6, 2, 5), (TIGRE, 3, 1, 1), (GAZELLE, 10, 3, 6), (PIG, 8, 2, 4), (SENZANKO, 4, 1, 1), (KANGOUROU, 12, 3, 6), (EMEU, 5, 1, 2), (LION, 2, 1, 3), (us::TATOU, 6, 1, 1)],
-        m::DECCAN => vec![(GAZELLE, 14, 3, 7), (TIGRE, 3, 1, 1), (ELEPHANT, 4, 2, 4), (PIG, 7, 2, 4), (RHINOCEROS, 1, 1, 1)],
-        m::SAVANE_AUSTRALE | m::BUSH => vec![(KANGOUROU, 14, 3, 7), (EMEU, 8, 1, 3), (GAZELLE, 10, 3, 6), (AUTRUCHE, 5, 1, 2)],
-        m::OUTBACK => vec![(KANGOUROU, 14, 3, 7), (EMEU, 7, 1, 3), (RAKUDA, 2, 2, 4)],
-        m::EUCALYPTUS => vec![(KOALA, 12, 1, 2), (KANGOUROU, 10, 2, 5), (EMEU, 3, 1, 2)],
-        m::NOUVELLE_ZELANDE => vec![(KIWI, 14, 1, 2)],
-        m::SONORA => vec![(us::CROTALE, 10, 1, 1), (us::TORTUE_DU_DESERT, 8, 1, 2), (us::GEOCOUCOU, 9, 1, 2), (us::COYOTE, 8, 1, 2), (us::TATOU, 5, 1, 2), (us::MOUFLON, 3, 2, 3)],
-        m::GRAND_BASSIN => vec![(us::ANTILOPE, 10, 3, 6), (us::MOUFLON, 6, 3, 5), (us::COYOTE, 7, 1, 2), (UMA, 6, 3, 6), (us::CROTALE, 4, 1, 1)],
-        m::PLATEAU_ROUGE => vec![(us::MOUFLON, 12, 3, 5), (us::COYOTE, 8, 1, 2), (us::CROTALE, 7, 1, 1), (us::GEOCOUCOU, 5, 1, 1), (us::PUMA, 3, 1, 1), (UMA, 4, 3, 6)],
-        m::GRANDES_PLAINES => vec![(us::BISON, 14, 6, 10), (us::ANTILOPE, 14, 4, 8), (us::CHIEN_DE_PRAIRIE, 12, 4, 7), (us::COYOTE, 6, 1, 2), (UMA, 5, 3, 6)],
-        m::CALIFORNIE => vec![(us::CERF_DE_VIRGINIE, 10, 2, 5), (us::COYOTE, 8, 1, 2), (us::PUMA, 3, 1, 1), (us::CROTALE, 4, 1, 1), (us::RATON, 5, 1, 2), (us::MOUFETTE, 5, 1, 2)],
-        m::AMERIQUE_EST => vec![(us::CERF_DE_VIRGINIE, 14, 2, 5), (us::RATON, 7, 1, 2), (us::OPOSSUM, 5, 1, 1), (us::MOUFETTE, 5, 1, 2), (us::DINDON_SAUVAGE, 8, 3, 6), (us::OURS_NOIR, 6, 1, 2)],
-        m::SUD_ETATS_UNIS => vec![(us::CERF_DE_VIRGINIE, 12, 2, 4), (us::RATON, 9, 1, 3), (us::OPOSSUM, 8, 1, 1), (us::TATOU, 6, 1, 1), (us::DINDON_SAUVAGE, 6, 3, 5), (us::OURS_NOIR, 3, 1, 1)],
-        m::COTE_PACIFIQUE => vec![(us::WAPITI, 10, 3, 6), (us::OURS_NOIR, 8, 1, 2), (us::CERF_DE_VIRGINIE, 8, 2, 4), (us::PUMA, 3, 1, 1), (us::RATON, 5, 1, 2)],
-        m::ROCHEUSES => vec![(us::WAPITI, 12, 4, 8), (us::GRIZZLY, 4, 1, 2), (us::ORIGNAL, 5, 1, 2), (us::OURS_NOIR, 5, 1, 1), (us::PUMA, 3, 1, 1), (us::COYOTE, 4, 1, 2)],
-        m::ALPINE_ROCHEUSES => vec![(us::MOUFLON, 14, 3, 6), (us::WAPITI, 8, 3, 6), (us::GRIZZLY, 3, 1, 2)],
-        m::TAIGA_CANADA => vec![(us::ORIGNAL, 10, 1, 2), (us::OURS_NOIR, 7, 1, 2), (RENNE, 8, 3, 7), (OKAMI, 5, 2, 5), (USAGI, 6, 1, 3)],
-        m::MEDITERRANEE => vec![(PIG, 8, 2, 4), (KITSUNE, 5, 1, 2), (USAGI, 9, 2, 3), (CERF_ELAPHE, 6, 2, 4), (GAZELLE, 4, 2, 4)],
-        m::EUROPE_OUEST => vec![(CERF_ELAPHE, 12, 2, 5), (PIG, 9, 2, 4), (KITSUNE, 7, 1, 2), (USAGI, 9, 2, 3)],
-        m::EUROPE_EST => vec![(CERF_ELAPHE, 12, 2, 5), (PIG, 9, 2, 4), (KITSUNE, 6, 1, 2), (USAGI, 7, 2, 3), (OKAMI, 4, 2, 5), (us::ORIGNAL, 3, 1, 1)],
-        m::ALPES_MONTAGNE => vec![(CERF_ELAPHE, 10, 2, 4), (PIG, 6, 2, 3), (KITSUNE, 6, 1, 2), (USAGI, 6, 1, 3), (OKAMI, 3, 2, 4), (HIGUMA, 1, 1, 1)],
-        m::ALPES_SUBALPINES => vec![(CERF_ELAPHE, 8, 2, 4), (BOUQUETIN, 6, 2, 5), (USAGI, 6, 1, 3), (KITSUNE, 4, 1, 2), (OKAMI, 3, 2, 4)],
-        m::ALPAGE => vec![(BOUQUETIN, 12, 3, 7), (USAGI, 4, 1, 2)],
-        m::JAPON_SUD => vec![(COW, 12, 2, 5), (SHEEP, 12, 2, 4), (PIG, 9, 2, 4), (KITSUNE, 7, 1, 3), (USAGI, 6, 1, 3), (CHICKEN, 6, 2, 4), (KAMOSHIKA, 4, 1, 3), (MEJIRO, 6, 1, 2)],
-        m::JAPON_NORD => vec![(COW, 12, 2, 5), (CHICKEN, 8, 2, 4), (KITSUNE, 8, 1, 3), (HIGUMA, 4, 1, 2), (SHEEP, 6, 1, 3), (USAGI, 6, 1, 3), (KAMOSHIKA, 4, 1, 3), (OKAMI, 3, 2, 4)],
-        m::CHINE => {
-            // Le panda : le Sichuan et ses montagnes.
-            let mut v = vec![(PIG, 9, 2, 4), (CERF_ELAPHE, 8, 2, 4), (SENZANKO, 5, 1, 1), (USAGI, 6, 1, 3), (CHICKEN, 5, 2, 4), (TIGRE, 1, 1, 1)];
-            if (27.5..34.5).contains(&lat) && (101.0..109.0).contains(&lon) {
-                v.push((PANDA, 14, 1, 2));
-            }
-            v
-        }
-        m::MANDCHOURIE => vec![(CERF_ELAPHE, 12, 2, 4), (PIG, 9, 2, 4), (TIGRE, 3, 1, 1), (HIGUMA, 4, 1, 2), (OKAMI, 4, 2, 4), (KITSUNE, 5, 1, 2)],
-        m::STEPPE => vec![(GAZELLE, 12, 5, 9), (UMA, 7, 3, 6), (OKAMI, 3, 2, 4), (KITSUNE, 4, 1, 2), (USAGI, 7, 1, 3)],
-        m::GOBI => vec![(CHAMEAU, 9, 2, 5), (GAZELLE, 9, 3, 7), (USAGI, 4, 1, 2), (UMA, 2, 2, 4)],
-        m::TIBET => vec![(YACK, 14, 3, 7), (GAZELLE, 8, 3, 6), (BOUQUETIN, 6, 2, 5), (OKAMI, 3, 1, 3), (KITSUNE, 3, 1, 1)],
-        m::TAIGA_SIBERIE => vec![(RENNE, 10, 3, 7), (us::ORIGNAL, 6, 1, 2), (HIGUMA, 5, 1, 2), (OKAMI, 5, 2, 5), (KITSUNE, 5, 1, 2), (USAGI, 6, 1, 3)],
-        m::TAIGA_EUROPE => vec![(us::ORIGNAL, 9, 1, 2), (RENNE, 8, 3, 7), (HIGUMA, 4, 1, 2), (OKAMI, 4, 2, 5), (KITSUNE, 5, 1, 2), (USAGI, 6, 1, 3)],
-        m::TOUNDRA => vec![(RENNE, 14, 5, 9), (OKAMI, 4, 2, 5), (USAGI, 7, 1, 3), (KITSUNE, 4, 1, 1)],
-        m::ISLANDE => vec![(RENNE, 8, 2, 5), (KITSUNE, 6, 1, 2), (UMA, 7, 2, 5)],
-        m::ILES_AUSTRALES => vec![(MANCHOT, 14, 6, 10)],
-        // Au milieu des glaces, personne : les manchots et l'ours blanc ne quittent pas la mer.
-        m::GLACES if haut < 120 && lat < 0.0 => vec![(MANCHOT, 14, 6, 10)],
+/// Les betes d'elevage : celles du Japon, et celles des Alpes suisses.
+fn fermes(milieu: Milieu, lat: f64, lon: f64) -> Vec<Naissance> {
+    if region(lat, lon) == Region::Japon {
+        return match milieu {
+            m::JAPON_SUD | m::JAPON_NORD | m::EUCALYPTUS | m::CHINE => vec![(mk::COW, 60, 2, 5), (mk::SHEEP, 50, 2, 4), (mk::CHICKEN, 35, 2, 4)],
+            _ => vec![],
+        };
+    }
+    if !alpes(lat, lon) {
+        return vec![];
+    }
+    match milieu {
+        m::EUROPE_OUEST | m::EUROPE_EST => vec![(VACHE_BRUNE, 50, 2, 4), (VACHE_TACHETEE, 50, 2, 4)],
+        m::ALPES_MONTAGNE => vec![(VACHE_TACHETEE, 35, 2, 4), (VACHE_D_HERENS, 35, 2, 4), (CHEVRE_COL_NOIR, 30, 2, 4)],
+        m::ALPES_SUBALPINES | m::ALPAGE => vec![(VACHE_D_HERENS, 45, 2, 5), (NEZ_NOIR, 45, 2, 5), (CHEVRE_COL_NOIR, 40, 2, 4), (VACHE_BRUNE, 30, 2, 4)],
         _ => vec![],
-    };
-    if matches!(milieu, m::GLACES | m::TOUNDRA) && lat > 66.0 && haut < 120 {
-        v.push((OURS_BLANC, 5, 1, 2));
     }
-    if alpes(lat, lon) {
-        match milieu {
-            m::EUROPE_OUEST | m::EUROPE_EST => v.extend([(VACHE_BRUNE, 8, 2, 4), (VACHE_TACHETEE, 8, 2, 4)]),
-            m::ALPES_MONTAGNE => v.extend([(VACHE_TACHETEE, 6, 2, 4), (VACHE_D_HERENS, 6, 2, 4), (CHEVRE_COL_NOIR, 5, 2, 4)]),
-            m::ALPES_SUBALPINES | m::ALPAGE => v.extend([(VACHE_D_HERENS, 8, 2, 5), (NEZ_NOIR, 8, 2, 5), (CHEVRE_COL_NOIR, 7, 2, 4), (VACHE_BRUNE, 5, 2, 4)]),
-            _ => {}
-        }
+}
+
+/// Ce qui marche sur la terre, a cet endroit et a cette hauteur au-dessus de la mer. `rive` : l'eau est a deux pas.
+pub fn betes_du_lieu(milieu: Milieu, lat: f64, lon: f64, haut: i32, rive: bool) -> Vec<Naissance> {
+    // Au milieu des glaces, personne : les manchots et l'ours blanc ne quittent pas la mer.
+    if milieu == m::GLACES || lat < -60.0 {
+        return match haut < 120 {
+            true if lat < 0.0 => vec![(MANCHOT, 10, 6, 10), (MANCHOT_ADELIE, 14, 6, 12)],
+            true if lat > 66.0 => vec![(OURS_BLANC, 5, 1, 2)],
+            _ => vec![],
+        };
     }
-    v.retain(|n| y_vit(n.0, r));
+    let mut v = fermes(milieu, lat, lon);
+    let au_bord = std::cell::OnceCell::new();
+    v.extend(
+        observees(lat, lon)
+            .filter(|(l, _)| (l.haut.0..=l.haut.1).contains(&haut))
+            .filter(|(l, _)| l.sorte == Sorte::Terre || l.sorte == Sorte::Cote && (rive || haut < 150 && *au_bord.get_or_init(|| super::ecoregions::cote(lat, lon))))
+            .map(|(l, n)| l.naissance(n)),
+    );
     v
 }
 
+pub fn betes_de(milieu: Milieu, lat: f64, lon: f64, haut: i32) -> Vec<Naissance> {
+    betes_du_lieu(milieu, lat, lon, haut, false)
+}
+
 /// Ce qui vit dans l'eau : les nageuses, puis les poissons. `mer` : l'eau est celle d'un ocean.
-pub fn eaux_de(milieu: Milieu, lat: f64, lon: f64, mer: bool) -> (Vec<Naissance>, Vec<Naissance>) {
-    use mk::*;
-    let r = region(lat, lon);
-    let doux = super::contrees::CONTREES[(milieu as usize).min(m::MILIEUX - 1)].temperature;
-    let (mut n, mut p) = if mer {
-        match milieu {
-            m::MER_POLAIRE | m::GLACES => (vec![(PHOQUE, 12, 2, 5), (us::BALEINE, 2, 1, 2)], vec![(SABA, 8, 3, 6), (SAKE, 8, 1, 5)]),
-            m::MER_CHAUDE => (vec![(IRUKA, 6, 1, 3), (IKA, 6, 1, 4), (us::LAMANTIN, 2, 1, 2)], vec![(SABA, 10, 3, 6), (FUGU, 5, 1, 3), (NETTAIGYO, 25, 8, 8)]),
-            m::MER_FROIDE | m::ISLANDE | m::TOUNDRA | m::ILES_AUSTRALES => (vec![(PHOQUE, 8, 1, 4), (us::BALEINE, 2, 1, 2), (us::OTARIE, 6, 2, 5), (us::HOMARD, 4, 1, 3), (IKA, 5, 1, 4)], vec![(SABA, 12, 3, 6), (SAKE, 10, 1, 5)]),
-            _ => (vec![(IRUKA, 5, 1, 3), (IKA, 7, 1, 4), (us::BALEINE, 1, 1, 1), (us::OTARIE, 4, 2, 4), (us::LOUTRE, 4, 1, 3), (us::CRABE_BLEU, 5, 1, 3)], vec![(SABA, 14, 3, 6), (SAKE, 4, 1, 3)]),
-        }
-    } else if doux >= 0.9 {
-        (vec![(HIPPOPOTAME, 12, 2, 5), (CROCODILE, 8, 1, 2), (us::LAMANTIN, 2, 1, 1), (us::TORTUE_HAPPEUSE, 4, 1, 1)], vec![(us::SILURE, 12, 1, 3), (us::PERCHE_NOIRE, 8, 2, 4)])
-    } else if doux >= 0.7 {
-        (vec![(us::ALLIGATOR, 10, 1, 2), (us::TORTUE_HAPPEUSE, 6, 1, 1), (OSANSHOUO, 3, 1, 1)], vec![(us::SILURE, 12, 1, 3), (us::PERCHE_NOIRE, 10, 2, 4)])
-    } else if doux >= 0.15 {
-        (vec![(us::CASTOR, 10, 2, 4), (OSANSHOUO, 3, 1, 1)], vec![(SAKE, 10, 1, 5), (us::SAUMON_DES_LACS, 6, 2, 4), (us::PERCHE_NOIRE, 6, 2, 3)])
-    } else {
-        (vec![], vec![(SAKE, 10, 1, 4)])
-    };
-    // La loutre de mer et l'otarie : la cote du Pacifique ; le homard et le crabe bleu : celle de l'Atlantique.
-    let ouest = lon < -100.0;
-    n.retain(|x| y_vit(x.0, r) && (r != Region::AmeriqueNord || !matches!(x.0, us::LOUTRE | us::OTARIE) || ouest) && (!matches!(x.0, us::HOMARD | us::CRABE_BLEU) || !ouest));
-    p.retain(|x| y_vit(x.0, r));
-    (n, p)
+pub fn eaux_de(_milieu: Milieu, lat: f64, lon: f64, mer: bool) -> (Vec<Naissance>, Vec<Naissance>) {
+    use Sorte::*;
+    if mer {
+        let l = |s| marines(lat, lon, s).map(|l| l.naissance(l.poids)).collect();
+        return (l(Mer), l(PoissonMer));
+    }
+    let l = |s| observees(lat, lon).filter(|x| x.0.sorte == s).map(|(l, n)| l.naissance(n)).collect();
+    (l(EauDouce), l(PoissonDouce))
+}
+
+/// A quelle hauteur elle vole d'ordinaire, en blocs au-dessus du sol.
+fn vol(e: Espece) -> f64 {
+    match e {
+        CONDOR_DES_ANDES | VAUTOUR | us::CONDOR => 34.0,
+        us::PYGARGUE | ALBATROS => 18.0,
+        us::COLIBRI | us::MONARQUE | us::LUCIOLE | MORPHO => 2.0,
+        mk::MEJIRO | mk::KOMORI => 5.0,
+        PARADISIER | KEA | HARFANG => 7.0,
+        e if crate::betes::fiche(e).is_some_and(|b| b.mot == "apollon") => 2.0,
+        e if crate::betes::fiche(e).is_some_and(|b| matches!(b.mot, "aigle_royal" | "gypaete_barbu" | "cigogne")) => 26.0,
+        _ => 11.0,
+    }
 }
 
 /// Ce qui vole, le jour ou la nuit : l'espece, la part des essais, son groupe, sa hauteur.
 pub fn volantes_de(milieu: Milieu, lat: f64, lon: f64, jour: bool) -> Vec<(Espece, f64, i32, f64)> {
-    let r = region(lat, lon);
     let c = &super::contrees::CONTREES[(milieu as usize).min(m::MILIEUX - 1)];
-    let mut v = Vec::new();
-    if jour {
-        match milieu {
-            m::AMAZONIE | m::MATA => v.extend([(ARA, 0.12, 3, 11.0), (us::COLIBRI, 0.05, 1, 2.0)]),
-            m::PUNA | m::PATAGONIE | m::ATACAMA | m::PLATEAU_ROUGE => v.push((us::CONDOR, 0.03, 1, 34.0)),
-            m::MER_FROIDE | m::COTE_PACIFIQUE | m::ROCHEUSES | m::TAIGA_CANADA => v.push((us::PYGARGUE, 0.03, 1, 18.0)),
-            m::GRANDES_PLAINES | m::AMERIQUE_EST | m::SUD_ETATS_UNIS | m::CALIFORNIE => v.extend([(us::MONARQUE, 0.05, 4, 2.0), (us::COLIBRI, 0.03, 1, 2.0)]),
-            _ => {}
-        }
-    } else if !c.mer && (0.4..1.2).contains(&c.temperature) && c.humidite >= 0.6 {
-        v.push((us::LUCIOLE, 0.12, 6, 1.4));
-    }
-    v.retain(|x| y_vit(x.0, r));
-    v
+    let l: Vec<(&Ligne, u32)> = match (c.mer, jour) {
+        (true, true) => marines(lat, lon, Sorte::OiseauMer).map(|l| (l, l.poids)).collect(),
+        (true, false) => vec![],
+        (false, _) => observees(lat, lon).filter(|x| x.0.sorte == if jour { Sorte::Jour } else { Sorte::Nuit }).collect(),
+    };
+    let total = l.iter().map(|x| x.1).sum::<u32>().max(40) as f64;
+    l.into_iter().map(|(l, n)| (l.e, 0.16 * n as f64 / total, l.groupe.1 as i32, vol(l.e))).collect()
+}
+
+/// Celles que les naissances comptent dans l'air, avec les volantes des pays.
+pub fn en_l_air(e: Espece) -> bool {
+    crate::usa::faune::volante(e) || matches!(e, mk::MEJIRO | mk::KOMORI)
+}
+
+/// Les geantes de la mer : dix blocs d'eau sous elles et autour.
+pub fn geante(e: Espece) -> bool {
+    matches!(e, us::BALEINE | BALEINE_BLEUE | CACHALOT | REQUIN_BALEINE | ORQUE)
 }
 
 #[cfg(test)]
@@ -309,38 +533,48 @@ mod tests {
             assert!(!la(*mil, *lat, *lon).is_empty(), "{nom} est vide");
         }
         let kyoto = la(m::JAPON_SUD, 35.1, 135.8);
-        assert!([mk::COW, mk::SHEEP, mk::PIG, mk::KITSUNE].iter().all(|e| kyoto.contains(e)) && kyoto.iter().all(|e| *e < PAYS));
+        assert!([mk::COW, mk::SHEEP, mk::PIG, mk::KITSUNE].iter().all(|e| kyoto.contains(e)) && !kyoto.contains(&LION));
         let prairie = la(m::GRANDES_PLAINES, 41.0, -100.0);
-        assert!([us::BISON, us::ANTILOPE, us::CHIEN_DE_PRAIRIE].iter().all(|e| prairie.contains(e)));
+        assert!([us::BISON, us::ANTILOPE, us::COYOTE].iter().all(|e| prairie.contains(e)));
         assert!(la(m::ALPAGE, 46.0, 7.75).contains(&VACHE_D_HERENS) && !la(m::ALPAGE, 43.0, 43.0).contains(&VACHE_D_HERENS), "le Caucase n'a pas de vaches d'Herens");
         assert!(la(m::SAVANE, -2.3, 34.8).contains(&LION) && !la(m::SAVANE, -2.3, 34.8).contains(&KANGOUROU));
         assert!(la(m::MOUSSON, -13.0, 131.0).contains(&KANGOUROU) && !la(m::MOUSSON, -13.0, 131.0).contains(&TIGRE));
-        assert!(la(m::GLACES, 80.0, 30.0) == [OURS_BLANC] && la(m::GLACES, -70.0, 0.0) == [MANCHOT]);
+        assert!(la(m::CONGO, 0.5, 22.0).iter().any(|e| [GORILLE, ELEPHANT].contains(e)) && la(m::OUTBACK, -25.0, 133.0).contains(&KANGOUROU));
+        assert!(la(m::GLACES, 80.0, 30.0) == [OURS_BLANC] && la(m::GLACES, -70.0, 0.0) == [MANCHOT, MANCHOT_ADELIE]);
         assert!(betes_de(m::GLACES, -75.0, 123.0, 3200).is_empty(), "au Dome C, personne");
-        assert!(la(m::CHINE, 31.0, 103.0).contains(&mk::PANDA) && !la(m::CHINE, 24.0, 114.0).contains(&mk::PANDA));
+        assert!(betes_de(m::CHINE, 30.8, 103.2, 2200).iter().any(|n| n.0 == mk::PANDA) && !la(m::CHINE, 24.0, 114.0).contains(&mk::PANDA));
     }
 
     /// Toutes les especes nouvelles naissent quelque part, et leur caractere va avec leur corps.
     #[test]
     fn chaque_bete_du_monde_nait_quelque_part() {
         let mut vues = std::collections::HashSet::new();
-        for mil in 0..m::MILIEUX as u8 {
-            for lat in (-85..=85).step_by(5) {
-                for lon in (-180..180).step_by(10) {
-                    let (lat, lon) = (lat as f64, lon as f64);
-                    vues.extend(betes_de(mil, lat, lon, 20).into_iter().map(|n| n.0));
-                    for mer in [true, false] {
-                        let (n, p) = eaux_de(mil, lat, lon, mer);
-                        vues.extend(n.into_iter().chain(p).map(|n| n.0));
-                    }
-                    vues.extend(volantes_de(mil, lat, lon, true).into_iter().map(|n| n.0));
+        // Au centre de chaque suite de la grille, un degre sur deux ; les montagnes ont leurs betes a elles.
+        for lat in (-1780..=1780).map(|k| k as f64 / 20.0) {
+            for lon in (0..720).map(|k| k as f64 / 2.0 - 180.0) {
+                if crate::planete::ecoregions::en(lat, lon) != 0 {
+                    vues.extend(observees(lat, lon).map(|x| x.0.e));
                 }
             }
+        }
+        for lat in (-85..=85).step_by(5) {
+            for lon in (-180..180).step_by(5) {
+                let (lat, lon) = (lat as f64, lon as f64);
+                vues.extend([Sorte::Mer, Sorte::PoissonMer, Sorte::OiseauMer].into_iter().flat_map(|s| marines(lat, lon, s)).map(|l| l.e));
+            }
+        }
+        for k in 0..m::MILIEUX as u8 {
+            vues.extend(fermes(k, 46.0, 8.0).iter().map(|n| n.0));
+        }
+        vues.extend(betes_de(m::GLACES, -70.0, 0.0, 20).iter().chain(&betes_de(m::GLACES, 80.0, 30.0, 20)).map(|n| n.0));
+        // Chaque ligne nomme une bete du jeu.
+        for l in include_str!("../../donnees/betes.txt").lines().filter(|l| !l.starts_with('#')) {
+            assert!(crate::commands::mob_from(l.split(';').next().unwrap()).is_some(), "{l}");
         }
         for (k, b) in BETES.iter().enumerate() {
             let e = DEBUT + k as u32;
             assert!(vues.contains(&e), "{} ne nait nulle part", b.mot);
-            assert!(crate::usa::faune::sauvage(e) && crate::betes::fiche(e).is_some_and(|x| x.mot == b.mot));
+            assert!((poisson(e) || crate::usa::faune::sauvage(e)) && crate::betes::fiche(e).is_some_and(|x| x.mot == b.mot));
             assert_eq!(nageuse(e), b.base == mk::IRUKA, "{}", b.mot);
             assert_eq!(de(e).allure.0 > 0.0, nageuse(e), "{}", b.mot);
             assert!(de(e).approche == 0.0 && !de(e).riposte || b.degats > 0.0, "{} mord sans dents", b.mot);

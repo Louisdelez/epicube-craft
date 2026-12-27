@@ -424,7 +424,142 @@ pub static NEUFS: &[Neuf] = &[
     suisse(meuble("banquet_des_trois_tables", "Banquet des trois tables", 2)),
     suisse(meuble("tablier_suspendu", "Tablier de pont suspendu", 1)),
     suisse(fer("grande_horloge", "Grande horloge de manufacture", 2)),
+    // Les richesses du sous-sol de la vraie Terre (docs/plan-terre/08-richesses-et-vie.md).
+    globe(roche("minerai_argent", "Minerai d'argent", 3.0, 3.0, 2)),
+    globe(roche("minerai_etain", "Minerai d'étain", 3.0, 3.0, 1)),
+    globe(roche("minerai_plomb", "Minerai de plomb", 3.0, 3.0, 1)),
+    globe(roche("minerai_zinc", "Minerai de zinc", 3.0, 3.0, 1)),
+    globe(roche("minerai_nickel", "Minerai de nickel", 3.0, 3.0, 1)),
+    globe(roche("minerai_cobalt", "Minerai de cobalt", 3.0, 3.0, 2)),
+    globe(roche("minerai_chrome", "Minerai de chrome", 3.0, 3.0, 2)),
+    globe(roche("minerai_platine", "Minerai de platine", 3.0, 3.0, 2)),
+    globe(roche("minerai_titane", "Minerai de titane", 3.0, 3.0, 2)),
+    globe(roche("minerai_tungstene", "Minerai de tungstène", 3.0, 3.0, 2)),
+    globe(roche("minerai_molybdene", "Minerai de molybdène", 3.0, 3.0, 2)),
+    globe(roche("minerai_manganese", "Minerai de manganèse", 3.0, 3.0, 1)),
+    globe(roche("minerai_vanadium", "Minerai de vanadium", 3.0, 3.0, 2)),
+    globe(roche("minerai_niobium", "Minerai de niobium", 3.0, 3.0, 2)),
+    globe(roche("minerai_tantale", "Minerai de tantale", 3.0, 3.0, 2)),
+    globe(roche("minerai_antimoine", "Minerai d'antimoine", 3.0, 3.0, 1)),
+    globe(roche("minerai_lithium", "Minerai de lithium", 3.0, 3.0, 1)),
+    globe(roche("minerai_uranium", "Minerai d'uranium", 3.0, 3.0, 2)),
+    globe(roche("minerai_terres_rares", "Minerai de terres rares", 3.0, 3.0, 2)),
+    globe(roche("bauxite", "Bauxite", 2.0, 2.0, 1)),
+    globe(roche("couche_phosphate", "Couche de phosphate", 1.5, 1.5, 1)),
+    globe(roche("couche_potasse", "Couche de potasse", 1.5, 1.5, 1)),
+    globe(roche("minerai_soufre", "Minerai de soufre", 3.0, 3.0, 1)),
+    globe(roche("minerai_graphite", "Minerai de graphite", 3.0, 3.0, 1)),
+    globe(roche("minerai_spath_fluor", "Filon de spath fluor", 3.0, 3.0, 1)),
+    globe(roche("minerai_barytine", "Minerai de barytine", 3.0, 3.0, 1)),
+    globe(roche("minerai_magnesite", "Minerai de magnésite", 3.0, 3.0, 1)),
+    globe(roche("minerai_mica", "Minerai de mica", 3.0, 3.0, 1)),
+    globe(roche("couche_talc", "Couche de talc", 1.5, 1.5, 1)),
+    globe(roche("couche_kaolin", "Couche de kaolin", 1.5, 1.5, 1)),
+    globe(roche("minerai_amiante", "Minerai d'amiante", 3.0, 3.0, 1)),
+    globe(roche("minerai_zircon", "Minerai de zircon", 3.0, 3.0, 2)),
+    globe(roche("minerai_beryl", "Minerai de béryl", 3.0, 3.0, 2)),
+    globe(roche("minerai_cinabre", "Minerai de cinabre", 3.0, 3.0, 2)),
+    globe(roche("gangue_emeraude", "Gangue d'émeraude", 3.0, 3.0, 2)),
+    globe(roche("gangue_rubis", "Gangue de rubis", 3.0, 3.0, 2)),
+    globe(roche("gangue_saphir", "Gangue de saphir", 3.0, 3.0, 2)),
+    globe(roche("gangue_opale", "Gangue d'opale", 3.0, 3.0, 2)),
+    globe(roche("gangue_jade", "Gangue de jade", 3.0, 3.0, 2)),
+    globe(roche("gangue_amethyste", "Gangue d'améthyste", 3.0, 3.0, 2)),
+    globe(roche("gangue_topaze", "Gangue de topaze", 3.0, 3.0, 2)),
+    globe(roche("gangue_grenat", "Gangue de grenat", 3.0, 3.0, 2)),
+    globe(roche("gres_petrolifere", "Grès pétrolifère", 1.2, 1.2, 0)),
+    globe(roche("gres_gazier", "Grès gazier", 1.2, 1.2, 0)),
+    globe(cube("sable_bitumineux", "Sable bitumineux", 0.7, T_PELLE)),
+    globe(roche("schiste_bitumineux", "Schiste bitumineux", 1.5, 1.5, 0)),
+    globe(cube("hydrate_de_methane", "Hydrate de méthane", 0.6, T_PIOCHE)),
+    globe(roche("bloc_argent", "Bloc d'argent", 5.0, 6.0, 1)),
+    globe(roche("bloc_etain", "Bloc d'étain", 5.0, 6.0, 1)),
+    globe(roche("bloc_plomb", "Bloc de plomb", 5.0, 6.0, 1)),
+    globe(roche("bloc_zinc", "Bloc de zinc", 5.0, 6.0, 1)),
+    globe(roche("bloc_nickel", "Bloc de nickel", 5.0, 6.0, 1)),
+    globe(roche("bloc_cobalt", "Bloc de cobalt", 5.0, 6.0, 1)),
+    globe(roche("bloc_chrome", "Bloc de chrome", 5.0, 6.0, 1)),
+    globe(roche("bloc_platine", "Bloc de platine", 5.0, 6.0, 1)),
+    globe(roche("bloc_titane", "Bloc de titane", 5.0, 6.0, 1)),
+    globe(roche("bloc_aluminium", "Bloc d'aluminium", 5.0, 6.0, 1)),
+    globe(roche("bloc_tungstene", "Bloc de tungstène", 5.0, 6.0, 1)),
+    globe(roche("bloc_molybdene", "Bloc de molybdène", 5.0, 6.0, 1)),
+    globe(roche("bloc_manganese", "Bloc de manganèse", 5.0, 6.0, 1)),
+    globe(roche("bloc_vanadium", "Bloc de vanadium", 5.0, 6.0, 1)),
+    globe(roche("bloc_niobium", "Bloc de niobium", 5.0, 6.0, 1)),
+    globe(roche("bloc_tantale", "Bloc de tantale", 5.0, 6.0, 1)),
+    globe(roche("bloc_antimoine", "Bloc d'antimoine", 5.0, 6.0, 1)),
+    globe(roche("bloc_lithium", "Bloc de lithium", 5.0, 6.0, 1)),
+    globe(roche("bloc_uranium", "Bloc d'uranium", 5.0, 6.0, 1)),
+    globe(roche("bloc_terres_rares", "Bloc d'alliage de terres rares", 5.0, 6.0, 1)),
+    globe(roche("bloc_emeraude", "Bloc d'émeraude", 5.0, 6.0, 2)),
+    globe(roche("bloc_rubis", "Bloc de rubis", 5.0, 6.0, 2)),
+    globe(roche("bloc_saphir", "Bloc de saphir", 5.0, 6.0, 2)),
+    globe(roche("bloc_opale", "Bloc d'opale", 5.0, 6.0, 2)),
+    globe(roche("bloc_jade", "Bloc de jade", 5.0, 6.0, 2)),
+    globe(roche("bloc_amethyste", "Bloc d'améthyste", 5.0, 6.0, 2)),
+    globe(roche("bloc_topaze", "Bloc de topaze", 5.0, 6.0, 2)),
+    globe(roche("bloc_grenat", "Bloc de grenat", 5.0, 6.0, 2)),
+    // Les plantes de la vraie Terre.
+    globe(plante("coquelicot", "Coquelicot", Genre::Plante)),
+    globe(plante("bleuet", "Bleuet", Genre::Plante)),
+    globe(plante("marguerite", "Grande marguerite", Genre::Plante)),
+    globe(plante("trefle", "Trèfle des prés", Genre::Plante)),
+    globe(plante("bouton_d_or", "Bouton-d'or", Genre::Plante)),
+    globe(plante("bruyere", "Bruyère", Genre::Seche)),
+    globe(plante("ajonc", "Ajonc", Genre::Seche)),
+    globe(plante("lavande", "Lavande", Genre::Seche)),
+    globe(plante("ciste", "Ciste", Genre::Seche)),
+    globe(plante("sauge", "Sauge sauvage", Genre::Seche)),
+    globe(plante("digitale", "Digitale", Genre::Plante)),
+    globe(plante("epilobe", "Épilobe", Genre::Plante)),
+    globe(plante("primevere", "Primevère", Genre::Plante)),
+    globe(plante("violette", "Violette", Genre::Plante)),
+    globe(plante("anemone", "Anémone des bois", Genre::Plante)),
+    globe(plante("tulipe_sauvage", "Tulipe sauvage", Genre::Seche)),
+    globe(plante("protee", "Protée", Genre::Seche)),
+    globe(plante("aloes", "Aloès", Genre::Seche)),
+    globe(plante("euphorbe_cierge", "Euphorbe cierge", Genre::Seche)),
+    globe(plante("oiseau_de_paradis", "Oiseau de paradis", Genre::Plante)),
+    globe(plante("heliconia", "Héliconia", Genre::Plante)),
+    globe(plante("bromelia", "Broméliacée", Genre::Seche)),
+    globe(plante("orchidee", "Orchidée sauvage", Genre::Plante)),
+    globe(plante("philodendron", "Philodendron", Genre::Plante)),
+    globe(Neuf { textures: 2, ..plante("bananier", "Bananier sauvage", Genre::Haute) }),
+    globe(plante("gingembre", "Gingembre rouge", Genre::Plante)),
+    globe(plante("spinifex", "Spinifex", Genre::Seche)),
+    globe(plante("banksia", "Banksia", Genre::Seche)),
+    globe(plante("grevillee", "Grévillée", Genre::Seche)),
+    globe(plante("patte_de_kangourou", "Patte-de-kangourou", Genre::Seche)),
+    globe(plante("phormium", "Lin des Maoris", Genre::Seche)),
+    globe(plante("stipe", "Stipe plumeuse", Genre::Seche)),
+    globe(Neuf { textures: 2, ..plante("herbe_de_la_pampa", "Herbe de la pampa", Genre::Haute) }),
+    globe(Neuf { textures: 2, ..plante("lobelie_geante", "Lobélie géante", Genre::Haute) }),
+    globe(Neuf { textures: 2, ..plante("puya", "Puya", Genre::Haute) }),
+    globe(plante("saxifrage", "Saxifrage", Genre::Seche)),
+    globe(plante("linaigrette", "Linaigrette", Genre::Plante)),
+    globe(plante("dryade", "Dryade", Genre::Seche)),
+    globe(plante("silene", "Silène", Genre::Plante)),
+    globe(plante("yareta", "Yareta", Genre::Seche)),
+    globe(plante("welwitschia", "Welwitschia", Genre::Seche)),
+    globe(plante("rose_du_desert", "Rose du désert", Genre::Seche)),
+    globe(Neuf { textures: 2, ..plante("papyrus", "Papyrus", Genre::Haute) }),
+    globe(plante("hibiscus", "Hibiscus", Genre::Plante)),
+    globe(plante("creosotier", "Créosotier", Genre::Seche)),
+    globe(plante("salicorne", "Salicorne", Genre::Seche)),
+    globe(plante("oyat", "Oyat", Genre::Seche)),
+    globe(plante("asphodele", "Asphodèle", Genre::Seche)),
+    globe(plante("verge_d_or", "Verge d'or", Genre::Plante)),
+    globe(plante("aster_sauvage", "Aster sauvage", Genre::Plante)),
+    globe(plante("asclepiade", "Asclépiade", Genre::Plante)),
+    globe(plante("ail_sauvage", "Ail sauvage", Genre::Plante)),
+    globe(plante("immortelle", "Immortelle", Genre::Seche)),
 ];
+
+/// Un bloc de la vraie Terre.
+const fn globe(n: Neuf) -> Neuf {
+    Neuf { pays: "terre", ..n }
+}
 
 /// Un bloc de la Suisse.
 const fn ch(n: Neuf) -> Neuf {
@@ -478,6 +613,24 @@ suite! { PALMIER + 1; POELE CATELLES BANC_COIN BERCEAU VOLET GERANIUMS BASSIN_TR
     TABLEAU_HEURES PYLONE TABLE_JASS LAMPION POTEAU_POMME RAMPE_HORNUSS }
 // Etape 5, legendes et liens.
 suite! { RAMPE_HORNUSS + 1; TABLE_CAQUELON PARAVENT JARDIN_POCHE PLANETAIRE POSTE_MONDES VITRAIL_HEURES BANQUET TABLIER GRANDE_HORLOGE }
+// Les richesses du sous-sol de la vraie Terre.
+suite! { GRANDE_HORLOGE + 1;
+    MINERAI_ARGENT MINERAI_ETAIN MINERAI_PLOMB MINERAI_ZINC MINERAI_NICKEL MINERAI_COBALT MINERAI_CHROME MINERAI_PLATINE
+    MINERAI_TITANE MINERAI_TUNGSTENE MINERAI_MOLYBDENE MINERAI_MANGANESE MINERAI_VANADIUM MINERAI_NIOBIUM MINERAI_TANTALE
+    MINERAI_ANTIMOINE MINERAI_LITHIUM MINERAI_URANIUM MINERAI_TERRES_RARES BAUXITE COUCHE_PHOSPHATE COUCHE_POTASSE MINERAI_SOUFRE
+    MINERAI_GRAPHITE MINERAI_SPATH_FLUOR MINERAI_BARYTINE MINERAI_MAGNESITE MINERAI_MICA COUCHE_TALC COUCHE_KAOLIN MINERAI_AMIANTE
+    MINERAI_ZIRCON MINERAI_BERYL MINERAI_CINABRE GANGUE_EMERAUDE GANGUE_RUBIS GANGUE_SAPHIR GANGUE_OPALE GANGUE_JADE GANGUE_AMETHYSTE
+    GANGUE_TOPAZE GANGUE_GRENAT GRES_PETROLIFERE GRES_GAZIER SABLE_BITUMINEUX SCHISTE_BITUMINEUX HYDRATE_DE_METHANE BLOC_ARGENT
+    BLOC_ETAIN BLOC_PLOMB BLOC_ZINC BLOC_NICKEL BLOC_COBALT BLOC_CHROME BLOC_PLATINE BLOC_TITANE BLOC_ALUMINIUM BLOC_TUNGSTENE
+    BLOC_MOLYBDENE BLOC_MANGANESE BLOC_VANADIUM BLOC_NIOBIUM BLOC_TANTALE BLOC_ANTIMOINE BLOC_LITHIUM BLOC_URANIUM BLOC_TERRES_RARES
+    BLOC_EMERAUDE BLOC_RUBIS BLOC_SAPHIR BLOC_OPALE BLOC_JADE BLOC_AMETHYSTE BLOC_TOPAZE BLOC_GRENAT }
+// Les plantes de la vraie Terre.
+suite! { BLOC_GRENAT + 1;
+    COQUELICOT BLEUET MARGUERITE TREFLE BOUTON_D_OR BRUYERE AJONC LAVANDE CISTE SAUGE DIGITALE EPILOBE PRIMEVERE VIOLETTE ANEMONE
+    TULIPE_SAUVAGE PROTEE ALOES EUPHORBE_CIERGE OISEAU_DE_PARADIS HELICONIA BROMELIA ORCHIDEE PHILODENDRON BANANIER GINGEMBRE SPINIFEX
+    BANKSIA GREVILLEE PATTE_DE_KANGOUROU PHORMIUM STIPE HERBE_DE_LA_PAMPA LOBELIE_GEANTE PUYA SAXIFRAGE LINAIGRETTE DRYADE SILENE
+    YARETA WELWITSCHIA ROSE_DU_DESERT PAPYRUS HIBISCUS CREOSOTIER SALICORNE OYAT ASPHODELE VERGE_D_OR ASTER_SAUVAGE ASCLEPIADE
+    AIL_SAUVAGE IMMORTELLE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -510,6 +663,11 @@ const fn mets(mot: &'static str, nom: &'static str, faim: f32, reserve: f32) -> 
 
 const fn arme(mot: &'static str, nom: &'static str, usure: u16, degats: f32, vitesse: f32) -> Objet {
     Objet { pile: 1, usure, arme: (degats, vitesse), ..objet(mot, nom) }
+}
+
+/// Un objet de la vraie Terre.
+const fn terre_o(o: Objet) -> Objet {
+    Objet { pays: "terre", ..o }
 }
 
 /// Un objet de la Suisse.
@@ -872,6 +1030,68 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     suisse_o(Objet { pile: 16, ..mets("chocolat_chaud_a_l_erable", "Chocolat chaud à l'érable", 5.0, 4.8) }),
     suisse_o(Objet { pile: 1, ..objet("express_des_cimes", "Express des cimes") }),
     suisse_o(Objet { pile: 16, ..objet("bouquet_final", "Bouquet final") }),
+    // Les richesses du sous-sol de la vraie Terre.
+    terre_o(objet("argent_brut", "Argent brut")),
+    terre_o(objet("etain_brut", "Étain brut")),
+    terre_o(objet("plomb_brut", "Plomb brut")),
+    terre_o(objet("zinc_brut", "Zinc brut")),
+    terre_o(objet("nickel_brut", "Nickel brut")),
+    terre_o(objet("cobalt_brut", "Cobalt brut")),
+    terre_o(objet("chrome_brut", "Chrome brut")),
+    terre_o(objet("platine_brut", "Platine brut")),
+    terre_o(objet("titane_brut", "Titane brut")),
+    terre_o(objet("tungstene_brut", "Tungstène brut")),
+    terre_o(objet("molybdene_brut", "Molybdène brut")),
+    terre_o(objet("manganese_brut", "Manganèse brut")),
+    terre_o(objet("vanadium_brut", "Vanadium brut")),
+    terre_o(objet("niobium_brut", "Niobium brut")),
+    terre_o(objet("tantale_brut", "Tantale brut")),
+    terre_o(objet("antimoine_brut", "Antimoine brut")),
+    terre_o(objet("lithium_brut", "Lithium brut")),
+    terre_o(objet("uranium_brut", "Uranium brut")),
+    terre_o(objet("terres_rares_brut", "Terres rares brutes")),
+    terre_o(objet("lingot_argent", "Lingot d'argent")),
+    terre_o(objet("lingot_etain", "Lingot d'étain")),
+    terre_o(objet("lingot_plomb", "Lingot de plomb")),
+    terre_o(objet("lingot_zinc", "Lingot de zinc")),
+    terre_o(objet("lingot_nickel", "Lingot de nickel")),
+    terre_o(objet("lingot_cobalt", "Lingot de cobalt")),
+    terre_o(objet("lingot_chrome", "Lingot de chrome")),
+    terre_o(objet("lingot_platine", "Lingot de platine")),
+    terre_o(objet("lingot_titane", "Lingot de titane")),
+    terre_o(objet("lingot_aluminium", "Lingot d'aluminium")),
+    terre_o(objet("lingot_tungstene", "Lingot de tungstène")),
+    terre_o(objet("lingot_molybdene", "Lingot de molybdène")),
+    terre_o(objet("lingot_manganese", "Lingot de manganèse")),
+    terre_o(objet("lingot_vanadium", "Lingot de vanadium")),
+    terre_o(objet("lingot_niobium", "Lingot de niobium")),
+    terre_o(objet("lingot_tantale", "Lingot de tantale")),
+    terre_o(objet("lingot_antimoine", "Lingot d'antimoine")),
+    terre_o(objet("lingot_lithium", "Lingot de lithium")),
+    terre_o(objet("lingot_uranium", "Lingot d'uranium")),
+    terre_o(objet("lingot_terres_rares", "Lingot de terres rares")),
+    terre_o(objet("phosphate", "Phosphate")),
+    terre_o(objet("potasse", "Potasse")),
+    terre_o(objet("graphite", "Graphite")),
+    terre_o(objet("barytine", "Barytine")),
+    terre_o(objet("magnesite", "Magnésite")),
+    terre_o(objet("mica", "Mica")),
+    terre_o(objet("talc", "Talc")),
+    terre_o(objet("kaolin", "Kaolin")),
+    terre_o(objet("amiante", "Amiante")),
+    terre_o(objet("zircon", "Zircon")),
+    terre_o(objet("beryl", "Béryl")),
+    terre_o(objet("cinabre", "Cinabre")),
+    terre_o(objet("emeraude", "Émeraude")),
+    terre_o(objet("rubis", "Rubis")),
+    terre_o(objet("saphir", "Saphir")),
+    terre_o(objet("opale", "Opale")),
+    terre_o(objet("jade", "Jade")),
+    terre_o(objet("amethyste", "Améthyste")),
+    terre_o(objet("topaze", "Topaze")),
+    terre_o(objet("grenat", "Grenat")),
+    terre_o(objet("mercure", "Fiole de mercure")),
+    terre_o(Objet { feu: 80.0, ..objet("gaz_naturel", "Bonbonne de gaz naturel") }),
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -920,6 +1140,14 @@ suite! { SONNAILLE + 1;
 // Etape 5, legendes et liens.
 suite! { MONTRE_TRAITE + 1; ARBALETE_TELL ESCARBOUCLE PIERRE_DRAGON CORNE_ROLLIBOCK CLEF_HORLOGER
     SERVANTE_THE SKIS_LAQUES CHOCOLAT_THE BOB GRANDE_CABINE PONT_SUSPENDU ACCORDEON TABLETTE_PACANES CHOCOLAT_ERABLE EXPRESS_CIMES BOUQUET_FINAL }
+// Les richesses du sous-sol de la vraie Terre.
+suite! { BOUQUET_FINAL + 1;
+    ARGENT_BRUT ETAIN_BRUT PLOMB_BRUT ZINC_BRUT NICKEL_BRUT COBALT_BRUT CHROME_BRUT PLATINE_BRUT TITANE_BRUT TUNGSTENE_BRUT
+    MOLYBDENE_BRUT MANGANESE_BRUT VANADIUM_BRUT NIOBIUM_BRUT TANTALE_BRUT ANTIMOINE_BRUT LITHIUM_BRUT URANIUM_BRUT TERRES_RARES_BRUT
+    LINGOT_ARGENT LINGOT_ETAIN LINGOT_PLOMB LINGOT_ZINC LINGOT_NICKEL LINGOT_COBALT LINGOT_CHROME LINGOT_PLATINE LINGOT_TITANE
+    LINGOT_ALUMINIUM LINGOT_TUNGSTENE LINGOT_MOLYBDENE LINGOT_MANGANESE LINGOT_VANADIUM LINGOT_NIOBIUM LINGOT_TANTALE LINGOT_ANTIMOINE
+    LINGOT_LITHIUM LINGOT_URANIUM LINGOT_TERRES_RARES PHOSPHATE POTASSE GRAPHITE BARYTINE MAGNESITE MICA TALC KAOLIN AMIANTE ZIRCON
+    BERYL CINABRE EMERAUDE RUBIS SAPHIR OPALE JADE AMETHYSTE TOPAZE GRENAT MERCURE GAZ_NATUREL }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -1238,9 +1466,9 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, GRANDE_HORLOGE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, IMMORTELLE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, BOUQUET_FINAL + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, GAZ_NATUREL + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());

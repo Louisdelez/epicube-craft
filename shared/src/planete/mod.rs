@@ -3,12 +3,15 @@
 pub mod astres;
 pub mod climat;
 pub mod contrees;
+pub mod ecoregions;
 pub mod etoiles;
 pub mod faune;
+pub mod gisements;
 pub mod globe;
 pub mod grille;
 pub mod horizon;
 pub mod milieu;
+pub mod richesses;
 pub mod mini;
 pub mod nations;
 pub mod profondeur;

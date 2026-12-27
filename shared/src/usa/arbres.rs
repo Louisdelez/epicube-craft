@@ -57,7 +57,8 @@ pub fn portee(kind: Forme) -> i32 {
         (w::PACANIER | w::MESQUITE | w::CYPRES, _) | (w::CHATAIGNIER | w::NOYER, _) => 6,
         (w::EPICEA | w::SAPIN_BLANC, 1) => 7,
         (w::CHENE_BLANC, _) | (w::SEQUOIA, 1) => 7,
-        (w::FROMAGER, _) => 9,
+        (w::FROMAGER | w::MERANTI | w::KAURI, _) => 9,
+        (w::ARAUCARIA | w::ACAJOU | w::DRAGONNIER | w::CEDRE | w::JACARANDA, _) => 7,
         (w::ACACIA | w::BAOBAB | w::EUCALYPTUS, _) => 7,
         (w::PALMIER, _) => 6,
         _ => 5,
@@ -96,6 +97,15 @@ pub fn taille(kind: Forme) -> (i32, i32) {
         w::BAOBAB => (13, 5),
         w::PALMIER => (9, 3),
         w::ACACIA => (6, 5),
+        w::MERANTI => (32, 6),
+        w::KAURI => (22, 6),
+        w::ARAUCARIA => (18, 4),
+        w::ACAJOU | w::TECK => (15, 4),
+        w::CEDRE => (13, 5),
+        w::AULNE | w::LENGA => (10, 3),
+        w::JACARANDA => (9, 5),
+        w::DRAGONNIER => (6, 4),
+        w::SAXAOUL | w::TAMARIS => (3, 2),
         _ => (6, 3),
     }
 }
@@ -109,8 +119,10 @@ pub fn houppier(kind: Forme) -> i32 {
         (w::CHATAIGNIER | w::NOYER, _) => 4,
         (w::MELEZE | w::PIN_SYLVESTRE, _) | (w::EPICEA, 0) => 2,
         (w::SEQUOIA | w::SEQUOIA_COTIER, 1) => 5,
-        (w::FROMAGER, _) => 6,
+        (w::FROMAGER | w::MERANTI | w::KAURI, _) => 6,
         (w::ACACIA | w::BAOBAB, _) => 5,
+        (w::ACAJOU | w::CEDRE | w::JACARANDA | w::DRAGONNIER, _) => 4,
+        (w::GENEVRIER | w::SAXAOUL | w::TAMARIS | w::EBENIER, _) => 2,
         (w::BOULEAU_PAPIER | w::TREMBLE | w::PIN_LONG | w::CORNOUILLER | w::OLIVIER, _) | (w::PONDEROSA | w::DOUGLAS, 1) => 2,
         _ => 3,
     }
@@ -236,6 +248,19 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
         (w::BAOBAB, _) => 8 + rng.range(0, 5),
         (w::FROMAGER, _) => 23 + rng.range(0, 11),
         (w::EUCALYPTUS, _) => 12 + rng.range(0, 8),
+        (w::MERANTI, _) => 27 + rng.range(0, 12),
+        (w::KAURI, _) => 17 + rng.range(0, 8),
+        (w::ARAUCARIA, _) => 14 + rng.range(0, 7),
+        (w::ACAJOU, _) => 13 + rng.range(0, 6),
+        (w::TECK, _) => 12 + rng.range(0, 5),
+        (w::CEDRE, _) => 10 + rng.range(0, 5),
+        (w::AULNE, _) => 8 + rng.range(0, 4),
+        (w::LENGA, _) => 7 + rng.range(0, 5),
+        (w::JACARANDA | w::EBENIER, _) => 5 + rng.range(0, 3),
+        (w::FOUGERE_ARBORESCENTE, _) => 3 + rng.range(0, 4),
+        (w::GENEVRIER, _) => 4 + rng.range(0, 4),
+        (w::DRAGONNIER, _) => 4 + rng.range(0, 2),
+        (w::SAXAOUL | w::TAMARIS, _) => 1 + rng.range(0, 2),
         _ => 3 + rng.range(0, 2),
     };
     let gros = large(kind) as i32;
@@ -427,6 +452,127 @@ pub fn construire(kind: Forme, rng: &mut Rng, y0: i32, plafond: i32, at: &dyn Fn
                 c.branche(rng, [0, y, 0], [d[0], y + 3, d[1]], (1.8, 1.2));
             }
             c.boule(rng, [0, h, 0], 2.0, 1.5);
+        }
+        w::MERANTI | w::ACAJOU | w::KAURI => {
+            // Les geants des forets humides : un long fut nu, une tete en chou-fleur au-dessus des autres. Le kauri a un
+            // tronc enorme et trapu.
+            let gros_pied = e != w::ACAJOU;
+            for d in [[1, 0], [-1, 0], [0, 1], [0, -1]].into_iter().filter(|_| gros_pied) {
+                c.arbre.soil.push([d[0], -1, d[1]]);
+                let haut = if e == w::KAURI { h - 4 } else { 2 + rng.range(0, 4) };
+                for y in (-3..haut).rev() {
+                    if !c.buche([d[0], y, d[1]], 0) {
+                        break;
+                    }
+                }
+            }
+            let (n, loin, boule) = match e {
+                w::MERANTI => (7, 3.8, (2.5, 1.8)),
+                w::KAURI => (7, 4.0, (2.4, 1.5)),
+                _ => (5, 2.6, (2.3, 1.7)),
+            };
+            let a0 = sens(rng);
+            for k in 0..n {
+                let d = vers(a0 + k as f32 * std::f32::consts::TAU / n as f32, loin - (k % 2) as f32 * 1.2);
+                let y = h - 3 - k % 3;
+                c.branche(rng, [0, y, 0], [d[0], y + 3, d[1]], boule);
+            }
+            c.boule(rng, [0, h, 0], 2.8, 1.8);
+        }
+        w::ARAUCARIA => {
+            // Un candelabre : des couronnes de branches droites, de plus en plus courtes, tout en haut d'un fut nu.
+            for k in 0..4 {
+                let (y, r) = (h - 1 - k * 2, if k == 0 { 2 } else { 4 });
+                let biais = (k % 2) as f32 * 0.52 + 0.1;
+                for q in 0..6 {
+                    let d = vers(biais + q as f32 * std::f32::consts::TAU / 6.0, r as f32);
+                    c.branche(rng, [0, y, 0], [d[0], y + (k < 2) as i32, d[1]], (1.1, 0.8));
+                }
+            }
+            c.boule(rng, [0, h, 0], 1.6, 1.0);
+        }
+        w::CEDRE => {
+            // De grands plateaux horizontaux, separes par le ciel.
+            for (k, y) in (0..).zip((3..=h).rev().step_by(3)) {
+                let r = (2 + k).min(4);
+                let d = vers(sens(rng), 1.4);
+                for q in [[1, 0], [-1, 0], [0, 1], [0, -1]] {
+                    for l in 1..r {
+                        c.buche([q[0] * l, y - 1, q[1] * l], if q[0] != 0 { AXIS_X } else { AXIS_Z });
+                    }
+                }
+                c.disque(rng, [d[0], y, d[1]], r, 0);
+            }
+            c.disque(rng, [0, h + 1, 0], 1, 0);
+        }
+        w::GENEVRIER => {
+            // Une flamme serree, garnie jusqu'au pied.
+            for y in 0..=h + 1 {
+                let r = if y > h - 1 { 0 } else if y == 0 || y > h - 2 { 1 } else { 1 + (rng.range(0, 3) == 0) as i32 };
+                c.disque(rng, [0, y, 0], r, 0);
+            }
+        }
+        w::AULNE => c.boule(rng, [0, h - 3, 0], 2.3, 3.9),
+        w::TECK => {
+            c.boule(rng, [0, h - 3, 0], 2.8, 3.0);
+            c.boule(rng, [0, h, 0], 2.2, 1.8);
+        }
+        w::LENGA => {
+            // Un tronc tordu par le vent, des nuages de petites feuilles en etages, tous du meme cote.
+            let a = sens(rng);
+            for k in 0..4 {
+                let d = vers(a + (rng.f() - 0.5) * 2.2, 1.6 + rng.f() * 1.6);
+                let y = h - 1 - k * 2;
+                if y > 1 {
+                    c.branche(rng, [0, y, 0], [d[0], y + 1, d[1]], (2.0, 0.9));
+                }
+            }
+            c.boule(rng, [0, h, 0], 1.9, 1.1);
+        }
+        w::SAXAOUL | w::TAMARIS => {
+            // Des buissons d'arbre : trois ou quatre troncs tordus qui partent du pied.
+            let a0 = sens(rng);
+            let boule = if e == w::TAMARIS { (1.5, 1.2) } else { (1.5, 0.9) };
+            for k in 0..3 {
+                let d = vers(a0 + k as f32 * 2.1, 1.6);
+                let y = h + rng.range(0, 2);
+                c.branche(rng, [0, h - 1, 0], [d[0], y, d[1]], boule);
+            }
+            c.boule(rng, [0, h, 0], boule.0, boule.1);
+        }
+        w::FOUGERE_ARBORESCENTE => {
+            // Une rosette de frondes qui retombent, au bout d'un stipe noir.
+            for (x, z) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+                for (d, y) in [(1, 0), (2, 0), (2, -1), (3, -1)] {
+                    c.feuille([x * d, h + y, z * d]);
+                }
+            }
+            for (x, z) in [(1, 1), (-1, 1), (-1, -1), (1, -1)] {
+                c.feuille([x, h, z]);
+                c.feuille([x * 2, h - 1, z]);
+            }
+            c.feuille([0, h, 0]);
+        }
+        w::JACARANDA => {
+            // Un parasol large et leger, tout en fleurs mauves.
+            let a0 = sens(rng);
+            for k in 0..5 {
+                let d = vers(a0 + k as f32 * 1.26, 2.8 + rng.f());
+                let y = h - 2 + k % 2;
+                c.branche(rng, [0, y, 0], [d[0], y + 2, d[1]], (1.9, 1.0));
+            }
+            c.boule(rng, [0, h + 1, 0], 2.2, 1.0);
+        }
+        w::EBENIER => c.boule(rng, [0, h - 1, 0], 2.2, 2.4),
+        w::DRAGONNIER => {
+            // Un parapluie retourne : des branches nues qui se divisent, une calotte plate et dense.
+            let a0 = sens(rng);
+            for k in 0..6 {
+                let d = vers(a0 + k as f32 * 1.05, 2.6);
+                c.branche(rng, [0, h - 1, 0], [d[0], h + 1, d[1]], (0.6, 0.6));
+            }
+            c.disque(rng, [0, h + 2, 0], 4, 0);
+            c.disque(rng, [0, h + 3, 0], 2, 0);
         }
         w::OLIVIER => {
             // Un tronc court qui se fend, une tete ronde et grise.

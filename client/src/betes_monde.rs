@@ -147,13 +147,13 @@ pub fn brut(e: Espece, v: &mut Vec<Raw>) -> bool {
             queue(v, [-0.1, 0.16, -0.82], [0.07, 0.025, 0.14], tache, [0.18, -0.66]);
         }
         CROCODILE => crocodile(v),
-        _ => return false,
+        _ => return crate::betes_sauvages::brut(e, v),
     }
     true
 }
 
 /// Un grand felin : sa taille, sa robe, son ventre et le bout de sa queue.
-fn felin(v: &mut Vec<Raw>, k: f32, robe: Col, creme: Col, sombre: Col) {
+pub(crate) fn felin(v: &mut Vec<Raw>, k: f32, robe: Col, creme: Col, sombre: Col) {
     let s = |p: [f32; 3]| p.map(|a| a * k);
     b(v, s([0.0, 0.7, -0.06]), s([0.2, 0.2, 0.54]), robe);
     b(v, s([0.0, 0.49, -0.06]), s([0.16, 0.025, 0.46]), creme);

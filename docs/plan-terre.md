@@ -139,3 +139,4 @@ L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne ti
 5. [La surface vivante](plan-terre/05-surface.md) (lots V)
 6. [L'intérieur et le ciel](plan-terre/06-interieur-ciel.md) (lots I et K)
 7. [Le jeu entier sur la planète, et le service](plan-terre/07-jeu-et-service.md) (lots J)
+8. [Les richesses et la vie](plan-terre/08-richesses-et-vie.md) : gisements, plantes et animaux, là où ils sont en vrai

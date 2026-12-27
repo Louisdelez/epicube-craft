@@ -164,6 +164,40 @@ fn compter(lat: f64, lon: f64, bas: i32, haut: i32) -> HashMap<shared::blocks::B
     n
 }
 
+/// Les gisements celebres sont dans les blocs, la ou ils sont en vrai ; et pas sous Paris.
+#[test]
+fn les_vrais_gisements_sont_sous_les_pieds() {
+    if !prete() {
+        return;
+    }
+    use shared::apport as ap;
+    use shared::blocks::*;
+    let peridotite = shared::ishi::block(shared::ishi::PERIDOTITE);
+    let mut faux = Vec::new();
+    for (nom, lat, lon, bas, b, moins) in [
+        ("Kimberley, son tuyau", -28.74, 24.76, 200, peridotite, 20_000),
+        ("Kimberley, ses diamants", -28.74, 24.76, 200, DIAMOND_ORE, 50),
+        ("Chuquicamata", -22.29, -68.9, 300, COPPER_ORE, 2_000),
+        ("Bayan Obo", 41.8, 109.97, 200, ap::MINERAI_TERRES_RARES, 300),
+        ("Muzo", 5.53, -74.1, 200, ap::GANGUE_EMERAUDE, 30),
+        ("Mogok", 22.92, 96.5, 60, ap::GANGUE_RUBIS, 10),
+        ("Coober Pedy", -29.01, 134.75, 200, ap::GANGUE_OPALE, 30),
+    ] {
+        let n = compter(lat, lon, bas, 0).get(&b).copied().unwrap_or(0);
+        println!("{nom} : {n}");
+        if n < moins {
+            faux.push(format!("{nom} : {n} blocs, il en faut {moins}"));
+        }
+    }
+    let paris = compter(48.857, 2.352, 200, 0);
+    for b in [peridotite, ap::MINERAI_TERRES_RARES, ap::GANGUE_EMERAUDE, ap::GANGUE_RUBIS, ap::GANGUE_OPALE] {
+        if let Some(n) = paris.get(&b) {
+            faux.push(format!("Paris a {n} blocs de {}", shared::items::name(b)));
+        }
+    }
+    assert!(faux.is_empty(), "{}", faux.join("\n"));
+}
+
 /// V6 et V7 : la bonne roche sous le Jura et sous l'Islande, et les arbres du pays ou l'on est.
 #[test]
 fn chaque_pays_a_ses_roches_et_ses_arbres() {
@@ -183,7 +217,7 @@ fn chaque_pays_a_ses_roches_et_ses_arbres() {
         ("Siberie", 62.0, 100.0, vec![w::MELEZE], vec![w::KUSU, w::PALMIER, w::ACACIA, w::CHENE_BLANC]),
         ("Foret Noire", 48.55, 8.22, vec![w::EPICEA, w::SAPIN_BLANC], vec![w::KUSU, w::PALMIER, w::SUGI, w::DOUGLAS]),
         ("Serengeti", -2.33, 34.83, vec![w::ACACIA], vec![w::EPICEA, w::HETRE, w::EUCALYPTUS]),
-        ("Olympic", 47.86, -123.9, vec![w::DOUGLAS], vec![w::EPICEA, w::KUSU, w::ACACIA]),
+        ("Olympic", 47.86, -123.9, vec![w::DOUGLAS], vec![w::PALMIER, w::KUSU, w::ACACIA]),
     ] {
         let n = compter(lat, lon, 4, 60);
         let troncs = |v: &[w::Essence]| v.iter().map(|e| part(&n, &[log(*e)])).sum::<usize>();
@@ -461,7 +495,7 @@ fn une_ville_passe_d_une_version_a_l_autre() {
         }
         fn edition(&self, e: &Editions) -> Result<Arc<dyn Source>, String> {
             let t = self.0.service(&Editions::neuve(Version { recette: 1, regles: 1 }))?.etages[0].terrain.clone();
-            let etages = e.0.iter().map(|s| Etage { hausse: match s.version.recette { 1 => None, 2 => Some(|_, _| 40), _ => Some(|_, _| -30) }, ..Etage::new(t.clone(), &s.gardees) }).collect();
+            let etages = e.0.iter().map(|s| Etage { hausse: match s.version.recette { 1 => None, 2 => Some(|_, _| 40), _ => Some(|_, _| -30) }, ..Etage::new(t.clone(), s.version.regles, &s.gardees) }).collect();
             Ok(Arc::new(Service::new(etages, None, e.nom())))
         }
     }

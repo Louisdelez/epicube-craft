@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 
 /// Les regles qui font le terrain a partir de la recette. Les changer (relief, sols, grottes, arbres) demande de monter ce
 /// numero **et** de garder l'ancien chemin pour les parties qui l'ont encore.
-pub(crate) const REGLES: u16 = 1;
+/// 1 : les arbres et les minerais selon le milieu et la roche (etape 5) ; 2 : les vrais arbres de chaque ecoregion et les
+/// vrais gisements (`docs/plan-terre/08-richesses-et-vie.md`).
+pub(crate) const REGLES: u16 = 2;
 /// L'ancien terrain, entier, jusqu'a cette distance d'une colonne changee ; puis la bande ou il passe au nouveau.
 pub(super) const MARGE: f64 = 48.0;
 pub(super) const BANDE: f64 = 64.0;
@@ -175,7 +177,7 @@ impl Locale {
     }
 
     fn terrain(&self, v: Version) -> Result<Arc<Terrain>, String> {
-        if v.regles != REGLES {
+        if !(1..=REGLES).contains(&v.regles) {
             return Err(format!("les règles {} de la Terre ne sont plus dans ce programme", v.regles));
         }
         let mut t = self.terrains.lock().unwrap_or_else(|e| e.into_inner());
@@ -218,7 +220,7 @@ impl Locale {
         }
         let mut etages = Vec::new();
         for s in &e.0 {
-            etages.push(Etage::new(self.terrain(s.version)?, &s.gardees));
+            etages.push(Etage::new(self.terrain(s.version)?, s.version.regles, &s.gardees));
         }
         // Les niveaux calcules d'avance ne valent que pour la version la plus recente ; de si loin, les villes gardees d'une
         // ancienne ne se voient pas.

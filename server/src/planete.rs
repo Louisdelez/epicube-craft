@@ -41,6 +41,8 @@ struct Carre {
 /// Une version de la Terre : son terrain, et les colonnes qui gardent celui de l'etage d'en dessous (voir `editions`).
 pub(crate) struct Etage {
     terrain: Arc<Terrain>,
+    /// Les regles qui en font ce qui vit et ce qui se mine (`editions::REGLES`).
+    regles: u16,
     gardees: Option<editions::Gardees>,
     /// Les essais n'ont qu'une recette : de quoi en faire une autre version.
     #[cfg(test)]
@@ -48,9 +50,10 @@ pub(crate) struct Etage {
 }
 
 impl Etage {
-    fn new(terrain: Arc<Terrain>, gardees: &[(i32, i32)]) -> Etage {
+    fn new(terrain: Arc<Terrain>, regles: u16, gardees: &[(i32, i32)]) -> Etage {
         Etage {
             terrain,
+            regles,
             gardees: (!gardees.is_empty()).then(|| editions::Gardees::new(gardees)),
             #[cfg(test)]
             hausse: None,
@@ -68,6 +71,7 @@ pub(crate) struct Service {
     carres: Garde<(i32, i32), Carre>,
     pousses: Garde<(i32, i32), Vec<vie::Case>>,
     verts: Garde<(i32, i32), vie::Vert>,
+    depots: Garde<(i32, i32), vie::Depots>,
     tuiles: Garde<Tuile, Vec<u8>>,
     croutes: Garde<(i32, i32), [Croute; 256]>,
 }
@@ -103,7 +107,7 @@ impl<K: std::hash::Hash + Eq, V> Garde<K, V> {
 
 impl Service {
     fn new(etages: Vec<Etage>, avance: Option<Avance>, nom: String) -> Service {
-        Service { etages, avance, nom, derniere: None, carres: Garde::new(CARRES), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), tuiles: Garde::new(TUILES), croutes: Garde::new(CARRES / 4) }
+        Service { etages, avance, nom, derniere: None, carres: Garde::new(CARRES), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), depots: Garde::new(CARRES), tuiles: Garde::new(TUILES), croutes: Garde::new(CARRES / 4) }
     }
 
     /// Cette tuile montre-t-elle un peu de ce qu'une partie a garde d'une ancienne version ?
@@ -128,6 +132,12 @@ impl Service {
     /// La part du terrain d'avant l'etage `k` en (x, z).
     fn ancien(&self, k: usize, x: f64, z: f64) -> f64 {
         if k == 0 { 0.0 } else { self.etages[k].gardees.as_ref().map_or(0.0, |g| g.part(x, z)) }
+    }
+
+    /// Les regles qui valent en (x, z) : celles de la version qui y pese le plus.
+    fn regles(&self, x: f64, z: f64) -> u16 {
+        let k = (1..self.etages.len()).rev().find(|k| self.ancien(*k, x, z) < 0.5).unwrap_or(0);
+        self.etages[k].regles
     }
 
     /// Le terrain tel qu'il etait a l'etage `k` : deja melange a celui d'en dessous, autour de ce qu'il gardait.

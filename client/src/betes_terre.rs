@@ -436,7 +436,7 @@ fn geocoucou(v: &mut Vec<Raw>) {
 }
 
 /// Une tortue : la moitie de sa largeur, sa carapace, ses ecailles, sa peau ; la happeuse a des cretes et un bec.
-fn tortue(v: &mut Vec<Raw>, w: f32, dos: Col, ecaille: Col, peau: Col, happeuse: bool) {
+pub(crate) fn tortue(v: &mut Vec<Raw>, w: f32, dos: Col, ecaille: Col, peau: Col, happeuse: bool) {
     b(v, [0.0, 0.1, 0.0], [w * 0.78, 0.04, w * 0.88], [204, 178, 124]);
     b(v, [0.0, 0.2, 0.0], [w * 0.86, 0.08, w * 0.98], dos);
     b(v, [0.0, 0.31, 0.0], [w * 0.64, 0.05, w * 0.74], dos);
@@ -686,7 +686,7 @@ pub fn luit(e: Espece) -> bool {
 
 /// Combien de battements d'ailes par seconde, et leur ampleur en radians.
 fn battement(e: Espece) -> (f32, f32) {
-    if let Some(b) = crate::betes_legende::battement(e) {
+    if let Some(b) = crate::betes_legende::battement(e).or_else(|| crate::betes_sauvages::battement(e)) {
         return b;
     }
     match e {
@@ -772,9 +772,9 @@ impl Pose {
                 let a = if self.geste == geste::QUEUE || self.geste == geste::NUAGE {
                     let tremble = if self.e == CROTALE { (self.t * 70.0).sin() * 0.2 } else { (self.t * 18.0).sin() * 0.06 };
                     Quat::from_rotation_y(tremble) * Quat::from_rotation_x(if self.e == CROTALE { 0.0 } else { 1.45 })
-                } else if matches!(self.e, BALEINE | BALEINE_BLANCHE | LAMANTIN | OTARIE | shared::planete::faune::PHOQUE) {
+                } else if matches!(self.e, BALEINE | BALEINE_BLANCHE | LAMANTIN | OTARIE | shared::planete::faune::PHOQUE) || crate::betes_sauvages::cetace_ou_phoque(self.e) {
                     // Les betes a sang chaud battent de haut en bas.
-                    Quat::from_rotation_x((self.t * if matches!(self.e, BALEINE | BALEINE_BLANCHE) { 1.1 } else { 2.0 }).sin() * 0.22)
+                    Quat::from_rotation_x((self.t * if matches!(self.e, BALEINE | BALEINE_BLANCHE | shared::planete::faune::BALEINE_BLEUE | shared::planete::faune::CACHALOT) { 1.1 } else { 2.0 }).sin() * 0.22)
                 } else {
                     let lent = if shared::usa::faune::poisson(self.e) { 9.0 } else { 2.2 };
                     Quat::from_rotation_y(((self.t * lent).sin() * 0.16) + self.walk.sin() * 0.12)

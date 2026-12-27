@@ -1,0 +1,222 @@
+# mot ; sorte ; poids ; groupe ; altitude ; noms latins (GBIF) ; ou elle est sauvage (sud ouest nord est)
+# sorte : T sur terre, C sur la cote, E nageuse d'eau douce, P poisson d'eau douce, V vole le jour, N vole la nuit,
+#         M nageuse de mer, Q poisson de mer, O oiseau de mer. Pour M, Q et O, les cadres disent tout.
+lion;T;4;2-4;;Panthera leo;-35 -18 16 42|20 70 23 72
+elephant;T;5;2-5;;Loxodonta;
+girafe;T;6;2-4;;Giraffa;-35 -18 16 42
+zebre;T;12;4-7;;Equus quagga|Equus zebra|Equus grevyi;-35 5 15 45
+gnou;T;14;4-8;;Connochaetes;-35 10 2 42
+gazelle;T;14;3-8;;Eudorcas|Nanger|Gazella|Antilope cervicapra|Procapra;-12 -18 50 122
+hippopotame;E;12;2-5;;Hippopotamus amphibius;-35 -18 18 42
+autruche;T;5;1-3;;Struthio;-35 -18 20 52
+rhinoceros;T;2;1-2;;Diceros bicornis|Ceratotherium simum;-35 5 12 45
+gorille;T;8;2-5;;Gorilla;
+tigre;T;3;1-1;;Panthera tigris;-7 68 55 142
+yack;T;12;3-7;2500-6000;Bos mutus|Bos grunniens;26 72 50 106
+chameau;T;8;2-5;;Camelus bactrianus|Camelus ferus;34 60 52 118
+bouquetin;T;7;2-6;500-6000;Capra sibirica|Capra nubiana|Capra pyrenaica|Capra aegagrus|Capra caucasica|Capra falconeri|Capra walie;8 -10 55 105
+cerf_elaphe;T;11;2-5;;Cervus elaphus|Cervus hanglu;25 -12 70 105
+renne;T;12;3-9;;Rangifer tarandus;57 -12 84 30|60 30 84 180|45 82 60 145|47 -180 84 -50|63 -25 67 -13
+ours_blanc;C;5;1-2;0-150;Ursus maritimus;55 -180 90 180
+jaguar;T;3;1-1;;Panthera onca;-35 -115 33 -34
+vigogne;T;13;3-7;3000-5600;Vicugna vicugna;-32 -80 -9 -62
+capybara;T;9;3-6;;Hydrochoerus;-36 -80 12 -34
+tapir;T;6;1-2;;Tapirus;-36 -100 22 -34|-7 92 18 107
+nandou;T;9;2-5;;Rhea|Pterocnemia;-56 -76 -5 -34
+ara;V;12;2-4;;Ara|Anodorhynchus|Primolius;-30 -110 30 -34
+kangourou;T;14;3-7;;Macropus|Osphranter|Notamacropus|Wallabia;-44 112 0 155
+emeu;T;7;1-3;;Dromaius;-39.5 112 -10 154
+koala;T;8;1-2;;Phascolarctos cinereus;-40 137 -14 154
+kiwi;T;12;1-2;;Apteryx;
+manchot;C;8;6-10;0-150;Aptenodytes forsteri|Aptenodytes patagonicus;-90 -180 -45 180
+crocodile;E;8;1-2;;Crocodylus;-35 -115 34 160
+guepard;T;2;1-3;;Acinonyx jubatus;-35 -18 25 45|30 48 37 62
+leopard;T;2;1-1;;Panthera pardus;-35 -18 50 140
+hyene;T;4;2-5;;Crocuta crocuta|Hyaena hyaena|Parahyaena brunnea;-35 -18 45 88
+lycaon;T;3;4-8;;Lycaon pictus;-35 -18 18 45
+buffle;T;8;4-9;;Syncerus caffer;-35 -18 16 42
+phacochere;T;8;2-4;;Phacochoerus;-35 -18 18 50
+suricate;T;8;4-8;;Suricata suricatta;-35 10 -14 33
+babouin;T;8;4-8;;Papio;-35 -18 25 52
+springbok;T;14;4-8;;Antidorcas marsupialis;-35 10 -14 32
+oryx;T;6;2-6;;Oryx gazella|Oryx beisa;-35 10 14 52
+fennec;T;5;1-2;;Vulpes zerda;14 -17 36 52
+addax;T;2;2-4;;Addax nasomaculatus;14 -12 35 25
+gelada;T;14;5-10;1500-5000;Theropithecus gelada;6 34 16 43
+okapi;T;4;1-1;;Okapia johnstoni;-4 20 5 31
+chimpanze;T;6;3-6;;Pan troglodytes|Pan paniscus;-9 -17 14 33
+mandrill;T;5;3-7;;Mandrillus;-6 7 8 16
+maki_catta;T;10;4-7;;Lemur catta|Eulemur;-26 42 -11 51
+sifaka;T;8;2-4;;Propithecus|Indri;-26 42 -11 51
+fossa;T;3;1-1;;Cryptoprocta ferox;-26 42 -11 51
+cameleon;T;4;1-1;;Chamaeleonidae;-36 -18 38 60|6 68 30 82
+bec_en_sabot;T;3;1-1;;Balaeniceps rex;-15 22 12 36
+flamant;C;8;5-10;;Phoenicopteridae;-36 -80 -5 -52|-36 10 18 48|10 -18 22 -10|30 -10 46 12|20 48 48 82|5 68 30 82|10 -92 26 -60|-3 -92 2 -88
+vautour;V;6;1-3;;Gyps|Aegypius|Torgos|Necrosyrtes;
+serpentaire;T;4;1-2;;Sagittarius serpentarius;-35 -18 18 50
+manchot_du_cap;C;10;5-9;0-80;Spheniscus demersus;-35.5 14 -24 28
+mamba_noir;T;2;1-1;;Dendroaspis;-32 -18 16 45
+elephant_d_asie;T;5;2-5;;Elephas maximus;-6 72 31 119
+rhinoceros_indien;T;4;1-1;;Rhinoceros;-8 80 30 116
+orang_outan;T;7;1-2;;Pongo;-4 95 6 120
+macaque;T;8;4-8;;Macaca;-10 68 42 142|29 -10 37 9
+entelle;T;8;4-8;;Semnopithecus|Trachypithecus;-9 68 36 119
+gibbon;T;6;2-3;;Hylobatidae;-9 88 29 119
+paon;T;6;1-3;;Pavo;-9 68 35 115
+nilgaut;T;7;2-5;;Boselaphus tragocamelus;8 68 32 89
+cerf_axis;T;12;4-8;;Axis axis|Axis porcinus;5 68 31 90
+ours_lippu;T;3;1-1;;Melursus ursinus;5 68 31 97
+cobra;T;3;1-1;;Naja;-36 -18 40 125
+dragon_de_komodo;T;14;1-2;;Varanus komodoensis;-9 118 -8 121
+gavial;E;7;1-2;;Gavialis gangeticus|Tomistoma schlegelii;-6 72 31 118
+panthere_des_neiges;T;2;1-1;1800-6000;Panthera uncia;26 66 52 106
+panda_roux;T;6;1-1;1200-5000;Ailurus;25 82 34 105
+saiga;T;12;5-9;;Saiga tatarica;42 43 53 112
+cheval_de_przewalski;T;4;3-6;;Equus przewalskii|Equus caballus przewalskii;42 85 51 118
+onagre;T;6;3-6;;Equus hemionus|Equus kiang;24 34 50 116
+rhinopitheque;T;7;5-9;1000-5000;Rhinopithecus;14 97 35 112
+phoque_du_baikal;E;12;2-5;;Pusa sibirica;51 103 56 110
+calao;V;6;1-2;;Bucerotidae;-35 -18 32 160
+oryx_d_arabie;T;5;2-5;;Oryx leucoryx;15 34 33 60
+bison_d_europe;T;3;3-6;;Bison bonasus;43 14 62 48
+renard_polaire;T;6;1-2;;Vulpes lagopus;55 -180 84 180
+harfang;V;5;1-1;;Bubo scandiacus;60 -180 84 180
+macareux;C;8;4-8;0-150;Fratercula;43 -30 81 60|43 -75 81 -40|45 130 72 180|45 -180 72 -122
+herisson;T;5;1-1;;Erinaceus|Atelerix|Hemiechinus;-35 -18 66 145
+boeuf_musque;T;6;4-8;;Ovibos moschatus;60 -170 84 105
+glouton;T;2;1-1;;Gulo gulo;43 -170 78 180
+monstre_de_gila;T;4;1-1;;Heloderma;14 -118 38 -91
+tamanoir;T;5;1-1;;Myrmecophaga tridactyla;-32 -90 16 -34
+paresseux;T;5;1-1;;Bradypus|Choloepus;-24 -88 16 -34
+toucan;V;12;1-3;;Ramphastidae;-32 -106 24 -34
+singe_hurleur;T;7;3-6;;Alouatta;-32 -98 21 -34
+anaconda;E;5;1-1;;Eunectes;-34 -80 12 -40
+dendrobate;T;7;1-3;;Dendrobatidae;-22 -86 15 -38
+loup_a_criniere;T;4;1-2;;Chrysocyon brachyurus;-34 -64 -5 -40
+guanaco;T;13;4-8;;Lama guanicoe;-56 -80 -15 -57
+ours_a_lunettes;T;3;1-1;500-4700;Tremarctos ornatus;-24 -82 12 -62
+condor_des_andes;V;6;1-2;;Vultur gryphus;-56 -82 12 -62
+manchot_de_magellan;C;10;5-9;0-80;Spheniscus magellanicus|Spheniscus humboldti|Spheniscus mendiculus;-56 -92 1 -40
+tortue_geante;T;10;1-3;;Chelonoidis niger|Aldabrachelys gigantea;-2 -92 2 -89|-10.5 45 -3 58
+iguane_marin;C;14;4-9;0-30;Amblyrhynchus cristatus;-2 -92.5 2 -89
+morpho;V;10;1-2;;Morpho;-32 -106 24 -34
+piranha;P;12;3-6;;Serrasalmidae;-36 -80 11 -34
+boto;E;6;1-3;;Inia;-19 -78 10 -45
+mara;T;9;2-3;;Dolichotis;-52 -73 -18 -57
+wombat;T;8;1-1;;Vombatidae;-44 132 -20 153
+diable_de_tasmanie;T;8;1-2;;Sarcophilus harrisii;-44 143 -39 149
+ornithorynque;E;8;1-1;;Ornithorhynchus anatinus;-44 137 -10 154
+echidne;T;5;1-1;;Tachyglossus aculeatus|Zaglossus;-44 112 0 155
+casoar;T;5;1-1;;Casuarius;-20 125 0 152
+kookaburra;T;6;1-2;;Dacelo;-44 112 0 155
+cacatoes;V;12;4-6;;Cacatuidae;-45 112 20 163
+moloch;T;5;1-1;;Moloch horridus;-34 112 -18 141
+paradisier;V;8;1-2;;Paradisaeidae;-33 126 2 156
+kea;V;12;1-3;;Nestor;-48 166 -34 179
+tuatara;T;3;1-1;;Sphenodon punctatus;
+iguane_vert;T;7;1-2;;Iguana|Cyclura;-26 -106 28 -34
+goeland;V;9;2-5;;Larus;
+corbeau;V;8;1-4;;Corvus;
+grizzly;T;4;1-2;;Ursus arctos horribilis;42 -168 71 -95
+ours_brun;T;3;1-1;;Ursus arctos;35 -10 72 180
+sanglier;T;9;2-4;;Sus|Potamochoerus|Hylochoerus;-35 -18 62 146
+cerf;T;12;2-5;;Cervus nippon;20 105 48 147
+tanuki;T;10;1-3;;Nyctereutes;20 100 55 147
+grue;T;7;2-4;;Grus japonensis|Grus grus|Grus antigone|Antigone;30 110 50 147
+kitsune;T;6;1-2;;Vulpes vulpes|Vulpes;10 -180 75 -40|10 -18 75 180
+okami;T;4;2-5;;Canis lupus|Canis lupaster|Canis simensis;43 -170 84 -50|33 -115 45 -104|24 -10 84 145|5 -18 38 50
+usagi;T;7;1-3;;Lepus|Oryctolagus cuniculus|Sylvilagus;-36 -180 84 180
+kamoshika;T;5;1-3;;Capricornis|Naemorhedus;-5 72 45 142
+mejiro;V;7;1-2;;Zosterops;-46 -18 42 180
+panda;T;14;1-2;1000-3800;Ailuropoda melanoleuca;27 101 34.5 109
+higuma;T;4;1-2;;Ursus arctos lasiotus|Ursus thibetanus;22 60 56 148
+gama;T;3;1-2;;Bufonidae;
+senzanko;T;4;1-1;;Manidae;
+rakuda;T;6;1-4;;Camelus dromedarius;10 -17 37 78|-32 114 -18 141
+uma;T;4;3-6;;Equus caballus;30 -125 50 -95|-52 -73 -28 -55|40 -2 66 -1|63 -25 67 -13|-30 125 -18 150
+osanshouo;E;4;1-1;;Andrias|Cryptobranchus;
+yamaneko;T;3;1-1;;Felis silvestris|Prionailurus|Felis lybica|Felis chaus;-35 -18 60 146
+komori;N;6;2-5;;Chiroptera;
+antilope_pronghorn;T;12;3-8;;Antilocapra americana;
+chien_de_prairie;T;11;4-7;;Cynomys;
+coyote;T;7;1-2;;Canis latrans;
+cerf_de_virginie;T;12;2-5;;Odocoileus;-20 -170 65 -34
+ours_noir;T;5;1-2;;Ursus americanus;
+raton_laveur;T;7;1-2;;Procyon;-35 -140 60 -34
+opossum;T;5;1-1;;Didelphis;-40 -130 48 -34
+moufette;T;5;1-2;;Mephitidae;-56 -130 60 -34
+dindon_sauvage;T;7;3-6;;Meleagris;15 -125 50 -65
+wapiti;T;9;3-7;;Cervus canadensis;30 -135 60 -75|33 72 60 130
+orignal;T;5;1-2;;Alces;50 10 72 180|42 -168 72 -50
+mouflon;T;8;3-6;;Ovis canadensis|Ovis dalli|Ovis nivicola|Ovis ammon|Ovis orientalis|Ovis vignei|Ovis musimon;24 -170 72 180
+puma;T;3;1-1;;Puma concolor;-56 -140 60 -34
+pygargue;V;5;1-1;;Haliaeetus leucocephalus;
+condor;V;4;1-1;;Gymnogyps californianus;
+crotale;T;5;1-1;;Crotalus|Sistrurus;-36 -125 52 -34
+tatou;T;6;1-2;;Dasypodidae|Chlamyphoridae;-55 -110 41 -34
+geocoucou;T;7;1-2;;Geococcyx;
+tortue_du_desert;T;7;1-2;;Gopherus;
+bison;T;12;6-10;;Bison bison;30 -150 63 -90
+castor;E;10;2-4;;Castor;28 -168 70 120
+alligator;E;10;1-2;;Alligator|Caiman|Melanosuchus|Paleosuchus;-35 -110 37 -34|29 116 33 121
+tortue_happeuse;E;6;1-1;;Chelydra|Macrochelys;-3 -106 52 -60
+poisson_chat_vivant;P;8;1-3;;Siluriformes;
+achigan_vivant;P;8;2-4;;Micropterus|Lepomis|Cichlidae;-36 -125 50 55
+saumon_des_lacs;P;6;2-4;;Oncorhynchus|Salvelinus namaycush|Coregonus;35 -170 75 180
+lamantin;E;2;1-1;;Trichechus;-18 -98 32 20
+luciole;N;12;4-6;;Lampyridae;
+monarque;V;7;2-4;;Danaus plexippus;14 -125 50 -65
+colibri;V;8;1-1;;Trochilidae;
+bouquetin_des_alpes;T;9;3-7;1300-4000;Capra ibex;43.5 5 48 16
+chamois;T;10;2-6;700-4000;Rupicapra;36 -10 50 50
+marmotte;T;9;2-5;600-5500;Marmota;42 -10 72 180|26 60 72 180|26 -170 72 -50
+lievre_variable;T;6;1-2;;Lepus timidus|Lepus americanus|Lepus arcticus;43 -180 84 180
+hermine;T;4;1-1;;Mustela erminea|Mustela;20 -180 84 180
+lagopede;T;7;2-4;;Lagopus;36 -180 84 180
+aigle_royal;V;5;1-1;;Aquila;
+gypaete_barbu;V;4;1-1;800-6000;Gypaetus barbatus;
+chevreuil;T;10;1-3;;Capreolus;35 -10 68 145
+lynx;T;2;1-1;;Lynx;
+ecureuil_roux;T;7;1-2;;Sciurus;
+blaireau;T;5;1-2;;Meles|Taxidea|Mellivora capensis;-35 -125 68 146
+grand_tetras;T;5;1-2;;Tetrao|Lyrurus|Dendragapus|Centrocercus;42 -10 70 150|36 -150 70 -90
+cassenoix;T;5;1-2;;Nucifraga;
+salamandre_tachetee;T;5;1-1;;Salamandridae|Ambystomatidae|Plethodontidae;20 -170 62 60|20 100 62 150|0 -110 20 -50
+vipere_aspic;T;3;1-1;;Vipera|Daboia|Bitis|Echis;
+apollon;V;6;1-2;500-5000;Parnassius;
+truite;P;12;2-4;;Salmo trutta|Salmo;30 -26 72 75
+omble_chevalier;P;5;2-4;;Salvelinus;42 -180 84 180
+fera;P;4;2-5;;Coregonus;43 -10 72 180
+brochet;P;8;1-2;;Esox;36 -168 75 180
+cygne;E;5;1-3;;Cygnus|Coscoroba;-56 -180 75 180
+grebe_huppe;E;5;1-2;;Podicipedidae;
+ecrevisse;E;5;1-3;;Astacidea;
+cigogne;V;6;1-3;;Ciconiidae;
+sake;P;8;1-4;;Oncorhynchus keta|Oncorhynchus|Salmo salar;35 -180 72 180
+morse;M;6;3-6;;;62 -180 84 -140|60 -95 84 -10|68 10 84 180|62 170 84 180
+phoque;M;9;2-5;;;40 -80 85 60|34 -180 85 -120|40 130 85 180|60 60 85 180|60 -180 85 -80|-80 -180 -54 180
+orque;M;2;2-4;;;40 -180 80 180|-75 -180 -38 180
+baleine_bleue;M;1;1-1;;;25 -180 70 180|-70 -180 -25 180
+cachalot;M;1;1-2;;;-65 -180 65 180
+requin_blanc;M;2;1-1;;;25 -130 48 -115|-40 14 -28 35|-46 112 -28 180|30 -80 46 -5|33 -5 45 18
+requin_baleine;M;2;1-1;;;-28 -180 28 180
+raie_manta;M;4;1-3;;;-30 -180 30 180
+narval;M;6;2-5;;;65 -95 84 20
+elephant_de_mer;M;5;2-6;;;-62 -80 -40 90|24 -130 48 -114
+albatros;O;8;1-2;;;-68 -180 -30 180|18 -180 55 -120|20 135 55 180
+goeland;O;14;2-5;;;-78 -180 82 180
+dugong;M;4;1-2;;;-28 32 30 170
+pieuvre;M;5;1-1;;;-50 -180 62 180
+baleine;M;2;1-2;;;-70 -180 75 180
+iruka;M;6;2-4;;;-50 -180 58 180
+ika;M;6;1-4;;;-55 -180 62 180
+otarie;M;6;2-5;;;24 -180 62 -110|40 135 62 180|-58 -82 0 -50|-60 10 -14 40|-60 60 -46 80|-60 112 -30 180|-3 -93 2 -88
+loutre_de_mer;M;5;1-3;;;33 -126 42 -117|46 -180 62 -122|44 145 62 180
+lamantin;M;2;1-2;;;-18 -98 32 -34|-10 -18 18 14
+homard;M;4;1-3;;;34 -76 56 -50|36 -12 70 15
+crabe_bleu;M;5;1-3;;;-36 -98 45 -34
+umigame;M;5;1-2;;;-35 -180 38 180
+saba;Q;12;3-6;;;-60 -180 65 180
+sake;Q;8;1-5;;;38 -180 78 180
+fugu;Q;5;1-3;;;-32 -180 40 180
+nettaigyo;Q;25;8-8;;;-30 -180 31 180

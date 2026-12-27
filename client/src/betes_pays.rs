@@ -435,13 +435,23 @@ mod tests {
 
     #[test]
     fn chaque_creature_de_pays_a_son_modele() {
+        let mut fautes = Vec::new();
         for e in toutes() {
             let (m, px) = peint(e).expect("un modele");
-            assert!(m.parts.len() >= 8 && px.len() == CELL * CELL * 4, "{}", fiche(e).unwrap().mot);
+            let mot = fiche(e).unwrap().mot;
+            if m.parts.len() < 8 || px.len() != CELL * CELL * 4 {
+                fautes.push(format!("{mot} : {} pieces", m.parts.len()));
+            }
             let (bas, haut) = m.parts.iter().filter(|p| p.rot == Vec3::ZERO).fold((9.0f32, -9.0f32), |(a, b), p| (a.min(p.c.y - p.h.y), b.max(p.c.y + p.h.y)));
-            assert!(bas > -0.01 && bas < 0.12, "{} : les pieds a {bas}", fiche(e).unwrap().mot);
-            assert!((haut as f64) < fiche(e).unwrap().taille.1 + 0.35, "{} : le haut a {haut}", fiche(e).unwrap().mot);
+            // Les nageoires sont tournees : on ne compte pas les pieds de qui vit dans l'eau.
+            if !(bas > -0.01 && bas < if shared::usa::faune::nageuse(e) || shared::usa::faune::poisson(e) { 0.3 } else { 0.12 }) {
+                fautes.push(format!("{mot} : les pieds a {bas}"));
+            }
+            if haut as f64 >= fiche(e).unwrap().taille.1 + 0.35 {
+                fautes.push(format!("{mot} : le haut a {haut} pour {}", fiche(e).unwrap().taille.1));
+            }
             assert!(couleurs(e).is_some());
         }
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
     }
 }

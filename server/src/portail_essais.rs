@@ -894,7 +894,7 @@ fn la_terre_ne_tue_pas() {
 /// J1 : chaque region se peuple de ses betes, au sol et dans l'eau, et les betes de passage s'en vont avec le joueur.
 #[test]
 fn chaque_region_de_la_terre_se_peuple() {
-    use shared::planete::{faune as f, milieu, source};
+    use shared::planete::{faune as f, source};
     if !crate::planete::prete() {
         return;
     }
@@ -922,11 +922,10 @@ fn chaque_region_de_la_terre_se_peuple() {
             srv.naissances_de_la_terre();
         }
         let mil = source::milieu_de(p[0], p[2]);
-        let r = milieu::region(lat, lon);
         let mut n: std::collections::BTreeMap<String, usize> = Default::default();
         for m in srv.mobs.iter().filter(|m| !m.dead) {
             *n.entry(shared::mobs::label(m.espece())).or_default() += 1;
-            assert!(f::y_vit(m.espece(), r), "{nom} : {} n'est pas d'ici", shared::mobs::label(m.espece()));
+            assert!(f::vit_ici(m.espece(), lat, lon), "{nom} : {} n'est pas d'ici", shared::mobs::label(m.espece()));
             assert!((m.pos - glam::DVec3::from(srv.clients[&1].pos)).length() < 250.0, "{nom} : les betes de l'autre bout du monde sont parties");
         }
         println!("{nom} (milieu {mil}) : {n:?}");

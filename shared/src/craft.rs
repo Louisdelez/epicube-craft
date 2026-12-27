@@ -703,6 +703,7 @@ fn builtin() -> &'static [Recipe] {
         for n in crate::terre::NATIONS {
             (n.recettes)(&mut v);
         }
+        crate::planete::richesses::recettes(&mut v);
         // La menuiserie de chaque essence, taillee dans ses seules planches : le demi-plancher et les marches ; le
         // kakine (quatre planches autour de deux batons en donnent trois) ; le kido (quatre batons autour de deux
         // planches).
@@ -1193,7 +1194,7 @@ pub fn smelt(id: Id) -> Option<Id> {
     if let Some(n) = nugget_of(id) {
         return Some(n);
     }
-    if let Some(r) = crate::terre::NATIONS.iter().find_map(|n| (n.cuit)(id)) {
+    if let Some(r) = crate::terre::NATIONS.iter().find_map(|n| (n.cuit)(id)).or_else(|| crate::planete::richesses::cuit(id)) {
         return Some(r);
     }
     Some(match id {

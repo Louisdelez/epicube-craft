@@ -113,6 +113,22 @@ pub static NEUVES: &[Neuve] = &[
     monde(neuf("olivier", "olivier", [0x5C554A, 0x7A7262, 0x989080], [0xA08448, 0xBCA060, 0xD4BA7C], [0x5A6E4C, 0x788C64, 0x9CAE86], 0)),
     // Etape 3, alpage : l'abricotier des Grandes vallees (B2).
     ch(neuf("abricotier", "abricotier", [0x4A3428, 0x664836, 0x82604A], [0xC08452, 0xD49C66, 0xE4B480], [0x3C6A2C, 0x548838, 0x70A44C], 1)),
+    // Les richesses de la Terre (docs/plan-terre/08) : les grands genres qui manquaient a ses regions.
+    monde(neuf("araucaria", "araucaria", [0x5A5048, 0x7A6E62, 0x988A7C], [0xC89A5E, 0xDCB278, 0xECCA94], [0x1E4A2A, 0x2E6438, 0x46804A], 3)),
+    monde(neuf("cedre", "cèdre du Liban", [0x4C4038, 0x6A5C50, 0x887868], [0xB87A48, 0xCE935E, 0xE0AC78], [0x2C5A50, 0x407466, 0x5A9080], 3)),
+    monde(neuf("genevrier", "genévrier", [0x6A4838, 0x8C6450, 0xAA8068], [0xA8583C, 0xC07252, 0xD48E6C], [0x3A5C44, 0x52785A, 0x729674], 2)),
+    Neuve { teinte: true, ..monde(neuf("aulne", "aulne", [0x4A4844, 0x66645C, 0x848278], [0xB86A3E, 0xCE8454, 0xE09E6E], [0x2E5E26, 0x447A34, 0x609648], 1)) },
+    monde(neuf("meranti", "méranti", [0x5E4A3C, 0x806654, 0xA0846E], [0x8E3E2C, 0xAA563E, 0xC27056], [0x24602A, 0x387E38, 0x549A4C], 2)),
+    monde(neuf("teck", "teck", [0x7A6C5A, 0x9A8A74, 0xB6A68E], [0x8A5E2C, 0xA6783E, 0xBE9254], [0x4E7E2A, 0x6A9C38, 0x8CB850], 2)),
+    monde(neuf("lenga", "lenga", [0x5C5650, 0x7C766E, 0x9A948A], [0xC08A6A, 0xD4A284, 0xE4BC9E], [0x4A6A2A, 0x668638, 0x86A24C], 0)),
+    monde(neuf("saxaoul", "saxaoul", [0x8A7C66, 0xAA9A80, 0xC6B69C], [0x9A7A50, 0xB49466, 0xCAAE80], [0x6E7C4A, 0x8C9A62, 0xACB880], 0)),
+    monde(neuf("tamaris", "tamaris", [0x523830, 0x704E42, 0x8E6858], [0xB88C64, 0xCEA47A, 0xE0BE96], [0x7E8E6A, 0xD890A0, 0xF0B4C0], 0)),
+    monde(neuf("fougere_arborescente", "fougère arborescente", [0x2E221A, 0x443428, 0x5C483A], [0x5A3E28, 0x745238, 0x8E6A4C], [0x2C6C26, 0x449034, 0x66B04A], 2)),
+    monde(neuf("jacaranda", "jacaranda", [0x5E5448, 0x7E7262, 0x9C907E], [0xA8765A, 0xC09070, 0xD6AC8C], [0x6A4AA8, 0x8A68C8, 0xAE90E2], 0)),
+    monde(neuf("kauri", "kauri", [0x7C7468, 0xA0988A, 0xBEB6A8], [0xC8945A, 0xDAAC74, 0xEAC490], [0x2A5630, 0x3E7040, 0x588C54], 3)),
+    monde(neuf("acajou", "acajou", [0x544438, 0x725E4E, 0x907A66], [0x7A2E1E, 0x96432E, 0xB05C42], [0x2A6428, 0x408236, 0x5C9E48], 3)),
+    monde(neuf("ebenier", "ébénier", [0x2A2624, 0x3E3936, 0x56504C], [0x241E20, 0x342C2E, 0x483E40], [0x2A5228, 0x3E6E34, 0x588A46], 0)),
+    monde(neuf("dragonnier", "dragonnier", [0x8A8074, 0xAAA092, 0xC6BCAE], [0xB04A30, 0xC66644, 0xD8845E], [0x3E6E5A, 0x588A72, 0x7AA88E], 1)),
 ];
 
 /// Une essence d'aucun des pays du jeu : elle ne pousse que sur la Terre.
@@ -161,6 +177,21 @@ pub const FROMAGER: Essence = 48;
 pub const EUCALYPTUS: Essence = 49;
 pub const OLIVIER: Essence = 50;
 pub const ABRICOTIER: Essence = 51;
+pub const ARAUCARIA: Essence = 52;
+pub const CEDRE: Essence = 53;
+pub const GENEVRIER: Essence = 54;
+pub const AULNE: Essence = 55;
+pub const MERANTI: Essence = 56;
+pub const TECK: Essence = 57;
+pub const LENGA: Essence = 58;
+pub const SAXAOUL: Essence = 59;
+pub const TAMARIS: Essence = 60;
+pub const FOUGERE_ARBORESCENTE: Essence = 61;
+pub const JACARANDA: Essence = 62;
+pub const KAURI: Essence = 63;
+pub const ACAJOU: Essence = 64;
+pub const EBENIER: Essence = 65;
+pub const DRAGONNIER: Essence = 66;
 
 /// Les blocs des essences des autres pays : `FORMS` places par essence, l'une apres l'autre.
 pub const NEUVES_START: B = crate::apport::BOIS;

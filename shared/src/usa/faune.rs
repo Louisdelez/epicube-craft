@@ -121,12 +121,12 @@ pub fn nageuse(e: Espece) -> bool {
 }
 
 pub fn volante(e: Espece) -> bool {
-    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || e == crate::planete::faune::ARA || crate::suisse::faune::volante(e) || crate::suisse::betes::legende_ailee(e)
+    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || crate::planete::faune::volante(e) || crate::suisse::faune::volante(e) || crate::suisse::betes::legende_ailee(e)
 }
 
 /// Celles qui vont de fleur en fleur, comme le colibri.
 pub fn butineuse(e: Espece) -> bool {
-    e == COLIBRI || crate::suisse::faune::butineuse(e)
+    e == COLIBRI || crate::suisse::faune::butineuse(e) || crate::planete::faune::butineuse(e)
 }
 
 /// Une creature de legende (V16 a V19) : sa conduite est dans `server::mobs::legendes`.
@@ -141,7 +141,7 @@ pub fn boss(e: Espece) -> bool {
 
 /// Les poissons : ils vont comme le saba ou le sake.
 pub fn poisson(e: Espece) -> bool {
-    matches!(e, SILURE | PERCHE_NOIRE | SAUMON_DES_LACS) || crate::suisse::faune::poisson(e)
+    matches!(e, SILURE | PERCHE_NOIRE | SAUMON_DES_LACS) || crate::suisse::faune::poisson(e) || crate::planete::faune::poisson(e)
 }
 
 /// Une bete sauvage : elle ne mange que ce que dit sa fiche, et a ses gestes a elle.

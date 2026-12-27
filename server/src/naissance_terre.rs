@@ -26,7 +26,7 @@ fn sorte(e: shared::mobs::Espece) -> usize {
     let base = mk::base(e);
     if mk::is_fish(base) {
         2
-    } else if shared::usa::faune::volante(e) {
+    } else if faune::en_l_air(e) {
         3
     } else if mk::aquatic(base) || shared::usa::faune::nageuse(e) {
         1
@@ -136,7 +136,13 @@ impl Server {
             return self.volent(x, haut, z, milieu, lat, lon, reste, joueur);
         }
         let liste = if sorte == 0 {
-            faune::betes_de(milieu, lat, lon, haut)
+            // Les betes du rivage, au bord d'un lac comme de la mer.
+            let rive = (0..8).any(|k| {
+                let a = k as f64 * std::f64::consts::FRAC_PI_4;
+                let (bx, bz) = (x + (a.cos() * 9.0) as i32, z + (a.sin() * 9.0) as i32);
+                self.world.column_find(bx, bz, |b, _| b != AIR).is_some_and(|y| self.world.get([bx, y, bz]).is_some_and(|(b, _)| b == WATER))
+            });
+            faune::betes_du_lieu(milieu, lat, lon, haut, rive)
         } else {
             let (nageuses, poissons) = faune::eaux_de(milieu, lat, lon, haut <= 0);
             if sorte == 1 { nageuses } else { poissons }
@@ -206,7 +212,7 @@ impl Server {
         !shared::physics::d::overlaps(&self.world, pos, hw, h)
     }
 
-    /// Entre le fond et la surface ; la baleine veut dix blocs d'eau sous elle et autour.
+    /// Entre le fond et la surface ; une baleine veut dix blocs d'eau sous elle et autour.
     fn place_dans_l_eau(&mut self, e: shared::mobs::Espece, x: i32, z: i32, haut: i32) -> Option<Vec3> {
         let eau = |s: &Self, x: i32, y: i32, z: i32| s.world.get([x, y, z]).is_some_and(|(b, _)| b == WATER);
         let fond = (0..14).take_while(|k| eau(self, x, haut - k, z)).count() as i32;
@@ -214,7 +220,7 @@ impl Server {
         if (fond as f64) < h.max(2.0) {
             return None;
         }
-        if e == shared::usa::betes::BALEINE && (fond < 10 || !(-9..=9).step_by(3).all(|d| eau(self, x + d, haut - 8, z) && eau(self, x, haut - 8, z + d))) {
+        if faune::geante(e) && (fond < 10 || !(-9..=9).step_by(3).all(|d| eau(self, x + d, haut - 8, z) && eau(self, x, haut - 8, z + d))) {
             return None;
         }
         let y = haut + 1 - (h.ceil() as i32) - self.rng.range(0, (fond - h.ceil() as i32 + 1).max(1));

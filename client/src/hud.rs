@@ -1658,6 +1658,16 @@ impl App {
                     None => "Pays : aucun, haute mer".to_string(),
                 });
             }
+            if let Some(e) = shared::planete::ecoregions::fiche(shared::planete::ecoregions::en(lat, lon)) {
+                left.push(format!("Écorégion : {} - {}", e.nom, shared::planete::ecoregions::BIOMES[e.biome.min(14) as usize].to_lowercase()));
+            }
+            // Le gisement connu le plus proche, et vers ou marcher pour y etre.
+            if let Some((d, g)) = shared::planete::gisements::proche(lat, lon) {
+                let (a, b) = (globe::direction_latlon(lat, lon), globe::direction_latlon(g.lat, g.lon));
+                let est = glam::DVec3::Z.cross(a).normalize_or(glam::DVec3::X);
+                let v = (b - a).dot(est).atan2((b - a).dot(a.cross(est))).to_degrees().rem_euclid(360.0);
+                left.push(if d < 30.0 { format!("Gisement : {}, ici", g.ecrit()) } else { format!("Gisement : {}, à {} au {}", g.ecrit(), crate::carte::loin(d), vents[(v / 45.0).round() as usize % 8]).replace(" au est", " à l'est").replace(" au ouest", " à l'ouest") });
+            }
             if y < -500.0 {
                 left.push(format!("Profondeurs : {} - {:.0} °C, gravité à {:.0} % de la surface", profondeur::nom(y, 0.0).unwrap_or(""), profondeur::degres(-y), profondeur::gravite_en(ici) * 100.0));
             }
