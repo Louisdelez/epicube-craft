@@ -179,6 +179,8 @@ impl Server {
         let mut mondes: Vec<Terre> = self.clients.values().filter(|c| c.ready && !c.dead).map(|c| c.dim).collect();
         mondes.sort_unstable();
         mondes.dedup();
+        // Aucun voile n'a de pouvoir sur la Terre.
+        mondes.retain(|d| !shared::terre::globe(*d));
         for dim in mondes {
             self.enter(dim);
             // Ceux qui entrent dans un voile : il bruisse (block.portal.trigger).

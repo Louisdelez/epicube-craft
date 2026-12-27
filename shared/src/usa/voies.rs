@@ -7,7 +7,7 @@ use crate::ishi;
 pub use crate::voies::*;
 use crate::woods as w;
 
-pub(super) static LIGNES: Lignes = Lignes {
+pub(crate) static LIGNES: Lignes = Lignes {
     terrain: |seed, x, z| {
         let c = super::relief::colonne(seed, x, z);
         (c.h, c.eau)

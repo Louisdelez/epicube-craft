@@ -89,7 +89,7 @@ impl Server {
     pub(crate) fn hatch(&mut self, at: Vec3, egg: shared::items::Id) {
         let id = self.next_drop;
         // Chaque pays a son oiseau : une poule aux USA.
-        let kind = shared::terre::nation(self.dim).map_or(mk::CHICKEN, |n| n.nature.oeuf);
+        let kind = shared::terre::nation(self.ici_de(at).pays.unwrap_or(self.dim)).map_or(mk::CHICKEN, |n| n.nature.oeuf);
         self.spawn_mob(kind, at, -mk::BABY_TIME, mk::max_hp(kind));
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::CHICKEN) {
             m.pet.variant = hatched_from(egg);

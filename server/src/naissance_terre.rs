@@ -75,7 +75,7 @@ impl Server {
     }
 
     /// Celles que personne n'a gardees s'en vont, loin de tous.
-    fn departs(&mut self, joueurs: &[Vec3]) {
+    pub(crate) fn departs(&mut self, joueurs: &[Vec3]) {
         for b in self.mobs.iter_mut().filter(|b| b.am.passage) {
             if b.pet.kept || b.name.is_some() || b.leash.to.is_some() || b.seat.is_some() || b.love > 0.0 || !b.ride.seats.is_empty() {
                 b.am.passage = false;
@@ -92,7 +92,9 @@ impl Server {
         let ici = source::milieu_de(p.x.floor() as i32, p.z.floor() as i32);
         let mut vues = [0usize; 4];
         let moi = globe::monde(p);
-        for b in self.mobs.iter().filter(|b| !b.dead && !b.pet.kept) {
+        // Les gens d'un village ne prennent pas la place des betes.
+        let gens = |e: shared::mobs::Espece| e == shared::mobs::VILLAGER || shared::betes::habitant(e);
+        for b in self.mobs.iter().filter(|b| !b.dead && !b.pet.kept && !gens(b.espece())) {
             if (b.pos - p).length_squared() < 128.0 * 128.0 || globe::piece(b.pos) != globe::piece(p) && globe::monde(b.pos).distance(moi) < 128.0 {
                 vues[sorte(b.espece())] += 1;
             }
@@ -175,7 +177,7 @@ impl Server {
         }).copied()
     }
 
-    fn nait(&mut self, e: shared::mobs::Espece, pos: Vec3, petite: bool, robe: &mut Option<u16>) {
+    pub(crate) fn nait(&mut self, e: shared::mobs::Espece, pos: Vec3, petite: bool, robe: &mut Option<u16>) {
         let id = self.next_drop;
         self.spawn_mob(e, pos, if petite { -mk::BABY_TIME } else { 0.0 }, mk::max_hp(e));
         if let Some(b) = self.mobs.iter_mut().rev().find(|b| b.id == id) {

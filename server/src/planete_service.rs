@@ -7,7 +7,7 @@
 //! depose par `POST /editions`. Les adresses :
 //! - `/sante`, `/versions`, `/credits`, `/chiffres` ;
 //! - `/<nom>/horizon/<niveau>/<face>/<x>/<z>` : une tuile, ouverte a tous ;
-//! - `/<nom>/colonne/<cx>/<cz>`, `/<nom>/cube/<cx>/<cy>/<cz>`, `/<nom>/naissance/<n>` : pour les serveurs de partie, qui
+//! - `/<nom>/colonne/<cx>/<cz>`, `/<nom>/cube/<cx>/<cy>/<cz>`, `/<nom>/bourg/<lieu>`, `/<nom>/naissance/<n>` : pour les serveurs de partie, qui
 //!   donnent la cle du service s'il en a une.
 use super::editions::{Editions, Locale};
 use super::*;
@@ -201,6 +201,7 @@ impl ServiceTerre {
                 shared::cube::serrer(&bincode::serialize(&c).unwrap_or_default())
             })),
             ("GET" | "HEAD", [nom, "cube", cx, cy, cz]) if admis => (2, self.pour(nom, [cx, cy, cz], |s, [cx, cy, cz]| shared::cube::emballer(&s.cube(cx, cy, cz)))),
+            ("GET" | "HEAD", [nom, "bourg", i]) if admis => (1, self.pour(nom, [i, "0", "0"], |s, [i, ..]| shared::cube::serrer(&bincode::serialize(&Source::bourg(s, i.max(0) as usize)).unwrap_or_default()))),
             ("GET" | "HEAD", [nom, "naissance", n]) if admis => (3, match (self.edition(nom), n.parse::<u64>()) {
                 (Some(s), Ok(n)) => {
                     let (a, b) = self.calculer(|| s.naissance(n)).unwrap_or((f64::NAN, f64::NAN));
@@ -209,7 +210,7 @@ impl ServiceTerre {
                 (None, _) => Reponse::texte(404, "edition inconnue"),
                 _ => Reponse::texte(400, "nombre"),
             }),
-            ("GET" | "HEAD", ["chiffres"] | [_, "colonne" | "cube" | "naissance", ..]) | ("POST", ["editions"]) => (4, Reponse::texte(403, "la cle du service manque")),
+            ("GET" | "HEAD", ["chiffres"] | [_, "colonne" | "cube" | "bourg" | "naissance", ..]) | ("POST", ["editions"]) => (4, Reponse::texte(403, "la cle du service manque")),
             ("GET" | "HEAD", _) => (4, Reponse::texte(404, "rien ici")),
             _ => (4, Reponse::texte(405, "GET seulement")),
         };

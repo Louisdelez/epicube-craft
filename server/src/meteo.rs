@@ -245,7 +245,7 @@ impl Server {
                         // Une fois sur cent par point de difficulte locale, elle laisse un hone-uma piege et ne
                         // blesse rien ; jamais sur un hiraishin.
                         let on_rod = self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|(b, _)| shared::copper::is_rod(b));
-                        let trap = !on_rod && self.game.on(shared::gamerules::SPAWN_MOBS) && self.rng.d() < self.local_difficulty_at(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) * 0.01;
+                        let trap = !on_rod && !self.sur_la_terre() && self.game.on(shared::gamerules::SPAWN_MOBS) && self.rng.d() < self.local_difficulty_at(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) * 0.01;
                         if trap {
                             self.trap_horse(Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5));
                         } else {
@@ -345,9 +345,9 @@ impl Server {
             self.hurt(id, 5.0, blessure::Dmg::Lightning, Vec3::ZERO, false, shared::proto::blow::PLAIN);
         }
         let mut turned = Vec::new();
-        let villagers: Vec<u32> = self.mobs.iter().filter(|m| near(m.pos) && m.kind == shared::mobs::VILLAGER && m.hp > 0.0).map(|m| m.id).collect();
+        let villagers: Vec<u32> = self.mobs.iter().filter(|m| near(m.pos) && m.kind == shared::mobs::VILLAGER && m.hp > 0.0 && !self.sur_la_terre()).map(|m| m.id).collect();
         // Le sanglier frappe devient gaki, sans etre blesse (Pig.thunderHit) ; en paisible, il est blesse comme un autre.
-        let pigs: Vec<u32> = if self.rules.difficulty == shared::rules::PEACEFUL {
+        let pigs: Vec<u32> = if self.sur_la_terre() || self.rules.difficulty == shared::rules::PEACEFUL {
             Vec::new()
         } else {
             self.mobs.iter().filter(|m| near(m.pos) && m.kind == shared::mobs::PIG && m.hp > 0.0).map(|m| m.id).collect()

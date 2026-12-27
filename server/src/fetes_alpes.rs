@@ -62,7 +62,7 @@ impl Server {
     pub(crate) fn fetes_des_alpes(&mut self, v: &Village) {
         let cle = cle(self.dim, v);
         let t = self.heure_du_jour();
-        let jeu = self.fete(self.day).map(|f| f.jeu);
+        let jeu = self.fete(self.jour_ici()).map(|f| f.jeu);
         let place = Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5);
         if jeu == Some(Jeu::Lanternes) && NOIR.contains(&t) {
             self.defiler_dans_le_noir(v, &cle, place, t);
@@ -161,7 +161,7 @@ impl Server {
     /// Chaque lampe revient ou elle etait, si la place est libre.
     fn rallumer(&mut self, cle: &str, place: Vec3) {
         for (p, b, m) in self.vie.eteintes.remove(cle).unwrap_or_default() {
-            self.world.ensure((p[0] >> 4, p[2] >> 4));
+            self.ouvrir_autour(p);
             if self.world.get(p).is_some_and(|x| x.0 == AIR) {
                 self.world.set(p, b, m);
             }
@@ -236,7 +236,7 @@ impl Server {
     pub(crate) fn ouvrir_aux_masques(&mut self, id: u32, p: [i32; 3]) {
         let la = self.alpes.fete.masques.values().any(|m| m.ici.is_some_and(|(q, _)| milieu(q).distance(milieu(p)) < 3.0) && m.gens.iter().any(|g| self.mobs.iter().any(|x| x.id == *g && x.pos.distance(milieu(p)) < 8.0)));
         let Some(qui) = self.compte_de(id).filter(|_| la) else { return };
-        let (ticket, jour) = (format!("{qui} masques"), self.day);
+        let (ticket, jour) = (format!("{qui} masques"), self.jour_ici());
         if self.vie.cadeaux.insert(ticket, jour) == Some(jour) {
             return;
         }
@@ -254,10 +254,10 @@ impl Server {
         let note = self.rng.range(8, 16) as u8;
         self.sound([p.x as i32, p.y as i32 + 1, p.z as i32], shared::proto::sound::NOTE + shared::fetes::CLOCHETTES, note);
         self.act(id, shared::proto::act::SWING);
-        if self.fete(self.day).is_none_or(|f| f.jeu != Jeu::Cloches) {
+        if self.fete(self.jour_ici()).is_none_or(|f| f.jeu != Jeu::Cloches) {
             return;
         }
-        let Some((cle, place)) = self.ambiances.iter().find(|a| a.place.distance(p) < 26.0).map(|a| (a.cle.clone(), a.place)) else { return };
+        let Some((cle, place)) = self.ambiances.iter().find(|a| a.dim == self.dim && a.place.distance(p) < 26.0).map(|a| (a.cle.clone(), a.place)) else { return };
         let Some(mut pose) = self.vie.fetes.remove(&cle) else { return };
         let (mut fondues, mut reste) = (Vec::new(), 0);
         pose.blocs.retain(|(q, b, _)| {
@@ -345,7 +345,7 @@ impl Server {
             let mut l = Vec::new();
             for (k, e) in [betes::VACHE_D_HERENS, betes::VACHE_BRUNE, betes::VACHE_TACHETEE, betes::VACHE_BRUNE, betes::VACHE_BRUNE, betes::CHEVRE_COL_NOIR, betes::CHEVRE_COL_NOIR].into_iter().enumerate() {
                 let la = ou(2.5 + k as f64 * 2.4);
-                self.world.ensure(((la.x as i32) >> 4, (la.z as i32) >> 4));
+                self.ouvrir_autour([la.x as i32, la.y as i32, la.z as i32]);
                 let la = self.se_tenir(Vec3::new(la.x, self.world.column_find(la.x.floor() as i32, la.z.floor() as i32, |b, m| blocks::solid(b, m)).map_or(la.y, |h| h as f64 + 1.0), la.z));
                 let id = self.next_drop;
                 self.spawn_mob(e, la, 0.0, mk::max_hp(e));
@@ -382,7 +382,7 @@ impl Server {
         if t > MARCHE.end - 400.0 {
             for (id, p) in self.presents().into_iter().filter(|x| x.1.distance(r) < 14.0) {
                 let _ = p;
-                let (Some(qui), jour) = (self.compte_de(id), self.day) else { continue };
+                let (Some(qui), jour) = (self.compte_de(id), self.jour_ici()) else { continue };
                 if self.vie.cadeaux.insert(format!("{qui} troupeau"), jour) != Some(jour) {
                     self.tell(id, &dit("Vous avez marché avec le troupeau : une part de fromage vous revient.", &[]), shared::proto::chat::INFO);
                     self.give(id, Stack::new(ap::ALPAGE_VIEILLE, 1));
@@ -425,7 +425,7 @@ impl Server {
                 (4..=14).filter_map(|r| {
                     let d = r as f64 * 7.0;
                     let (x, z) = (v.site[0] + (a.cos() * d) as i32, v.site[2] + (a.sin() * d) as i32);
-                    self.world.ensure((x >> 4, z >> 4));
+                    self.ouvrir_autour([x, v.site[1], z]);
                     let y = self.world.column_find(x, z, |b, _| b != AIR && !items::replaceable(b))?;
                     let sol = self.world.get([x, y, z])?.0;
                     (sol != blocks::WATER && !shared::woods::is_leaves(sol) && blocks::shape(sol) == blocks::Shape::Cube).then_some([x, y + 1, z])

@@ -43,6 +43,9 @@ pub(crate) const ASSIS: i16 = 1 << 12;
 /// Ce qui se passe dans un village pres d'un joueur : les habitants le lisent pour savoir ou aller.
 #[derive(Clone)]
 pub(crate) struct Ambiance {
+    /// Le monde, et sur la Terre le pays et l'heure de ce village.
+    pub dim: shared::terre::Terre,
+    pub ici: bourgs::Ici,
     pub cle: String,
     pub place: Vec3,
     pub fete: Option<&'static shared::fetes::Fete>,
@@ -59,7 +62,7 @@ pub(crate) struct Ambiance {
 /// Le nom d'un village dans la memoire des pays (voir `Nation::retenu`).
 pub(crate) fn cle(dim: shared::terre::Terre, v: &Village) -> String {
     let ici = format!("{},{}", v.site[0], v.site[2]);
-    shared::terre::nation(dim).map_or(ici.clone(), |n| n.retenu(&ici))
+    shared::terre::nation(dim).map_or_else(|| format!("{}:{ici}", shared::terre::mot(dim)), |n| n.retenu(&ici))
 }
 
 /// Le cirque est-il chez eux ce jour-la ?
@@ -71,16 +74,26 @@ pub(crate) fn cirque_le(v: &Village, jour: u64) -> bool {
 impl Server {
     /// L'heure du jour, en ticks depuis l'aube.
     pub(crate) fn heure_du_jour(&self) -> f64 {
-        (self.time * 24000.0).rem_euclid(24000.0)
+        (self.heure_ici() * 24000.0).rem_euclid(24000.0)
     }
 
     /// Ce que vivent les villages d'ici, et la graine de ce pays s'il y en a.
     pub(crate) fn commune(&self) -> Option<&'static shared::fetes::Commune> {
-        shared::fetes::commune(self.dim)
+        shared::fetes::commune(self.pays_ici())
+    }
+
+    /// La meme chose pour qui se tient en `p`.
+    pub(crate) fn commune_en(&self, p: Vec3) -> Option<&'static shared::fetes::Commune> {
+        shared::fetes::commune(self.ici_de(p).pays.unwrap_or(self.dim))
+    }
+
+    /// Les villages d'ici ou il se passe quelque chose.
+    pub(crate) fn ambiances_ici(&self) -> Vec<Ambiance> {
+        self.ambiances.iter().filter(|a| a.dim == self.dim && a.ici == self.ici).cloned().collect()
     }
 
     pub(crate) fn graine_du_pays(&self) -> Option<Seed> {
-        self.commune().map(|_| self.world.graine())
+        self.commune().map(|_| if shared::terre::globe(self.dim) { shared::planete::bourgs::graine(self.pays_ici()) } else { self.world.graine() })
     }
 
     /// Le nom d'un projet de la reunion.
@@ -92,8 +105,11 @@ impl Server {
         let Some((seed, commune)) = self.graine_du_pays().zip(self.commune()) else { return };
         self.tour_de_piste();
         if self.tick % 10 == 3 {
-            let bourgs = self.bourgs(seed);
-            self.ambiances = bourgs.iter().map(|v| self.ambiance(v)).collect();
+            let bourgs = self.bourgs_proches();
+            let la = bourgs.iter().map(|v| self.ambiance(v)).collect::<Vec<_>>();
+            let (dim, ici) = (self.dim, self.ici);
+            self.ambiances.retain(|a| a.dim != dim || a.ici != ici);
+            self.ambiances.extend(la);
             for v in &bourgs {
                 if self.alpage_desert(v) {
                     continue;
@@ -116,11 +132,11 @@ impl Server {
     }
 
     /// Les villages ou se trouve un joueur.
-    fn bourgs(&self, seed: Seed) -> Vec<Rc<Village>> {
+    fn bourgs_proches(&self) -> Vec<Rc<Village>> {
         let mut vus: Vec<Rc<Village>> = Vec::new();
         for (_, p) in self.presents() {
             let (x, z, r) = (p.x as i32, p.z as i32, BOURG as i32);
-            for v in villages::villes(seed, x - r, z - r, x + r, z + r) {
+            for v in self.villes_ici(x - r, z - r, x + r, z + r) {
                 let loin = (v.site[0] as f64 - p.x).hypot(v.site[2] as f64 - p.z);
                 if loin <= BOURG && !v.sorte.nation() && !vus.iter().any(|w| w.site == v.site) {
                     vus.push(v);
@@ -135,8 +151,8 @@ impl Server {
         let cirque = self.vie.cirques.get(&cle).map(|p| Vec3::new((p.rect[0] + p.rect[2]) as f64 / 2.0 + 0.5, p.y as f64 + 1.0, (p.rect[1] + p.rect[3]) as f64 / 2.0 + 0.5));
         let chantier = self.vie.chantiers.get(&cle).map(|c| c.rect);
         let cercle = self.commune().filter(|c| c.main_levee).and_then(|_| self.vie.scrutins.get(&cle)).map(|s| (s.appel as usize).checked_sub(1).and_then(|k| s.choix.get(k)).copied());
-        let corvee = chantier.is_some() && self.commune().is_some_and(|c| c.jour_de_corvee(self.day));
-        Ambiance { place: Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5), fete: self.fete(self.day), chantier, cirque, cercle, corvee, cle }
+        let corvee = chantier.is_some() && self.commune().is_some_and(|c| c.jour_de_corvee(self.jour_ici()));
+        Ambiance { place: Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5), fete: self.fete(self.jour_ici()), chantier, cirque, cercle, corvee, cle, dim: self.dim, ici: self.ici }
     }
 
     /// Dit une phrase a ceux qui sont dans ce village.
@@ -152,7 +168,7 @@ impl Server {
 
     /// Pose un bloc s'il n'y a rien la, et personne : vrai s'il est pose.
     pub(crate) fn poser_libre(&mut self, (p, b, m): Bloc) -> bool {
-        self.world.ensure((p[0] >> 4, p[2] >> 4));
+        self.ouvrir_autour(p);
         let libre = self.world.get(p).is_some_and(|(x, _)| x == AIR || items::replaceable(x) && !matches!(x, blocks::WATER | blocks::LAVA));
         let dedans = |q: Vec3, hw: f64, h: f64| q.x + hw > p[0] as f64 && q.x - hw < p[0] as f64 + 1.0 && q.z + hw > p[2] as f64 && q.z - hw < p[2] as f64 + 1.0 && q.y < p[1] as f64 + 1.0 && q.y + h > p[1] as f64;
         let occupe = blocks::solid(b, m) && self.clients.values().any(|c| c.ready && c.dim == self.dim && dedans(Vec3::from(c.pos), c.hw(), c.h()));
@@ -169,12 +185,13 @@ impl Server {
     /// Le meilleur terrain du village pour une emprise de `dim` et de `haut` blocs de haut : jamais sur ce qu'un joueur
     /// a bati. `net` : celui qui a le moins d'arbres (ce qu'on y pose doit s'en aller sans rien abimer).
     fn lieu_du_village(&mut self, seed: Seed, v: &Village, dim: [i32; 2], haut: i32, g: u32, net: bool) -> Option<([i32; 2], i32)> {
-        let choix = villages::terrains_libres(seed, v, dim, g, &self.pris(&cle(self.dim, v)), 16);
+        let pris = self.pris(&cle(self.dim, v));
+        let choix = self.terrains_ici(seed, v, dim, g, &pris, 16);
         let mut meilleur: Option<(usize, ([i32; 2], i32))> = None;
         'lieux: for (c, y) in choix {
             let mut arbres = 0;
             for (x, z) in (c[0]..c[0] + dim[0]).flat_map(|x| (c[1]..c[1] + dim[1]).map(move |z| (x, z))) {
-                self.world.ensure((x >> 4, z >> 4));
+                self.ouvrir_autour([x, y, z]);
                 // Un champ : il a son maitre.
                 if (y - 4..=y + 4).any(|h| self.world.get([x, h, z]).is_some_and(|b| b.0 == blocks::FARMLAND)) {
                     continue 'lieux;
@@ -200,7 +217,7 @@ impl Server {
     /// Avant de batir, on abat les arbres du terrain, et l'on fauche.
     fn defricher(&mut self, r: [i32; 4], y: i32) {
         for (x, z) in (r[0] - 1..=r[2] + 1).flat_map(|x| (r[1] - 1..=r[3] + 1).map(move |z| (x, z))) {
-            self.world.ensure((x >> 4, z >> 4));
+            self.ouvrir_autour([x, y, z]);
             for h in (y + 1..=y + 40).rev() {
                 if self.world.get([x, h, z]).is_some_and(|(b, _)| b != AIR && Self::sauvage(b)) {
                     self.world.set([x, h, z], AIR, 0);
@@ -212,7 +229,7 @@ impl Server {
     /// Reprend ce qu'on avait pose, et cela seulement. Un tonneau ou un joueur a range ses affaires reste avec elles.
     pub(crate) fn defaire(&mut self, pose: &Pose) {
         for (p, b, _) in pose.blocs.iter().rev() {
-            self.world.ensure((p[0] >> 4, p[2] >> 4));
+            self.ouvrir_autour(*p);
             let garde = self.world.chests.get(p).is_some_and(|c| c.iter().any(|s| s.is_some()));
             if !garde && self.world.get(*p).is_some_and(|x| x.0 == *b) {
                 self.world.chests.remove(p);
@@ -233,7 +250,7 @@ impl Server {
 
     fn cirque(&mut self, seed: Seed, v: &Village) {
         let cle = cle(self.dim, v);
-        let (la, voulu) = (self.vie.cirques.contains_key(&cle), cirque_le(v, self.day));
+        let (la, voulu) = (self.vie.cirques.contains_key(&cle), cirque_le(v, self.jour_ici()));
         if la && !voulu {
             let Some(pose) = self.vie.cirques.remove(&cle) else { return };
             let milieu = Vec3::new((pose.rect[0] + pose.rect[2]) as f64 / 2.0, pose.y as f64, (pose.rect[1] + pose.rect[3]) as f64 / 2.0);
@@ -257,7 +274,7 @@ impl Server {
             let mut blocs = villages::blocs(&q, coin, y, 0);
             blocs.retain(|b| self.poser_libre(*b));
             let rect = [coin[0], coin[1], coin[0] + dim[0] - 1, coin[1] + dim[1] - 1];
-            self.vie.cirques.insert(cle, Pose { jour: self.day, rect, y, blocs });
+            self.vie.cirques.insert(cle, Pose { jour: self.jour_ici(), rect, y, blocs });
             self.troupe(rect, y);
             self.dire_au_bourg(Vec3::new(v.site[0] as f64, v.site[1] as f64, v.site[2] as f64), &dit("Le cirque est en ville pour trois jours ! Cherchez le chapiteau rouge et blanc.", &[]));
         }
@@ -266,7 +283,7 @@ impl Server {
     /// Les gens et les betes du cirque.
     fn troupe(&mut self, rect: [i32; 4], y: i32) {
         let (cx, cz) = ((rect[0] + rect[2]) as f64 / 2.0 + 0.5, (rect[1] + rect[3]) as f64 / 2.0 + 0.5);
-        let corps = shared::terre::sol(self.dim).map_or(mk::VILLAGER, |s| s.habitant);
+        let corps = self.habitant_ici();
         for (nom, poste, dx, dz) in [("Barnaby", ap::PIANO, 1.5, 1.5), ("Dolly", ap::POSTE_CUISINIER, 4.5, -9.0)] {
             let id = self.next_drop;
             self.spawn_mob(corps, self.se_tenir(Vec3::new(cx + dx, y as f64 + 1.0, cz + dz)), 0.0, mk::max_hp(mk::VILLAGER));
@@ -299,7 +316,7 @@ impl Server {
     /// Les chevaux tournent sur la piste, du matin a la nuit ; le soir, les fusees partent autour du chapiteau.
     fn tour_de_piste(&mut self) {
         let t = self.heure_du_jour();
-        let pistes: Vec<(Vec3, [i32; 4])> = self.ambiances.iter().filter_map(|a| a.cirque.zip(self.vie.cirques.get(&a.cle).map(|c| c.rect))).collect();
+        let pistes: Vec<(Vec3, [i32; 4])> = self.ambiances_ici().iter().filter_map(|a| a.cirque.zip(self.vie.cirques.get(&a.cle).map(|c| c.rect))).collect();
         for (c, rect) in pistes {
             let angle = self.tick as f64 * 0.045;
             let mut rang = 0;
@@ -346,7 +363,11 @@ impl Server {
             if self.saluts.get(&id).is_none_or(|t| self.tick >= t + BONJOUR) {
                 let qui = self.mobs.iter().find(|m| m.kind == mk::VILLAGER && m.folk.salut > 0 && self.tick < m.folk.salut + 10 && m.pos.distance(p) < 6.5);
                 if let Some(m) = qui.filter(|_| self.ambiances.iter().all(|a| a.cercle.is_none())) {
-                    let (mot, sens) = (parler.salut)(seed, m.pos.x as i32, m.pos.z as i32, heure, m.id);
+                    let vrai = if shared::terre::globe(self.dim) { self.lieu_proche(m.pos) } else { None };
+                    let (mot, sens) = match vrai {
+                        Some(l) => (parler.salut_au)(l, heure, m.id),
+                        None => (parler.salut)(seed, m.pos.x as i32, m.pos.z as i32, heure, m.id),
+                    };
                     self.tell(id, &shared::texte::event(shared::texte::EV_HOVER, &dit(sens, &[]), &format!("« {mot} »")), shared::proto::chat::INFO);
                     self.saluts.insert(id, self.tick);
                 }
@@ -355,9 +376,12 @@ impl Server {
             if la.is_some() && self.au_village.get(&id) != la.as_ref() {
                 let (x, z) = (p.x as i32, p.z as i32);
                 let r = BOURG as i32;
-                let v = villages::villes(seed, x - r, z - r, x + r, z + r).into_iter().find(|v| Some(cle(self.dim, v)) == la);
+                let v = self.villes_ici(x - r, z - r, x + r, z + r).into_iter().find(|v| Some(cle(self.dim, v)) == la);
                 if let Some(v) = v {
-                    self.info(id, &(parler.village)(seed, &v));
+                    // Sur la Terre, chaque lieu a son vrai nom (voir `bourgs`).
+                    if !shared::terre::globe(self.dim) {
+                        self.info(id, &(parler.village)(seed, &v));
+                    }
                 }
                 self.au_village.insert(id, la.unwrap_or_default());
             }
@@ -369,7 +393,7 @@ impl Server {
     fn reunion(&mut self, seed: Seed, v: &Village) {
         let (cle, t) = (cle(self.dim, v), self.heure_du_jour());
         let place = Vec3::new(v.site[0] as f64, v.site[1] as f64, v.site[2] as f64);
-        let jour = self.day;
+        let jour = self.jour_ici();
         if let Some(s) = self.vie.scrutins.get(&cle).cloned() {
             if s.jour == jour && VOTE.contains(&t) {
                 return self.appeler_les_mains(v, &cle, &s, t);
@@ -473,9 +497,9 @@ impl Server {
     /// Une fois par an, au printemps, tout le village se met au meme ouvrage : on le batit la premiere fois ; ensuite
     /// l'hiver l'a abime, et chacun apporte sa planche.
     fn corvee(&mut self, seed: Seed, v: &Village) {
-        let Some((quoi, _)) = self.commune().filter(|c| c.jour_de_corvee(self.day)).and_then(|c| c.corvee) else { return };
+        let Some((quoi, _)) = self.commune().filter(|c| c.jour_de_corvee(self.jour_ici())).and_then(|c| c.corvee) else { return };
         let cle = cle(self.dim, v);
-        let jour = self.day;
+        let jour = self.jour_ici();
         if self.vie.corvees.get(&cle) == Some(&jour) || self.heure_du_jour() < 1000.0 || self.vie.chantiers.contains_key(&cle) {
             return;
         }
@@ -486,7 +510,7 @@ impl Server {
             let plans = self.plans(&c);
             for (k, (p, b, _)) in plans.iter().enumerate() {
                 let bois = shared::woods::is_planks(*b) || blocks::shape(*b) == blocks::Shape::Fence || *b == ap::BISSE;
-                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.ouvrir_autour(*p);
                 if bois && shared::util::hash(k as i32, jour as i32, v.site[0], 0xB155) % 3 == 0 && self.world.get(*p).is_some_and(|x| x.0 == *b) {
                     self.world.set(*p, AIR, 0);
                 }
@@ -568,7 +592,7 @@ impl Server {
         if !(1000.0..11500.0).contains(&self.heure_du_jour()) {
             return;
         }
-        let ouverts: Vec<(String, Vec3)> = self.ambiances.iter().filter(|a| a.chantier.is_some()).map(|a| (a.cle.clone(), a.place)).collect();
+        let ouverts: Vec<(String, Vec3)> = self.ambiances_ici().iter().filter(|a| a.chantier.is_some()).map(|a| (a.cle.clone(), a.place)).collect();
         for (cle, place) in ouverts {
             let Some(c) = self.vie.chantiers.get(&cle) else { continue };
             let au = Vec3::new(c.rect[0] as f64, c.y as f64, c.rect[1] as f64);
@@ -587,7 +611,7 @@ impl Server {
         while reste > 0 && c.pose < plans.len() {
             let b = plans[c.pose];
             // Un joueur se tient la : on attend qu'il bouge. Un bloc deja la : on le garde.
-            let mut vide = { self.world.ensure((b.0[0] >> 4, b.0[2] >> 4)); self.world.get(b.0).is_some_and(|x| x.0 == AIR) };
+            let mut vide = { self.ouvrir_autour(b.0); self.world.get(b.0).is_some_and(|x| x.0 == AIR) };
             if b.0[1] == c.y && blocks::solid(b.1, b.2) {
                 // Le plancher prend la place de l'herbe, et de la terre comble le creux dessous.
                 if !vide && self.world.get(b.0).is_some_and(|x| Self::sauvage(x.0)) {
@@ -675,7 +699,7 @@ impl crate::tour::Tour<'_> {
             }
             return Some((mobs::steer(&self.srv.world, m, vers, speed * mk::pace(0.8), self.srv.rules.difficulty, &mut self.rng, paths), None));
         }
-        if self.srv.commune().is_none() || m.age < 0.0 || m.tags.iter().any(|t| t == CIRQUE) {
+        if self.srv.commune_en(m.pos).is_none() || m.age < 0.0 || m.tags.iter().any(|t| t == CIRQUE) {
             return None;
         }
         let a = self.srv.ambiances.iter().find(|a| a.place.distance(m.pos) <= BOURG);
@@ -759,7 +783,7 @@ impl crate::tour::Tour<'_> {
             }
             return;
         }
-        if self.srv.commune().is_none() || m.folk.asleep || self.srv.tick < m.folk.salut + 1200 && m.folk.salut > 0 || (self.srv.tick + m.id as u64) % 10 != 0 {
+        if self.srv.commune_en(m.pos).is_none() || m.folk.asleep || self.srv.tick < m.folk.salut + 1200 && m.folk.salut > 0 || (self.srv.tick + m.id as u64) % 10 != 0 {
             return;
         }
         let pres = self.srv.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.srv.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).find(|p| p.distance(m.pos) < 6.0);

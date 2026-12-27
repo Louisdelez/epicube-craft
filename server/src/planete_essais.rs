@@ -137,6 +137,9 @@ fn le_terrain_ne_prend_aucune_fonction_du_systeme() {
         ("lits", include_str!("../../outils/planete-recette/src/lits.rs")),
         ("planete", include_str!("planete.rs")),
         ("planete_vie", include_str!("planete_vie.rs")),
+        ("planete_bourgs", include_str!("planete_bourgs.rs")),
+        ("lieux", include_str!("../../shared/src/planete/lieux.rs")),
+        ("bourgs", include_str!("../../shared/src/planete/bourgs.rs")),
     ];
     for (nom, texte) in fichiers {
         let jeu = texte.split("#[cfg(test)]").next().unwrap();
@@ -646,4 +649,78 @@ fn le_service_a_part_donne_la_meme_terre() {
     let e = Editions(vec![Strate { version: Version { recette: 0, regles: 1 }, gardees: vec![] }, Strate { version: v, gardees: vec![(x as i32 >> 4, z as i32 >> 4)] }]);
     assert!(d.edition(&e).is_err(), "la version 0 n'existe pas");
     assert!(s.chiffres().contains("terre_demandes{sorte=\"cube\"}"));
+}
+
+/// Combien de lieux de chaque genre trouvent leur terrain, et le temps de les batir (`--ignored --nocapture`).
+#[test]
+#[ignore]
+fn les_lieux_trouvent_leur_terrain() {
+    use shared::planete::{bourgs, lieux};
+    assert!(prete(), "il faut la recette");
+    let s = source::source().unwrap();
+    let t = lieux::table();
+    let par: usize = std::env::var("PAR").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
+    let mut choix: Vec<(String, usize)> = Vec::new();
+    for pays in [b"JP", b"CH", b"US"] {
+        for g in lieux::Genre::TOUS {
+            let v: Vec<usize> = (0..t.lieux.len()).filter(|i| t.lieux[*i].pays == *pays && t.lieux[*i].genre == *g).collect();
+            for k in 0..par.min(v.len()) {
+                choix.push((format!("{} {g:?}", std::str::from_utf8(pays).unwrap()), v[shared::util::hash(k as i32, *g as i32, 7, 3) as usize % v.len()]));
+            }
+        }
+    }
+    let (suivant, sorties) = (std::sync::atomic::AtomicUsize::new(0), Mutex::new(Vec::new()));
+    std::thread::scope(|e| {
+        for _ in 0..8 {
+            e.spawn(|| loop {
+                let k = suivant.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((genre, i)) = choix.get(k) else { break };
+                let t0 = std::time::Instant::now();
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.bourg(*i)));
+                sorties.lock().unwrap().push((genre.clone(), *i, t0.elapsed().as_secs_f64(), r.map_err(|_| ())));
+            });
+        }
+    });
+    let v = sorties.into_inner().unwrap();
+    let mut genres: std::collections::BTreeMap<String, (usize, usize, usize, f64, f64, std::collections::BTreeMap<String, usize>)> = Default::default();
+    for (g, i, temps, r) in &v {
+        let e = genres.entry(g.clone()).or_default();
+        e.0 += 1;
+        e.3 += temps;
+        e.4 = e.4.max(*temps);
+        match r {
+            Ok(Some(b)) => {
+                e.1 += 1;
+                *e.5.entry(b.sorte.clone()).or_default() += 1;
+            }
+            Ok(None) => {}
+            Err(()) => { e.2 += 1; println!("PANIQUE {g} {}", t.lieux[*i].nom) }
+        }
+    }
+    for (g, (n, ok, pan, temps, pire, sortes)) in genres {
+        println!("{g:18} {ok:3}/{n:3} paniques {pan} {:5.0} ms, au pire {:5.0} ; {sortes:?}", temps * 1000.0 / n as f64, pire * 1000.0);
+    }
+    let _ = bourgs::PORTEE;
+}
+
+/// Les villes connues, baties (`--ignored --nocapture`) : ou aller les voir.
+#[test]
+#[ignore]
+fn ou_voir_les_villes() {
+    use shared::planete::lieux;
+    assert!(prete(), "il faut la recette");
+    let s = source::source().unwrap();
+    let t = lieux::table();
+    for nom in std::env::var("NOMS").unwrap_or_else(|_| "Zermatt,Gruyères,Kawagoe,Dodge City,Murten".into()).split(',') {
+        for i in (0..t.lieux.len()).filter(|i| t.lieux[*i].nom == nom).take(4) {
+            let l = &t.lieux[i];
+            match s.bourg(i) {
+                Some(b) => {
+                    let (lat, lon) = globe::latlon_de(b.site[0] as f64, b.site[2] as f64);
+                    println!("{nom} ({:?}, {}) : {} a {lat:.5} {lon:.5}, y {} ; {} lits, {} coffres, {} betes", l.genre, l.gens, b.sorte, b.site[1], b.lits.len(), b.coffres.len(), b.betes.len());
+                }
+                None => println!("{nom} ({:?}, {}) : rien", l.genre, l.gens),
+            }
+        }
+    }
 }

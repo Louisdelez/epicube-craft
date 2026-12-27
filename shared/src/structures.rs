@@ -3195,6 +3195,50 @@ pub fn beard(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &mut [
     }
 }
 
+/// La hauteur du sol en (x, z), qui etait `h`, une fois le terrain venu a cette structure (la Terre : voir `bourgs`).
+pub fn epouse(l: &Layout, x: i32, z: i32, h: i32) -> i32 {
+    haichi::beard_target(l.parts(), x, z).map_or(h, |(t, w)| ((h as f32 + (t - h) as f32 * w).round() as i32).clamp(2, H as i32 - 3))
+}
+
+/// Un village, un sanctuaire ou une tombe kofun, dresse sur le sol que dit `sol` (le plus haut bloc solide de chaque
+/// colonne) au lieu de celui d'un monde. `mer` : le niveau de l'eau.
+pub fn layout_sur(kind: Kind, style: Style, [x, z]: [i32; 2], graine: u32, mer: i32, sol: &dyn Fn(i32, i32) -> i32) -> Option<Layout> {
+    let mut rng = Rng::new(graine as u64 | 0x5E11 << 40);
+    let y = sol(x, z);
+    if y <= mer + 1 {
+        return None;
+    }
+    let (set, pieces) = match kind {
+        Kind::Village => (haichi::VILLAGES, haichi::assemble(&VILLAGE_PLAN, P_CENTER, [x, y, z], VILLAGE_DEPTH, VILLAGE_REACH, &mut rng, &mut |x, z| sol(x, z).max(mer))),
+        Kind::Shrine | Kind::Kofun | Kind::Temple | Kind::Yagura => {
+            let t = match kind {
+                Kind::Shrine => P_SHRINE,
+                Kind::Kofun => P_KOFUN,
+                Kind::Temple => P_TEMPLE,
+                _ => P_YAGURA,
+            };
+            let rot = rng.range(0, 4) as u8;
+            let p = haichi::place(&VILLAGE_PLAN, t, [x, y, z], rot, 0, rng.next());
+            // Au plus bas des quatre coins.
+            let bas = [(p.lo[0], p.lo[2]), (p.lo[0], p.hi[2]), (p.hi[0], p.lo[2]), (p.hi[0], p.hi[2])].iter().map(|(a, b)| sol(*a, *b)).min().unwrap();
+            if bas <= mer + 1 || y - bas > 8 {
+                return None;
+            }
+            (haichi::SHRINES, vec![haichi::place(&VILLAGE_PLAN, t, [x, bas, z], rot, 0, p.seed)])
+        }
+        _ => return None,
+    };
+    let pays = match style {
+        Style::Plains => crate::pays::Pays::Plains,
+        Style::Desert => crate::pays::Pays::Desert,
+        Style::Savanna => crate::pays::Pays::Savanna,
+        Style::Snowy => crate::pays::Pays::SnowyPlains,
+        Style::Taiga => crate::pays::Pays::Taiga,
+    };
+    let site = Site { kind, x, z, y: pieces[0].origin[1], seed: graine };
+    Some(Layout { site, set, pieces, top: GRASS, sandy: false, style, pays })
+}
+
 /// G74 : la maniere dont le terrain epouse une structure (le `terrain_adaptation` de Minecraft).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Adapt {

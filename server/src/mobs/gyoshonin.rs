@@ -291,7 +291,7 @@ impl crate::tour::Tour<'_> {
             (m.peddle.scared, m.peddle.from) = (m.panic, m.flee_from);
             m.panic = 0.0;
         }
-        let t = (self.srv.time * 24000.0).rem_euclid(24000.0);
+        let t = (self.srv.moment_en(m.pos).1 * 24000.0).rem_euclid(24000.0);
         let night = (13_000.0..23_000.0).contains(&t);
         // La gorgee en cours : il ne bouge pas.
         if m.peddle.drink > 0 {

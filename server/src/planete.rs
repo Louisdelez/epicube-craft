@@ -18,6 +18,8 @@ use profondeur::Croute;
 
 #[path = "planete_vie.rs"]
 mod vie;
+#[path = "planete_bourgs.rs"]
+mod villes;
 #[path = "planete_editions.rs"]
 pub(crate) mod editions;
 #[path = "planete_service.rs"]
@@ -36,6 +38,8 @@ const TUILES: usize = 6000;
 struct Carre {
     c: [Colonne; 256],
     eau: i32,
+    /// Ce qui est bati la ou tout pres.
+    bourgs: Vec<Arc<shared::planete::bourgs::Bourg>>,
 }
 
 /// Une version de la Terre : son terrain, et les colonnes qui gardent celui de l'etage d'en dessous (voir `editions`).
@@ -69,6 +73,9 @@ pub(crate) struct Service {
     derniere: Option<editions::Version>,
     avance: Option<Avance>,
     carres: Garde<(i32, i32), Carre>,
+    /// Les memes, avant qu'on y batisse : gardes la ou quelque chose est bati.
+    nus: Garde<(i32, i32), Carre>,
+    bourgs: villes::Bourgs,
     pousses: Garde<(i32, i32), Vec<vie::Case>>,
     verts: Garde<(i32, i32), vie::Vert>,
     depots: Garde<(i32, i32), vie::Depots>,
@@ -107,7 +114,7 @@ impl<K: std::hash::Hash + Eq, V> Garde<K, V> {
 
 impl Service {
     fn new(etages: Vec<Etage>, avance: Option<Avance>, nom: String) -> Service {
-        Service { etages, avance, nom, derniere: None, carres: Garde::new(CARRES), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), depots: Garde::new(CARRES), tuiles: Garde::new(TUILES), croutes: Garde::new(CARRES / 4) }
+        Service { etages, avance, nom, derniere: None, carres: Garde::new(CARRES), nus: Garde::new(CARRES / 4), bourgs: Default::default(), pousses: Garde::new(CARRES), verts: Garde::new(CARRES), depots: Garde::new(CARRES), tuiles: Garde::new(TUILES), croutes: Garde::new(CARRES / 4) }
     }
 
     /// Cette tuile montre-t-elle un peu de ce qu'une partie a garde d'une ancienne version ?
@@ -182,8 +189,15 @@ impl Service {
                 None => Colonne::mer(),
             }
         });
-        let eau = c.iter().flat_map(|c| c.couches()).filter(|c| c.0.eau()).map(|c| c.1).min().unwrap_or(i32::MAX);
-        self.carres.garder((cx, cz), Carre { c, eau })
+        let eau = |c: &[Colonne; 256]| c.iter().flat_map(|c| c.couches()).filter(|c| c.0.eau()).map(|c| c.1).min().unwrap_or(i32::MAX);
+        let bourgs = if globe::sur_face(cx * 16, cz * 16) { self.bourgs_du_carre(cx, cz) } else { vec![] };
+        if bourgs.is_empty() {
+            return self.carres.garder((cx, cz), Carre { eau: eau(&c), c, bourgs });
+        }
+        self.nus.garder((cx, cz), Carre { eau: eau(&c), c, bourgs: vec![] });
+        let mut d = c;
+        villes::dresser(&mut d, (cx, cz), &bourgs, &|x, z| self.colonne(&mut self.loupes(), x as f64 + 0.5, z as f64 + 0.5));
+        self.carres.garder((cx, cz), Carre { eau: eau(&d), c: d, bourgs })
     }
 
     /// Les limites de la croute sous chaque colonne d'un carre (CRUST1.0, une valeur par degre, adoucie entre), avec un pli
@@ -229,6 +243,7 @@ impl Service {
 
     fn tuile(&self, t: Tuile) -> Vec<u8> {
         let mut l = self.loupes();
+        let bourgs = self.toits_de_loin(t);
         let mut d = Donnees { h: vec![0; horizon::L * horizon::L], m: vec![[0; 3]; horizon::L * horizon::L] };
         let n = horizon::N as i32;
         for j in -1..=n + 1 {
@@ -248,7 +263,15 @@ impl Service {
                 } else {
                     (haut as i32 * part as i32 / 100, [bois, sol, (part as u32 * 255 / 100) as u8])
                 };
-                d.h[horizon::pi(i, j)] = (c.haut + h) as i16;
+                let (mut haut, mut m) = (c.haut + h, m);
+                for b in &bourgs {
+                    match b.de_loin(x, z) {
+                        Some((y, a)) if a != 0 => (haut, m) = (y, [a, a, 255]),
+                        Some((de, _)) => (haut, m) = (c.haut + de, [sol, sol, 255]),
+                        None => {}
+                    }
+                }
+                d.h[horizon::pi(i, j)] = haut as i16;
                 d.m[horizon::pi(i, j)] = m;
             }
         }
@@ -312,6 +335,10 @@ impl Source for Service {
             return Some(b.to_vec());
         }
         Some(self.tuiles.garder(t, self.tuile(t)).to_vec())
+    }
+
+    fn bourg(&self, i: usize) -> Option<shared::planete::bourgs::Resume> {
+        self.bourg(i).map(|b| villes::resume(&b))
     }
 
     fn naissance(&self, n: u64) -> (f64, f64) {
@@ -461,6 +488,8 @@ impl Server {
             return Err("La Terre n'est pas là : ses données (la recette) ne sont pas branchées".into());
         }
         let s = self.terre().ok_or("La Terre n'est pas là")?;
+        // De l'Astral, on reste dans l'Astral.
+        let ou = self.clients.get(&id).map(|c| c.dim).filter(|d| shared::terre::fige(*d)).unwrap_or(shared::terre::GLOBE);
         if let Some(y) = altitude {
             if !(-globe::RAYON..=20_000_000.0).contains(&y) {
                 return Err("Cette altitude est hors du monde".into());
@@ -468,18 +497,22 @@ impl Server {
             let d = globe::direction_latlon(lat, lon);
             let pos = globe::a_plat(d * globe::rayon(y, globe::mer(d, 0.0)).max(0.5));
             let y = if globe::au_coeur(pos.z) { pos.y } else { y };
-            return self.poser_sur_terre(id, [pos.x, y, pos.z]);
+            return self.poser_en(id, ou, [pos.x, y, pos.z]);
         }
-        self.poser_sur_terre(id, debout(s.as_ref(), lat, lon))
+        self.poser_en(id, ou, debout(s.as_ref(), lat, lon))
     }
 
     fn poser_sur_terre(&mut self, id: u32, pos: [f64; 3]) -> Result<[f64; 3], String> {
-        self.enter(shared::terre::GLOBE);
-        if self.dim != shared::terre::GLOBE {
+        self.poser_en(id, shared::terre::GLOBE, pos)
+    }
+
+    fn poser_en(&mut self, id: u32, dim: shared::terre::Terre, pos: [f64; 3]) -> Result<[f64; 3], String> {
+        self.enter(dim);
+        if self.dim != dim {
             return Err("La Terre ne s'ouvre pas".into());
         }
         // Meme deja sur la Terre, on recommence son entree : tout est ailleurs.
-        self.move_to_dim(id, shared::terre::GLOBE, pos);
+        self.move_to_dim(id, dim, pos);
         Ok(pos)
     }
 
@@ -492,15 +525,41 @@ impl Server {
         let s = self.terre()?;
         let [lat, lon] = self.vie.berceaux.get(compte).copied().unwrap_or_else(|| {
             let h = compte.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
-            let (a, b) = s.naissance(self.world.full as u64 ^ if compte.is_empty() { 0 } else { h });
+            let g = self.world.full as u64 ^ if compte.is_empty() { 0 } else { h };
+            let (a, b) = self.village_natal(s.as_ref(), g).unwrap_or_else(|| s.naissance(g));
             [a, b]
         });
+        // Tant qu'il peut encore choisir sur la carte, rien n'est ecrit.
+        if !compte.is_empty() && !self.naissance_choisie() {
+            self.vie.berceaux.insert(compte.to_string(), [lat, lon]);
+        }
         Some(debout(s.as_ref(), lat, lon))
     }
 
-    /// La partie laisse-t-elle chacun choisir son lieu de naissance ? (`terre::NAISSANCE_CHOISIE`)
+    /// Ou la partie fait naitre (`terre::NAISSANCE_CHOISIE`) ; vide : n'importe ou en terre temperee.
+    fn naissance_voulue(&self) -> String {
+        let f = self.save_dir.as_ref().filter(|_| shared::terre::globe(self.naissance)).and_then(|d| std::fs::read_to_string(d.join(shared::terre::NAISSANCE_CHOISIE)).ok());
+        f.map(|t| t.trim().to_string()).unwrap_or_default()
+    }
+    /// La partie laisse-t-elle chacun choisir son lieu de naissance ?
     fn naissance_choisie(&self) -> bool {
-        shared::terre::globe(self.naissance) && self.save_dir.as_ref().is_some_and(|d| d.join(shared::terre::NAISSANCE_CHOISIE).exists())
+        self.naissance_voulue() == shared::terre::NAITRE_CARTE
+    }
+
+    /// La rue d'un vrai village tire pour ce joueur, dans le pays que veut la partie.
+    fn village_natal(&self, s: &dyn Source, g: u64) -> Option<(f64, f64)> {
+        use shared::planete::lieux::{self, Genre};
+        let voulu = self.naissance_voulue();
+        let pays: Vec<shared::terre::Terre> = shared::terre::NATIONS.iter().filter(|n| voulu == shared::terre::NAITRE_VILLAGE || n.mot == voulu).map(|n| n.terre).collect();
+        let h = |k: i32, sel: u32| shared::util::hash(g as i32, (g >> 32) as i32, k, 0x0be5 + sel) as usize;
+        let p = *pays.get(h(0, 0).checked_rem(pays.len())?)?;
+        let t = lieux::table();
+        let choix: Vec<usize> = (0..t.lieux.len()).filter(|i| t.lieux[*i].genre == Genre::Village && t.lieux[*i].gens >= 500 && shared::planete::bourgs::pays_de(&t.lieux[*i]) == p).collect();
+        (0..12).find_map(|k| {
+            let b = s.bourg(*choix.get(h(k, 1).checked_rem(choix.len())?)?).filter(|b| b.habite)?;
+            let r = b.rues.iter().max_by_key(|r| (r[2] - r[0]) + (r[3] - r[1]))?;
+            Some(globe::latlon_de((r[0] + r[2]) as f64 / 2.0 + 0.5, (r[1] + r[3]) as f64 / 2.0 + 0.5))
+        })
     }
 
     /// Qui arrive pour la premiere fois dans une telle partie recoit la carte du monde ; sans reponse, il reste ou le hasard
@@ -555,6 +614,22 @@ impl Server {
         }
         if let Err(e) = self.sur_terre(id, lieu.0, lieu.1, None) {
             self.info(id, &e);
+        }
+    }
+
+    /// `/terre` : la ou l'on a quitte la Terre, sinon la ou l'on y nait.
+    pub(crate) fn aller_sur_terre(&mut self, id: u32) -> Result<(), String> {
+        let c = self.clients.get(&id).ok_or("Personne")?;
+        if c.dim == shared::terre::GLOBE {
+            return Err("Vous êtes déjà sur la Terre".into());
+        }
+        if !prete() {
+            return Err("La Terre n'est pas là : ses données (la recette) ne sont pas branchées".into());
+        }
+        let qui = self.compte_de(id).unwrap_or_default();
+        match self.vie.adieux.get(&qui).copied() {
+            Some(p) => self.poser_sur_terre(id, p).map(|_| ()),
+            None => self.naitre_sur_terre(id).map(|_| ()),
         }
     }
 

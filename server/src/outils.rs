@@ -301,6 +301,17 @@ impl Server {
         let what = cmd::plain(args.first().ok_or(usage)?);
         let w = cmd::plain(shared::selecteur::bare(args.get(1).ok_or(usage)?));
         let (name, at) = match what.as_str() {
+            // Dans l'Astral, les lieux inventes aussi.
+            "structure" if shared::planete::astral::SORTES.iter().any(|s| s.0 == w) && src.dim == shared::terre::ASTRAL => {
+                let s = shared::planete::astral::SORTES.iter().find(|s| s.0 == w).ok_or(usage)?;
+                let p = self.lieux_astraux.as_ref().and_then(|t| t.chercher(s.2, x, z));
+                (s.1.to_string(), p.map(|p| (p[0], Some(p[1]), p[2])))
+            }
+            // La Terre : un vrai lieu, par sa sorte ou par son nom.
+            "structure" if shared::terre::globe(src.dim) => {
+                let (la, lo) = shared::planete::globe::latlon_de(src.pos[0], src.pos[2]);
+                self.vrai_lieu(&args[1..].join(" "), la, lo)?
+            }
             // Un pays qui a son propre sol a ses propres villages.
             "structure" if w == "village" && shared::terre::sol(src.dim).is_some() => {
                 let trouve = shared::terre::sol(src.dim).and_then(|sol| (sol.village)(seed, x, z, 6400));
@@ -379,6 +390,39 @@ impl Server {
         let y = fy.map_or("~".to_string(), |y| y.to_string());
         // G97 : comme Minecraft, les coordonnees vertes entre crochets ; un clic propose la teleportation.
         Ok(format!("{name} le plus proche : {} (à {d} blocs)", coords_link(fx, &y, fz)))
+    }
+
+    /// Le lieu de la Terre le plus proche de cette sorte (« phare »), ou de ce nom (« Zermatt »), qui y est vraiment bati.
+    fn vrai_lieu(&mut self, mot: &str, lat: f64, lon: f64) -> Result<(String, Option<(i32, Option<i32>, i32)>), String> {
+        use shared::planete::lieux::{table, Genre};
+        const SORTES: [(&str, Genre); 23] = [
+            ("village", Genre::Village), ("ville_morte", Genre::VilleMorte), ("phare", Genre::Phare), ("chateau", Genre::Chateau), ("ruine", Genre::Ruine), ("col", Genre::Col), ("moulin", Genre::Moulin), ("fort", Genre::Fort),
+            ("observatoire", Genre::Observatoire), ("pont_couvert", Genre::PontCouvert), ("mine_d_or", Genre::MineDOr), ("sanctuaire", Genre::Sanctuaire), ("temple", Genre::Temple), ("gare", Genre::Gare), ("refuge", Genre::Refuge),
+            ("ranch", Genre::Ranch), ("ferme", Genre::Ferme), ("monastere", Genre::Monastere), ("kofun", Genre::Kofun), ("epave", Genre::Epave), ("alpage", Genre::Alpe), ("pont_du_diable", Genre::PontDuDiable), ("vestige", Genre::Vestige),
+        ];
+        let t = table();
+        let cle = word(mot);
+        let genre = SORTES.iter().find(|s| s.0 == cle).map(|s| s.1);
+        let mut choix: Vec<(f64, usize)> = match genre {
+            Some(g) => [20e3, 200e3, 2000e3].into_iter().map(|r| t.autour(lat, lon, r).into_iter().filter(|(_, i)| t.lieux[*i].genre == g).collect::<Vec<_>>()).find(|v| v.len() >= 6).unwrap_or_default(),
+            None => {
+                let d = shared::planete::globe::direction_latlon(lat, lon);
+                t.lieux.iter().enumerate().filter(|(_, l)| word(l.nom) == cle).map(|(i, l)| ((l.d - d).length(), i)).collect()
+            }
+        };
+        // Moins de six a deux mille kilometres : on prend sur toute la Terre.
+        if let (Some(g), true) = (genre, choix.is_empty()) {
+            let d = shared::planete::globe::direction_latlon(lat, lon);
+            choix = t.lieux.iter().enumerate().filter(|(_, l)| l.genre == g).map(|(i, l)| ((l.d - d).length(), i)).collect();
+        }
+        if choix.is_empty() && genre.is_none() {
+            return Err(format!("Lieu inconnu : {mot}. Un nom de ville, ou : {}", SORTES.map(|s| s.0).join(", ")));
+        }
+        choix.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let terre = self.terre().ok_or("La Terre n'est pas là")?;
+        // Beaucoup n'ont pas trouve de terrain : le premier qui est bati.
+        let bati = choix.iter().take(6).find_map(|(_, i)| terre.bourg(*i));
+        Ok((bati.as_ref().map_or_else(|| mot.to_string(), |b| b.vrai().nom.to_string()), bati.map(|b| (b.site[0], Some(b.site[1]), b.site[2]))))
     }
 
     /// G97 : /profil (la commande /fetchprofile de Minecraft 26.3) : le profil d'un joueur par son nom, son

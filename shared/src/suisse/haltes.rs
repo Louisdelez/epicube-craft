@@ -44,6 +44,13 @@ pub static HALTES: &[Halte] = &[
     halte("four_a_pain", "Four à pain commun", &[CHATAIGNERAIE, EMMENTAL, PLAINE_FLEUVE, VERGERS, MELEZIN, PLAINE_NOIRE, ABRICOTIERS], Pose::Sol, four),
 ];
 
+/// Ceux qui, dans l'ancienne Suisse, etaient des donjons : sur la Terre, de vrais batiments, sans rien qui les garde.
+pub(crate) static GRANDS: &[Halte] = &[
+    halte("chateau_fort", "Château fort", &[], Pose::Sol, |g, _| super::donjons::chateau(g)),
+    halte("manufacture", "Manufacture", &[], Pose::Sol, |g, _| super::donjons::manufacture(g)),
+    halte("grand_hotel", "Grand Hôtel", &[], Pose::Sol, |g, _| super::donjons::hotel(g)),
+];
+
 const CASES: Set = Set { name: "haltes de la Suisse", spacing: 13, separation: 5, salt: 0x0A5B_1926, spread: Spread::Linear, frequency: 1.0, exclusion: None };
 const PORTEE: i32 = 34;
 

@@ -22,6 +22,8 @@ const SUIT: &str = "suit:";
 const LOIN: f64 = 40.0;
 /// Un refuge se batit a cette hauteur, ou plus haut.
 const ARETE: f64 = 210.0;
+/// Sur la Terre : deux mille cinq cents metres.
+const ARETE_VRAIE: f64 = 2500.0;
 
 /// Quelqu'un qui marche avec un joueur : l'enfant ou la voyageuse, et l'alpage ou l'on va.
 pub(crate) struct Compagnon {
@@ -83,13 +85,15 @@ impl Server {
 
     /// Chacun vit dans les villages de sa sorte ; il y est des qu'un joueur s'en approche, une fois pour toutes.
     fn poster_les_passeurs(&mut self) {
-        let Some(seed) = self.graine_du_pays().filter(|_| self.commune().is_some_and(|c| c.main_levee)) else { return };
-        for a in self.ambiances.clone() {
+        if !self.commune().is_some_and(|c| c.main_levee) {
+            return;
+        }
+        for a in self.ambiances_ici() {
             let (x, z) = (a.place.x as i32, a.place.z as i32);
-            let Some(mot) = shared::villages::villes(seed, x, z, x, z).into_iter().find(|v| cle(self.dim, v) == a.cle).map(|v| v.sorte.mot()) else { continue };
+            let Some(mot) = self.villes_ici(x, z, x, z).into_iter().find(|v| cle(self.dim, v) == a.cle).map(|v| v.sorte.mot()) else { continue };
             for (k, q) in PASSEURS.iter().enumerate().filter(|(_, q)| q.sortes.contains(&mot.as_str())) {
                 if self.vie.passeurs.insert(format!("{} {k}", a.cle)) {
-                    let corps = if q.du_japon { mk::VILLAGER } else { shared::terre::sol(self.dim).map_or(mk::VILLAGER, |s| s.habitant) };
+                    let corps = if q.du_japon { mk::VILLAGER } else { self.habitant_ici() };
                     let p = self.se_tenir(a.place + Vec3::new(q.a[0] as f64, 0.0, q.a[1] as f64));
                     self.venir(corps, p, 0.0, q.nom, format!("{PASSEUR}{k}"));
                 }
@@ -175,7 +179,7 @@ impl Server {
     pub(crate) fn poser_le_chaudron(&mut self, id: u32, p: [i32; 3]) -> bool {
         let haut = [p[0], p[1] + 1, p[2]];
         let herbe = self.world.get(p).is_some_and(|b| b.0 == blocks::GRASS) && self.world.get(haut).is_some_and(|b| b.0 == AIR || items::replaceable(b.0));
-        if self.dim != shared::terre::USA || !herbe || !self.quete_en_cours(id, CHAUDRON) {
+        if self.pays_ici() != shared::terre::USA || !herbe || !self.quete_en_cours(id, CHAUDRON) {
             self.info(id, &dit("Il faut l'herbe de la prairie, en Amérique.", &[]));
             return true;
         }
@@ -193,7 +197,7 @@ impl Server {
         if !self.world.get(p).is_some_and(|b| shared::bonsho::est(b.0)) {
             return false;
         }
-        if self.dim != shared::terre::JAPON {
+        if self.pays_ici() != shared::terre::JAPON {
             self.info(id, &dit("Il faut la cloche d'un temple du Japon.", &[]));
             return true;
         }
@@ -206,7 +210,9 @@ impl Server {
 
     /// Un toit, un lit, un feu, sur une arete : le refuge est bati.
     fn regarder_le_refuge(&mut self, id: u32, p: Vec3) {
-        if p.y < ARETE || !shared::terre::nation(self.dim).is_some_and(|n| n.commune.is_some_and(|c| c.main_levee)) || !self.quete_en_cours(id, REFUGE) {
+        // Sur la Terre, une arete a sa vraie altitude.
+        let haut = if shared::terre::globe(self.dim) { ARETE_VRAIE } else { ARETE };
+        if p.y < haut || !self.commune().is_some_and(|c| c.main_levee) || !self.quete_en_cours(id, REFUGE) {
             return;
         }
         let c = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
@@ -230,7 +236,7 @@ impl Server {
     }
 
     fn compter_les_vaches(&mut self, id: u32, p: Vec3) {
-        if self.dim != shared::terre::USA || !self.quete_en_cours(id, HUIT_VACHES) {
+        if self.pays_ici() != shared::terre::USA || !self.quete_en_cours(id, HUIT_VACHES) {
             return;
         }
         let n = self.mobs.iter().filter(|m| m.skin == shared::suisse::betes::VACHE_BRUNE && m.hp > 0.0 && m.pos.distance(p) < 40.0).count();
@@ -260,12 +266,12 @@ impl Server {
     fn faire_venir(&mut self, id: u32, k: u8) {
         let (Some(p), Some(qui)) = (self.clients.get(&id).map(|c| Vec3::from(c.pos)), self.compte_de(id)) else { return };
         let la = self.se_tenir(p + Vec3::new(1.5, 0.0, 1.0));
-        let corps = shared::terre::sol(self.dim).map_or(mk::VILLAGER, |s| s.habitant);
+        let corps = self.habitant_ici();
         let (nom, age, corps) = if k == PETITE_FILLE { ("Lisi", -1.0e9, corps) } else { ("Hanae", 0.0, mk::VILLAGER) };
         let mob = self.venir(corps, la, age, nom, format!("{SUIT}{k} {qui}"));
         let mut but = None;
         if let Some(seed) = self.graine_du_pays().filter(|_| k == PETITE_FILLE) {
-            but = shared::villages::chercher_sorte(seed, p.x as i32, p.z as i32, 6000, |s| s.mot() == "alpage").map(|b| Vec3::new(b[0] as f64, b[1] as f64, b[2] as f64));
+            but = self.alpage_proche(seed, p).map(|b| Vec3::new(b[0] as f64, b[1] as f64, b[2] as f64));
             if let Some(b) = but {
                 let (dx, dz) = (b.x - p.x, b.z - p.z);
                 let cote = if dx.abs() > dz.abs() { if dx > 0.0 { "à l'est" } else { "à l'ouest" } } else if dz > 0.0 { "au sud" } else { "au nord" };
@@ -273,6 +279,19 @@ impl Server {
             }
         }
         self.alpes.compagnons.insert(id, Compagnon { mob, quete: k, but });
+    }
+
+    /// L'alpage le plus proche de `p`, a 6 000 blocs au plus : sur la Terre, un vrai (il n'est pas encore bati, sa place suffit).
+    fn alpage_proche(&self, seed: shared::gen::Seed, p: Vec3) -> Option<[i32; 3]> {
+        if !shared::terre::globe(self.dim) {
+            return shared::villages::chercher_sorte(seed, p.x as i32, p.z as i32, 6000, |s| s.mot() == "alpage");
+        }
+        use shared::planete::{globe, lieux};
+        let (lat, lon) = globe::latlon_de(p.x, p.z);
+        let t = lieux::table();
+        let mut v = t.autour(lat, lon, 6000.0);
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.into_iter().map(|v| &t.lieux[v.1]).find(|l| l.genre == lieux::Genre::Alpe).map(|l| globe::colonne_de(l.lat, l.lon)).filter(|c| (c.0 - p.x).hypot(c.1 - p.z) < 6000.0).map(|c| [c.0 as i32, p.y as i32, c.1 as i32])
     }
 
     /// Celle qui marche avec ce joueur le suit, et reconnait l'endroit quand on y est.
@@ -306,9 +325,9 @@ impl Server {
             return;
         }
         let arrive = if k == PETITE_FILLE {
-            let alpage = |s: &Server| s.graine_du_pays().is_some_and(|seed| {
+            let alpage = |s: &Server| s.graine_du_pays().is_some_and(|_| {
                 let (x, z) = (p.x as i32, p.z as i32);
-                shared::villages::villes(seed, x - 24, z - 24, x + 24, z + 24).iter().any(|v| v.sorte.mot() == "alpage")
+                s.villes_ici(x - 24, z - 24, x + 24, z + 24).iter().any(|v| v.sorte.mot() == "alpage")
             });
             but.is_some_and(|b| (b.x - p.x).hypot(b.z - p.z) < 32.0) || alpage(self)
         } else {

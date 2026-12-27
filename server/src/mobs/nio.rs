@@ -362,7 +362,7 @@ impl crate::tour::Tour<'_> {
             };
         }
         // OfferFlowerGoal : le jour, une chance sur 8 000 par tick, un villageois a 6 blocs.
-        let t = (self.srv.time * 24000.0).rem_euclid(24000.0);
+        let t = (self.srv.moment_en(m.pos).1 * 24000.0).rem_euclid(24000.0);
         // G22 : le plus proche des villageois et des karakuri (CANDIDATE_FOR_IRON_GOLEM_GIFT).
         if t < 12000.0 && self.rng.range(0, 8000) == 0 {
             let near = scene.bodies.iter().filter(|b| matches!(b.kind, mk::VILLAGER | mk::KARAKURI) && b.pos.distance(m.pos) < 6.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));

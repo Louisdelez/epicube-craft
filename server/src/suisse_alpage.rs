@@ -210,7 +210,7 @@ impl Server {
         }
         let cle = crate::commune::cle(self.dim, v);
         let place = Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5);
-        if al::saison(self.day) != Saison::Plaine {
+        if al::saison(self.jour_ici()) != Saison::Plaine {
             if let Some(n) = self.vie.estives.remove(&cle) {
                 for k in 0..n as i32 {
                     let p = self.se_tenir(place + Vec3::new((k % 4 * 2 - 3) as f64, 0.0, (k / 4 * 2 - 2) as f64));

@@ -235,6 +235,7 @@ impl Server {
         let rest = |from: usize| -> String {
             line.split_whitespace().skip(1 + from).collect::<Vec<_>>().join(" ")
         };
+        self.commande_figee(self.source(id).dim, spec.name)?;
         match spec.name {
             "aide" => match args.first() {
                 Some(w) => cmd::find(w).map(|s| format!("{} - {}", cmd::usage(s), s.help)).ok_or_else(|| format!("Commande inconnue : /{w}")),
@@ -283,6 +284,8 @@ impl Server {
                 self.cmd_time(args, avance)
             }
             "tp" => self.cmd_tp(id, args),
+            "terre" => self.aller_sur_terre(id).map(|_| String::new()),
+            "astral" => self.passer_l_astral(id).map(|_| String::new()),
             "carte" => self.ouvrir_la_carte(id).map(|_| String::new()),
             "donner" => self.cmd_give(id, args),
             "enchanter" => self.cmd_enchant(id, args),
@@ -709,6 +712,9 @@ mod tests {
                 "gracier" => srv.command(1, &me, "bannir Ren").map(|_| ()).unwrap(),
                 "gracier_ip" => srv.command(1, &me, "bannir_ip 1.2.3.4").map(|_| ()).unwrap(),
                 "destituer" => srv.command(1, &me, "op Ren").map(|_| ()).unwrap(),
+                // De la Terre seulement ; sans la recette, personne n'y va.
+                "astral" if !crate::planete::prete() => continue,
+                "astral" => srv.command(1, &me, "terre").map(|_| ()).unwrap(),
                 "posseder" => srv.clients.get_mut(&1).unwrap().mode = shared::rules::SPECTATOR,
                 // Teste a part : les pays changes se partagent entre les parties d'une meme graine, et il faut une
                 // monture.

@@ -263,6 +263,11 @@ static PARLER: Parler = Parler {
         let l = autre.filter(|_| hash(g as i32, (heure / 1200.0) as i32, 0, 11) % 2 == 0).unwrap_or(l);
         super::langues::salut(l, super::colonne(seed, x, z).1, heure, g)
     },
+    salut_au: |lieu, heure, g| {
+        // Berne et l'Emmental ont leur salut.
+        let p = if lieu.region == *b"BE" { super::contrees::EMMENTAL } else { super::contrees::ALPAGE };
+        super::langues::salut(crate::planete::bourgs::langue(lieu), p, heure, g)
+    },
     village: super::langues::nom_du_village,
     enseigne: |seed, x, z, fr| super::langues::enseigne(super::langues::ici(seed, x, z), fr),
 };

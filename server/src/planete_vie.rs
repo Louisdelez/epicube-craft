@@ -25,6 +25,8 @@ pub(super) struct Case {
 const HERBE: u8 = 0;
 const FEUILLE: u8 = 1;
 const TRONC: u8 = 2;
+/// Ce qui est bati prend la place de tout, l'air de ses pieces compris.
+const BATI: u8 = 3;
 
 /// Tout ce qui pousse sur un carre, du bas vers le haut, et son toit : le plus haut bloc de chaque colonne.
 pub(super) struct Vert {
@@ -57,9 +59,11 @@ struct Voisins<'a> {
 }
 
 impl Voisins<'_> {
+    fn carre(&self, cx: i32, cz: i32) -> Arc<Carre> {
+        self.vus.borrow_mut().entry((cx, cz)).or_insert_with(|| self.s.carre(cx, cz)).clone()
+    }
     fn colonne(&self, x: i32, z: i32) -> Colonne {
-        let k = (x >> 4, z >> 4);
-        self.vus.borrow_mut().entry(k).or_insert_with(|| self.s.carre(k.0, k.1)).c[((z & 15) * 16 + (x & 15)) as usize]
+        self.vus.borrow_mut().entry((x >> 4, z >> 4)).or_insert_with(|| self.s.carre(x >> 4, z >> 4)).c[((z & 15) * 16 + (x & 15)) as usize]
     }
 }
 
@@ -115,6 +119,11 @@ impl Service {
         let forme = choisir(sortes, hash(gx, 0x72, gz, SEL))?;
         // Un palmier vient aussi sur le sable, comme les buissons des deserts.
         if !(is_dirt(dessous) || matches!(dessous, GRASS | MOSS) || matches!(dessous, SAND | AKASUNA) && matches!(tr::essence(forme), shared::woods::PALMIER | shared::woods::SAXAOUL | shared::woods::TAMARIS)) {
+            return None;
+        }
+        // Rien ne pousse sur les maisons ni contre leurs murs.
+        let large = tr::crown(forme) as i32 + 1;
+        if v.carre(x >> 4, z >> 4).bourgs.iter().any(|b| b.tient(x, z, large)) {
             return None;
         }
         Some(Pied { x, z, y: c.haut, forme, rang: hash(gx, 0x73, gz, SEL) })
@@ -241,6 +250,9 @@ impl Service {
                 t.entry((c.y, c.z, c.x)).or_insert(c);
             };
             let (gx, gz) = (cx * 16 + x, cz * 16 + z);
+            if ici.bourgs.iter().any(|b| b.tient(gx, gz, 0)) {
+                continue;
+            }
             if c.dessus().eau() {
                 sous_l_eau(c, (gx, gz), corail, &mut poser);
                 continue;
@@ -265,6 +277,30 @@ impl Service {
             let h = &mut toit[c.z as usize * 16 + c.x as usize];
             *h = (*h).max(c.y as i32);
         }
+        let mut ouvertes = [false; 256];
+        for k in ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))) {
+            for &(y, k, b, m) in &k.cases {
+                let c = Case { b, y, x: (k % 16) as i8, z: (k / 16) as i8, m, force: BATI };
+                t.insert((c.y, c.z, c.x), c);
+                let h = &mut toit[k as usize];
+                if b != AIR {
+                    *h = (*h).max(y as i32);
+                } else if y as i32 == *h {
+                    ouvertes[k as usize] = true;
+                }
+            }
+        }
+        // La ou batir a ote le dessus du sol : le toit descend jusqu'au premier bloc.
+        for k in (0..256).filter(|k| ouvertes[*k]) {
+            let (x, z) = ((k % 16) as i8, (k / 16) as i8);
+            while toit[k] > ici.c[k].fond() - 100 {
+                let la = t.get(&(toit[k] as i16, z, x)).map_or(toit[k] < ici.c[k].haut, |c| c.b != AIR);
+                if la {
+                    break;
+                }
+                toit[k] -= 1;
+            }
+        }
         self.verts.garder((cx, cz), Vert { cases: t.into_values().collect(), toit })
     }
 
@@ -285,13 +321,14 @@ impl Service {
         // Les vrais gisements, qui descendent parfois a des kilometres.
         let depots = (y0 < haut && y1 > bas - 4_200 && self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= 2).then(|| self.depots(cx, cz));
         let ici_dessous = depots.as_ref().is_some_and(|d| d.locaux.iter().any(|l| l.touche(bas - y1, haut - y0)));
-        if y1 <= bas - ROCHES && !ici_dessous {
+        let bati = ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))).filter_map(|k| k.cases.first()).map(|c| c.0 as i32).min();
+        if y1 <= bas - ROCHES && !ici_dessous && bati.is_none_or(|b| y1 <= b) {
             // Sous les roches nommees de la surface : la croute, puis le manteau.
             let croute = self.croute(cx, cz);
             return Cube::de(|x, y, z| (profondeur::roche(y0 + y as i32, &croute[z * 16 + x]), 0));
         }
         // Les plus grands arbres font une soixantaine de blocs.
-        if y0 >= haut + 100 {
+        if y0 >= haut + 100 && bati.is_none() {
             return Cube::AIR;
         }
         let vert = self.vert(cx, cz);
@@ -310,7 +347,8 @@ impl Service {
             }
         }
         if y0 < haut && y1 > bas - PROFOND {
-            minerais(&ici, [cx, cy, cz], depots.as_ref().map(|d| &d.province[..]), &mut t);
+            let vraie = self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= 3;
+            minerais(&ici, [cx, cy, cz], vraie, depots.as_ref().map(|d| &d.province[..]), &mut t);
         }
         if let Some(d) = depots.as_ref().filter(|_| ici_dessous) {
             gisements_du_cube(&ici, d, [cx, cy, cz], &mut t);
@@ -322,7 +360,16 @@ impl Service {
         for c in vert.cases[de..].iter().take_while(|c| (c.y as i32) < y1) {
             t[((c.y as i32 - y0) as usize) << 8 | (c.z as usize) << 4 | c.x as usize] = (c.b, c.m);
         }
-        Cube::de(|x, y, z| t[y << 8 | z << 4 | x])
+        let mut cube = Cube::de(|x, y, z| t[y << 8 | z << 4 | x]);
+        // Les enseignes et le panneau au nom du lieu.
+        if let Cube::Plein(c) = &mut cube {
+            for (y, k, s) in ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))).flat_map(|k| &k.textes) {
+                if (y0..y1).contains(&(*y as i32)) {
+                    c.text.insert(((*y as i32 - y0) as u16) << 8 | *k as u16, s.clone());
+                }
+            }
+        }
+        cube
     }
 
     /// Les grottes (V7) : de vastes salles et beaucoup de galeries dans le calcaire, de rares boyaux dans le granit et le
@@ -367,10 +414,12 @@ impl Service {
                 _ => (0.06, 0.82),
             };
             // Sous la foret, et partout ailleurs qu'aux entrees, le plafond tient.
-            let ouvert = matches!(c.couvert, Couvert::Rien | Couvert::Herbe | Couvert::Nu) && c.couches().iter().all(|m| !matches!(m.0, Matiere::Glace | Matiere::Neige));
+            // Sous une maison, il n'y a pas de trou.
+            let maison = ici.bourgs.iter().any(|b| b.tient(x0 + (k % 16) as i32, z0 + (k / 16) as i32, 2));
+            let ouvert = !maison && matches!(c.couvert, Couvert::Rien | Couvert::Herbe | Couvert::Nu) && c.couches().iter().all(|m| !matches!(m.0, Matiere::Glace | Matiere::Neige));
             for y in y0..(y0 + 16).min(c.haut).min(sec) {
                 let sous = c.haut - y;
-                if sous > PROFOND || sous < 7 && !ouvert {
+                if sous > PROFOND || sous < 7 && !ouvert || maison && sous < 40 {
                     continue;
                 }
                 let (x, h, z) = (k % 16, (y - y0) as usize, k / 16);
@@ -427,8 +476,8 @@ fn est_sombre(c: &Colonne, y: i32) -> bool {
 }
 
 /// Les minerais d'un cube (V7) : des amas tires au sort, dans la roche qui les porte et a la profondeur ou on les trouve.
-/// `province` : ce dont la region est riche, d'apres ses vrais gisements ; None : les anciennes regles, qui l'ignorent.
-fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], province: Option<&[(u8, f32)]>, t: &mut [(B, u8)]) {
+/// `vraie` : rien d'invente dans la roche. `province` : ce dont la region est riche, d'apres ses vrais gisements ; None : les anciennes regles, qui l'ignorent.
+fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], vraie: bool, province: Option<&[(u8, f32)]>, t: &mut [(B, u8)]) {
     let c = &ici.c[8 * 16 + 8];
     let sous = c.haut - (cy * 16 + 8);
     if c.dessus().eau() && sous > 60 {
@@ -446,7 +495,8 @@ fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], province: Option<&[(u8, f32)]>,
         (COPPER_ORE, if volcanique || c.pile == DIORITES { 170 } else { 60 }, 10, 0, 200),
         (GOLD_ORE, if cristallin { 45 } else { 12 } / rare, 8, 40, 300),
         (GUNJO_ORE, if matches!(c.pile, GNEISS | CARBONATES) { 40 } else { 14 } / rare, 7, 40, 260),
-        (VOLT_ORE, 110, 8, 130, 300),
+        // Cette pierre-la n'existe pas : sur la Terre habitee, la poudre des signaux se fait de cuivre et de charbon.
+        (VOLT_ORE, if vraie { 0 } else { 110 }, 8, 130, 300),
         (DIAMOND_ORE, if matches!(c.pile, GNEISS | GABBROS) { 45 } else { 16 } / rare, 6, 170, 300),
         (shared::maizokin::MAIZOKIN, if cristallin && c.haut > 1200 { 60 } else { 0 }, 3, 10, 300),
     ];

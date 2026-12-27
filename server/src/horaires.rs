@@ -80,12 +80,12 @@ impl Server {
 
     /// Est-ce une nuit de pleine lune ?
     pub(crate) fn pleine_lune(&self) -> bool {
-        self.day % LUNE == 0 && (0.54..0.95).contains(&self.time)
+        self.jour_ici() % LUNE == 0 && (0.54..0.95).contains(&self.heure_ici())
     }
 
     /// Les joueurs presents dans ce pays : leur numero, leur place.
     pub(crate) fn presents(&self) -> Vec<(u32, Vec3)> {
-        self.clients.iter().filter(|(_, c)| c.ready && c.dim == self.dim).map(|(id, c)| (*id, Vec3::from(c.pos))).collect()
+        self.clients.iter().filter(|(_, c)| c.ready && c.dim == self.dim).map(|(id, c)| (*id, Vec3::from(c.pos))).filter(|(_, p)| !self.par_groupe || self.ici_de(*p) == self.ici).collect()
     }
 
     /// A chaque tick, apres les creatures.

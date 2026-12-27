@@ -28,7 +28,7 @@ pub struct Reglages {
     /// Le pays ou la partie commence ; None : tire au hasard parmi ceux ou l'on peut vivre.
     pub depart: Option<shared::terre::Terre>,
     /// Une partie qui commence sur la Terre a 1:1 : chacun y choisit son lieu sur la carte du monde, ou nait au hasard.
-    pub lieu: bool,
+    pub lieu: u8,
     /// G15 : la contree du monde d'un seul biome (rang dans `shared::pays::ALL`).
     pub pays: u8,
     /// G71 : le texte des couches d'un monde tatami personnalise (vide : le prereglage tel quel).
@@ -206,6 +206,12 @@ fn number(v: i64, min: i64, max: i64, step: i64, unit: &str) -> Ctl {
     Ctl::Number { v, min, max, step, unit: unit.to_string() }
 }
 
+/// Les lieux de naissance sur la Terre : le mot du fichier (voir `terre::NAISSANCE_CHOISIE`), et ce qu'on en lit.
+fn lieux_de_naissance() -> impl Iterator<Item = (&'static str, String)> {
+    use shared::terre::{NAITRE_CARTE, NAITRE_VILLAGE, NATIONS};
+    [("hasard", "N'importe où"), (NAITRE_CARTE, "Sur la carte du monde"), (NAITRE_VILLAGE, "Un village au hasard")].into_iter().map(|(m, n)| (m, n.to_string())).chain(NATIONS.iter().map(|n| (n.mot, format!("Un village : {}", n.nom))))
+}
+
 impl Reglages {
     /// Les reglages d'origine d'un mode : ses regles, celles du jeu de Minecraft, aucune permission en plus.
     pub fn fresh(mode: &Mode) -> Reglages {
@@ -213,8 +219,8 @@ impl Reglages {
             name: String::new(),
             seed: String::new(),
             kind: 0,
-            depart: None,
-            lieu: false,
+            depart: Some(shared::terre::GLOBE),
+            lieu: 2,
             pays: 0,
             flat: String::new(),
             border: 0,
@@ -228,6 +234,11 @@ impl Reglages {
             ops: String::new(),
             mods: BTreeMap::new(),
         }
+    }
+
+    /// Le mot du lieu de naissance, tel que le lit le serveur.
+    pub fn mot_du_lieu(&self) -> &'static str {
+        lieux_de_naissance().nth(self.lieu as usize).map_or("hasard", |l| l.0)
     }
 
     /// Le dossier des reglages d'un mode.
@@ -261,7 +272,7 @@ impl Reglages {
                     "graine" => r.seed = v.to_string(),
                     "type" => r.kind = v.parse::<u8>().unwrap_or(0).min(shared::sekai::COUNT - 1),
                     "depart" => r.depart = shared::terre::depart(v),
-                    "lieu" => r.lieu = v == "carte",
+                    "lieu" => r.lieu = lieux_de_naissance().position(|l| l.0 == v).unwrap_or(0) as u8,
                     "pays" => r.pays = v.parse::<u8>().unwrap_or(0) % shared::pays::ALL.len() as u8,
                     "couches" => r.flat = v.to_string(),
                     "bordure" => r.border = v.parse::<u32>().unwrap_or(0).min(MAX_BORDER),
@@ -314,7 +325,7 @@ impl Reglages {
             one_line(&self.seed),
             self.kind,
             self.depart.and_then(shared::terre::mot_depart).unwrap_or("hasard"),
-            if self.lieu { "carte" } else { "hasard" },
+            self.mot_du_lieu(),
             self.pays,
             one_line(&self.flat),
             self.border,
@@ -395,9 +406,9 @@ impl Reglages {
             // Chaque pays de la liste (`terre::NATIONS`) ; celui qui est encore en chantier le dit.
             let pays = std::iter::once("Aléatoire".to_string()).chain(shared::terre::NATIONS.iter().map(|n| if n.pret { n.nom.to_string() } else { format!("{} (en chantier)", n.nom) })).chain(["La Terre à 1:1".to_string()]).collect();
             let v = self.depart.map_or(0, |d| shared::terre::NATIONS.iter().position(|n| n.terre == d).unwrap_or(shared::terre::NATIONS.len()) + 1);
-            push(WORLD, Key::Depart, "Pays de départ", "Là où tout le monde commence, et renaît sans futon. Les portails mènent aux autres.", Ctl::Choice { v, names: pays });
+            push(WORLD, Key::Depart, "Pays de départ", "Là où tout le monde commence, et renaît sans futon. La Terre porte le Japon, les États-Unis et la Suisse à leur vraie place ; les autres choix sont les anciens mondes.", Ctl::Choice { v, names: pays });
             if self.depart == Some(shared::terre::GLOBE) {
-                push(WORLD, Key::Lieu, "Lieu de naissance", "Au hasard, sur une terre tempérée, ou là où chacun pointe la carte du monde.", Ctl::Choice { v: self.lieu as usize, names: vec!["Au hasard".into(), "Sur la carte du monde".into()] });
+                push(WORLD, Key::Lieu, "Lieu de naissance", "Dans un vrai village, n'importe où sur une terre tempérée, ou là où chacun pointe la carte du monde.", Ctl::Choice { v: self.lieu as usize, names: lieux_de_naissance().map(|l| l.1).collect() });
             }
             let kinds: Vec<String> = (0..shared::sekai::COUNT).map(|k| shared::sekai::name(k).to_string()).collect();
             push(WORLD, Key::Kind, "Type de monde", "Ordinaire, grand archipel, kami, tatami, un seul biome…", Ctl::Choice { v: self.kind as usize, names: kinds });
@@ -494,7 +505,7 @@ impl Reglages {
                 self.flat.clear();
             }
             Key::Depart => self.depart = (num as usize).checked_sub(1).map(|k| shared::terre::NATIONS.get(k).map_or(shared::terre::GLOBE, |n| n.terre)),
-            Key::Lieu => self.lieu = num as usize == 1,
+            Key::Lieu => self.lieu = num as u8,
             Key::Pays => self.pays = (num as usize % shared::pays::ALL.len()) as u8,
             Key::Flat => self.flat = txt,
             Key::Border => self.border = num as u32,
@@ -624,7 +635,7 @@ mod tests {
         r.set(&m, &[], &Key::Protection, &number(16, 0, 512, 1, ""));
         r.set(&m, &[], &Key::Ops, &text("Ren, Aki", "", 400));
         r.set(&m, &[], &Key::Kind, &Ctl::Choice { v: shared::sekai::SEUL_PAYS as usize, names: vec![] });
-        assert!(rows_depart(&r, &m).len() > shared::terre::NATIONS.len() && r.depart.is_none(), "au hasard, sauf si l'on choisit");
+        assert!(rows_depart(&r, &m).len() > shared::terre::NATIONS.len() && r.depart == Some(shared::terre::GLOBE), "sur la Terre, sauf si l'on choisit");
         r.set(&m, &[], &Key::Depart, &Ctl::Choice { v: 2, names: vec![] });
         assert_eq!(r.depart, Some(shared::terre::NATIONS[1].terre));
         // La Terre, en dernier : son lieu de naissance se regle alors.
@@ -632,7 +643,7 @@ mod tests {
         assert!(!t.rows(&m, &[], 0).iter().any(|x| x.key == Key::Lieu));
         t.set(&m, &[], &Key::Depart, &Ctl::Choice { v: rows_depart(&r, &m).len() - 1, names: vec![] });
         t.set(&m, &[], &Key::Lieu, &Ctl::Choice { v: 1, names: vec![] });
-        assert!(t.depart == Some(shared::terre::GLOBE) && t.lieu && t.rows(&m, &[], 0).iter().any(|x| x.key == Key::Lieu));
+        assert!(t.depart == Some(shared::terre::GLOBE) && t.lieu == 1 && t.rows(&m, &[], 0).iter().any(|x| x.key == Key::Lieu));
         r.set(&m, &[], &Key::Border, &number(2000, 0, 1_000_000, 0, ""));
         assert_eq!(r.set(&m, &[], &Key::Visibility, &Ctl::Choice { v: 1, names: vec![] }), Some(1));
         let rows = r.rows(&m, &[], 0);

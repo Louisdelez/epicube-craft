@@ -174,6 +174,7 @@ pub mod voies;
 pub mod carnet;
 pub mod ciel;
 pub mod fetes;
+pub mod fictif;
 pub mod suisse;
 pub mod usa;
 pub mod creatif;

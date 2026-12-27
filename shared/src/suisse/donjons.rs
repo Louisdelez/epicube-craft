@@ -446,7 +446,7 @@ pub fn pont_levis(v: &Village) -> ([i32; 3], ([i32; 3], [i32; 3]), ([i32; 3], [i
 }
 
 /// Le chateau du reitre : la douve, le pont-levis, la cour, et le donjon de quatre etages.
-fn chateau(g: u32) -> Rc<Maquette> {
+pub(crate) fn chateau(g: u32) -> Rc<Maquette> {
     let (l, n, y0) = (35, 41, CHATEAU_Y);
     let mut q = Maquette::new(l, 36, n);
     q.creux = y0;
@@ -556,7 +556,7 @@ pub fn grande_horloge(v: &Village) -> ([i32; 3], ([i32; 3], [i32; 3])) {
 
 /// La manufacture arretee : trois etages d'etablis sous de hautes fenetres, le clocheton, et la chambre forte derriere
 /// sa grille, que la grande horloge commande.
-fn manufacture(g: u32) -> Rc<Maquette> {
+pub(crate) fn manufacture(g: u32) -> Rc<Maquette> {
     let (l, n) = (33, 19);
     let mut q = Maquette::new(l, 34, n);
     q.toit = TUILE_PLATE;
@@ -639,7 +639,7 @@ fn manufacture(g: u32) -> Rc<Maquette> {
 
 /// Le Grand Hotel ferme : cinq etages sous la neige, un ascenseur, une salle de bal gelee ; la suite du dernier etage
 /// n'a jamais rendu sa clef.
-fn hotel(g: u32) -> Rc<Maquette> {
+pub(crate) fn hotel(g: u32) -> Rc<Maquette> {
     let (l, n, mi) = (37, 21, 18);
     let mut q = Maquette::new(l, 40, n);
     q.toit = TOIT_ARDOISE_NOIRE;
@@ -881,7 +881,7 @@ fn coeur(g: u32) -> Rc<Maquette> {
 const NID: [i32; 3] = [14, 1, 13];
 
 /// L'antre du dragon du Pilate : un cirque de rochers ouvert sur le ciel, un surplomb au fond, des os et de l'or.
-fn antre_bati(g: u32) -> Rc<Maquette> {
+pub(crate) fn antre_bati(g: u32) -> Rc<Maquette> {
     let n = 29;
     let mut q = Maquette::new(n, 13, n);
     let roche = |x: i32, y: i32, z: i32| match hash(x / 2, y / 2, z / 2, g) % 5 {

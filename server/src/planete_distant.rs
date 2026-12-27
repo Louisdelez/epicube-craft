@@ -165,6 +165,10 @@ impl Source for TerreDistante {
         self.lien.demander(&format!("{}/horizon/{}/{}/{}/{}", self.nom, t.niveau, t.face, t.x, t.z), None).ok()
     }
 
+    fn bourg(&self, i: usize) -> Option<shared::planete::bourgs::Resume> {
+        self.lire(&format!("bourg/{i}"), |b| bincode::deserialize(&shared::cube::desserrer(b, 1 << 20)?).ok())
+    }
+
     fn naissance(&self, n: u64) -> (f64, f64) {
         self.lire(&format!("naissance/{n}"), |b| {
             let (a, b) = std::str::from_utf8(b).ok()?.split_once(' ')?;

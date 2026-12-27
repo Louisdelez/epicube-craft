@@ -54,9 +54,10 @@ pub fn mene(b: B) -> Option<Terre> {
     NATIONS.iter().find(|n| n.voile == b).map(|n| n.terre)
 }
 
-/// Un portail peut-il se dresser dans ce monde ? Dans les pays et sur la Terre ; ni a Yomi, ni a Takamagahara.
+/// Un portail peut-il se dresser dans ce monde ? Dans les pays ; ni a Yomi, ni a Takamagahara, ni sur la vraie Terre, ou
+/// rien de magique n'existe.
 pub fn relie(d: Terre) -> bool {
-    voile_vers(d).is_some()
+    crate::terre::nation(d).is_some()
 }
 
 /// Le voile qui mene a ce monde.
@@ -77,7 +78,7 @@ pub fn couleurs(d: Terre) -> Option<[u32; 3]> {
 
 /// Tous les mondes que relient les portails.
 pub fn mondes() -> impl Iterator<Item = Terre> {
-    NATIONS.iter().map(|n| n.terre).chain([GLOBE])
+    NATIONS.iter().map(|n| n.terre)
 }
 
 /// Autour du foyer d'un pays, son monde se pose sur la Terre a la meme echelle, par carres de cette taille : deux
@@ -155,7 +156,7 @@ mod tests {
         let mut vus = std::collections::BTreeSet::new();
         for (terre, voile, sceau) in NATIONS.iter().map(|n| (n.terre, n.voile, n.sceau)).chain([(GLOBE, VOILE_TERRE, SCEAU_TERRE)]) {
             assert_eq!((mene(voile), ouvre(sceau), voile_vers(terre)), (Some(terre), Some(terre), Some(voile)));
-            assert!(relie(terre) && couleurs(terre).is_some() && mondes().any(|d| d == terre));
+            assert!(relie(terre) == (terre != GLOBE) && couleurs(terre).is_some() && mondes().any(|d| d == terre) == (terre != GLOBE));
             assert!(vus.insert(voile) && vus.insert(sceau), "un voile et un sceau a lui");
             // Le voile se traverse, luit, ne se mine pas, ne se pousse pas et ne se tient pas.
             let p = crate::props::props(voile).expect("sa fiche");
@@ -198,7 +199,8 @@ mod tests {
         assert_eq!(g([r, a, r, a, b, a, r, a, r]), Some((SCEAU_JAPON, 1)));
         let s = it::STRING;
         assert_eq!(g([s, a, s, a, b, a, s, a, s]), Some((SCEAU_SUISSE, 1)));
+        // Aucun portail ne mene a la Terre : son sceau ne se fabrique plus.
         let t = crate::blocks::DIRT as Id;
-        assert_eq!(g([t, a, t, a, b, a, t, a, t]), Some((SCEAU_TERRE, 1)));
+        assert_eq!(g([t, a, t, a, b, a, t, a, t]), None);
     }
 }

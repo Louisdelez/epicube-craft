@@ -57,7 +57,7 @@ impl Server {
     // ------------------------------------------------------------------------------------------- le jour de fete
 
     pub(crate) fn fete_du_bourg(&mut self, v: &Village) {
-        let (cle, jour, voulue) = (cle(self.dim, v), self.day, self.fete(self.day));
+        let (cle, jour, voulue) = (cle(self.dim, v), self.jour_ici(), self.fete(self.jour_ici()));
         let place = Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5);
         if let Some(p) = self.vie.fetes.get(&cle).filter(|p| voulue.is_none() || p.jour != jour).cloned() {
             self.vie.fetes.remove(&cle);
@@ -89,7 +89,7 @@ impl Server {
             let mut la = None;
             for (dx, dz) in AUTOUR {
                 let (x, z) = (v.site[0] + m.a[0] + dx, v.site[2] + m.a[1] + dz);
-                self.world.ensure((x >> 4, z >> 4));
+                self.ouvrir_autour([x, v.site[1], z]);
                 let vide = |y: i32| self.world.get([x, y, z]).is_some_and(|(b, _)| b == AIR || items::replaceable(b) && b != blocks::WATER);
                 la = (-3..=4).map(|d| v.site[1] + d).find(|y| self.porte([x, *y, z]) && vide(*y + 1) && vide(*y + 2)).map(|y| (x, y, z));
                 if la.is_some() {
@@ -123,7 +123,7 @@ impl Server {
 
     /// Le mot d'accueil et le cadeau du jour, une fois par joueur et par fete.
     fn accueillir(&mut self, f: &Fete, place: Vec3) {
-        let jour = self.day;
+        let jour = self.jour_ici();
         for (id, p) in self.presents() {
             if p.distance(place) > 24.0 {
                 continue;
@@ -166,12 +166,12 @@ impl Server {
 
     /// La fete de ce jour-la dans ce pays.
     pub(crate) fn fete(&self, jour: u64) -> Option<&'static Fete> {
-        shared::fetes::fete(self.dim, jour)
+        shared::fetes::fete(self.pays_ici(), jour)
     }
 
     /// Est-ce la nuit d'Halloween, ici ?
     pub(crate) fn halloween(&self) -> bool {
-        self.fete(self.day).is_some_and(|f| f.jeu == Jeu::Masques) && (0.5..0.97).contains(&self.time)
+        self.fete(self.jour_ici()).is_some_and(|f| f.jeu == Jeu::Masques) && (0.5..0.97).contains(&self.heure_ici())
     }
 
     /// Cette nuit-la, les monstres se coiffent d'une courge.
@@ -186,11 +186,11 @@ impl Server {
 
     /// « Des bonbons ou un sort ! » : un habitant, une fois par fete, en donne a chaque joueur qui vient le voir.
     pub(crate) fn quemander(&mut self, id: u32, mob: u32) -> bool {
-        if !self.halloween() || !self.ambiances.iter().any(|a| self.mobs.iter().any(|m| m.id == mob && m.pos.distance(a.place) <= BOURG)) {
+        if !self.halloween() || !self.ambiances.iter().any(|a| a.dim == self.dim && self.mobs.iter().any(|m| m.id == mob && m.pos.distance(a.place) <= BOURG)) {
             return false;
         }
         let Some(qui) = self.compte_de(id) else { return false };
-        let jour = self.day;
+        let jour = self.jour_ici();
         self.portes.retain(|p| p.2 == jour);
         if self.portes.iter().any(|p| p.0 == qui && p.1 == mob) {
             return false;
@@ -208,11 +208,11 @@ impl Server {
     pub(crate) fn concourir(&mut self, id: u32) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
         let (p, tenu) = (Vec3::from(c.pos), c.held());
-        if self.fete(self.day).is_none_or(|f| f.jeu != Jeu::Foire) {
+        if self.fete(self.jour_ici()).is_none_or(|f| f.jeu != Jeu::Foire) {
             self.info(id, &dit("La coupe attend la prochaine foire du comté.", &[]));
             return true;
         }
-        let Some((cle, place)) = self.ambiances.iter().find(|a| a.place.distance(p) <= BOURG).map(|a| (a.cle.clone(), a.place)) else { return false };
+        let Some((cle, place)) = self.ambiances.iter().find(|a| a.dim == self.dim && a.place.distance(p) <= BOURG).map(|a| (a.cle.clone(), a.place)) else { return false };
         let vache = self.mobs.iter().find(|m| m.leash.to == Some(shared::proto::Tether::Player(id)) && bovin(m.skin) && m.age >= 0.0).map(|m| m.hp / m.max_hp());
         let hasard = self.rng.d();
         // Son rang : de 0 a 100. Une belle bete en pleine sante, une tarte sortie du four valent mieux.
@@ -228,13 +228,13 @@ impl Server {
         };
         let Some(qui) = self.compte_de(id) else { return true };
         let ticket = format!("{qui} foire {genre}");
-        if self.vie.cadeaux.get(&ticket) == Some(&self.day) {
+        if self.vie.cadeaux.get(&ticket) == Some(&self.jour_ici()) {
             self.info(id, &dit("Vous avez déjà concouru : un essai par foire.", &[]));
             return true;
         }
-        self.vie.cadeaux.insert(ticket, self.day);
+        self.vie.cadeaux.insert(ticket, self.jour_ici());
         // Trois voisins concourent aussi ; ce sont toujours les memes ce jour-la.
-        let rival = (0..3).map(|k| shared::util::hash(k, genre, self.day as i32, place.x as i32 as u32) % 80).max().unwrap_or(0) as f64;
+        let rival = (0..3).map(|k| shared::util::hash(k, genre, self.jour_ici() as i32, place.x as i32 as u32) % 80).max().unwrap_or(0) as f64;
         let nom = self.clients.get(&id).map(|c| c.name.clone()).unwrap_or_default();
         let _ = cle;
         if note > rival {
@@ -250,13 +250,13 @@ impl Server {
 
     /// Le concours de peche de la foire : chaque prise se pese.
     pub(crate) fn peser_la_prise(&mut self, id: u32, prise: &Stack) {
-        if self.fete(self.day).is_none_or(|f| f.jeu != Jeu::Foire) || !matches!(prise.id, ap::POISSON_CHAT | ap::ACHIGAN | items::RAW_FISH | items::RAW_SAKE) {
+        if self.fete(self.jour_ici()).is_none_or(|f| f.jeu != Jeu::Foire) || !matches!(prise.id, ap::POISSON_CHAT | ap::ACHIGAN | items::RAW_FISH | items::RAW_SAKE) {
             return;
         }
         let (Some(c), Some(qui)) = (self.clients.get(&id), self.compte_de(id)) else { return };
         let p = Vec3::from(c.pos);
         let nom = c.name.clone();
-        let Some(cle) = self.ambiances.iter().find(|a| a.place.distance(p) <= BOURG).map(|a| a.cle.clone()) else { return };
+        let Some(cle) = self.ambiances.iter().find(|a| a.dim == self.dim && a.place.distance(p) <= BOURG).map(|a| a.cle.clone()) else { return };
         let grammes = 300 + (self.rng.d().powi(2) * 11_000.0) as u32;
         let kilos = format!("{},{}", grammes / 1000, grammes % 1000 / 100);
         let mieux = self.vie.peches.get(&cle).is_none_or(|m| m.2 < grammes);

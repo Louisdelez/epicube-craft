@@ -233,7 +233,7 @@ impl Server {
     /// Le prix d'une victoire : une fois par jour et par jeu ; a la fete des bergers, la coupe en plus.
     fn gagner_au_jeu(&mut self, id: u32, jeu: &str) {
         let Some(qui) = self.compte_de(id) else { return };
-        let (ticket, jour) = (format!("{qui} jeu {jeu}"), self.day);
+        let (ticket, jour) = (format!("{qui} jeu {jeu}"), self.jour_ici());
         if let Some(p) = self.clients.get(&id).map(|c| c.pos) {
             self.sound([p[0] as i32, p[1] as i32, p[2] as i32], shared::proto::sound::NOTE + shared::fetes::CUIVRE, 17);
         }

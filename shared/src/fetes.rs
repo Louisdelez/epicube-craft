@@ -66,6 +66,8 @@ pub struct Conte {
 pub struct Parler {
     /// Le salut de l'habitant `g` a cette heure du jour : le mot, et ce qu'il veut dire.
     pub salut: fn(crate::gen::Seed, i32, i32, f64, u32) -> (&'static str, &'static str),
+    /// La meme chose dans un vrai lieu de la Terre.
+    pub salut_au: fn(&crate::planete::lieux::Lieu, f64, u32) -> (&'static str, &'static str),
     pub village: fn(crate::gen::Seed, &crate::villages::Village) -> String,
     pub enseigne: fn(crate::gen::Seed, i32, i32, &'static str) -> &'static str,
 }

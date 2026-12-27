@@ -3,14 +3,13 @@
 use shared::planete::nations::{simplifier, Nations, FIN};
 use std::sync::OnceLock;
 
-const FICHIER: &[u8] = include_bytes!("../carte/pays.bin");
 /// De combien de metres les traces de chaque niveau s'ecartent de la vraie frontiere.
 const NIVEAUX: [f64; 5] = [0.0, 100.0, 800.0, 5_000.0, 25_000.0];
 /// Les points d'un morceau : ce qui se garde ou s'ecarte d'un coup.
 const MORCEAU: usize = 48;
 
 pub struct Pays {
-    pub nations: Nations,
+    pub nations: &'static Nations,
     niveaux: Vec<Vec<Morceau>>,
 }
 
@@ -24,8 +23,7 @@ pub struct Morceau {
 }
 
 fn charger() -> Option<Pays> {
-    let brut = miniz_oxide::inflate::decompress_to_vec(FICHIER).ok()?;
-    let nations = Nations::lire(&brut)?;
+    let nations = shared::planete::pays::frontieres()?;
     let niveaux = NIVEAUX
         .iter()
         .map(|&d| {

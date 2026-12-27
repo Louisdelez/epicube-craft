@@ -62,22 +62,25 @@ pub(crate) struct Semis {
     pub voie: fn(Seed, [i32; 4]) -> bool,
 }
 
-type Cle = (u32, Seed, i32, i32);
-thread_local! {
-    static VUS: RefCell<HashMap<Cle, Option<Rc<Village>>>> = RefCell::default();
+/// Un sol ou poser un petit lieu : celui d'un pays, ou celui de la Terre.
+pub(crate) struct Site<'a> {
+    pub mer: i32,
+    pub torrents: bool,
+    pub col: &'a dyn Fn(i32, i32) -> Terrain,
+    pub chemin: &'a dyn Fn(i32, i32) -> f64,
+    pub marge: &'a dyn Fn(i32, i32) -> i32,
 }
 
-impl Semis {
+impl Site<'_> {
     /// Les cinq hauteurs d'un rectangle : le milieu, les quatre coins.
-    fn assise(&self, seed: Seed, r: [i32; 4]) -> [Terrain; 5] {
-        let c = |x: i32, z: i32| (self.terrain)(seed, x, z);
+    fn assise(&self, r: [i32; 4]) -> [Terrain; 5] {
+        let c = self.col;
         [c((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), c(r[0], r[1]), c(r[2], r[1]), c(r[0], r[3]), c(r[2], r[3])]
     }
 
     /// Pose le lieu `h` autour de (x, z), s'il s'y trouve bien.
-    fn poser(&self, seed: Seed, h: &'static Halte, x: i32, z: i32, g: u32) -> Option<Village> {
-        let mer = seed.sea();
-        let col = |x: i32, z: i32| (self.terrain)(seed, x, z);
+    pub(crate) fn poser(&self, h: &'static Halte, x: i32, z: i32, g: u32) -> Option<Village> {
+        let (mer, col) = (self.mer, self.col);
         let mut ici = [x, z];
         let mut tour = (g >> 5 & 3) as u8;
         let mut long = 0;
@@ -120,8 +123,8 @@ impl Semis {
             }
             Pose::Chemin => {
                 // Le chemin a moins de 120 blocs : on se pose juste a cote.
-                let pres = (-30..=30i32).map(|k| x + k * 4).min_by(|a, b| (self.chemin)(seed, *a, z).total_cmp(&(self.chemin)(seed, *b, z)))?;
-                if (self.chemin)(seed, pres, z) > 8.0 {
+                let pres = (-30..=30i32).map(|k| x + k * 4).min_by(|a, b| (self.chemin)(*a, z).total_cmp(&(self.chemin)(*b, z)))?;
+                if (self.chemin)(pres, z) > 8.0 {
                     return None;
                 }
                 ici = [pres + if g >> 7 & 1 == 0 { 15 } else { -15 }, z];
@@ -157,14 +160,14 @@ impl Semis {
         let (l, p) = if tour % 2 == 0 { (q.dim[0], q.dim[2]) } else { (q.dim[2], q.dim[0]) };
         let c = [ici[0] - l / 2, ici[1] - p / 2];
         let r = [c[0], c[1], c[0] + l - 1, c[1] + p - 1];
-        let sols = self.assise(seed, r);
+        let sols = self.assise(r);
         let y = match h.pose {
             Pose::Pont => eau?,
             Pose::Large => mer,
             Pose::Fond => sols.iter().map(|c| c.h).min()?.max(3),
             _ => {
                 let (bas, haut) = (sols.iter().map(|c| c.h).min()?, sols.iter().map(|c| c.h).max()?);
-                let marge = (self.marge)((self.contree)(seed, ici[0], ici[1])) + if h.pose == Pose::Rive { 3 } else { 0 };
+                let marge = (self.marge)(ici[0], ici[1]) + if h.pose == Pose::Rive { 3 } else { 0 };
                 if haut - bas > marge || sols[0].h <= mer + 1 || h.pose != Pose::Rive && (bas <= mer || sols.iter().any(|c| c.riviere)) {
                     return None;
                 }
@@ -181,6 +184,19 @@ impl Semis {
         let epouse = matches!(h.pose, Pose::Sol | Pose::Rive | Pose::Chemin) && q.creux == 0;
         let bati = Bati { pose, gabarit: Template { lo: [0; 3], hi, conns: &[], rigid: true, beard: epouse }, maquette: q };
         Some(Village { sorte: &h.sorte, site: [ici[0], y, ici[1]], batis: vec![bati], rues: vec![], lampes: vec![] })
+    }
+}
+
+type Cle = (u32, Seed, i32, i32);
+thread_local! {
+    static VUS: RefCell<HashMap<Cle, Option<Rc<Village>>>> = RefCell::default();
+}
+
+impl Semis {
+    /// Pose le lieu `h` autour de (x, z), s'il s'y trouve bien.
+    fn poser(&self, seed: Seed, h: &'static Halte, x: i32, z: i32, g: u32) -> Option<Village> {
+        let site = Site { mer: seed.sea(), torrents: self.torrents, col: &|x, z| (self.terrain)(seed, x, z), chemin: &|x, z| (self.chemin)(seed, x, z), marge: &|x, z| (self.marge)((self.contree)(seed, x, z)) };
+        site.poser(h, x, z, g)
     }
 
     fn de_la_case(&self, seed: Seed, gx: i32, gz: i32) -> Option<Rc<Village>> {

@@ -7,3 +7,5 @@ pub mod grille;
 pub mod horizon;
 #[path = "../../../../shared/src/planete/nations.rs"]
 pub mod nations;
+#[path = "../../../../shared/src/planete/lieux.rs"]
+pub mod lieux;

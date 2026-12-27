@@ -177,6 +177,8 @@ pub struct Nation {
     pub ferme: Option<&'static crate::ferme::Ferme>,
     /// Ou il est sur la vraie Terre (lot S7 du plan de la Terre) : la latitude et la longitude ou mene son portail.
     pub foyer: (f64, f64),
+    /// Son nom sur les vraies frontieres (`planete::nations`).
+    pub frontiere: &'static str,
 }
 
 impl Nation {
@@ -224,6 +226,7 @@ pub const VIERGE: Nation = Nation {
     pont: None,
     ferme: None,
     foyer: (0.0, 0.0),
+    frontiere: "",
 };
 
 /// Les pays du jeu.
@@ -239,6 +242,7 @@ pub static NATIONS: &[Nation] = &[
         pret: true,
         // Fujiyoshida, au pied du mont Fuji.
         foyer: (35.4600, 138.8000),
+        frontiere: "Japon",
         // Le pays d'origine porte aussi les betes du reste du monde, qu'on ne croise que sur la Terre.
         betes: &[(crate::planete::faune::DEBUT, crate::planete::faune::BETES)],
         ..VIERGE
@@ -258,7 +262,7 @@ pub fn sol(d: Terre) -> Option<&'static Sol> {
     match d {
         JAPON => None,
         PLANETE => Some(&crate::planete::mini::SOL),
-        GLOBE => Some(&crate::planete::source::SOL),
+        GLOBE | ASTRAL => Some(&crate::planete::source::SOL),
         _ => nation(d)?.sol.as_ref(),
     }
 }
@@ -269,10 +273,16 @@ pub fn planete(d: Terre) -> bool {
     d == PLANETE
 }
 
-/// Ce monde est-il la Terre a 1:1 ?
+/// Ce monde a-t-il la forme de la Terre a 1:1 ? La Terre, et son double, l'Astral.
 #[inline]
 pub fn globe(d: Terre) -> bool {
-    d == GLOBE
+    d == GLOBE || d == ASTRAL
+}
+
+/// Rien ne s'y pose ni ne s'y casse : l'Astral montre la Terre telle qu'elle est.
+#[inline]
+pub fn fige(d: Terre) -> bool {
+    d == ASTRAL
 }
 
 /// L'altitude sous laquelle c'est le vide, a `marge` blocs sous le fond du monde. La Terre n'a pas de vide : sous la mer il y a
@@ -297,7 +307,7 @@ pub fn hauteurs(d: Terre, plafond: f64) -> std::ops::RangeInclusive<f64> {
 /// Jusqu'ou va ce monde en X et en Z, depuis zero. Les six faces de la Terre et ses dix couches sont cote a
 /// cote : elle va plus loin.
 pub fn bord(d: Terre) -> f64 {
-    if d == GLOBE {
+    if globe(d) {
         crate::planete::globe::PAS as f64 * 10.0
     } else {
         crate::WORLD_BORDER
@@ -309,7 +319,7 @@ pub fn bord(d: Terre) -> f64 {
 /// de l'etape 2 (`CUBIQUE_PLANETE`).
 #[inline]
 pub fn cubique(d: Terre) -> bool {
-    (d == PLANETE && CUBIQUE_PLANETE) || d == GLOBE
+    (d == PLANETE && CUBIQUE_PLANETE) || globe(d)
 }
 
 /// La mini-planete charge-t-elle ses cubes un par un ?
@@ -323,7 +333,7 @@ pub fn bornes(d: Terre) -> Option<(i32, i32)> {
 /// Le pays dont ce monde a le ciel : son heure et sa meteo. Chaque pays a les siennes ; Yomi, Takamagahara et les
 /// mondes des mods suivent le Japon.
 pub fn ciel(d: Terre) -> Terre {
-    if d == GLOBE {
+    if globe(d) {
         return GLOBE;
     }
     nation(d).map_or(JAPON, |n| n.terre)
@@ -335,7 +345,7 @@ pub const AVANCE_GREENWICH: f64 = 1.0 - 138.8 / 360.0;
 
 /// L'avance de ce monde sur l'heure du Japon, en jours.
 pub fn decalage(d: Terre) -> f64 {
-    if d == GLOBE {
+    if globe(d) {
         return AVANCE_GREENWICH;
     }
     nation(d).map_or(0.0, |n| n.decalage)
@@ -357,6 +367,9 @@ pub const PAYS_DEPART: &str = "pays_depart";
 pub const MOT_GLOBE: &str = "terre";
 /// Le fichier d'une partie ou chacun choisit sur la carte du monde ou il nait (lot J4) ; sans lui, au hasard.
 pub const NAISSANCE_CHOISIE: &str = "naissance_choisie";
+/// Ce que dit ce fichier : la carte du monde, un village au hasard, ou le mot d'un pays (un village de ce pays).
+pub const NAITRE_CARTE: &str = "carte";
+pub const NAITRE_VILLAGE: &str = "village";
 
 /// Le mot de ce monde de depart.
 pub fn mot_depart(d: Terre) -> Option<&'static str> {
@@ -419,6 +432,8 @@ pub fn fiche(d: Terre) -> Fiche {
         PLANETE => Fiche { meteo: false, ..SURFACE },
         // La Terre a le temps de chaque lieu (`planete::climat`).
         GLOBE => SURFACE,
+        // Ni pluie, ni sommeil dans l'Astral.
+        ASTRAL => Fiche { meteo: false, lits: false, ..SURFACE },
         _ if nation(d).is_some() => SURFACE,
         _ => crate::mods::with_terre(d, TerreDef::fiche).unwrap_or(SURFACE),
     }
@@ -467,7 +482,7 @@ pub fn echelle(d: Terre) -> i32 {
 
 /// Ce monde existe-t-il dans la partie ?
 pub fn existe(d: Terre) -> bool {
-    d <= TAKAMA || d == PLANETE || d == GLOBE || nation(d).is_some() || crate::mods::with_terre(d, |_| ()).is_some()
+    d <= TAKAMA || d == PLANETE || globe(d) || nation(d).is_some() || crate::mods::with_terre(d, |_| ()).is_some()
 }
 
 /// Les mondes de la partie : ceux du Japon, les autres pays, puis ceux des mods.
@@ -482,6 +497,7 @@ pub fn nom(d: Terre) -> String {
         TAKAMA => "Takamagahara".into(),
         PLANETE => "Mini-planète".into(),
         GLOBE => "Terre".into(),
+        ASTRAL => "Astral".into(),
         _ => match nation(d) {
             Some(n) => n.nom.into(),
             None => crate::mods::with_terre(d, |t| t.name.clone()).unwrap_or_else(|| "ce monde".into()),
@@ -496,6 +512,7 @@ pub fn nom_long(d: Terre) -> String {
         TAKAMA => "Takamagahara, la plaine céleste".into(),
         PLANETE => "la mini-planète".into(),
         GLOBE => "la Terre".into(),
+        ASTRAL => "l'Astral, le monde des légendes".into(),
         _ => nation(d).map_or_else(|| nom(d), |n| n.avec_article.into()),
     }
 }
@@ -508,6 +525,7 @@ pub fn mot(d: Terre) -> String {
         TAKAMA => "takama".into(),
         PLANETE => "planete".into(),
         GLOBE => "terre".into(),
+        ASTRAL => "astral".into(),
         _ => match nation(d) {
             Some(n) => n.mot.into(),
             None => crate::mods::with_terre(d, |t| t.key.clone()).unwrap_or_else(|| d.to_string()),
@@ -523,6 +541,7 @@ pub fn du_mot(mot: &str) -> Option<Terre> {
         "takama" | "takamagahara" | "the_end" => Some(TAKAMA),
         "planete" | "miniplanete" | "mini-planete" => Some(PLANETE),
         "terre" | "earth" => Some(GLOBE),
+        "astral" => Some(ASTRAL),
         _ => depart(mot).or_else(|| crate::mods::content().terres.iter().find(|t| t.key == mot).map(|t| t.id)),
     }
 }
@@ -585,7 +604,7 @@ mod tests {
         assert_eq!((graine(base, JAPON), usa.terre), (base, USA));
         assert!(usa.n != base.n && usa.full != base.full);
         assert_eq!([JAPON, YOMI, TAKAMA, USA, SUISSE, 1000].map(ciel), [JAPON, JAPON, JAPON, USA, SUISSE, JAPON]);
-        assert!(!existe(ASTRAL) && !existe(1000) && sel(1000) != 0 && sel(1000) != sel(1001));
+        assert!(existe(ASTRAL) && fige(ASTRAL) && !fige(GLOBE) && !existe(1000) && sel(1000) != 0 && sel(1000) != sel(1001));
     }
 
     /// L'empreinte d'un tirage de chunks (les seize octets de tete de leur SHA-256).

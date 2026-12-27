@@ -17,7 +17,7 @@ const N: usize = 32;
 pub fn pixels(tile: Tile) -> Option<Vec<u8>> {
     let art = if tile == pt::TUILE_PASSAGE {
         passage()
-    } else if let Some(n) = pt::mondes().find(|d| pt::voile_vers(*d).and_then(pt::tile) == Some(tile)) {
+    } else if let Some(n) = pt::mondes().chain([shared::terre::GLOBE]).find(|d| pt::voile_vers(*d).and_then(pt::tile) == Some(tile)) {
         voile(n)
     } else if let Some(n) = (pt::SCEAU_JAPON..pt::ITEMS_END).find(|s| pt::icon(*s) == Some(tile)).and_then(pt::ouvre) {
         sceau(n)

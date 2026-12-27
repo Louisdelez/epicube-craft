@@ -380,6 +380,7 @@ const SOURCES: &str = include_str!("../carte/sources.json");
 const SOURCES_DES_PAYS: &str = include_str!("../carte/sources-pays.json");
 /// Celles des arbres, des plantes, des animaux et des gisements.
 const SOURCES_DES_RICHESSES: &str = include_str!("../carte/sources-richesses.json");
+const SOURCES_DES_LIEUX: &str = include_str!("../carte/sources-lieux.json");
 
 struct Source {
     nom: String,
@@ -389,7 +390,7 @@ struct Source {
 }
 
 fn sources() -> Vec<Source> {
-    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
+    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES, SOURCES_DES_LIEUX].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
     let mot = |s: &serde_json::Value, k: &str| s[k].as_str().unwrap_or_default().to_string();
     v.iter().map(|s| Source { nom: mot(s, "nom"), version: mot(s, "version"), licence: mot(s, "licence"), credit: mot(s, "credit") }).collect()
 }

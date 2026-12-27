@@ -11,6 +11,7 @@ use crate::apport::*;
 use crate::blocks::*;
 use crate::gen::Seed;
 use crate::haichi::{potential, Placed, Set, Spread, Template};
+use crate::haltes::Terrain;
 use crate::hinagata::transform;
 use crate::ishi::{self, *};
 use crate::mobs::Espece;
@@ -80,15 +81,25 @@ fn poser(seed: Seed, d: &'static Donjon, x: i32, z: i32, g: u32) -> Option<Villa
     let q = (d.batir)(g);
     // Sous terre, il faut une colline du bon cote : on essaie les quatre sens.
     let n = if d.pose == Pose::Sous { 4 } else { 1 };
-    (0..n).find_map(|k| tourne(seed, d, x, z, g, &q, ((g >> 5) + k & 3) as u8))
+    let col = |x: i32, z: i32| {
+        let c = super::relief::colonne(seed, x, z);
+        Terrain { h: c.h, eau: c.eau, riviere: c.riviere }
+    };
+    (0..n).find_map(|k| tourne(mer, &col, d, x, z, g, &q, ((g >> 5) + k & 3) as u8))
+}
+
+/// La mine d'or sur un autre sol que celui de ce pays (la Terre) : sous une colline, dans un des quatre sens.
+pub(crate) fn mine_sur(mer: i32, col: &dyn Fn(i32, i32) -> Terrain, x: i32, z: i32, g: u32) -> Option<Village> {
+    let d = &DONJONS[1];
+    let q = (d.batir)(g);
+    (0..4).find_map(|k| tourne(mer, col, d, x, z, g, &q, ((g >> 5) + k & 3) as u8))
 }
 
 /// Les colonnes au-dessus de la salle du marteau, qui monte jusqu'a fleur de sol : la colline doit la couvrir.
 const VOUTE: [[i32; 2]; 9] = [[1, 58], [15, 58], [29, 58], [1, 70], [15, 70], [29, 70], [1, 83], [15, 83], [29, 83]];
 
-fn tourne(seed: Seed, d: &'static Donjon, x: i32, z: i32, g: u32, q: &Rc<Maquette>, tour: u8) -> Option<Village> {
-    let mer = seed.sea();
-    let col = |x: i32, z: i32| super::relief::colonne(seed, x, z);
+#[allow(clippy::too_many_arguments)]
+fn tourne(mer: i32, col: &dyn Fn(i32, i32) -> Terrain, d: &'static Donjon, x: i32, z: i32, g: u32, q: &Rc<Maquette>, tour: u8) -> Option<Village> {
     let (l, p) = if tour % 2 == 0 { (q.dim[0], q.dim[2]) } else { (q.dim[2], q.dim[0]) };
     let r = [x - l / 2, z - p / 2, x - l / 2 + l - 1, z - p / 2 + p - 1];
     let sols: Vec<_> = (0..=4).flat_map(|a| (0..=4).map(move |b| (a, b))).map(|(a, b)| col(r[0] + (l - 1) * a / 4, r[1] + (p - 1) * b / 4)).collect();

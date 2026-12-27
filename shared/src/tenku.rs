@@ -132,7 +132,7 @@ impl Plan {
 
 const DIRS: [[i32; 2]; 4] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
-fn plan(seed: Seed, origin: [i32; 3]) -> City {
+pub(crate) fn plan(seed: Seed, origin: [i32; 3]) -> City {
     let mut p = Plan { city: City { origin, ..Default::default() }, rng: Rng::new((hash(origin[0], origin[1], origin[2], seed.wrapping_add(741)) as u64) << 8 | 3), towers: Vec::new(), fat: 0 };
     // Le socle : une dalle de briques celestes sous la premiere tour, qui descend jusqu'a la pierre.
     for dz in -5..=5 {

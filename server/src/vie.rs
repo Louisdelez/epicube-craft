@@ -40,6 +40,10 @@ pub(crate) struct Vie {
     pub ponts: BTreeMap<String, [i32; 3]>,
     /// Combien de gens sont descendus de chaque alpage pour l'hiver (G4).
     pub estives: BTreeMap<String, u8>,
+    /// Les vrais lieux de la Terre deja peuples (voir `bourgs`).
+    pub peuples: BTreeSet<String>,
+    /// Ce que chacun a de magique, pendant qu'il est sur la Terre (voir `reel`).
+    pub besaces: BTreeMap<String, Vec<Stack>>,
     /// Le decor des fetes ; les cadeaux deja recus (qui, le jour) ; la plus belle prise de la foire (H14).
     pub fetes: BTreeMap<String, Pose>,
     pub cadeaux: BTreeMap<String, u64>,
@@ -64,6 +68,8 @@ pub(crate) struct Vie {
     pub malles: BTreeMap<u64, Vec<Slot>>,
     /// Le lieu ou chacun est ne sur la Terre a 1:1 (J4) : il y renait sans futon.
     pub berceaux: BTreeMap<String, [f64; 2]>,
+    /// La ou chacun a quitte la Terre.
+    pub adieux: BTreeMap<String, [f64; 3]>,
     /// Le tick ou la diligence de chaque col est venue devant quelqu'un (G9).
     #[serde(skip)]
     pub diligences: BTreeMap<i32, u64>,

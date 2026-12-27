@@ -20,6 +20,8 @@ pub trait Source: Send + Sync {
     fn milieux(&self, cx: i32, cz: i32) -> [u8; 16];
     /// Une tuile de l'horizon, emballee pour le voyage (voir `horizon`).
     fn horizon(&self, t: Tuile) -> Option<Vec<u8>>;
+    /// Ce qui est bati au lieu numero `i` (voir `lieux::table`), s'il a trouve son terrain.
+    fn bourg(&self, i: usize) -> Option<super::bourgs::Resume>;
     /// Un endroit ou naitre : une terre ferme, basse et temperee ; toujours le meme pour un meme nombre.
     fn naissance(&self, n: u64) -> (f64, f64);
 }

@@ -90,6 +90,13 @@ pub fn recettes(v: &mut Vec<Recipe>) {
         add(v, &["X"], &[('X', r.entier as Id)], objet, 9);
     }
     add_any(v, &[PHOSPHATE, POTASSE], crate::items::FERTILIZER, 6);
+    // Ce que seuls les etres inventes donnaient, fait comme en vrai : la laine se file, la poudre noire est de soufre, de
+    // charbon et de salpetre, la poudre des signaux de cuivre et de charbon, l'ampoule de verre et de cuivre.
+    use crate::items as it;
+    add(v, &["W"], &[('W', crate::blocks::WOOL as Id)], it::STRING, 4);
+    add_any(v, &[it::IO, crate::craft::ANY_COAL, POTASSE], it::SPORE, 4);
+    add_any(v, &[it::COPPER_INGOT, crate::craft::ANY_COAL], it::VOLT_DUST, 6);
+    add(v, &["G", "C", "V"], &[('G', crate::blocks::GLASS as Id), ('C', it::COPPER_INGOT), ('V', it::VOLT_DUST)], crate::blocks::LAMP as Id, 2);
 }
 
 #[cfg(test)]
@@ -106,6 +113,17 @@ mod tests {
         for id in blocs().chain(objets()).filter(|id| d_ici(*id) && !plante_de(*id)) {
             assert!(trouve(id), "{} est introuvable", crate::items::name(id));
         }
+        // Sans les monstres, l'arc, la poudre et les signaux se font quand meme.
+        let fait = |c: &[Id]| {
+            let mut g = [None; 9];
+            c.iter().enumerate().for_each(|(k, id)| g[k * 3] = Some(Stack::new(*id, 1)));
+            crate::craft::result(&g).map(|s| s.id)
+        };
+        use crate::items as it;
+        assert_eq!(fait(&[crate::blocks::WOOL as Id]), Some(it::STRING));
+        assert_eq!(fait(&[it::IO, it::COAL, POTASSE]), Some(it::SPORE));
+        assert_eq!(fait(&[it::COPPER_INGOT, it::CHARCOAL]), Some(it::VOLT_DUST));
+        assert_eq!(fait(&[crate::blocks::GLASS as Id, it::COPPER_INGOT, it::VOLT_DUST]), Some(crate::blocks::LAMP as Id));
         let mut rng = Rng::new(7);
         for x in RICHESSES {
             assert_eq!(crate::usa::mines::rend(x.bloc, 0, &mut rng, 0)[0].id, x.rend, "{}", crate::items::name(x.bloc as Id));

@@ -979,6 +979,10 @@ impl Server {
     }
 
     pub(crate) fn spawn_skin(&mut self, kind: shared::mobs::Espece, skin: u32, pos: Vec3, age: f64, hp: f64) {
+        // Rien d'invente ne nait sur la Terre, par aucun chemin ; rien d'autre ne nait dans l'Astral.
+        if !shared::fictif::permis(self.dim, if shared::betes::fiche(skin).is_some() { skin } else { kind }) {
+            return;
+        }
         // Paisible : aucune creature hostile ne nait (le Ryujin, lui, garde son ciel).
         if self.rules.difficulty == shared::rules::PEACEFUL && mk::hostile(kind) && kind != mk::WYRM {
             return;
@@ -2607,7 +2611,7 @@ impl Server {
             // l'eau et de la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s. Un kabuto les
             // abrite (et s'use de 0 ou 1 cran) ; le bajo abrite le kusare-uma (sunProtectionSlot).
             let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
-            if day && !m.de_pays() && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::TSUKIMONO | mk::SKELETON | mk::YUKI_BUSHI | mk::DORO_BUSHI | mk::KUSARE_UMA) && ile.precip_at(c) != crate::meteo::Precip::Rain && ile.srv.world.get(head).is_none_or(|(b, _)| b != WATER) {
+            if day && !shared::terre::fige(ile.srv.dim) && !m.de_pays() && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::TSUKIMONO | mk::SKELETON | mk::YUKI_BUSHI | mk::DORO_BUSHI | mk::KUSARE_UMA) && ile.precip_at(c) != crate::meteo::Precip::Rain && ile.srv.world.get(head).is_none_or(|(b, _)| b != WATER) {
                 if ile.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && ile.rng.d() * 30.0 < 1.2 {
                     if m.kind == mk::KUSARE_UMA {
                         if montures::armor_tier(&ile.srv.world, m.id) == 0 {
@@ -4701,7 +4705,7 @@ impl Server {
             3 => (false, false),
             _ => (self.game.on(shared::gamerules::BLOCK_EXPLOSION_DROP_DECAY), true),
         };
-        if !breaks {
+        if !breaks || self.world.fige() {
             blown.clear();
         }
         for p in &blown {

@@ -108,13 +108,13 @@ L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne ti
 | 1 | Quel relief nu pour les terres ? | **GEDTM30** (libre, CC BY 4.0). S'il échoue aux points de contrôle, demander un prix à Fathom pour FABDEM+ | C'est le seul relief nu mondial à 30 m utilisable dans un jeu vendu ; FABDEM est meilleur mais non commercial |
 | 2 | Le jeu sera-t-il vendu ? | Faire comme si : seulement des sources utilisables commercialement | Changer de source plus tard obligerait à refaire la recette et à migrer les mondes |
 | 3 | Quelle façon de gonfler le cube en sphère ? | Celle que P1 mesure comme donnant les blocs les plus carrés | C'est un calcul, pas un goût |
-| 4 | La Terre remplace-t-elle les pays ? | Non : un monde à part, dans la même partie | Les pays sont faits et joués ; la Terre est un autre jeu à l'intérieur du jeu |
-| 5 | Comment relier pays et Terre ? | Un portail de chaque pays mène à ce pays sur la Terre (le Japon au Japon, la Suisse en Suisse) ; les bêtes des pays vivent dans leurs vraies régions ; les villages des pays, plus tard seulement | La Terre reste nue comme demandé, et le lien entre les mondes a un sens |
+| 4 | La Terre remplace-t-elle les pays ? | **Oui** (Louis, 27 décembre 2026) : le Japon, les USA et la Suisse sont posés sur la planète, à leur vraie place ; les anciens mondes restent aux parties qui les ont | [Fiche 09](plan-terre/09-pays-et-astral.md) |
+| 5 | Comment relier pays et Terre ? | **Plus de portail** (Louis, 27 décembre 2026) : rien d'inventé sur la Terre ; ce qui n'existe pas en vrai vit dans l'Astral, le même monde vu d'un autre côté (`/astral`) | [Fiche 09](plan-terre/09-pays-et-astral.md) |
 | 6 | Quelle gravité ? | La sensation de saut et de chute d'aujourd'hui à la surface, multipliée par les vraies variations (plus faible en altitude, plus forte au bord du noyau, nulle au centre) | 9,81 m/s² brut rendrait les sauts flottants par rapport au reste du jeu |
 | 7 | Jusqu'où construire en hauteur ? | Jusqu'à 100 km (ligne de Kármán). Au-delà, plus tard, des grilles libres pour les stations et les vaisseaux | À 400 km, des blocs posés sur la grille de la Terre seraient 6 % plus larges |
 | 8 | Quel rythme pour le temps ? | La vraie géométrie (latitude, saisons, jour polaire), au rythme d'aujourd'hui (10 minutes par jour), réglable par le serveur jusqu'au temps réel | Le jour et la nuit gardent le rythme du jeu ; le reste est vrai |
 | 9 | Où naît-on sur la Terre ? | Au hasard sur la terre ferme, dans une région tempérée, loin des pôles et des hautes montagnes ; un réglage pour choisir sur une carte du monde | Comme le pays de départ aujourd'hui : au hasard par défaut |
-| 10 | Que deviennent les champs et les villes ? | La végétation naturelle du climat | Terre nue : rien de l'homme |
+| 10 | Que deviennent les champs et les villes ? | La végétation naturelle du climat, sauf au Japon, aux USA et en Suisse, où les villages du jeu sont posés à la place des vrais (27 décembre 2026) | [Fiche 09](plan-terre/09-pays-et-astral.md) |
 | 11 | Et les lacs de barrage, les carrières ? | Les lacs restent, comme des lacs naturels, et leur mur devient de la roche. Les grandes carrières restent | Le terrain d'avant n'est pas connu ; vider un lac laisserait un trou sans données |
 | 12 | Peut-on utiliser GDAL pour préparer les données ? | **Pas besoin** (22 décembre 2026) : tout se lit en Rust | `netcdf-reader` lit BedMachine, dont les grilles restent dans leur projection |
 | 13 | Que fait la chaleur en profondeur ? | Des dégâts qui commencent vers 5 km sous la surface et augmentent ; un équipement à inventer plus tard pour descendre ; rien en mode créatif | Vrai et jouable : on peut tout de même aller au centre |
@@ -140,3 +140,4 @@ L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne ti
 6. [L'intérieur et le ciel](plan-terre/06-interieur-ciel.md) (lots I et K)
 7. [Le jeu entier sur la planète, et le service](plan-terre/07-jeu-et-service.md) (lots J)
 8. [Les richesses et la vie](plan-terre/08-richesses-et-vie.md) : gisements, plantes et animaux, là où ils sont en vrai
+9. [Les pays sur la Terre, et le monde Astral](plan-terre/09-pays-et-astral.md) : le Japon, les USA et la Suisse à leur vraie place ; tout ce qui est inventé, de l'autre côté

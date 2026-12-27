@@ -11,8 +11,9 @@ use std::collections::BTreeMap;
 /// Les regles qui font le terrain a partir de la recette. Les changer (relief, sols, grottes, arbres) demande de monter ce
 /// numero **et** de garder l'ancien chemin pour les parties qui l'ont encore.
 /// 1 : les arbres et les minerais selon le milieu et la roche (etape 5) ; 2 : les vrais arbres de chaque ecoregion et les
-/// vrais gisements (`docs/plan-terre/08-richesses-et-vie.md`).
-pub(crate) const REGLES: u16 = 2;
+/// vrais gisements (`docs/plan-terre/08-richesses-et-vie.md`) ; 3 : les villes, les villages et les lieux du Japon, des
+/// Etats-Unis et de la Suisse (`docs/plan-terre/09-pays-et-astral.md`).
+pub(crate) const REGLES: u16 = 3;
 /// L'ancien terrain, entier, jusqu'a cette distance d'une colonne changee ; puis la bande ou il passe au nouveau.
 pub(super) const MARGE: f64 = 48.0;
 pub(super) const BANDE: f64 = 64.0;

@@ -258,12 +258,12 @@ impl Server {
             self.info(id, "Aucun portail ne s'ouvre ici : il faut être dans un pays");
             return true;
         }
-        if terre::globe(vers) && !crate::planete::prete() {
-            self.info(id, "La Terre n'est pas là : ses données (la recette) ne sont pas branchées");
+        if terre::globe(vers) {
+            self.info(id, "Aucun portail ne mène à la Terre : /terre vous y emmène");
             return true;
         }
         if vers == self.dim {
-            self.info(id, if terre::globe(vers) { "Vous êtes déjà sur la Terre : il faut le sceau d'un pays" } else { "C'est le sceau du pays où vous êtes : il faut celui d'un autre pays" });
+            self.info(id, "C'est le sceau du pays où vous êtes : il faut celui d'un autre pays");
             return true;
         }
         // L'ouverture, d'ou que l'on touche la pierre : la case visee, ou celle que borde la pierre.
@@ -534,21 +534,13 @@ impl Server {
     /// Prepare l'arrivee pendant que l'on attend dans le voile : les chunks de l'autre cote se lisent ou se generent en
     /// fond.
     pub(crate) fn preparer_passage(&mut self, pos: [f64; 3]) {
-        let Some((b, vers)) = self.dans_un_voile(Vec3::from(pos)) else { return };
+        let Some((b, vers)) = self.dans_un_voile(Vec3::from(pos)).filter(|v| !terre::globe(v.1)) else { return };
         let j = self.portails.jumeau(&b).filter(|j| j.terre == vers);
         let ici = self.dim;
         self.enter(vers);
         if self.dim == vers {
             let (x, z) = j.map_or_else(|| pt::en_face(b.terre, vers, b.o[0], b.o[2]), |j| (j.o[0], j.o[2]));
             let (cx, cz) = (x >> 4, z >> 4);
-            if terre::globe(vers) {
-                self.world.ranger_cubes();
-                let cy = j.map_or_else(|| sol_de(&self.globe_de(&[self.dim]), self.world.graine(), x, z), |j| j.o[1]) >> 4;
-                for k in (-4..=4).flat_map(|x| (-4..=4).flat_map(move |z| (-1..=1).map(move |y| [cx + x, cy + y, cz + z]))) {
-                    self.world.demander_cube(k, shared::fils::Urgence::Proche);
-                }
-                return self.enter(ici);
-            }
             self.world.take_generated();
             for k in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (cx + x, cz + z))) {
                 if !self.world.at_hand(k) {
@@ -608,6 +600,9 @@ impl Server {
     fn passer_objet(&mut self, id: u32) {
         let Some(k) = self.drops.iter().position(|d| d.id == id) else { return };
         let Some((de, vers)) = self.dans_un_voile(self.drops[k].pos) else { return };
+        if terre::globe(vers) {
+            return;
+        }
         let ici = self.dim;
         let Some(a) = self.jumeau(&de, vers) else { return self.enter(ici) };
         self.enter(ici);
@@ -694,6 +689,15 @@ impl Server {
             Voyageur::Vehicule(m) => self.mobs.iter().find(|x| x.id == m).map(|m| m.pos),
         };
         let Some((de, vers)) = ou.and_then(|p| self.dans_un_voile(p)) else { return true };
+        // Un ancien voile de la Terre : rien ne s'y dresse, il n'emporte que des joueurs.
+        if terre::globe(vers) {
+            if let Voyageur::Joueur(p) = v {
+                if let Err(e) = self.aller_sur_terre(p) {
+                    self.info(p, &e);
+                }
+            }
+            return true;
+        }
         let ici = self.dim;
         let Some(a) = self.jumeau(&de, vers) else {
             self.enter(ici);

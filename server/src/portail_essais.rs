@@ -793,77 +793,28 @@ fn les_betes_suisses_passent_les_deux_portails() {
     }
 }
 
-/// Lot S7 du plan de la Terre : le portail d'un pays mene a ce pays sur la Terre, sur son vrai sol, et ramene ; le sceau
-/// d'un autre pays, pose la-bas, mene a cet autre pays. Sans la recette, l'essai ne dit rien.
+/// Aucun portail ne mene a la Terre, ni n'en part : les sceaux n'y font rien.
 #[test]
-fn le_portail_de_la_terre_mene_au_pays_et_ramene() {
-    use shared::planete::{globe, source};
+fn aucun_portail_sur_la_terre() {
     use shared::terre::GLOBE;
-    if !crate::planete::prete() {
-        return;
-    }
     let mut srv = lab();
     let b = ici();
     let _rx = joueur(&mut srv, 1, dedans(&b));
     cadre(&mut srv, &b);
-    assert!(sceau(&mut srv, 1, pt::SCEAU_TERRE, &b));
-    assert_eq!(voiles(&srv, &b), vec![Some(GLOBE); 6]);
-    srv.preparer_passage(dedans(&b));
-    assert_eq!(srv.dim, JAPON);
-    srv.franchir(1);
-    assert_eq!(srv.clients[&1].dim, GLOBE);
-    let j = srv.portails.jumeau(&b).unwrap();
-    srv.enter(GLOBE);
-    assert!(srv.debout(&j, JAPON));
-    // Au Japon de la Terre, pose sur le vrai sol.
-    let (lat, lon) = globe::latlon_de(j.o[0] as f64, j.o[2] as f64);
-    let foyer = terre::nation(JAPON).unwrap().foyer;
-    assert!((lat - foyer.0).abs() < 0.02 && (lon - foyer.1).abs() < 0.02, "{lat} {lon}");
-    let sol = source::source().unwrap().sol(j.case(1, 0, 0)[0], j.case(1, 0, 0)[2]).0;
-    assert!((j.o[1] - sol).abs() <= 1 && sol > 400, "le seuil en {}, le sol en {sol}", j.o[1]);
-    let p = srv.clients[&1].pos;
-    assert!((0..3).all(|k| (p[k] - j.o[k] as f64).abs() < 4.0), "{p:?} pres de {:?}", j.o);
-    // Le retour ramene au meme portail.
-    srv.franchir(1);
-    assert_eq!(srv.clients[&1].dim, JAPON);
-    srv.enter(JAPON);
-    assert!(srv.debout(&b, GLOBE));
-    assert_eq!((srv.portails.len(), srv.portails.jumeau(&j)), (1, Some(b)));
-    // Les paires de la Terre se relisent : ses adresses sont grandes.
-    let mut relues = Paires::default();
-    for l in srv.portails.texte().lines() {
-        assert_eq!(l.split_whitespace().count(), 14);
-        relues.lier(b, j);
+    sceau(&mut srv, 1, pt::SCEAU_TERRE, &b);
+    assert!(voiles(&srv, &b).iter().all(|v| v.is_none()));
+    assert!(!pt::relie(GLOBE) && !pt::relie(terre::ASTRAL) && !pt::mondes().any(terre::globe));
+    if !crate::planete::prete() {
+        return;
     }
-    assert_eq!(relues.texte(), srv.portails.texte());
-    // Sur la Terre, le meme cadre s'ouvre vers les USA, et mene chez eux.
-    srv.franchir(1);
-    srv.enter(GLOBE);
-    assert!(sceau(&mut srv, 1, pt::SCEAU_TERRE, &j), "le sceau de la Terre, sur la Terre, ne fait rien");
-    assert!(srv.debout(&j, JAPON));
-    assert!(sceau(&mut srv, 1, pt::SCEAU_USA, &j));
-    srv.clients.get_mut(&1).unwrap().pos = dedans(&j);
-    srv.franchir(1);
-    assert_eq!(srv.clients[&1].dim, USA);
-    let u = srv.portails.jumeau(&j).unwrap();
-    srv.enter(USA);
-    assert!(srv.debout(&u, GLOBE));
-    srv.enter(JAPON);
-    assert!(voiles(&srv, &b).iter().all(|v| v.is_none()), "l'ancien jumeau s'est eteint");
-    // Des USA vers la Terre : au Grand Canyon, a soixante millions de blocs, bien au-dela de la bordure des pays.
-    srv.enter(USA);
-    srv.eteindre(&u, GLOBE);
-    // Un portail neuf : celui-ci garderait son jumeau.
-    srv.portails = Paires::default();
-    assert!(sceau(&mut srv, 1, pt::SCEAU_TERRE, &u));
-    srv.clients.get_mut(&1).unwrap().pos = dedans(&u);
-    srv.franchir(1);
+    srv.sur_terre(1, 46.02, 7.75, None).unwrap();
     assert_eq!(srv.clients[&1].dim, GLOBE);
-    let c = srv.portails.jumeau(&u).unwrap();
-    let (lat, lon) = globe::latlon_de(c.o[0] as f64, c.o[2] as f64);
-    let foyer = terre::nation(USA).unwrap().foyer;
-    assert!((lat - foyer.0).abs() < 0.2 && (lon - foyer.1).abs() < 0.2, "{lat} {lon}");
-    assert!(c.o[0] as f64 > shared::WORLD_BORDER);
+    let p = srv.clients[&1].pos.map(|v| v.floor() as i32);
+    let g = Bout { terre: GLOBE, o: [p[0], p[1] + 40, p[2]], ..b };
+    srv.world.charger_cube([p[0] >> 4, (p[1] + 40) >> 4, p[2] >> 4]);
+    cadre(&mut srv, &g);
+    sceau(&mut srv, 1, pt::SCEAU_USA, &g);
+    assert!(voiles(&srv, &g).iter().all(|v| v.is_none()));
 }
 
 /// En survie, on vit partout sur la Terre : au-dela de la bordure des pays, et bien plus bas que leur vide.
@@ -923,7 +874,11 @@ fn chaque_region_de_la_terre_se_peuple() {
         }
         let mil = source::milieu_de(p[0], p[2]);
         let mut n: std::collections::BTreeMap<String, usize> = Default::default();
-        for m in srv.mobs.iter().filter(|m| !m.dead) {
+        // Les gens et les betes des villages ne sont pas de ce compte.
+        let t = shared::planete::lieux::table();
+        let etable: HashSet<shared::mobs::Espece> = t.autour(lat, lon, 1500.0).into_iter().filter_map(|(_, i)| source::source().unwrap().bourg(i)).flat_map(|b| b.betes).map(|b| b.1).collect();
+        let sauvage = |e: shared::mobs::Espece| e != shared::mobs::VILLAGER && !shared::betes::habitant(e) && !etable.contains(&e);
+        for m in srv.mobs.iter().filter(|m| !m.dead && sauvage(m.espece())) {
             *n.entry(shared::mobs::label(m.espece())).or_default() += 1;
             assert!(f::vit_ici(m.espece(), lat, lon), "{nom} : {} n'est pas d'ici", shared::mobs::label(m.espece()));
             assert!((m.pos - glam::DVec3::from(srv.clients[&1].pos)).length() < 250.0, "{nom} : les betes de l'autre bout du monde sont parties");

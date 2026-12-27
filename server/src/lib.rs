@@ -12,6 +12,7 @@ mod equilibre;
 mod chrono;
 mod akagane;
 mod arbres;
+mod astral;
 mod banniere;
 mod grille;
 mod reseau;
@@ -108,6 +109,8 @@ pub mod party;
 mod attelage;
 mod horaires;
 mod commune;
+mod bourgs;
+mod reel;
 mod contes;
 mod fetes_alpes;
 mod jeux_alpes;
@@ -1097,6 +1100,8 @@ struct Server {
     save_dir: Option<PathBuf>,
     /// La Terre de cette partie, ouverte au premier usage (voir `planete::editions`).
     terre: std::sync::OnceLock<Option<std::sync::Arc<dyn shared::planete::source::Source>>>,
+    /// La Terre de l'Astral, avec ses lieux inventes (voir `astral`).
+    lieux_astraux: Option<std::sync::Arc<shared::planete::astral::TerreAstrale>>,
     /// Ce que le serveur exige des comptes.
     accounts: accounts::Accounts,
     world: World,
@@ -1151,6 +1156,10 @@ struct Server {
     pub(crate) alpage: suisse_alpage::Alpage,
     /// Ce qui se passe dans les villes d'Amerique pres des joueurs (voir `commune`, `fetes`, `contes`, `jeux`).
     pub(crate) ambiances: Vec<commune::Ambiance>,
+    /// Ou l'on est sur la Terre, et ses vrais lieux (voir `bourgs`) ; vrai pendant ce qui se fait pays par pays.
+    pub(crate) ici: bourgs::Ici,
+    pub(crate) par_groupe: bool,
+    pub(crate) bourgs: bourgs::Bourgs,
     pub(crate) airs: Vec<fetes::EnCours>,
     pub(crate) portes: Vec<(String, u32, u64)>,
     pub(crate) conteurs: HashMap<String, (u32, Vec3)>,
@@ -1458,6 +1467,9 @@ impl Server {
             telesieges: Default::default(),
             alpage: Default::default(),
             ambiances: Vec::new(),
+            ici: Default::default(),
+            par_groupe: false,
+            bourgs: Default::default(),
             airs: Vec::new(),
             portes: Vec::new(),
             conteurs: HashMap::new(),
@@ -1481,6 +1493,7 @@ impl Server {
             rules,
             save_dir,
             terre: Default::default(),
+            lieux_astraux: None,
             accounts,
             world,
             tick: 0,
@@ -3000,7 +3013,7 @@ impl Server {
         }
     }
 
-    fn on_msg_inner(&mut self, id: u32, msg: ClientMsg) {
+    fn on_msg_inner(&mut self, id: u32, mut msg: ClientMsg) {
         // Le ping se mesure aussi depuis la liste des parties, sans etre entre.
         if let ClientMsg::Ping { t } = msg {
             if let Some(c) = self.clients.get(&id) {
@@ -3026,6 +3039,9 @@ impl Server {
         // Avant d'etre admis, un joueur ne peut que se presenter ; apres, il ne se presente plus.
         let greeting = matches!(msg, ClientMsg::Hello { .. } | ClientMsg::Proof { .. } | ClientMsg::ModWant { .. } | ClientMsg::ModsReady);
         if greeting == self.clients.get(&id).is_some_and(|c| c.ready) {
+            return;
+        }
+        if self.verrou(id, &mut msg) {
             return;
         }
         // Un spectateur regarde : rien de ce qui touche au monde ne passe. En aventure, on ne creuse pas.
@@ -3098,6 +3114,9 @@ impl Server {
                 _ => {}
             }
             self.enter(dim);
+            if let Some(p) = self.clients.get(&id).map(|c| Vec3::from(c.pos)) {
+                self.aller_a(p);
+            }
             // Dans le parc d'un pays, les arbres ne se coupent pas (voir `pays::Vivant::parc`).
             if let ClientMsg::Dig { pos } = &msg {
                 if self.coupe_interdite(*pos) {
@@ -4169,8 +4188,10 @@ impl Server {
             Some(r) => r,
             // Premiere visite : le monde se lit sur le disque, ou nait.
             None if shared::terre::existe(dim) && (!shared::terre::globe(dim) || self.terre().is_some()) => {
+                let monde = if shared::terre::fige(dim) { self.monde_astral() } else { Some(World::open(self.world.seed, self.save_dir.clone(), dim)) };
+                let Some(monde) = monde else { return };
                 self.ouverts.insert(dim);
-                Realm::new(World::open(self.world.seed, self.save_dir.clone(), dim))
+                Realm::new(monde)
             }
             None => return,
         };
@@ -4183,6 +4204,7 @@ impl Server {
         std::mem::swap(&mut self.cont_dirty, &mut r.cont_dirty);
         self.parked.insert(self.dim, r);
         let avant = std::mem::replace(&mut self.dim, dim);
+        self.ici = Default::default();
         self.changer_de_ciel(avant);
         self.wake_mobs();
     }
@@ -4207,6 +4229,10 @@ impl Server {
 
     /// Ecrit le monde actif sur le disque.
     fn save_realm(&mut self) {
+        // L'Astral n'a rien a lui : ses blocs sont ceux de la Terre.
+        if shared::terre::fige(self.dim) {
+            return;
+        }
         if shared::terre::ciel(self.dim) == self.dim {
             self.world.time = self.time;
             (self.world.weather, self.world.day) = (self.weather, self.day);
@@ -4223,7 +4249,7 @@ impl Server {
         if self.save_dir.is_none() {
             return;
         }
-        let idle: Vec<Terre> = self.parked.iter().filter(|(d, r)| **d != JAPON && self.empty.get(d).is_some_and(|n| *n >= EMPTY_TICKS) && r.idle()).map(|(d, _)| *d).collect();
+        let idle: Vec<Terre> = self.parked.iter().filter(|(d, r)| **d != JAPON && !(**d == shared::terre::GLOBE && self.astral_ouvert()) && self.empty.get(d).is_some_and(|n| *n >= EMPTY_TICKS) && r.idle()).map(|(d, _)| *d).collect();
         // Une bete est passee d'un monde a l'autre depuis la derniere sauvegarde : les deux mondes s'ecrivent ensemble.
         if self.traverse && !idle.is_empty() {
             self.save_all();
@@ -4235,6 +4261,9 @@ impl Server {
             self.enter(back);
             self.parked.remove(&dim);
             self.empty.remove(&dim);
+            if let Some(t) = self.parked.get_mut(&shared::terre::GLOBE).filter(|_| shared::terre::fige(dim)) {
+                t.world.reprendre();
+            }
         }
     }
 
@@ -4897,6 +4926,9 @@ impl Server {
     fn break_block(&mut self, pos: [i32; 3], harvest: bool) {
         // Un sac de couchage deroule n'est pas une natte a ramasser.
         let harvest = harvest && !self.sac_ici(pos);
+        if self.world.fige() {
+            return;
+        }
         let Some((b, m)) = self.world.get(pos) else { return };
         if b == AIR {
             return;
@@ -5198,6 +5230,9 @@ impl Server {
                 return true;
             }
             let Some((b, bm)) = self.world.get(pos) else { return true };
+            if !self.clients.get(&id).is_some_and(|c| c.sneaking) && self.sans_pouvoir(id, b) {
+                return true;
+            }
             // Toucher le minerai de reiseki l'allume.
             if b == blocks::VOLT_ORE {
                 self.light_ore(pos);
@@ -5646,6 +5681,11 @@ impl Server {
         msgs.extend(self.cloud_msgs());
         for c in self.clients.values_mut().filter(|c| c.dim == to) {
             c.moved = true;
+        }
+        if let Some(p) = self.clients.get(&id).filter(|c| c.dim == shared::terre::GLOBE && to != c.dim).map(|c| c.pos) {
+            if let Some(qui) = self.compte_de(id) {
+                self.vie.adieux.insert(qui, p);
+            }
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.dim = to;
@@ -7882,6 +7922,7 @@ impl Server {
         crate::chrono::mark("decor_tick");
         self.tick_sleep();
         crate::chrono::mark("tick_sleep");
+        self.suivre_la_terre();
         for dim in self.opened() {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
             let empty = self.empty.entry(dim).or_default();
@@ -7971,7 +8012,9 @@ impl Server {
     /// Un tick de la dimension active.
     fn tick_realm(&mut self) {
         self.tick_coutures();
-        if self.frozen {
+        if shared::terre::fige(self.dim) && !self.frozen {
+            self.tick_astral();
+        } else if self.frozen {
             self.tick_survival();
         } else {
             self.tick_sim();
@@ -8033,12 +8076,16 @@ impl Server {
         self.tick_horaires();
         self.tick_telesieges();
         crate::chrono::mark("tick_horaires");
-        self.tick_commune();
-        self.tick_contes();
+        self.tick_besaces();
+        self.tick_bourgs();
+        self.par_pays(|s| {
+            s.tick_commune();
+            s.tick_contes();
+        });
         self.tick_du_pays();
         self.tick_jeux();
         self.tick_jeux_alpes();
-        self.tick_passeurs();
+        self.par_pays(Server::tick_passeurs);
         self.tick_tables();
         crate::chrono::mark("tick_commune");
         self.cram();

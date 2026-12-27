@@ -50,16 +50,17 @@ fn arete() -> Option<(Server, std::sync::mpsc::Receiver<ServerMsg>)> {
 #[test]
 fn une_bete_poursuit_sa_proie_par_dessus_une_arete() {
     let Some((mut srv, _rx)) = arete() else { return };
-    let la = globe::vers_piece(milieu([C + 14, Y + 1, Z]), globe::piece(globe::traverser(milieu([C + 14, Y + 1, Z]), 0.0).unwrap().pos)).unwrap().pos;
+    let la = globe::vers_piece(milieu([C + 2, Y + 1, Z]), globe::piece(globe::traverser(milieu([C + 2, Y + 1, Z]), 0.0).unwrap().pos)).unwrap().pos;
     let id = srv.next_drop;
-    srv.spawn_mob(mk::ZOMBIE, la, 0.0, 20.0);
+    // Un grizzly charge qui l'approche ; aucun etre invente ne nait ici.
+    srv.spawn_mob(shared::usa::betes::GRIZZLY, la, 0.0, 20.0);
     let m = srv.mobs.iter_mut().find(|m| m.id == id).unwrap();
     // Son foyer, pour l'essai : a cinq blocs de la, sur l'autre face.
     assert_ne!(globe::piece(m.pos), (0, 0));
     srv.tick_coutures();
     let m = srv.mobs.iter().find(|m| m.id == id).unwrap();
     assert_eq!(globe::piece(m.pos), (0, 0));
-    assert!(m.pos.distance(milieu([C + 14, Y + 1, Z])) < 1.0, "{}", m.pos);
+    assert!(m.pos.distance(milieu([C + 2, Y + 1, Z])) < 1.0, "{}", m.pos);
     let mut pres = f64::MAX;
     for _ in 0..300 {
         srv.tick += 1;

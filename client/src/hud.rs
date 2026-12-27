@@ -148,7 +148,7 @@ fn slot(ui: &mut Ui, x: f32, y: f32, size: f32, s: f32, hot: bool) {
 /// Ce dont depend la liste du recueil : la liste des recettes, la fenetre, l'onglet, le filtre, et ce que l'on porte.
 type RecipeKey = (usize, WindowKind, u8, bool, Vec<Slot>);
 /// La liste du creatif : l'onglet, la recherche, le contenu de la partie, les objets d'operateur.
-pub(crate) type CreativeCache = std::cell::RefCell<crate::fond::Fond<(u8, String, u32, bool), Vec<shared::items::Id>>>;
+pub(crate) type CreativeCache = std::cell::RefCell<crate::fond::Fond<(u8, String, u32, bool, bool), Vec<shared::items::Id>>>;
 /// La liste du recueil et ce qui l'a faite.
 pub(crate) type RecipeCache = std::cell::RefCell<Option<(RecipeKey, Vec<(usize, &'static Recipe)>)>>;
 
@@ -227,16 +227,18 @@ impl App {
             return self.saved_bars().iter().flatten().map(|s| s.map_or(0, |s| s.id)).collect();
         }
         // G21 : les objets d'operateur ne se montrent (ni dans leur onglet, ni a la recherche) qu'avec l'option.
-        let cle = (self.creative_tab, self.creative_search.clone(), shared::mods::edition(), self.op_tab());
-        let (onglet, recherche, _, op) = cle.clone();
+        let cle = (self.creative_tab, self.creative_search.clone(), shared::mods::edition(), self.op_tab(), self.dim == shared::terre::GLOBE);
+        let (onglet, recherche, _, op, terre) = cle.clone();
         let liste = move || -> Vec<shared::items::Id> {
             let all = shared::creatif::catalogue();
+            // Sur la Terre, rien d'invente : ces objets-la sont dans l'Astral.
+            let montre = |id: shared::items::Id| !terre || !shared::fictif::chose(id);
             if onglet == shared::creatif::SEARCH {
-                all.cherche(&shared::creatif::mots(&recherche)).into_iter().filter(|o| op || !o.operateur).map(|o| o.id).collect()
+                all.cherche(&shared::creatif::mots(&recherche)).into_iter().filter(|o| (op || !o.operateur) && montre(o.id)).map(|o| o.id).collect()
             } else if onglet == shared::creatif::OPERATOR && !op {
                 Vec::new()
             } else {
-                all.iter().filter(|o| o.onglet == onglet).map(|o| o.id).collect()
+                all.iter().filter(|o| o.onglet == onglet && montre(o.id)).map(|o| o.id).collect()
             }
         };
         self.creative_cache.borrow_mut().demande(&cle, liste).0.clone()

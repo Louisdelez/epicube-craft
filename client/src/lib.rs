@@ -4706,6 +4706,11 @@ impl App {
             };
             mettre(k as u8, vu, c, blocks::tile(b, 0, 2));
         }
+        // Les toits des villages.
+        for (k, a) in shared::planete::bourgs::TOITS.into_iter().enumerate() {
+            let b = shared::planete::bourgs::bloc_du_toit(k);
+            mettre(a, couleur(b), couleur(b), blocks::tile(b, 0, 2));
+        }
         for m in 0..milieu::MILIEUX as u8 {
             let p = contrees::pays(m);
             let c = couleur(blocks::GRASS);
@@ -5479,6 +5484,10 @@ impl App {
     fn grade_target(&self, eye: Vec3, day: f32, dusk: f32) -> [f32; 5] {
         let mut tint = [1.0f32; 3];
         let (mut sat, mut con) = (1.0f32, 1.0f32);
+        // L'Astral : les couleurs de la Terre, passees, sous une lumiere mauve.
+        if shared::terre::fige(self.dim) {
+            return [1.0, 0.86, 1.28, 0.5, 1.04];
+        }
         if shared::terre::jour(self.dim) {
             let p = shared::gen::pays_at(self.graine(), eye.x.floor() as i32, eye.z.floor() as i32);
             let warm = (p.temperature() - 0.7).clamp(-0.9, 1.3);
@@ -6827,6 +6836,8 @@ impl App {
                 // (can_break, G11).
                 let allowed = self.inv.get(self.sel).copied().flatten().as_ref().and_then(kinchaku::rights).is_some_and(|r| r.breaks(b));
                 let time = match self.mode {
+                    // Rien ne se casse dans l'Astral.
+                    _ if shared::terre::fige(self.dim) => None,
                     shared::rules::CREATIVE => Some(0.0),
                     shared::rules::ADVENTURE if allowed => {
                         let efficiency = self.inv.get(self.sel).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::EFFICIENCY));
@@ -6960,7 +6971,7 @@ impl App {
     /// le serveur renvoie l'etat de la case, qui le retire s'il refuse (protection, mod, un autre joueur dans la case).
     fn predict_place(&mut self, p: IVec3, prev: IVec3, held: Option<shared::items::Id>) {
         let Some(nb) = held.and_then(items::place_block) else { return };
-        if self.use_off || !shared::rules::builds(self.mode) || !blocks::plain_cube(nb) || !blocks::plain_cube(self.world.block(p.x, p.y, p.z).0) {
+        if self.use_off || shared::terre::fige(self.dim) || !shared::rules::builds(self.mode) || !blocks::plain_cube(nb) || !blocks::plain_cube(self.world.block(p.x, p.y, p.z).0) {
             return;
         }
         if (prev - p).abs().element_sum() != 1 || !(0..H as i32).contains(&prev.y) || self.world.block(prev.x, prev.y, prev.z) != (blocks::AIR, 0) || self.predicted.contains_key(&prev.to_array()) {
@@ -9377,6 +9388,12 @@ impl App {
             }
             _ => {}
         }
+        // L'Astral luit de lui-meme : la nuit, on y voit ses etres venir.
+        if shared::terre::fige(self.dim) {
+            ambient = 0.30;
+            daylight = daylight.max(0.62);
+            sun_tint = mix3(sun_tint, [0.78, 0.66, 1.0], 0.6);
+        }
         // Pluie et orage, comme dans Minecraft : le ciel se ternit (jusqu'aux trois quarts vers le gris) et le
         // jour baisse de 5/16 pour la pluie, autant pour l'orage. Un eclair blanchit le ciel un instant.
         if shared::terre::jour(self.dim) && (self.rain > 0.0 || self.flash > 0.0) {
@@ -9717,7 +9734,7 @@ impl App {
             let sun_k = rise(sun_dir) * (1.0 - self.rain);
             let surface = shared::terre::jour(self.dim) && !boule && lieu.is_none() && !self.underwater && !self.underlava && !self.underpowder;
             let rays = if st.god_rays && surface && on_screen && pano.is_none() { 0.55 * sun_k } else { 0.0 };
-            let target = if st.grading { self.grade_target(eye, day, dusk) } else { [1.0, 1.0, 1.0, 1.0, 1.0] };
+            let target = if st.grading || shared::terre::fige(self.dim) { self.grade_target(eye, day, dusk) } else { [1.0, 1.0, 1.0, 1.0, 1.0] };
             let k = 1.0 - (-dt * 1.2).exp();
             for (g, t) in self.grade.iter_mut().zip(target) {
                 *g += (t - *g) * k;
@@ -12266,8 +12283,8 @@ impl Shell {
             if let Some(mot) = depart.and_then(shared::terre::mot_depart) {
                 let _ = std::fs::write(dir.join(shared::terre::PAYS_DEPART), mot);
             }
-            if set.lieu && depart == Some(shared::terre::GLOBE) {
-                let _ = std::fs::write(dir.join(shared::terre::NAISSANCE_CHOISIE), "carte");
+            if depart == Some(shared::terre::GLOBE) {
+                let _ = std::fs::write(dir.join(shared::terre::NAISSANCE_CHOISIE), set.mot_du_lieu());
             }
             // Le type de monde choisi accompagne la version de generation (les quatre bits du haut).
             if mode.keep_world && set.kind != 0 {

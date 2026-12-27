@@ -28,6 +28,7 @@
 //   planete-prep colonnes         le terrain du jeu : points de controle, et temps
 //
 //   planete-prep pays sortie.bin   les pays et leurs frontieres, pour client/carte/pays.bin
+//   planete-prep lieux sortie.bin  les vrais lieux de GeoNames, pour shared/donnees/lieux.bin
 //
 // Pour regarder : point, carte, raccords, coupe, sonde, cotes, compare, entete.
 //
@@ -47,6 +48,7 @@ mod horizon;
 mod inventaire;
 mod jeux;
 mod lacs;
+mod lieux;
 mod lits;
 mod manifeste;
 mod pays;
@@ -162,6 +164,7 @@ fn main() {
         "cotes" => sonde::cotes(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "coupe" => sonde::coupe(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "pays" => pays::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
+        "lieux" => lieux::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "petits" => petits::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "horizon" => horizon::lance(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),
         "cours" => horizon::cours(&dossiers, &std::env::args().skip(2).collect::<Vec<_>>()),

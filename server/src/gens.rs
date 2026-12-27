@@ -70,7 +70,7 @@ impl Server {
 
     /// Le sable mouille au bord de la mer cache ce que dit le pays (des palourdes en Amerique) : une fois sur quatre a la pelle, une sur douze sans.
     pub(crate) fn creuser_le_rivage(&mut self, id: u32, p: [i32; 3], b: blocks::B) {
-        let Some(cache) = shared::terre::nation(self.dim).and_then(|n| n.nature.rivage) else { return };
+        let Some(cache) = self.nation_ici().and_then(|n| n.nature.rivage) else { return };
         if b != blocks::SAND || (p[1] - self.world.graine().sea()).abs() > 2 {
             return;
         }

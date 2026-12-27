@@ -65,7 +65,7 @@ impl Server {
             HookState::Water if h.nibble > 0 => {
                 let mut catch = crate::farm::fishing_loot(&mut self.rng, luck);
                 // Les rivieres et les lacs d'un pays ont leurs poissons.
-                let du_pays = shared::terre::nation(self.dim).map_or(&[][..], |n| n.nature.poissons);
+                let du_pays = self.nation_ici().map_or(&[][..], |n| n.nature.poissons);
                 if !du_pays.is_empty() && matches!(catch.id, items::RAW_FISH | items::FUGU | items::NETTAIGYO) && !shared::gen::pays_at(self.world.graine(), h.pos.x.floor() as i32, h.pos.z.floor() as i32).is_ocean() {
                     catch = Stack::new(du_pays[self.rng.range(0, du_pays.len() as i32) as usize], 1);
                 }

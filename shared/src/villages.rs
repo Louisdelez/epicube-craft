@@ -519,10 +519,14 @@ pub(crate) fn deux_rues(c: &mut Chantier, place: Rc<Maquette>, lots: Vec<Rc<Maqu
 pub fn batir(seed: Seed, sorte: &'static Sorte, x: i32, z: i32) -> Village {
     let vues: RefCell<HashMap<(i32, i32), i32>> = Default::default();
     let colonne = urbanisme(seed).expect("un pays qui batit").sol;
-    let sol = |x: i32, z: i32| *vues.borrow_mut().entry((x, z)).or_insert_with(|| colonne(seed, x, z).0);
+    batir_sur(seed, sorte, x, z, &|x, z| *vues.borrow_mut().entry((x, z)).or_insert_with(|| colonne(seed, x, z).0))
+}
+
+/// De meme, sur le sol que dit `sol` : la hauteur du plus haut bloc solide de chaque colonne.
+pub fn batir_sur(seed: Seed, sorte: &'static Sorte, x: i32, z: i32, sol: &dyn Fn(i32, i32) -> i32) -> Village {
     let graine = hash(x, 0x7A1, z, seed.n);
     let v = Village { sorte, site: [x, sol(x, z), z], batis: vec![], rues: vec![], lampes: vec![] };
-    let mut c = Chantier { seed, graine, rng: Rng::new(graine as u64), site: [x, z], axe: (graine >> 9 & 1) as u8, sol: &sol, v };
+    let mut c = Chantier { seed, graine, rng: Rng::new(graine as u64), site: [x, z], axe: (graine >> 9 & 1) as u8, sol, v };
     (sorte.batir)(&mut c);
     c.v
 }
@@ -670,6 +674,15 @@ pub fn habitants(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], Espece)> {
 }
 
 impl Village {
+    /// Ce qu'on sait de lui quand il est bati ailleurs (la Terre, `planete::bourgs`) : sa place, l'emprise de ses batiments
+    /// et ses rues, sans leurs murs.
+    pub fn trace(sorte: &'static Sorte, site: [i32; 3], batis: &[[i32; 4]], rues: &[[i32; 4]]) -> Village {
+        let murs = Rc::new(Maquette::new(1, 1, 1));
+        let pose = |r: &[i32; 4]| Placed { t: 0, origin: [r[0], site[1], r[1]], rot: 0, lo: [r[0], site[1], r[1]], hi: [r[2], site[1] + 1, r[3]], depth: 0, seed: 0 };
+        let gabarit = Template { lo: [0; 3], hi: [0; 3], conns: &[], rigid: true, beard: false };
+        Village { sorte, site, batis: batis.iter().map(|r| Bati { pose: pose(r), gabarit, maquette: murs.clone() }).collect(), rues: rues.to_vec(), lampes: vec![] }
+    }
+
     /// Cette colonne est-elle a moins de `m` blocs d'un batiment ou d'une rue ? Rien d'autre n'y pousse.
     pub fn tient(&self, x: i32, z: i32, m: i32) -> bool {
         if self.sorte.plat.is_some_and(|q| (x - self.site[0]).abs().max((z - self.site[2]).abs()) <= q.demi + m) {
@@ -698,13 +711,17 @@ fn vise(v: &Village, x: i32, z: i32) -> Option<(i32, f32)> {
     (d < 1.0).then(|| (v.site[1], (1.0 - d) * (1.0 - d) * (1.0 + 2.0 * d)))
 }
 
+/// La hauteur du sol en (x, z), qui etait `h`, une fois le terrain venu a la ville.
+pub fn epouse(v: &Village, x: i32, z: i32, h: i32) -> i32 {
+    vise(v, x, z).map_or(h, |(t, poids)| ((h as f32 + (t - h) as f32 * poids).round() as i32).clamp(2, H as i32 - 3))
+}
+
 /// Le terrain qui epouse les batiments : appele quand le sol est pose, avant les plantes. Met `hs` a jour.
 pub fn barbe(c: &mut Chunk, v: &Village, cx: i32, cz: i32, mer: i32, hs: &mut [[i32; 16]; 16]) {
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z) = (cx * 16 + lx as i32, cz * 16 + lz as i32);
-        let Some((t, poids)) = vise(v, x, z) else { continue };
         let h = hs[lz][lx];
-        let neuf = ((h as f32 + (t - h) as f32 * poids).round() as i32).clamp(2, H as i32 - 3);
+        let neuf = epouse(v, x, z, h);
         if neuf == h {
             continue;
         }
@@ -734,14 +751,25 @@ pub fn barbe(c: &mut Chunk, v: &Village, cx: i32, cz: i32, mer: i32, hs: &mut [[
 
 /// La hauteur du sol en (x, z) une fois le terrain venu a la ville (voir `barbe`).
 pub(crate) fn sol_dresse(seed: Seed, v: &Village, x: i32, z: i32) -> i32 {
-    let h = urbanisme(seed).map_or(0, |u| (u.sol)(seed, x, z).0);
-    vise(v, x, z).map_or(h, |(t, poids)| ((h as f32 + (t - h) as f32 * poids).round() as i32).clamp(2, H as i32 - 3))
+    epouse(v, x, z, urbanisme(seed).map_or(0, |u| (u.sol)(seed, x, z).0))
 }
 
 /// Pose sur ce chunk ce qui lui revient du village : les rues, les reverberes, les batiments et leurs fondations.
 pub fn dresser(c: &mut Chunk, seed: Seed, v: &Village, cx: i32, cz: i32, mer: i32, hs: &[[i32; 16]; 16]) {
     let parler = crate::terre::nation(seed.terre).and_then(|n| n.commune).and_then(|c| c.parler);
     let chene = urbanisme(seed).map_or(w::CHENE_BLANC, |u| u.bois);
+    // L'enseigne est dans la langue du lieu ; la gare et la poste disent aussi le nom du village.
+    let dire = |t: &'static str| {
+        let nom = parler.filter(|_| matches!(t, "GARE" | "POSTE")).map(|p| (p.village)(seed, v));
+        (parler.map_or(t, |p| (p.enseigne)(seed, v.site[0], v.site[2], t)).to_string(), nom)
+    };
+    dresser_sur(c, v, (cx, cz), mer, hs, chene, &|x, z| sol_dresse(seed, v, x, z), &dire);
+}
+
+/// De meme : `sol` dit la hauteur du sol hors de ce chunk, `dire` ce qu'on lit sur une enseigne (sa ligne, et une autre
+/// au-dessous).
+#[allow(clippy::too_many_arguments)]
+pub fn dresser_sur(c: &mut Chunk, v: &Village, (cx, cz): (i32, i32), mer: i32, hs: &[[i32; 16]; 16], chene: w::Essence, sol: &dyn Fn(i32, i32) -> i32, dire: &dyn Fn(&'static str) -> (String, Option<String>)) {
     for (lz, lx) in (0..16usize).flat_map(|z| (0..16usize).map(move |x| (z, x))) {
         let (x, z, h) = (cx * 16 + lx as i32, cz * 16 + lz as i32, hs[lz][lx]);
         if v.rues.iter().any(|r| x >= r[0] && z >= r[1] && x <= r[2] && z <= r[3]) && !v.batis.iter().any(|b| b.maquette.creux == 0 && b.pose.covers(x, z)) {
@@ -756,7 +784,7 @@ pub fn dresser(c: &mut Chunk, seed: Seed, v: &Village, cx: i32, cz: i32, mer: i3
                 let (nx, nz) = (x + d[0], z + d[2]);
                 let dans = v.rues.iter().any(|r| nx >= r[0] && nz >= r[1] && nx <= r[2] && nz <= r[3]);
                 let (kx, kz) = (lx as i32 + d[0], lz as i32 + d[2]);
-                let voisin = if (0..16).contains(&kx) && (0..16).contains(&kz) { hs[kz as usize][kx as usize] } else { sol_dresse(seed, v, nx, nz) };
+                let voisin = if (0..16).contains(&kx) && (0..16).contains(&kz) { hs[kz as usize][kx as usize] } else { sol(nx, nz) };
                 dans && voisin.max(mer) == y + 1
             });
             if plus_haut && !v.lampes.contains(&[x, z]) {
@@ -801,10 +829,10 @@ pub fn dresser(c: &mut Chunk, seed: Seed, v: &Village, cx: i32, cz: i32, mer: i3
                 c.m[i] = if bloc == CHEST { m } else { turn_meta(bloc, m, 0, b.pose.rot) };
                 if let Some((_, t)) = b.maquette.textes.iter().find(|(q, _)| *q == p) {
                     let mut s = crate::kanban::Sign::default();
-                    // L'enseigne est dans la langue du lieu ; la gare et la poste disent aussi le nom du village.
-                    s.sides[0].lines[1] = parler.map_or(*t, |p| (p.enseigne)(seed, v.site[0], v.site[2], t)).to_string();
-                    if let Some(p) = parler.filter(|_| matches!(*t, "GARE" | "POSTE")) {
-                        s.sides[0].lines[2] = (p.village)(seed, v);
+                    let (mot, nom) = dire(t);
+                    s.sides[0].lines[1] = mot;
+                    if let Some(n) = nom {
+                        s.sides[0].lines[2] = n;
                     }
                     c.text.insert(i as u32, s.encode());
                 }
@@ -862,7 +890,16 @@ pub fn terrain_libre(seed: Seed, v: &Village, dim: [i32; 2], g: u32, sauf: &[[i3
 }
 
 /// Les `n` meilleurs terrains libres, du meilleur au moins bon.
-pub fn terrains_libres(seed: Seed, v: &Village, [l, p]: [i32; 2], g: u32, sauf: &[[i32; 4]], n: usize) -> Vec<([i32; 2], i32)> {
+pub fn terrains_libres(seed: Seed, v: &Village, dim: [i32; 2], g: u32, sauf: &[[i32; 4]], n: usize) -> Vec<([i32; 2], i32)> {
+    let u = urbanisme(seed);
+    let sol = |x: i32, z: i32| Some(sol_dresse(seed, v, x, z)).filter(|h| *h > seed.sea());
+    terrains_sur(v, dim, g, sauf, n, &sol, &|r| u.is_none_or(|u| (u.voie)(seed, r)), &|r| u.is_some_and(|u| (u.halte)(seed, r)))
+}
+
+/// Les `n` meilleurs terrains autour de ce village sur le sol `sol` (None : de l'eau, ou un sol que l'on ne connait pas),
+/// hors des voies et des petits lieux.
+#[allow(clippy::too_many_arguments)]
+pub fn terrains_sur(v: &Village, [l, p]: [i32; 2], g: u32, sauf: &[[i32; 4]], n: usize, sol: &dyn Fn(i32, i32) -> Option<i32>, voie: &dyn Fn([i32; 4]) -> bool, halte: &dyn Fn([i32; 4]) -> bool) -> Vec<([i32; 2], i32)> {
     let mut choix: Vec<([i32; 2], i32, i32)> = Vec::new();
     for rayon in (24..=140).step_by(12) {
         let pas = (rayon / 6).max(8);
@@ -874,17 +911,17 @@ pub fn terrains_libres(seed: Seed, v: &Village, [l, p]: [i32; 2], g: u32, sauf: 
                 continue;
             }
             let bord = (0..=4).flat_map(|i| (0..=4).map(move |j| (i, j))).map(|(i, j)| [r[0] + (r[2] - r[0]) * i / 4, r[1] + (r[3] - r[1]) * j / 4]);
-            if bord.clone().any(|[x, z]| v.tient(x, z, 1)) || urbanisme(seed).is_none_or(|u| (u.voie)(seed, r)) {
+            if bord.clone().any(|[x, z]| v.tient(x, z, 1)) || voie(r) {
                 continue;
             }
-            let hs: Vec<i32> = bord.map(|[x, z]| sol_dresse(seed, v, x, z)).collect();
+            let Some(hs) = bord.map(|[x, z]| sol(x, z)).collect::<Option<Vec<i32>>>() else { continue };
             let (bas, haut) = (*hs.iter().min().unwrap(), *hs.iter().max().unwrap());
-            if bas <= seed.sea() || haut - bas > 4 {
+            if haut - bas > 4 {
                 continue;
             }
             choix.push((c, haut, (haut - bas) * 30 + rayon));
         }
     }
     choix.sort_by_key(|c| (c.2, c.0));
-    choix.into_iter().filter(|(c, ..)| !urbanisme(seed).is_some_and(|u| (u.halte)(seed, [c[0] - 4, c[1] - 4, c[0] + l + 4, c[1] + p + 4]))).map(|(c, y, _)| (c, y)).take(n).collect()
+    choix.into_iter().filter(|(c, ..)| !halte([c[0] - 4, c[1] - 4, c[0] + l + 4, c[1] + p + 4])).map(|(c, y, _)| (c, y)).take(n).collect()
 }

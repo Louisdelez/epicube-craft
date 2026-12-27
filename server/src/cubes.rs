@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 
 pub type Cle = [i32; 3];
 
@@ -68,8 +68,12 @@ pub struct Etat {
     numero: u64,
     ecrits_retour: mpsc::Sender<Ecrit>,
     ecrits: Mutex<mpsc::Receiver<Ecrit>>,
-    /// La base (ouverte au premier usage), s'il y a un dossier.
-    base: Option<Base>,
+    /// La base (ouverte au premier usage), s'il y a un dossier. L'Astral lit celle de la Terre.
+    base: Option<Arc<Mutex<Base>>>,
+    /// Sur la Terre, quand l'Astral est ouvert : les cubes changes qu'il n'a pas encore vus. Dans l'Astral : les cubes de la
+    /// Terre changes depuis la derniere sauvegarde, tels qu'elle les a en memoire.
+    reflet: Option<HashSet<Cle>>,
+    miroir: rustc_hash::FxHashMap<Cle, Cube>,
 }
 
 impl Default for Etat {
@@ -95,6 +99,8 @@ impl Default for Etat {
             ecrits_retour,
             ecrits: Mutex::new(ecrits),
             base: None,
+            reflet: None,
+            miroir: Default::default(),
         }
     }
 }
@@ -104,6 +110,9 @@ impl Etat {
     pub fn change(&mut self, k: Cle) {
         self.changes.insert(k);
         self.emballes.remove(&k);
+        if let Some(r) = &mut self.reflet {
+            r.insert(k);
+        }
     }
 }
 
@@ -362,22 +371,28 @@ impl World {
     }
 
     fn chemin_base(&self) -> Option<PathBuf> {
-        self.dir.as_ref().map(|d| d.join(format!("{}cubes.base", shared::terre::prefixe(self.dim))))
+        // L'Astral lit les cubes de la Terre.
+        let dim = if shared::terre::fige(self.dim) { shared::terre::GLOBE } else { self.dim };
+        self.dir.as_ref().map(|d| d.join(format!("{}cubes.base", shared::terre::prefixe(dim))))
     }
 
     /// La base du monde, ouverte au premier usage.
-    fn base(&mut self) -> Option<&mut Base> {
+    fn base(&mut self) -> Option<MutexGuard<'_, Base>> {
         if self.cubes.base.is_none() {
+            // Deux mains sur un meme journal l'abimeraient : l'Astral n'a que celle que la Terre lui prete.
+            if shared::terre::fige(self.dim) {
+                return None;
+            }
             let chemin = self.chemin_base()?;
             match Base::ouvrir(&chemin) {
-                Ok(b) => self.cubes.base = Some(b),
+                Ok(b) => self.cubes.base = Some(Arc::new(Mutex::new(b))),
                 Err(e) => {
                     eprintln!("base des cubes {} : {e}", chemin.display());
                     return None;
                 }
             }
         }
-        self.cubes.base.as_mut()
+        self.cubes.base.as_ref().map(|b| b.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// Le cube `k` est-il charge ?
@@ -392,11 +407,12 @@ impl World {
 
     /// Le cube `k` tel que le monde le garde : sa difference appliquee a celui de la generation.
     fn cube_du_disque(&mut self, k: Cle) -> Cube {
-        if let Some((_, c)) = self.cubes.a_ecrire.get(&k) {
+        if let Some(c) = self.cubes.a_ecrire.get(&k).map(|e| &e.1).or(self.cubes.miroir.get(&k)) {
             return c.clone();
         }
         let genere = self.cube_genere(k);
-        match self.base().and_then(|b| b.lire(&k)) {
+        let garde = self.base().and_then(|mut b| b.lire(&k));
+        match garde {
             Some(d) => appliquer(&genere, &d).unwrap_or(genere),
             None => genere,
         }
@@ -408,7 +424,7 @@ impl World {
         if self.cube_a_portee(k) || self.cubes.demandes.contains(&k) {
             return;
         }
-        if let Some((_, c)) = self.cubes.a_ecrire.get(&k) {
+        if let Some(c) = self.cubes.a_ecrire.get(&k).map(|e| &e.1).or(self.cubes.miroir.get(&k)) {
             let c = c.clone();
             self.cubes.prets.insert(k, (c, None));
             return;
@@ -457,7 +473,9 @@ impl World {
             }
             // Demande depassee : charge sur place entre-temps.
             if self.cubes.demandes.remove(&k) && !self.cube_charge(k) {
-                self.cubes.prets.insert(k, (cube, octets));
+                // La Terre a change pendant qu'on lisait : son double suit.
+                let neuf = self.cubes.miroir.get(&k).cloned().map(|c| (c, None));
+                self.cubes.prets.insert(k, neuf.unwrap_or((cube, octets)));
             }
         }
     }
@@ -524,7 +542,7 @@ impl World {
         let mut cles: Vec<Cle> = vraies.iter().flatten().map(|q| q.map(|v| v >> 4)).collect();
         cles.sort_unstable();
         cles.dedup();
-        cles.retain(|q| self.cubes.changes.contains(q) || self.cubes.a_ecrire.contains_key(q) || self.base().is_some_and(|b| b.place(q).is_some()));
+        cles.retain(|q| self.cubes.changes.contains(q) || self.cubes.a_ecrire.contains_key(q) || self.cubes.miroir.contains_key(q) || self.base().is_some_and(|b| b.place(q).is_some()));
         if cles.is_empty() {
             return c;
         }
@@ -571,8 +589,8 @@ impl World {
         let t = Arc::new(self.cubes.toits_prets.remove(&(cx, cz)).unwrap_or_else(|| self.toit_genere(cx, cz)));
         self.cubes.toits.insert((cx, cz), t.clone());
         // Les cubes sauves de la colonne peuvent l'avoir monte (un bloc pose au-dessus) : on les regarde.
-        let mut cles: Vec<Cle> = self.cubes.base.as_ref().map(|b| b.de_la_colonne(cx, cz)).unwrap_or_default();
-        cles.extend(self.cubes.a_ecrire.keys().filter(|k| (k[0], k[2]) == (cx, cz)));
+        let mut cles: Vec<Cle> = self.cubes.base.as_ref().map(|b| b.lock().unwrap_or_else(|e| e.into_inner()).de_la_colonne(cx, cz)).unwrap_or_default();
+        cles.extend(self.cubes.a_ecrire.keys().chain(self.cubes.miroir.keys()).filter(|k| (k[0], k[2]) == (cx, cz)));
         for k in cles {
             let c = self.cube_du_disque(k);
             for y in 0..16 {
@@ -614,7 +632,7 @@ impl World {
     /// Confie a la reserve la difference de ces cubes changes (les plus lents a sauver sont ceux qu'il faut regenerer pour
     /// comparer) ; `ranger_ecrits` les ecrira.
     fn confier_ecrits(&mut self, cles: Vec<Cle>) {
-        if self.dir.is_none() {
+        if self.dir.is_none() || shared::terre::fige(self.dim) {
             return;
         }
         for k in cles {
@@ -640,7 +658,7 @@ impl World {
         if self.cubes.a_ecrire.get(&k).is_none_or(|e| e.0 != n) {
             return;
         }
-        if let Some(b) = self.base() {
+        if let Some(mut b) = self.base() {
             if let Err(e) = b.ecrire(k, d.as_deref()) {
                 eprintln!("base des cubes : {e}");
             }
@@ -659,7 +677,7 @@ impl World {
     /// Ecrit dans la base les cubes changes depuis la derniere fois, et attend qu'ils y soient tous.
     pub fn sauver_cubes(&mut self) {
         let changes: Vec<Cle> = self.cubes.changes.drain().collect();
-        if self.dir.is_none() {
+        if self.dir.is_none() || shared::terre::fige(self.dim) {
             return;
         }
         self.confier_ecrits(changes);
@@ -677,7 +695,7 @@ impl World {
                 }
             }
         }
-        if let Some(b) = self.base() {
+        if let Some(mut b) = self.base() {
             if let Err(e) = b.fixer() {
                 eprintln!("base des cubes : {e}");
             }
@@ -726,6 +744,66 @@ impl World {
                 self.cubes.toits.remove(&(k[0], k[2]));
             }
         }
+    }
+
+    /// L'Astral s'ouvre : la Terre lui prete sa base, et ce qu'elle a change en memoire ; elle notera la suite.
+    pub fn preter(&mut self) -> (Option<Arc<Mutex<Base>>>, Vec<(Cle, Cube)>) {
+        drop(self.base());
+        let cles: HashSet<Cle> = self.cubes.changes.iter().chain(self.cubes.a_ecrire.keys()).copied().collect();
+        self.cubes.reflet = Some(cles);
+        (self.cubes.base.clone(), self.refleter())
+    }
+
+    /// L'Astral se ferme : plus rien a noter.
+    pub fn reprendre(&mut self) {
+        self.cubes.reflet = None;
+    }
+
+    /// Les cubes changes depuis la derniere fois, tels qu'ils sont maintenant.
+    pub fn refleter(&mut self) -> Vec<(Cle, Cube)> {
+        let Some(cles) = self.cubes.reflet.as_mut().map(std::mem::take) else { return vec![] };
+        let mut lus = Vec::new();
+        for k in cles {
+            if !self.copie(k) {
+                let ici = self.chunks.get(&(k[0], k[2])).and_then(|c| c.c.cube(k[1]));
+                lus.push((k, ici.unwrap_or_else(|| self.cube_du_disque(k))));
+            }
+        }
+        lus
+    }
+
+    /// L'Astral recoit la base de la Terre.
+    pub fn emprunter(&mut self, base: Option<Arc<Mutex<Base>>>) {
+        self.cubes.base = base;
+    }
+
+    /// Un cube de la Terre a change : son double, dans l'Astral, devient le meme, case par case.
+    pub fn suivre(&mut self, k: Cle, neuf: Cube) {
+        self.cubes.miroir.insert(k, neuf.clone());
+        if self.cubes.prets.contains_key(&k) {
+            self.cubes.prets.insert(k, (neuf.clone(), None));
+        }
+        let Some(vieux) = self.chunks.get(&(k[0], k[2])).and_then(|c| c.c.cube(k[1])) else { return };
+        let (art_v, text_v) = parures(&vieux);
+        let (art_n, text_n) = parures(&neuf);
+        self.libre = true;
+        for i in 0..4096usize {
+            let (x, y, z, j) = (i % 16, i / 256, (i / 16) % 16, i as u16);
+            let p = [k[0] * 16 + x as i32, k[1] * 16 + y as i32, k[2] * 16 + z as i32];
+            let (b, m) = neuf.get(x, y, z);
+            if (b, m) != vieux.get(x, y, z) {
+                self.set(p, b, m);
+            }
+            let brut = art_n.get(&j).copied().unwrap_or(0);
+            if brut != 0 || art_v.contains_key(&j) {
+                self.set_wet(p, brut & shared::mizu::WET != 0);
+                self.set_art(p, brut);
+            }
+            if text_n.get(&j) != text_v.get(&j) {
+                self.set_text(p, text_n.get(&j).map_or("", |t| t));
+            }
+        }
+        self.libre = false;
     }
 
     /// La taille de la base des cubes sur le disque (0 sans base).
@@ -797,7 +875,7 @@ mod tests {
         assert_eq!(r.get(p), Some((blocks::GOLD_BLOCK, 0)), "rouvert change");
         assert!(r.set(p, avant.0, avant.1));
         r.sauver_cubes();
-        assert!(!r.cubes.base.as_ref().unwrap().a(&k), "redevenu celui de la generation : efface");
+        assert!(!r.base().unwrap().a(&k), "redevenu celui de la generation : efface");
         let mut s = monde(&d);
         s.charger_cube(k);
         assert_eq!(s.get(p), Some(avant));

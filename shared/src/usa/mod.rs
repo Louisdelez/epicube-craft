@@ -53,6 +53,7 @@ pub const NATION: Nation = Nation {
     avec_article: "les USA",
     // Le bord sud du Grand Canyon.
     foyer: (36.0540, -112.1400),
+    frontiere: "États-Unis",
     sceau: crate::portail::SCEAU_USA,
     voile: crate::portail::VOILE_USA,
     couleurs: [0x22408E, 0x4A78D0, 0xF4F6FF],

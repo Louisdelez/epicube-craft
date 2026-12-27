@@ -77,6 +77,8 @@ pub(crate) struct Recit {
     pub conte: usize,
     pub ligne: usize,
     pub quand: u64,
+    /// Le monde, le pays et l'heure ou il se dit.
+    pub la: (shared::terre::Terre, bourgs::Ici),
 }
 
 /// Le temps de dire une phrase (ticks).
@@ -92,13 +94,14 @@ fn conte_de(k: u8) -> bool {
 impl Server {
     /// Le temps du monde, en ticks depuis le premier matin.
     fn instant(&self) -> u64 {
-        self.day * 24_000 + self.heure_du_jour() as u64
+        self.jour_ici() * 24_000 + self.heure_du_jour() as u64
     }
 
     pub(crate) fn tick_contes(&mut self) {
         if self.tick % 20 == 13 {
-            if self.commune().is_some_and(|c| c.veillees) {
-                for a in self.ambiances.clone() {
+            // Les contes, les legendes et leurs quetes sont de l'Astral ; sur la Terre, on n'en dit pas.
+            if !self.sur_la_terre() && self.commune().is_some_and(|c| c.veillees) {
+                for a in self.ambiances_ici() {
                     self.veillee(&a);
                 }
             }
@@ -139,7 +142,7 @@ impl Server {
             let Some(p) = lieu else { return };
             let bloc = (p, blocks::IRORI, 1);
             if self.poser_libre(bloc) {
-                self.vie.veillees.insert(a.cle.clone(), Pose { jour: self.day, rect: [p[0], p[2], p[0], p[2]], y: p[1], blocs: vec![bloc] });
+                self.vie.veillees.insert(a.cle.clone(), Pose { jour: self.jour_ici(), rect: [p[0], p[2], p[0], p[2]], y: p[1], blocs: vec![bloc] });
             }
         }
         let Some(feu) = self.vie.veillees.get(&a.cle).and_then(|p| p.blocs.first()).map(|b| Vec3::new(b.0[0] as f64 + 0.5, b.0[1] as f64, b.0[2] as f64 + 0.5)) else { return };
@@ -155,7 +158,7 @@ impl Server {
             }
         }
         let Some((id, feu)) = self.conteurs.get(&a.cle).copied() else { return };
-        let jour = self.day;
+        let jour = self.jour_ici();
         if self.vie.contes.get(&a.cle) == Some(&jour) || self.recits.iter().any(|r| r.conteur == id) {
             return;
         }
@@ -168,7 +171,7 @@ impl Server {
             }
             self.vie.contes.insert(a.cle.clone(), jour);
             let conte = (shared::util::hash(a.place.x as i32, 0xC047, a.place.z as i32, 1) as u64 + jour) as usize % n;
-            self.recits.push(Recit { conteur: id, feu, conte, ligne: 0, quand: self.tick + 20 });
+            self.recits.push(Recit { conteur: id, feu, conte, ligne: 0, quand: self.tick + 20, la: (self.dim, self.ici) });
         }
     }
 
@@ -176,7 +179,7 @@ impl Server {
     fn raconter(&mut self) {
         let mut l = std::mem::take(&mut self.recits);
         l.retain_mut(|r| {
-            if self.tick < r.quand {
+            if self.tick < r.quand || r.la != (self.dim, self.ici) {
                 return true;
             }
             let public: Vec<u32> = self.presents().into_iter().filter(|x| x.1.distance(r.feu) < 14.0).map(|x| x.0).collect();
@@ -222,7 +225,7 @@ impl Server {
         let (Some(qui), maintenant) = (self.compte_de(id), self.instant()) else { return };
         let d = &DEFIS[k as usize];
         // Le pont se batit en une nuit : jusqu'a la prochaine aube.
-        let fin = if k == PONT_D_UNE_NUIT { (self.day + 1) * 24_000 } else if d.temps > 0 { maintenant + d.temps } else { 0 };
+        let fin = if k == PONT_D_UNE_NUIT { (self.jour_ici() + 1) * 24_000 } else if d.temps > 0 { maintenant + d.temps } else { 0 };
         self.vie.quetes.entry(qui).or_default().insert(k, Quete { fait: 0, fin, fini: false });
         self.tell(id, &dit("Quête commencée : {} ({}).", &[d.nom, d.quoi]), shared::proto::chat::INFO);
     }
@@ -333,9 +336,9 @@ impl Server {
         if e == w::POMMIER {
             self.compter(id, POMMIER, 1);
         }
-        let pont = shared::terre::nation(self.dim).and_then(|n| n.pont);
+        let pont = self.nation_ici().and_then(|n| n.pont);
         let part = match e {
-            w::CORNOUILLER if self.dim == shared::terre::JAPON => AU_JAPON,
+            w::CORNOUILLER if self.pays_ici() == shared::terre::JAPON => AU_JAPON,
             _ if pont.is_some_and(|p| p.0 == e) => EN_AMERIQUE,
             _ => return,
         };
@@ -352,18 +355,17 @@ impl Server {
 
     /// Manzo vit au port : il y est des qu'un joueur s'en approche, une fois pour toutes.
     fn manzo(&mut self) {
-        let Some((_, sorte)) = shared::terre::nation(self.dim).and_then(|n| n.pont) else { return };
-        let seed = self.world.graine();
-        for a in self.ambiances.clone() {
+        let Some((_, sorte)) = self.nation_ici().and_then(|n| n.pont) else { return };
+        for a in self.ambiances_ici() {
             if self.vie.manzos.contains(&a.cle) {
                 continue;
             }
             let (x, z) = (a.place.x as i32, a.place.z as i32);
-            let port = shared::villages::villes(seed, x, z, x, z).into_iter().any(|v| cle(self.dim, &v) == a.cle && v.sorte.mot() == sorte);
+            let port = self.villes_ici(x, z, x, z).into_iter().any(|v| cle(self.dim, &v) == a.cle && v.sorte.mot() == sorte);
             if !port {
                 continue;
             }
-            let corps = shared::terre::sol(self.dim).map_or(mk::VILLAGER, |s| s.habitant);
+            let corps = self.habitant_ici();
             let id = self.next_drop;
             let p = self.se_tenir(a.place + Vec3::new(2.0, 0.0, -3.0));
             self.spawn_mob(corps, p, 0.0, mk::max_hp(mk::VILLAGER));
@@ -425,7 +427,7 @@ impl Server {
 
     fn donner_le_plan(&mut self, id: u32, metier: shared::trade::Metier) -> bool {
         let forgeron = matches!(metier, shared::trade::TOOLSMITH | shared::trade::ARMORER | shared::trade::WEAPONSMITH);
-        if self.dim != shared::terre::JAPON || !forgeron || self.quete_de(id, CADEAU).is_none_or(|q| q.fini) {
+        if self.pays_ici() != shared::terre::JAPON || !forgeron || self.quete_de(id, CADEAU).is_none_or(|q| q.fini) {
             return false;
         }
         let Some(c) = self.clients.get_mut(&id).filter(|c| c.held() == Some(ap::PLAN_TELEGRAPHE)) else { return false };
@@ -481,10 +483,7 @@ impl Server {
     /// Ouvre le carnet de route du pays (voir `carnet::ouvert`) : le client l'ecrit dans sa langue.
     pub(crate) fn ouvrir_le_carnet(&mut self, id: u32) {
         // Sur la Terre, celui du pays ou l'on est.
-        let ici = self.clients.get(&id).filter(|_| shared::terre::globe(self.dim)).and_then(|c| {
-            let (la, lo) = shared::planete::globe::latlon_de(c.pos[0], c.pos[2]);
-            shared::planete::faune::pays(la, lo)
-        });
+        let ici = self.clients.get(&id).filter(|_| shared::terre::globe(self.dim)).and_then(|c| self.ici_de(c.pos.into()).pays);
         self.ouvrir_le_carnet_de(id, ici.unwrap_or(self.dim));
     }
 

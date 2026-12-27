@@ -332,10 +332,13 @@ impl Folk {
     }
 
     /// Ses offres, tirees a la premiere demande (Villager.getOffers) : deux par niveau atteint.
-    fn ensure_offers(&mut self) {
+    fn ensure_offers(&mut self, vrai: bool) {
         if self.offers.is_empty() && self.works() {
             for level in 1..=self.level.max(1) {
                 self.offers.extend(trade::new_offers_of(self.prof, level, self.seed, self.vtype()));
+            }
+            if vrai {
+                Server::offres_vraies(&mut self.offers);
             }
         }
     }
@@ -371,7 +374,7 @@ impl Server {
             let h = shared::util::hash(bed[0], bed[1], bed[2], self.world.seed);
             let id = self.next_drop;
             // Les gens du pays : la fiche de son sol dit lesquels.
-            let corps = shared::terre::sol(self.dim).map_or(mk::VILLAGER, |s| s.habitant);
+            let corps = self.habitant_ici();
             self.spawn_mob(corps, pos, 0.0, mk::max_hp(mk::VILLAGER));
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                 // Le pool « villagers » de Minecraft : un simplet, un enfant et dix sans metier sur douze.
@@ -558,8 +561,9 @@ impl Server {
         if self.mobs.iter().any(|m| m.id == mob && m.kind == mk::GYOSHONIN) {
             return self.trader_open(id, mob);
         }
+        let vrai = self.sur_la_terre();
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && m.kind == mk::VILLAGER) else { return };
-        m.folk.ensure_offers();
+        m.folk.ensure_offers(vrai);
         if m.age < 0.0 || !m.folk.works() || m.folk.offers.is_empty() {
             let at = cell(m.pos);
             self.sound(at, shared::proto::sound::FOLK, 0);
@@ -750,11 +754,12 @@ impl crate::tour::Tour<'_> {
     /// Le metier d'un villageois : prendre un poste, le perdre, y travailler, monter de niveau. Rend ou il veut
     /// aller (vers son poste aux heures de travail).
     pub(crate) fn folk_step(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, held: &mut Held) -> Option<(Vec3, Option<Vec3>)> {
-        let t = (self.srv.time * 24000.0).rem_euclid(24000.0);
+        let (jour, heure) = self.srv.moment_en(m.pos);
+        let t = (heure * 24000.0).rem_euclid(24000.0);
         let adult = m.age >= 0.0;
         // Un nouveau jour : les reassorts du jour repartent, la demande rattrape ceux qui n'ont pas eu lieu
         // (Villager.catchUpDemand).
-        if m.folk.day != self.srv.day {
+        if m.folk.day != jour {
             if m.folk.day != 0 && m.folk.works() {
                 let missed = 2u8.saturating_sub(m.folk.restocks);
                 for _ in 0..missed {
@@ -766,7 +771,7 @@ impl crate::tour::Tour<'_> {
             if m.folk.day != 0 {
                 m.folk.forget();
             }
-            m.folk.day = self.srv.day;
+            m.folk.day = jour;
             m.folk.restocks = 0;
         }
 
@@ -780,8 +785,11 @@ impl crate::tour::Tour<'_> {
             m.folk.level_up -= 1;
             if m.folk.level_up == 0 && m.folk.level < trade::MAX_LEVEL {
                 m.folk.level += 1;
-                let more = trade::new_offers_of(m.folk.prof, m.folk.level, m.folk.seed, m.folk.vtype());
-                m.folk.ensure_offers();
+                let mut more = trade::new_offers_of(m.folk.prof, m.folk.level, m.folk.seed, m.folk.vtype());
+                if self.srv.sur_la_terre() {
+                    Server::offres_vraies(&mut more);
+                }
+                m.folk.ensure_offers(self.srv.sur_la_terre());
                 m.folk.offers.extend(more);
                 m.hp = (m.hp + 4.0).min(m.max_hp());
                 self.sound(cell(m.pos), shared::proto::sound::FOLK, 1);
@@ -926,7 +934,7 @@ impl crate::tour::Tour<'_> {
                     m.folk.prof = p;
                     m.folk.level = m.folk.level.max(1);
                     m.folk.offers.clear();
-                    m.folk.ensure_offers();
+                    m.folk.ensure_offers(self.srv.sur_la_terre());
                     self.sound(cell(m.pos), shared::proto::sound::FOLK, 2);
                 }
             } else if m.folk.prof == trade::FARMER && (self.srv.tick + m.id as u64) % 300 == 0 && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
@@ -1212,7 +1220,7 @@ mod tests {
             m.folk = Folk::of(trade::LIBRARIAN, 5);
             m.folk.level = 3;
             m.folk.xp = 80;
-            m.folk.ensure_offers();
+            m.folk.ensure_offers(false);
         }
         let saves = srv.mob_saves();
         let back = saves.iter().find(|s| s.kind == mk::VILLAGER).and_then(|s| s.folk.clone()).unwrap();

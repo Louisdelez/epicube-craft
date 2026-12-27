@@ -620,6 +620,8 @@ pub struct World {
     /// Ce qui va avec, dans un monde cubique : les cubes changes depuis leur derniere sauvegarde, leurs octets pour
     /// le reseau, la base ou ils dorment, les cubes demandes a la reserve (voir `cubes`).
     pub cubes: crate::cubes::Etat,
+    /// Dans l'Astral : ce qu'on ecrit vient de la Terre (voir `cubes::suivre`).
+    pub(crate) libre: bool,
     /// La Terre de cette partie, dans ses versions a elle (voir `planete::editions`) ; None ailleurs.
     pub terre: Option<std::sync::Arc<dyn shared::planete::source::Source>>,
     /// Chunks generes d'avance, en attente d'etre charges par `ensure`.
@@ -778,6 +780,7 @@ impl World {
             chunks: Default::default(),
             cubique: shared::terre::cubique(dim),
             cubes: Default::default(),
+            libre: false,
             pregen: Default::default(),
             generation: Generation::default(),
             furnaces: HashMap::new(),
@@ -1361,7 +1364,16 @@ impl World {
         (bas..c.c.y1()).rev().find(|&y| c.c.at(lx, y, lz).is_some_and(|(b, m)| f(b, m)))
     }
 
+    /// Rien ne change dans l'Astral, sauf ce qui y suit la Terre.
+    #[inline]
+    pub fn fige(&self) -> bool {
+        shared::terre::fige(self.dim) && !self.libre
+    }
+
     pub fn set(&mut self, p: [i32; 3], b: blocks::B, m: u8) -> bool {
+        if self.fige() {
+            return false;
+        }
         // La Terre, pres d'une arete ou du bord d'une couche : la case s'ecrit la ou elle est vraiment, et partout ou on la
         // voit d'ailleurs. Sous le bord d'une couche, un bloc en est quatre de la couche du dessus.
         if shared::terre::globe(self.dim) && shared::planete::globe::pres_du_bord(crate::cubes::cle_de(p)) {
@@ -1521,6 +1533,9 @@ impl World {
 
     /// Donne sa parure au bloc pose en `p`, ou la lui retire (0).
     pub fn set_art(&mut self, p: [i32; 3], art: u64) {
+        if self.fige() {
+            return;
+        }
         let Some((_, i)) = self.case(p) else { return };
         let c = self.chunks.get_mut(&key_of(p)).unwrap();
         let raw = (art & !shared::mizu::WET) | (c.c.raw_art(i) & shared::mizu::WET);
@@ -1538,7 +1553,7 @@ impl World {
     /// Gorge d'eau le bloc pose en `p`, s'il peut la garder, ou l'en vide. Ses voisins l'apprennent comme d'un bloc
     /// change. Vrai si quelque chose a change.
     pub fn set_wet(&mut self, p: [i32; 3], wet: bool) -> bool {
-        if p[1] < 1 && !self.cubique {
+        if p[1] < 1 && !self.cubique || self.fige() {
             return false;
         }
         let Some((_, i)) = self.case(p) else { return false };
@@ -1580,6 +1595,9 @@ impl World {
 
     /// Donne son ecrit au bloc pose en `p`, ou le lui retire (vide).
     pub fn set_text(&mut self, p: [i32; 3], text: &str) {
+        if self.fige() {
+            return;
+        }
         let Some((_, i)) = self.case(p) else { return };
         let c = self.chunks.get_mut(&key_of(p)).unwrap();
         let i = i as u32;
@@ -1600,7 +1618,7 @@ impl World {
     /// Planifie un tick du bloc `b` en `p` dans `delay` ticks (priorite 0 normale, negative plus tot dans le
     /// meme tick), sauf s'il en a deja un en attente.
     pub fn schedule(&mut self, p: [i32; 3], b: blocks::B, delay: u64, priority: i8) {
-        if self.ticked.insert((p, b)) {
+        if !shared::terre::fige(self.dim) && self.ticked.insert((p, b)) {
             self.tick_seq += 1;
             self.ticks.insert((self.now + delay.max(1), priority, self.tick_seq), (p, b));
         }
