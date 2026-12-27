@@ -1649,6 +1649,15 @@ impl App {
             let (lat, lon) = if globe::au_coeur(p[2]) && w.length() > 1.0 { globe::latlon(w.normalize()) } else { (lat, lon) };
             let y = profondeur::altitude(ici);
             left.push(format!("GPS : {} - altitude {y:.0} m", globe::ecrit(lat, lon)));
+            // Le pays, jusqu'a douze milles des cotes ; il arrive a l'image d'apres la premiere fois.
+            if let Some(p) = crate::frontieres::pays() {
+                let mer = y > -500.0 && gen::pays_at(self.graine(), bx, bz).fiche().is_some_and(|c| c.mer);
+                left.push(match p.nations.pays(lat, lon) {
+                    Some(n) if mer => format!("Pays : {n} - en mer"),
+                    Some(n) => format!("Pays : {n}"),
+                    None => "Pays : aucun, haute mer".to_string(),
+                });
+            }
             if y < -500.0 {
                 left.push(format!("Profondeurs : {} - {:.0} °C, gravité à {:.0} % de la surface", profondeur::nom(y, 0.0).unwrap_or(""), profondeur::degres(-y), profondeur::gravite_en(ici) * 100.0));
             }
@@ -1687,7 +1696,7 @@ impl App {
         left.push(format!("Origine d'affichage : {} {}", self.origin[0], self.origin[1]));
         // La regle `informations_reduites` : ni lieu, ni contree, ni graine (DebugScreenOverlay, reducedDebugInfo).
         if self.reduced() {
-            left.retain(|l| !["XYZ", "GPS", "Cap", "Bloc", "Chunk", "Regard", "Lumière", "Biome", "Sous-sol", "Structure", "Contrée", "Graine", "Origine"].iter().any(|k| l.starts_with(k)));
+            left.retain(|l| !["XYZ", "GPS", "Pays", "Cap", "Bloc", "Chunk", "Regard", "Lumière", "Biome", "Sous-sol", "Structure", "Contrée", "Graine", "Origine"].iter().any(|k| l.starts_with(k)));
         }
 
         let names: Vec<&str> = self.others.values().map(|r| r.name.as_str()).collect();

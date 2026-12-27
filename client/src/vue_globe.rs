@@ -43,14 +43,57 @@ impl Camera {
 
     /// Ou se voit ce point de l'espace ; None s'il est derriere la Terre ou hors de l'ecran.
     pub fn a_l_ecran(&self, p: DVec3) -> Option<(f64, f64)> {
+        self.projette(p).filter(|(u, v)| (0.0..=1.0).contains(u) && (0.0..=1.0).contains(v))
+    }
+
+    /// De meme, mais jusque hors de l'ecran.
+    fn projette(&self, p: DVec3) -> Option<(f64, f64)> {
         let v = p - self.oeil;
         let z = v.dot(self.avant);
-        if z <= 0.0 || v.dot(p) >= 0.0 {
+        if z <= 1.0 || v.dot(p) >= 0.0 {
             return None;
         }
         let t = (CHAMP as f64 / 2.0).to_radians().tan() * z;
-        let (u, v) = (0.5 + v.dot(self.droite) / (t * self.large) * 0.5, 0.5 - v.dot(self.haut) / t * 0.5);
-        ((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)).then_some((u, v))
+        Some((0.5 + v.dot(self.droite) / (t * self.large) * 0.5, 0.5 - v.dot(self.haut) / t * 0.5))
+    }
+
+    /// Les frontieres des pays a l'ecran, en segments ; `sol` donne la hauteur du sol, demandee seulement de pres.
+    pub fn frontieres(&self, pays: &crate::frontieres::Pays, distance: f64, sol: impl Fn([f64; 2]) -> Option<f64>) -> Vec<[(f64, f64); 2]> {
+        let mut o = Vec::new();
+        let r = self.oeil.length();
+        // Jusqu'ou l'on voit : l'horizon, et les montagnes derriere lui ; mais de pres, pas plus loin que quarante fois la
+        // distance.
+        let vu = ((r * r - globe::RAYON * globe::RAYON).max(0.0).sqrt() + 250_000.0).min(distance * 40.0);
+        let ty = (CHAMP as f64 / 2.0).to_radians().tan();
+        let tx = ty * self.large;
+        for m in pays.morceaux(distance / 1500.0) {
+            // La boule du morceau contre les quatre bords de l'ecran.
+            let v = m.centre - self.oeil;
+            let z = v.dot(self.avant);
+            let hors = |d: f64, t: f64| d.abs() - z * t > m.rayon * (1.0 + t * t).sqrt();
+            if z < -m.rayon || v.length() - m.rayon > vu || hors(v.dot(self.droite), tx) || hors(v.dot(self.haut), ty) {
+                continue;
+            }
+            let de_pres = distance < 400_000.0;
+            let place = |l: [f64; 2]| self.projette(point([l[1], l[0]], if de_pres { sol([l[1], l[0]]).unwrap_or(0.0).max(0.0) } else { 0.0 }));
+            let mut avant = place(m.points[0]);
+            for p in m.points.windows(2) {
+                // Un long segment suit la rondeur de la Terre, et de pres le relief.
+                let d = (p[1][0] - p[0][0]).abs().max((p[1][1] - p[0][1]).abs()) * 111_195.0;
+                let n = ((d / (distance / 25.0)).ceil() as usize).clamp(1, 64);
+                for k in 1..=n {
+                    let f = k as f64 / n as f64;
+                    let q = place([p[0][0] + (p[1][0] - p[0][0]) * f, p[0][1] + (p[1][1] - p[0][1]) * f]);
+                    if let (Some(a), Some(b)) = (avant, q) {
+                        if a.0.max(b.0) > 0.0 && a.0.min(b.0) < 1.0 && a.1.max(b.1) > 0.0 && a.1.min(b.1) < 1.0 {
+                            o.push([a, b]);
+                        }
+                    }
+                    avant = q;
+                }
+            }
+        }
+        o
     }
 }
 
@@ -248,6 +291,40 @@ mod tests {
         assert!(c.a_l_ecran(point([-20.0, -170.0], 0.0)).is_none());
         // D'en haut, elle tient tout entiere dans l'ecran.
         assert!(Globe::ouvrir([0.0, 0.0]).lieu((0.5, 0.03)).is_none());
+    }
+
+    /// Les frontieres a l'ecran : autour du Mont-Blanc il y en a a toutes les distances, elles sont ou l'on pointe, et une
+    /// image ne coute presque rien.
+    #[test]
+    fn les_frontieres_se_voient_et_coutent_peu() {
+        let p = loop {
+            if let Some(p) = crate::frontieres::pays() {
+                break p;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let mut g = Globe::ouvrir([45.92, 7.04]);
+        g.sol = 2500.0;
+        for distance in [LOIN, 5.0e6, 1.0e6, 390_000.0, 100_000.0, 30_000.0, 5_000.0] {
+            (g.distance, g.voulue) = (distance, distance);
+            let c = g.camera();
+            let t = std::time::Instant::now();
+            let mut n = 0;
+            for _ in 0..10 {
+                n = c.frontieres(p, distance, |_| Some(2500.0)).len();
+            }
+            let ms = t.elapsed().as_secs_f64() * 100.0;
+            println!("{distance} m : {n} segments, {ms:.2} ms");
+            assert!(n > 10 && n < 20_000 && ms < 8.0, "{distance} : {n} segments, {ms} ms");
+            // Le milieu de chaque segment, pointe a l'ecran, est a deux pas d'une frontiere.
+            for s in c.frontieres(p, distance, |_| Some(2500.0)).iter().step_by(n / 10 + 1) {
+                let uv = ((s[0].0 + s[1].0) / 2.0, (s[0].1 + s[1].1) / 2.0);
+                if distance <= 1.0e6 && (0.1..0.9).contains(&uv.0) && (0.1..0.9).contains(&uv.1) {
+                    let l = g.lieu(uv).unwrap();
+                    assert!(p.nations.reseau.cote(l[0], l[1], distance / 50.0 + 100.0).is_some(), "{distance} {l:?}");
+                }
+            }
+        }
     }
 
     /// Ce qu'on attrape reste sous la souris, et la molette rapproche de ce qu'elle montre, jusqu'au sol.

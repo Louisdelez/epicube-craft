@@ -47,6 +47,7 @@ mod browser;
 mod demarrage;
 mod carte;
 mod vue_globe;
+mod frontieres;
 mod chatbox;
 mod langue;
 mod narrateur;

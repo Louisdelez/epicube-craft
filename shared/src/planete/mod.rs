@@ -10,5 +10,6 @@ pub mod grille;
 pub mod horizon;
 pub mod milieu;
 pub mod mini;
+pub mod nations;
 pub mod profondeur;
 pub mod source;

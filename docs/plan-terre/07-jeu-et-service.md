@@ -91,7 +91,7 @@ Chaque joueur naît ailleurs et vole sans arrêt vers du terrain neuf : c'est le
 - **Une partie sur la Terre** : « Jouer », réglages de la partie, **Pays de départ : La Terre à 1:1**. La ligne **Lieu de naissance** paraît alors : au hasard, ou sur la carte du monde.
 - `/carte` ouvre la carte du monde dans n'importe quelle partie où les commandes sont permises : un clic, « Aller ici », et l'on y est.
 - **Le bouton « Globe »** de cette carte montre la vraie Terre, comme Google Earth : on la fait tourner en la tirant, la molette descend de l'espace jusqu'au relief sous la souris, le clic droit penche et tourne la vue, un clic choisit le lieu. « Carte à plat » revient.
-- **Paramètres → Données de la Terre** : les quatorze sources, leurs versions, leurs licences et leurs crédits.
+- **Paramètres → Données de la Terre** : les seize sources, leurs versions, leurs licences et leurs crédits.
 
 ### Lot par lot
 
@@ -102,6 +102,7 @@ Chaque joueur naît ailleurs et vole sans arrêt vers du terrain neuf : c'est le
 | **J3** | Bateaux et wagonnets passent les arêtes avec leur passager ; les cartes ont le nord en haut et disent leur latitude et leur longitude ; la boussole vise juste d'une face à l'autre ; le carnet se remplit des bêtes du pays où l'on est | `une_carte_faite_au_cervin_porte_ses_coordonnees`, `un_bateau_passe_l_arete`, `l_aiguille_passe_les_aretes` |
 | **J4** | Chacun naît ailleurs, sur une terre tempérée tirée pour lui, et y renaît sans futon ; ou choisit sur la carte | `cent_naissances_sur_la_terre_ferme`, `choisir_son_lieu_sur_la_carte` |
 | **Le globe** (demandé par Louis pendant l'étape) | Une seconde vue de la carte du monde, dessinée par le moteur de l'horizon : les mêmes tuiles, une caméra qui tourne autour (`client/src/vue_globe.rs`), toujours de jour et sans nuages. Il marche aussi depuis les mondes des pays | `on_montre_ce_qu_on_voit`, `on_attrape_la_terre` |
+| **Les pays** (demandé par Louis le 27 décembre 2026) | F3 dit le pays où l'on est, sous les coordonnées ; la carte et le globe tracent les frontières et nomment le pays pointé. Détails plus bas | `chaque_lieu_a_son_pays`, `les_frontieres_se_voient_et_coutent_peu` |
 | **J5** | Une partie se souvient des versions qu'elle a connues (`d7_editions.json`) : l'ancien terrain reste à moins de 48 m de ce qui a été changé et des joueurs absents, puis se mélange au nouveau sur 64 m | `une_ville_passe_d_une_version_a_l_autre` (v1, puis v2, puis v3) |
 | **J6** | L'écran des sources, tiré du manifeste | `les_credits_sont_mot_pour_mot` |
 | **J7** | Le programme `epicube-craft-terre` ; l'horizon en HTTP, gardé aussi chez le joueur (400 Mo au plus) ; l'outil de charge `epicube-craft-charge` | `le_service_a_part_donne_la_meme_terre` (bloc pour bloc) |
@@ -113,6 +114,14 @@ Chaque joueur naît ailleurs et vole sans arrêt vers du terrain neuf : c'est le
 - **La version n'est pas écrite dans chaque cube sauvegardé** mais une fois par partie, avec la liste des colonnes qui gardent l'ancien terrain. Le résultat est le même, et les mondes déjà sauvés n'ont pas à être réécrits.
 - **Une construction garde son terrain, pas les animaux apprivoisés laissés loin de tout** : ils peuvent se retrouver sur un sol qui a bougé.
 - **Le service ne garde aucune partie** : si l'on lui redemande une version mélangée qu'il a oubliée, le serveur de partie la lui redit.
+
+### Les pays et leurs frontières
+
+- **Deux sources, toutes deux du domaine public**, dans `brut/frontieres/` : les tracés LSIB 11.4 du département d'État des États-Unis (la plupart à moins de 100 m du vrai) et Natural Earth 5.1.1, version française (tous les pays, toutes les îles, les noms).
+- LSIB dit quels pays un tracé sépare, mais pas de quel côté est chacun : `planete-prep pays client/carte/pays.bin` l'établit, en suivant les tracés qui se rejoignent, puis avec Natural Earth. Les enclaves y sont (Büsingen, Llívia, Campione, Baerle-Duc maison par maison ou presque). Une minute de calcul ; il faut `sqlite3`, déjà sur macOS.
+- Le fichier (4 Mo) est dans le jeu : rien ne passe par le serveur. À moins de 4 km d'une frontière, c'est le tracé qui répond ; ailleurs, une grille de 930 m. En mer, le pays se dit jusqu'à douze milles (22 km) des côtes, puis « haute mer ».
+- **Là où deux pays se disputent un endroit**, le jeu suit les sources : le sommet du Mont-Blanc est « France ou Italie (sommet contesté) », la Crimée est en Ukraine, le Sahara occidental au Maroc, le Kosovo, Taïwan et la Palestine ont leur nom. Un nom se change dans `outils/planete-prep/src/pays.rs`.
+- Près de l'endroit où une frontière arrive à la mer, l'erreur peut atteindre quelques centaines de mètres.
 
 ### Les limites connues
 

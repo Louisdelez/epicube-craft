@@ -27,6 +27,8 @@ pub struct Carte {
     sols: [f64; 2],
     bord: f32,
     vue_du_globe: Option<vue_globe::Camera>,
+    /// Les frontieres des pays a l'ecran du globe.
+    frontieres: Vec<[(f64, f64); 2]>,
     /// Depuis quand on attend d'etre au lieu choisi ; le serveur l'a refuse.
     attente: Option<f32>,
     refuse: bool,
@@ -50,7 +52,7 @@ impl Carte {
             }
         };
         let globe = EN_GLOBE.load(std::sync::atomic::Ordering::Relaxed).then(|| Globe::ouvrir(ici));
-        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, attente: None, refuse: false }
+        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), attente: None, refuse: false }
     }
 
     pub fn attend(&self) -> bool {
@@ -97,7 +99,9 @@ impl Carte {
         if let Some(l) = g.bouger(dt as f64, (w / h) as f64, uv, dessus, inp.lmb_click, inp.lmb, inp.rmb_click, inp.rmb) {
             (self.choix, self.refuse) = (Some(l), false);
         }
-        self.vue_du_globe = Some(g.camera());
+        let cam = g.camera();
+        self.frontieres = crate::frontieres::pays().map_or(Vec::new(), |p| cam.frontieres(p, g.distance(), sol));
+        self.vue_du_globe = Some(cam);
         self.vue_du_globe
     }
 
@@ -172,6 +176,21 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
         wd.ui.rect(mx, my, mw, mh, [0.09, 0.22, 0.42, 1.0]);
         // L'image prend toute la largeur de la page, et la moitie de sa hauteur.
         wd.ui.photo(mx, my, mw, mh, [x0, y0 * 0.5, x1, y1 * 0.5]);
+        if let Some(p) = crate::frontieres::pays() {
+            let ecran = |p: [f64; 2]| {
+                let (x, y) = place([p[1], p[0]]);
+                (mx + (x - x0) / (x1 - x0) * mw, my + (y - y0) / (y1 - y0) * mh)
+            };
+            let cadre = [mx, my, mx + mw, my + mh];
+            let vu = |c: &[f64; 4]| {
+                let (a, b) = (ecran([c[0], c[3]]), ecran([c[2], c[1]]));
+                b.0 >= cadre[0] && a.0 <= cadre[2] && b.1 >= cadre[1] && a.1 <= cadre[3]
+            };
+            // Ce que vaut un pixel, en metres.
+            let metres = 40_030_000.0 / (mw * c.vue.2) as f64;
+            let segments: Vec<_> = p.morceaux(metres / 3.0).iter().filter(|m| vu(&m.cadre)).flat_map(|m| m.points.windows(2)).map(|q| [ecran(q[0]), ecran(q[1])]).collect();
+            crate::frontieres::tracer(wd.ui, &segments, cadre, (s * 0.5).max(1.0));
+        }
         let mut marque = |l: [f64; 2], rgb: [f32; 3]| {
             let (x, y) = place(l);
             let (a, b) = ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0));
@@ -187,8 +206,8 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
         }
         let ligne = match (c.choix, dessus) {
             _ if c.refuse => MER.into(),
-            (_, true) => { let [a, b] = c.lieu(u, v); shared::planete::globe::ecrit(a, b) }
-            (Some([a, b]), _) => shared::planete::globe::ecrit(a, b),
+            (_, true) => crate::frontieres::ecrit(c.lieu(u, v)),
+            (Some(l), _) => crate::frontieres::ecrit(l),
             _ => "Cliquez sur la carte ; molette : zoom, glisser : se déplacer".into(),
         };
         wd.ui.text(((w - Ui::text_width(&ligne, s)) / 2.0).floor(), my + mh + 6.0 * s, s, &ligne, if c.choix.is_some() { WHITE } else { GREY });
@@ -230,6 +249,9 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
     let s = wd.s;
     c.bord = bas - 14.0 * s;
     let (Some(g), Some(cam)) = (&c.globe, &c.vue_du_globe) else { return };
+    let e = |p: (f64, f64)| (p.0 as f32 * w, p.1 as f32 * h);
+    let segments: Vec<_> = c.frontieres.iter().map(|q| q.map(e)).collect();
+    crate::frontieres::tracer(wd.ui, &segments, [0.0, 0.0, w, c.bord], (s * 0.5).max(1.0));
     for (l, sol, rgb) in [(Some(c.ici), c.sols[0], [1.0, 1.0, 1.0]), (c.choix, c.sols[1], [0.95, 0.2, 0.15])] {
         if let Some((u, v)) = l.and_then(|l| cam.a_l_ecran(vue_globe::point(l, sol))) {
             let (px, py) = ((u as f32 * w).floor(), (v as f32 * h).floor());
@@ -241,7 +263,7 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
     let lieu = if wd.mouse.1 < c.bord { g.lieu(uv) } else { None }.or(c.choix);
     let ligne = match lieu {
         _ if c.refuse => MER.into(),
-        Some([a, b]) => format!("{}  -  vu de {}", shared::planete::globe::ecrit(a, b), loin(g.distance())),
+        Some(l) => format!("{}  -  vu de {}", crate::frontieres::ecrit(l), loin(g.distance())),
         None => "Glisser : tourner la Terre ; molette : zoom ; clic droit : pencher ; clic : choisir".into(),
     };
     wd.ui.rect(0.0, bas - 14.0 * s, w, h - bas + 14.0 * s, [0.0, 0.0, 0.02, 0.55]);
@@ -251,6 +273,8 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
 /// Les donnees dont la Terre est faite (lot J6), telles que les dit le manifeste de la recette : noms, versions, licences
 /// et credits, mot pour mot.
 const SOURCES: &str = include_str!("../carte/sources.json");
+/// Celles des pays, que le jeu porte lui-meme.
+const SOURCES_DES_PAYS: &str = include_str!("../carte/sources-pays.json");
 
 struct Source {
     nom: String,
@@ -260,7 +284,7 @@ struct Source {
 }
 
 fn sources() -> Vec<Source> {
-    let v: Vec<serde_json::Value> = serde_json::from_str(SOURCES).unwrap_or_default();
+    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
     let mot = |s: &serde_json::Value, k: &str| s[k].as_str().unwrap_or_default().to_string();
     v.iter().map(|s| Source { nom: mot(s, "nom"), version: mot(s, "version"), licence: mot(s, "licence"), credit: mot(s, "credit") }).collect()
 }
@@ -321,7 +345,7 @@ mod tests {
         let mots = |t: &str| t.split_whitespace().map(str::to_string).collect::<Vec<_>>();
         let l = lignes(2.0, 700.0);
         let ecran = mots(&l.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join(" ")).join(" ");
-        assert!(sources().len() >= 14);
+        assert!(sources().len() >= 16);
         for d in sources() {
             assert!(ecran.contains(&mots(&d.credit).join(" ")), "{}", d.nom);
             assert!(ecran.contains(&format!("{} ({})", d.nom, d.version)));
