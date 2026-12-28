@@ -1,0 +1,305 @@
+//! Le plan d'une piece : seize cases de cote, chacune d'une vraie matiere (ou d'air). Un bloc fait un metre, une case
+//! 6,25 cm. Une case peut aussi ne tenir qu'un fil, une tole, un bobinage ou un aimant oriente.
+use crate::matieres::{matiere, Matiere, MATIERES};
+
+pub const N: usize = 16;
+pub const CASES: usize = N * N * N;
+/// Le cote d'une case (m).
+pub const H: f64 = 1.0 / N as f64;
+/// Combien de corps differents une piece peut avoir.
+pub const CORPS_MAX: usize = 32;
+pub const NOM_MAX: usize = 40;
+/// La part de cuivre dans un bobinage serre (le reste : le vernis et les jours).
+pub const REMPLI: f64 = 0.6;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Forme {
+    Massif,
+    /// Un fil au milieu de la case.
+    Fil,
+    /// Une tole ou une toile, de cette epaisseur.
+    Feuille,
+    /// Un fil vernis enroule autour de l'axe `axe`.
+    Bobine,
+    /// Un aimant dont le nord regarde la face `axe` (l'ordre de `geometrie::FACES`).
+    Aimant,
+}
+
+pub const FORMES: [(Forme, &str); 5] = [(Forme::Massif, "Massif"), (Forme::Fil, "Fil"), (Forme::Feuille, "Feuille"), (Forme::Bobine, "Bobine"), (Forme::Aimant, "Aimant")];
+
+/// De quoi est faite une case : sa matiere, sa forme, l'epaisseur ou le diametre en micrometres, et son sens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct Corps {
+    pub matiere: u8,
+    pub forme: Forme,
+    pub mesure: u16,
+    pub axe: u8,
+}
+
+impl Corps {
+    pub fn massif(matiere: u8) -> Corps {
+        Corps { matiere, forme: Forme::Massif, mesure: 0, axe: 0 }
+    }
+    pub fn m(&self) -> &'static Matiere {
+        matiere(self.matiere)
+    }
+    fn d(&self) -> f64 {
+        (self.mesure.max(1) as f64 * 1e-6).min(H)
+    }
+    /// La part de la case que la matiere traverse, vue d'une face.
+    pub fn section(&self) -> f64 {
+        match self.forme {
+            Forme::Massif | Forme::Aimant => 1.0,
+            Forme::Fil => (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(1.0),
+            Forme::Feuille => (self.d() / H).min(1.0),
+            Forme::Bobine => REMPLI,
+        }
+    }
+    /// La part de la case que la matiere remplit.
+    pub fn volume(&self) -> f64 {
+        self.section()
+    }
+    /// L'aire que la case montre a l'air, pour `faces` faces libres sur six.
+    pub fn aire(&self, faces: usize) -> f64 {
+        match self.forme {
+            Forme::Fil => std::f64::consts::PI * self.d() * H * if faces == 0 { 0.0 } else { 1.0 },
+            Forme::Feuille => 2.0 * H * H * if faces == 0 { 0.0 } else { 1.0 },
+            _ => faces as f64 * H * H,
+        }
+    }
+    /// Les spires par metre carre de bobinage.
+    pub fn spires(&self) -> f64 {
+        REMPLI / (std::f64::consts::FRAC_PI_4 * self.d() * self.d())
+    }
+}
+
+/// Comment une face tient a la piece d'a cote.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Liaison {
+    #[default]
+    Soudee,
+    /// Elle tourne autour de l'axe de cette face, dans un palier.
+    Pivot,
+    /// Elle touche sans tenir (un balai).
+    Libre,
+}
+
+pub const LIAISONS: [(Liaison, &str); 3] = [(Liaison::Soudee, "Fixe"), (Liaison::Pivot, "Pivot"), (Liaison::Libre, "Libre")];
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Plan {
+    pub nom: String,
+    pub corps: Vec<Corps>,
+    /// 0 : l'air ; sinon le rang du corps, plus un.
+    pub cases: Vec<u8>,
+    pub liaisons: [Liaison; 6],
+}
+
+impl Default for Plan {
+    fn default() -> Plan {
+        Plan { nom: String::new(), corps: Vec::new(), cases: vec![0; CASES], liaisons: [Liaison::Soudee; 6] }
+    }
+}
+
+#[inline]
+pub fn rang(p: [usize; 3]) -> usize {
+    p[0] + N * p[2] + N * N * p[1]
+}
+#[inline]
+pub fn place(i: usize) -> [usize; 3] {
+    [i % N, i / (N * N), i / N % N]
+}
+/// Le milieu de cette case, depuis le milieu de la piece (m).
+pub fn milieu(i: usize) -> [f64; 3] {
+    place(i).map(|k| (k as f64 + 0.5) * H - 0.5)
+}
+/// La case d'a cote, s'il y en a une dans la piece.
+#[inline]
+pub fn voisine(i: usize, f: usize) -> Option<usize> {
+    let mut p = place(i);
+    let a = f / 2;
+    if f % 2 == 0 {
+        p[a] += 1;
+        (p[a] < N).then(|| rang(p))
+    } else {
+        (p[a] > 0).then(|| {
+            p[a] -= 1;
+            rang(p)
+        })
+    }
+}
+
+impl Plan {
+    pub fn nouveau(nom: &str) -> Plan {
+        Plan { nom: nom.into(), ..Default::default() }
+    }
+    pub fn corps_de(&self, i: usize) -> Option<&Corps> {
+        self.cases[i].checked_sub(1).and_then(|k| self.corps.get(k as usize))
+    }
+    /// Le numero d'un corps, ajoute s'il est nouveau ; None : il y en a deja trop.
+    pub fn numero(&mut self, c: Corps) -> Option<u8> {
+        if let Some(k) = self.corps.iter().position(|x| *x == c) {
+            return Some(k as u8 + 1);
+        }
+        (self.corps.len() < CORPS_MAX).then(|| {
+            self.corps.push(c);
+            self.corps.len() as u8
+        })
+    }
+    /// Pose un corps dans toutes les cases que choisit `ou`.
+    pub fn remplir(&mut self, c: Corps, ou: impl Fn([usize; 3]) -> bool) -> &mut Plan {
+        if let Some(k) = self.numero(c) {
+            for i in 0..CASES {
+                if ou(place(i)) {
+                    self.cases[i] = k;
+                }
+            }
+        }
+        self
+    }
+    pub fn vider(&mut self, ou: impl Fn([usize; 3]) -> bool) -> &mut Plan {
+        for i in 0..CASES {
+            if ou(place(i)) {
+                self.cases[i] = 0;
+            }
+        }
+        self
+    }
+    pub fn vide(&self) -> bool {
+        self.cases.iter().all(|c| *c == 0)
+    }
+    /// Retire les corps dont plus aucune case n'est faite.
+    pub fn ranger(&mut self) {
+        let mut neuf = vec![0u8; self.corps.len() + 1];
+        let mut gardes = Vec::new();
+        for c in &mut self.cases {
+            let k = *c as usize;
+            if k == 0 {
+                continue;
+            }
+            if neuf[k] == 0 {
+                gardes.push(self.corps[k - 1]);
+                neuf[k] = gardes.len() as u8;
+            }
+            *c = neuf[k];
+        }
+        self.corps = gardes;
+    }
+
+    pub fn ecrire(&self) -> Vec<u8> {
+        let mut v = vec![1u8];
+        let nom: String = self.nom.chars().take(NOM_MAX).collect();
+        v.push(nom.len() as u8);
+        v.extend(nom.as_bytes());
+        v.extend(self.liaisons.map(|l| LIAISONS.iter().position(|x| x.0 == l).unwrap() as u8));
+        v.push(self.corps.len() as u8);
+        for c in &self.corps {
+            v.push(c.matiere);
+            v.push(FORMES.iter().position(|x| x.0 == c.forme).unwrap() as u8);
+            v.extend(c.mesure.to_le_bytes());
+            v.push(c.axe);
+        }
+        let mut i = 0;
+        while i < CASES {
+            let n = self.cases[i..].iter().take(255).take_while(|c| **c == self.cases[i]).count();
+            v.extend([n as u8, self.cases[i]]);
+            i += n;
+        }
+        v
+    }
+
+    /// Relit un plan ; None s'il est abime. Un plan vient aussi des joueurs : tout y est verifie.
+    pub fn lire(o: &[u8]) -> Option<Plan> {
+        let mut it = o.iter().copied();
+        if it.next()? != 1 {
+            return None;
+        }
+        let n = it.next()? as usize;
+        let nom = String::from_utf8((0..n).map(|_| it.next()).collect::<Option<Vec<u8>>>()?).ok()?;
+        if nom.chars().count() > NOM_MAX || nom.chars().any(|c| c.is_control()) {
+            return None;
+        }
+        let mut liaisons = [Liaison::Soudee; 6];
+        for l in &mut liaisons {
+            *l = LIAISONS.get(it.next()? as usize)?.0;
+        }
+        let n = it.next()? as usize;
+        if n > CORPS_MAX {
+            return None;
+        }
+        let mut corps = Vec::new();
+        for _ in 0..n {
+            let matiere = it.next()?;
+            let forme = FORMES.get(it.next()? as usize)?.0;
+            let mesure = u16::from_le_bytes([it.next()?, it.next()?]);
+            let axe = it.next()?;
+            if matiere == 0 || matiere as usize >= MATIERES.len() || axe > 5 {
+                return None;
+            }
+            corps.push(Corps { matiere, forme, mesure, axe });
+        }
+        let mut cases = Vec::with_capacity(CASES);
+        while cases.len() < CASES {
+            let (n, c) = (it.next()? as usize, it.next()?);
+            if n == 0 || c as usize > corps.len() || cases.len() + n > CASES {
+                return None;
+            }
+            cases.resize(cases.len() + n, c);
+        }
+        it.next().is_none().then_some(Plan { nom, corps, cases, liaisons })
+    }
+
+    /// La cle du plan : deux plans pareils ont la meme. Jamais nulle.
+    pub fn cle(&self) -> u64 {
+        cle_de(&self.ecrire())
+    }
+}
+
+pub fn cle_de(o: &[u8]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for b in o {
+        h = (h ^ *b as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    // Un dernier brassage : les bits du haut dependent de tous.
+    h ^= h >> 32;
+    h = h.wrapping_mul(0xd6e8_feb8_6659_fd93);
+    h ^= h >> 32;
+    h.max(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_plan_se_relit_et_un_plan_abime_se_refuse() {
+        for p in crate::exemples::tous() {
+            let o = p.ecrire();
+            let q = Plan::lire(&o).expect("il se relit");
+            assert_eq!((q.cle(), &q), (p.cle(), &p));
+            assert!(o.len() < 9_000, "{} : {} octets", p.nom, o.len());
+            assert!(Plan::lire(&o[..o.len() - 1]).is_none());
+            let mut x = o.clone();
+            x.push(0);
+            assert!(Plan::lire(&x).is_none());
+            // N'importe quel octet change : jamais de panique.
+            for k in 0..o.len().min(300) {
+                let mut x = o.clone();
+                x[k] = x[k].wrapping_add(97);
+                let _ = Plan::lire(&x);
+            }
+        }
+    }
+
+    #[test]
+    fn les_cases_et_leurs_voisines() {
+        for i in [0, 17, 4095, 1234] {
+            assert_eq!(rang(place(i)), i);
+            for f in 0..6 {
+                if let Some(j) = voisine(i, f) {
+                    assert_eq!(voisine(j, f ^ 1), Some(i));
+                }
+            }
+        }
+    }
+}

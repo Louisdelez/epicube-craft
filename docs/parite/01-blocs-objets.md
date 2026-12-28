@@ -362,6 +362,9 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 
 ### 10. Signal (redstone)
 
+> Depuis le 28/12/2026, ce chapitre n'est plus suivi : Louis a remplacé la redstone par un vrai courant électrique
+> ([`../plan-science.md`](../plan-science.md)). Le tableau garde l'ancien état, pour mémoire.
+
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:redstone_wire` | fil : force 0–15, −1 par bloc | Fil de reiseki `WIRE` | identique | — |

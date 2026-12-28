@@ -520,6 +520,9 @@ impl World {
                         if blocks::is_signal(b) {
                             self.signal.insert(p);
                             self.signal_spots.push(p);
+                            if shared::science::electrique(b) {
+                                self.science.sales.push(p);
+                            }
                         }
                         if crate::world::is_poi(b, m) {
                             self.pois.entry((k[0], k[2])).or_default().push(p);

@@ -1,12 +1,8 @@
-//! Regles des circuits de reiseki, communes au serveur (qui les simule) et au client (qui les dessine).
-//!
-//! Le reiseki est une pierre d'esprit dont la poudre transporte le ki. Le modele :
-//! - un signal a une force de 0 a 15 ; un fil de poudre perd 1 par bloc ;
-//! - un bloc plein opaque est un « conducteur » : il peut etre charge ;
-//! - une charge *forte* (lanterne hitodama dessous, relais ou balance en face, levier accroche)
-//!   alimente les fils voisins ; une charge *faible* (fil pose dessus ou pointe vers lui)
-//!   ne fait qu'activer les mecanismes, relais et lanternes qui le touchent ;
-//! - un fil ne donne son ki qu'au bloc qu'il recouvre et a ceux vers lesquels il pointe.
+//! Ce qui se pousse et se touche, commun au serveur (qui le simule) et au client (qui le dessine). Le courant, lui, est dans
+//! `science`.
+//! - un levier, un bouton, une dalle pousse ce qu'il touche, et a travers le bloc plein ou il est accroche ;
+//! - la tringlerie des vieux temples tire d'un bout a l'autre ;
+//! - un fil de cuivre se relie a ses voisins, et grimpe d'un bloc comme elle.
 use crate::blocks::*;
 
 pub type P3 = [i32; 3];
@@ -75,45 +71,43 @@ pub fn conductor(b: B) -> bool {
     opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | EXPLOSIVE | ICE | HOPPER | TARGET | crate::chikuonki::CHIKUONKI | crate::kensa::KENSA) && !crate::copper::is_bulb(b) && !crate::blocks::is_chest(b)
 }
 
-/// Bit de la metadonnee d'un fil : seul, il se ramasse en point et n'alimente que le bloc qu'il recouvre
-/// (un clic le fait passer de la croix au point, comme dans Minecraft).
-pub const WIRE_DOT: u8 = 16;
-
-/// Ou pointent les bras d'un fil : un fil isole en point n'en a aucun.
-pub fn arms(get: Get, p: P3) -> [bool; 4] {
-    let l = links(get, p);
-    if get(p).1 & WIRE_DOT != 0 && l == [0; 4] {
-        [false; 4]
-    } else {
-        pointed(l)
-    }
+/// Un fil de cuivre, la tringlerie d'un vieux temple : ce qui court au sol et se relie a ses pareils.
+pub fn court(b: B) -> bool {
+    matches!(b, WIRE | crate::apport::TRINGLERIE)
 }
 
 /// Liens d'un fil vers ses quatre cotes : 0 aucun, 1 a plat, 2 en montant sur le bloc voisin.
 pub fn links(get: Get, p: P3) -> [u8; 4] {
     let mut out = [0u8; 4];
     let roof = conductor(get(add(p, UP)).0);
+    let moi = if court(get(p).0) { get(p).0 } else { WIRE };
     for (k, d) in DIRS4.iter().enumerate() {
         let q = add(p, *d);
         let (b, m) = get(q);
-        let side = match b {
-            WIRE | LEVER | SIGTORCH | VOLT_BLOCK | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL | TRAPPED_CHEST | KENDAI | crate::apport::TELEGRAPHE_PORTAILS | crate::chikuonki::CHIKUONKI | crate::kensa::KENSA => true,
-            _ if is_button(b) || is_plate(b) => true,
-            REPEATER => facing4(m) == *d || facing4(m) == neg(*d),
-            // Le daruma ne se relie que par son dos, d'ou sort le signal.
-            OBSERVER => facing6(m) == *d,
-            // Le hiraishin est une source de ki : le fil s'y relie.
-            _ if crate::copper::is_rod(b) => true,
-            _ => false,
-        };
-        if side || (!conductor(b) && get(add(q, DOWN)).0 == WIRE) {
+        let side = b == moi
+            || if moi == WIRE {
+                match b {
+                    // Les bornes d'une batterie, d'un panneau : a leurs deux bouts seulement.
+                    VOLT_BLOCK => facing6(m) == *d || facing6(m) == neg(*d),
+                    SUNDIAL => facing4(m) == *d || facing4(m) == neg(*d),
+                    _ => crate::science::electrique(b),
+                }
+            } else {
+                crate::science::contact(b)
+            };
+        if side || (!conductor(b) && get(add(q, DOWN)).0 == moi) {
             out[k] = 1;
         }
-        if !roof && get(add(q, UP)).0 == WIRE {
+        if !roof && get(add(q, UP)).0 == moi {
             out[k] = 2;
         }
     }
     out
+}
+
+/// Ou pointent les bras d'un fil.
+pub fn arms(get: Get, p: P3) -> [bool; 4] {
+    pointed(links(get, p))
 }
 
 /// Cotes vers lesquels le fil pointe : seul, il forme une croix ; avec un seul lien, une ligne droite.
@@ -134,24 +128,26 @@ pub fn pointed(l: [u8; 4]) -> [bool; 4] {
 pub fn wire_neighbors(get: Get, p: P3) -> Vec<P3> {
     let mut out = Vec::with_capacity(4);
     let roof = conductor(get(add(p, UP)).0);
+    let moi = get(p).0;
     for d in DIRS4 {
         let q = add(p, d);
         let b = get(q).0;
-        if b == WIRE {
+        if b == moi {
             out.push(q);
             continue;
         }
-        if !conductor(b) && get(add(q, DOWN)).0 == WIRE {
+        if !conductor(b) && get(add(q, DOWN)).0 == moi {
             out.push(add(q, DOWN));
         }
-        if !roof && get(add(q, UP)).0 == WIRE {
+        if !roof && get(add(q, UP)).0 == moi {
             out.push(add(q, UP));
         }
     }
     out
 }
 
-/// Force emise par le composant en `q` vers la direction `d` (les fils sont traites a part).
+/// Ce qui se manoeuvre en `q` pousse-t-il vers la direction `d` ? Rien de magique ici : un levier, un bouton, une dalle
+/// touchent le mecanisme et le font jouer. Le courant, lui, est dans `science`.
 pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
     let (b, m) = get(q);
     match b {
@@ -174,13 +170,8 @@ pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
         // regard).
         crate::sasayaki::MIMI if crate::sasayaki::phase(m) == crate::sasayaki::ACTIVE => crate::sasayaki::power(m),
         crate::sasayaki::MIMI_CHOSEI if crate::sasayaki::phase(m) == crate::sasayaki::ACTIVE && DIRS4[crate::sasayaki::facing(m)] != d => crate::sasayaki::power(m),
-        // La lanterne ne charge jamais le bloc qui la porte.
-        SIGTORCH if m & 1 == 1 && attach_of(m) != d => 15,
-        VOLT_BLOCK => 15,
-        SUNDIAL => m & 15,
-        REPEATER if m & 16 != 0 && facing4(m) == d => 15,
-        COMPARATOR if facing4(m) == d => m >> 4,
-        OBSERVER if m & 8 != 0 && facing6(m) == neg(d) => 15,
+        // La tringlerie tiree pousse tout ce qu'elle touche.
+        crate::apport::TRINGLERIE if m & 1 == 1 => 15,
         // Le hiraishin frappe par la foudre donne 15 tout autour (LightningRodBlock).
         _ if m & 1 == 1 && crate::copper::is_rod(b) => 15,
         _ => 0,
@@ -197,54 +188,24 @@ pub fn strong_to(get: Get, q: P3, d: P3) -> bool {
         // Le mimi-goke charge fortement le bloc qui le porte.
         _ if crate::sasayaki::is_sensor(b) => d == DOWN,
         _ if is_plate(b) => d == DOWN,
-        SIGTORCH => d == UP,
-        REPEATER | COMPARATOR | OBSERVER => true,
+        // La tringlerie traverse le bloc sur lequel elle court.
+        crate::apport::TRINGLERIE => d == DOWN,
         // Le hiraishin charge fortement le bloc qui le porte.
         _ if crate::copper::is_rod(b) => attach_of(m) == d,
         _ => false,
     }
 }
 
-/// Ki qu'un fil en `q` donne vers `d` : au bloc qu'il recouvre et a ceux vers lesquels il pointe.
-pub fn wire_to(get: Get, q: P3, d: P3) -> u8 {
-    let m = get(q).1 & 15;
-    if m == 0 || d == UP {
-        return 0;
-    }
-    if d == DOWN {
-        return m;
-    }
-    let on = arms(get, q);
-    match DIRS4.iter().position(|x| *x == d) {
-        Some(k) if on[k] => m,
-        _ => 0,
-    }
-}
-
-/// Charge (forte, faible) du conducteur en `c`.
-pub fn level(get: Get, c: P3) -> (u8, u8) {
-    let (mut strong, mut weak) = (0u8, 0u8);
-    for e in DIRS6 {
-        let q = add(c, e);
-        let d = neg(e);
-        if get(q).0 == WIRE {
-            weak = weak.max(wire_to(get, q, d));
-        } else if strong_to(get, q, d) {
-            strong = strong.max(emit_to(get, q, d));
-        }
-    }
-    (strong, weak)
+/// La tige d'un levier, d'un bouton, traverse le bloc qui le porte : sa force dans le bloc `c`.
+pub fn level(get: Get, c: P3) -> u8 {
+    DIRS6.iter().map(|e| (add(c, *e), neg(*e))).filter(|(q, d)| strong_to(get, *q, *d)).map(|(q, d)| emit_to(get, q, d)).max().unwrap_or(0)
 }
 
 /// Force qui arrive en `p` depuis son voisin dans la direction `e`.
 pub fn input(get: Get, p: P3, e: P3) -> u8 {
     let q = add(p, e);
-    let b = get(q).0;
-    if b == WIRE {
-        wire_to(get, q, neg(e))
-    } else if conductor(b) {
-        let (s, w) = level(get, q);
-        s.max(w)
+    if conductor(get(q).0) {
+        level(get, q)
     } else {
         emit_to(get, q, neg(e))
     }
@@ -255,23 +216,6 @@ pub fn powered(get: Get, p: P3) -> u8 {
     DIRS6.iter().map(|e| input(get, p, *e)).max().unwrap_or(0)
 }
 
-/// Force qu'un fil recoit de ce qui n'est pas un fil : composants voisins et blocs fortement charges.
-pub fn wire_source(get: Get, p: P3) -> u8 {
-    let mut best = 0u8;
-    for e in DIRS6 {
-        let q = add(p, e);
-        let b = get(q).0;
-        let s = if b == WIRE {
-            0
-        } else if conductor(b) {
-            level(get, q).0
-        } else {
-            emit_to(get, q, neg(e))
-        };
-        best = best.max(s);
-    }
-    best
-}
 
 /// Ce que devient un bloc quand un poussoir karakuri le rencontre.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -288,7 +232,7 @@ pub enum Push {
 pub fn push_kind(b: B, m: u8) -> Push {
     match b {
         AIR | WATER | LAVA => Push::Empty,
-        BEDROCK | OBSIDIAN | CHEST | TRAPPED_CHEST | YAKUEN | FURNACE | DROPPER | DISPENSER | ARTISAN | HOPPER | SUNDIAL | SPAWNER | GATEWAY | ABYSS_PORTAL | ZENITH_PORTAL | PISTON_HEAD | crate::kekkai::KEKKAI | crate::hinagata::HINAGATA | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN => Push::Fixed,
+        BEDROCK | OBSIDIAN | CHEST | TRAPPED_CHEST | YAKUEN | FURNACE | DROPPER | DISPENSER | ARTISAN | HOPPER | SUNDIAL | VOLT_BLOCK | SPAWNER | GATEWAY | ABYSS_PORTAL | ZENITH_PORTAL | PISTON_HEAD | crate::kekkai::KEKKAI | crate::hinagata::HINAGATA | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN => Push::Fixed,
         _ if crate::blocks::is_chest(b) || crate::portail::mene(b).is_some() => Push::Fixed,
         PISTON | STICKY_PISTON if m & 8 != 0 => Push::Fixed,
         // Feux d'artifice deja amorces.
@@ -454,7 +398,7 @@ impl Resolver<'_> {
     }
 }
 
-/// Force lue par une balance onmyo sur un conteneur : 0 s'il est vide, sinon de 1 a 15 selon son remplissage.
+/// Le remplissage d'un conteneur : 0 s'il est vide, sinon de 1 a 15 (un wagon vide roule plus loin).
 pub fn fullness(slots: &[crate::items::Slot]) -> u8 {
     if slots.is_empty() {
         return 0;
@@ -568,18 +512,17 @@ mod tests {
     }
 
     #[test]
-    fn strong_and_weak() {
-        // Fil charge pose sur une pierre : charge faible. Un fil voisin n'en recoit rien, une lampe si.
-        let w = world(&[([0, 1, 0], STONE, 0), ([0, 2, 0], WIRE, 9), ([1, 1, 0], LAMP, 0), ([0, 1, 1], WIRE, 0)]);
+    fn un_levier_pousse_a_travers_son_bloc() {
+        // Un levier accroche au sommet d'une pierre : la porte d'a cote le sent, par la pierre.
+        let w = world(&[([0, 1, 0], STONE, 0), ([0, 2, 0], LEVER, attach_index([0, -1, 0]) << 1 | 1), ([1, 1, 0], DOOR, 0), ([1, 2, 0], DOOR, DOOR_UPPER), ([5, 1, 0], DOOR, 0), ([5, 1, 1], WIRE, 15)]);
         let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
-        assert_eq!(level(&get, [0, 1, 0]), (0, 9));
-        assert_eq!(powered(&get, [1, 1, 0]), 9);
-        assert_eq!(wire_source(&get, [0, 1, 1]), 0);
-        // Relais allume face a la pierre : charge forte, le fil voisin la recoit.
-        let w = world(&[([0, 1, 0], STONE, 0), ([-1, 1, 0], REPEATER, 16), ([0, 1, 1], WIRE, 0)]);
+        assert_eq!((level(&get, [0, 1, 0]), powered(&get, [1, 1, 0]), powered(&get, [1, 2, 0])), (15, 15, 15));
+        // Un fil ne pousse rien : il lui faut un vrai courant.
+        assert_eq!(powered(&get, [5, 1, 0]), 0);
+        // La tringlerie tiree, si, et au travers du bloc ou elle court.
+        let w = world(&[([0, 1, 0], crate::apport::TRINGLERIE, 1), ([0, 0, 0], STONE, 0), ([1, 0, 0], PISTON, 0), ([1, 1, 0], PISTON, 0)]);
         let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
-        assert_eq!(level(&get, [0, 1, 0]), (15, 0));
-        assert_eq!(wire_source(&get, [0, 1, 1]), 15);
+        assert_eq!((powered(&get, [1, 0, 0]), powered(&get, [1, 1, 0])), (15, 15));
     }
 
     /// D5f : le carreau d'Arita (la terre cuite emaillee) se pousse, mais ne se tire pas et ne colle pas.

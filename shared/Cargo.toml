@@ -16,6 +16,8 @@ sha2 = "0.10"
 getrandom = "0.2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 epicube-mod = { path = "../modkit" }
+# Le noyau scientifique : circuits, chaleur, aimants, rotors.
+science = { path = "../science" }
 web-time = "1"
 # Les chunks voyagent compresses (deflate rapide) : trois a quatre fois moins d'octets, au relais surtout.
 miniz_oxide = "0.8"

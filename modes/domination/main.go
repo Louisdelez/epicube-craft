@@ -20,7 +20,7 @@ func init() {
 }
 
 // Le bloc au centre d'un point : neutre, rouge, bleu.
-var mark = [3]string{"pierre", "bloc_de_braise", "bloc_de_reiseki"}
+var mark = [3]string{"pierre", "bloc_de_braise", "fourrure_bleue"}
 
 // letter rend le nom du point i : A, B ou C.
 func letter(i int) string { return string(rune('A' + i - 1)) }

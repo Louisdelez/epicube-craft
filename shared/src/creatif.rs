@@ -36,7 +36,7 @@ pub fn operator(id: Id) -> bool {
         || [meirei::MEIREI, meirei::MEIREI_KURI, meirei::MEIREI_RENSA, hinagata::HINAGATA, hinagata::KUHAKU, kumiki::KUMIKI, kensa::KENSA, kensa::SHIKEN, kekkai::KEKKAI, kekkai::AKARI].iter().any(|b| *b as Id == id)
 }
 
-/// L'icone d'un onglet (les briques, la laine, l'herbe, l'etabli, la poudre de reiseki, la pioche, l'epee, le
+/// L'icone d'un onglet (les briques, la laine, l'herbe, l'etabli, la poudre de zinc, la pioche, l'epee, le
 /// pomme, le lingot, la nafuda).
 pub fn icon(tab: u8) -> Id {
     use blocks::*;
@@ -45,7 +45,7 @@ pub fn icon(tab: u8) -> Id {
         COLORED => crate::dyes::wool(crate::dyes::RED) as Id,
         NATURAL => GRASS as Id,
         FUNCTIONAL => CRAFT as Id,
-        KARAKURI => items::VOLT_DUST,
+        KARAKURI => WIRE as Id,
         TOOLS => items::tool_id(items::PICK, 2),
         COMBAT => items::tool_id(items::SWORD, 3),
         FOOD => items::APPLE,
@@ -81,7 +81,7 @@ pub fn tab_of(id: Id) -> u8 {
     }
     match items::place_block(id) {
         Some(b) if b as Id == id => {
-            if is_signal(b) || matches!(b, RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL) {
+            if is_signal(b) || matches!(b, WIRE | crate::apport::ATELIER) || matches!(b, RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL) {
                 KARAKURI
             } else if crate::dyes::of(b).is_some() {
                 COLORED
@@ -95,7 +95,6 @@ pub fn tab_of(id: Id) -> u8 {
         }
         // Les graines et ce qui se plante.
         Some(b) if matches!(shape(b), Shape::Cross | Shape::Flat) => NATURAL,
-        Some(WIRE) => KARAKURI,
         _ => INGREDIENTS,
     }
 }

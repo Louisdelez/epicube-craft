@@ -168,7 +168,7 @@ impl Server {
         true
     }
 
-    /// Chaque tick, les telegraphes de ce monde : celui qui emet lit le reiseki autour de lui, celui qui recoit le rend
+    /// Chaque tick, les telegraphes de ce monde : celui qui emet lit les contacts autour de lui, celui qui recoit le rend
     /// tout autour. Un bout qui recoit n'ecoute pas : le signal ne tourne jamais en rond.
     fn tick_telegraphes(&mut self) {
         let (dim, tick) = (self.dim, self.tick);
@@ -524,7 +524,7 @@ mod tests {
         tour(&mut srv);
         assert_eq!(m(&mut srv, shared::terre::USA, b), 0);
         srv.enter(shared::gen::SURFACE);
-        srv.world.set([5, 200, 4], blocks::VOLT_BLOCK, 0);
+        srv.world.set([5, 200, 4], blocks::LEVER, 1);
         tour(&mut srv);
         tour(&mut srv);
         assert_eq!(m(&mut srv, shared::terre::USA, b), ALLUME);

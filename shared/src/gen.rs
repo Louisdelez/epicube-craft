@@ -1616,7 +1616,7 @@ const fn ore(ore: B, n: i32, lo: i32, hi: i32, tri: bool, size: i32, shy: f32) -
     OrePlace { ore, count: (n, n), rarity: 1, lo, hi, tri, size, shy, only: Where::All }
 }
 
-/// Les minerais de la generation 2, dans l'ordre de Minecraft (terre, gravier, charbon, fer, or, reiseki, diamant,
+/// Les minerais de la generation 2, dans l'ordre de Minecraft (terre, gravier, charbon, fer, or, blende, diamant,
 /// gunjō, akagane, puis ceux des pays : l'or des canyons, le maizōkin des montagnes, l'argile des grottes moussues).
 const ORES: &[OrePlace] = &[
     ore(DIRT, 7, 64, 224, false, 33, 0.0),
@@ -5239,7 +5239,7 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
     if seed.deep() {
         ores_deep(&mut c, seed, cx, cz, &hs);
     }
-    // Minerais : chacun a son etage. Le charbon partout, le fer au milieu, l'or et le reiseki en bas,
+    // Minerais : chacun a son etage. Le charbon partout, le fer au milieu, l'or et la blende en bas,
     // le diamant tout au fond, et plus rare encore s'il affleure dans une grotte.
     let mut rng = Rng::new(hash(cx, 0, cz, seed.wrapping_add(77)) as u64);
     // Etages de Minecraft, decales de 64 : notre niveau 0 est son niveau -64.
@@ -6843,7 +6843,7 @@ mod tests {
                         for x in 0..16 {
                             let b = c.get(x, y, z);
                             assert!(b != DIAMOND_ORE || y < 90, "diamant a y = {y}");
-                            assert!(b != VOLT_ORE || y < 90, "reiseki a y = {y}");
+                            assert!(b != VOLT_ORE || y < 90, "blende a y = {y}");
                             // L'akagane : des filons partis de 48 a 176, qui s'en ecartent de 10 au plus.
                             assert!(b != COPPER_ORE || (38..186).contains(&y), "akagane a y = {y}");
                             // Le gunjo : des filons partis de 0 a 128, qui s'en ecartent de 7 au plus.

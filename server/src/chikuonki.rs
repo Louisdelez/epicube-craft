@@ -196,21 +196,17 @@ mod tests {
         assert!(srv.clients[&1].inv[0].is_none(), "la rekōdo a quitte la main");
         let emits = |srv: &Server| shared::signal::emit_to(&|q: [i32; 3]| srv.world.get(q).unwrap_or((AIR, 0)), p, [1, 0, 0]);
         assert_eq!(emits(&srv), 15);
-        // Une lanterne de signal posee contre lui le recoit.
+        // Une trappe posee contre lui le recoit.
         let lit = |srv: &Server| shared::signal::powered(&|q: [i32; 3]| srv.world.get(q).unwrap_or((AIR, 0)), [9, y, 8]);
-        srv.world.set([9, y, 8], blocks::LAMP, 0);
+        srv.world.set([9, y, 8], blocks::IRON_TRAPDOOR, 0);
         assert_eq!(lit(&srv), 15);
-        // La balance derriere lui lit 11 (« Jūichi »).
-        srv.world.set([8, y, 9], blocks::COMPARATOR, shared::signal::DIRS4.iter().position(|d| *d == [0, 0, 1]).unwrap() as u8);
-        assert_eq!(srv.comparator_inputs([8, y, 9], srv.world.get([8, y, 9]).unwrap().1).0, 11);
-        // Le morceau dure 71 secondes : il se tait, la rekōdo reste, la balance lit toujours 11.
+        // Le morceau dure 71 secondes : il se tait, la rekōdo reste.
         for t in 0..ck::ticks(10) {
             srv.chikuonki_tick(t + 1);
         }
         assert_eq!(srv.world.get(p), Some((CHIKUONKI, HAS)));
         assert_eq!(emits(&srv), 0);
         assert_eq!(lit(&srv), 0);
-        assert_eq!(srv.comparator_inputs([8, y, 9], srv.world.get([8, y, 9]).unwrap().1).0, 11);
         // Un clic la fait sauter par-dessus.
         let before = srv.drops.len();
         assert!(srv.chikuonki_use(1, p));

@@ -105,7 +105,7 @@ func serveur() {
 			server.Island(g.OX, g.OY, g.OZ, 6, "herbe")
 			for team := 1; team <= 2; team++ {
 				bx, bz := base(g, team)
-				ground := "bloc_de_reiseki"
+				ground := "fourrure_bleue"
 				if team == 1 {
 					ground = "bloc_de_braise"
 				}

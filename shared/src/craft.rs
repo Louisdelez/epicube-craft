@@ -600,7 +600,7 @@ fn builtin() -> &'static [Recipe] {
         // L'akagane ouvrage. Le bloc cire rend lui aussi ses neuf lingots. Pour chaque patine, cire ou non : quatre
         // blocs en carre font quatre akagane tailles ; trois tailles, six demi-blocs ; six en escalier, quatre
         // marches ; deux demi-blocs l'un sur l'autre, l'akagane cisele ; quatre blocs en losange, quatre grilles ;
-        // trois blocs autour d'un cristal de braise, sur une poudre de reiseki, quatre ampoules. Le rayon de miel
+        // trois blocs autour d'un cristal de braise, sur une poudre de zinc, quatre ampoules. Le rayon de miel
         // (mitsuro) cire chaque variante.
         {
             use crate::copper::{self as cu, id as cid};
@@ -651,14 +651,17 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["III", "ICI", "III"], &[('I', COPPER_INGOT), ('C', CHEST as Id)], COPPER_CHEST as Id, 1);
         add(&mut v, &["K", "T"], &[('K', CARVED_KABOCHA as Id), ('T', TORCH as Id)], KABOCHA_LANTERN as Id, 1);
         add(&mut v, &["S", "C"], &[('S', s), ('C', c)], LEVER as Id, 1);
-        add(&mut v, &["V", "S"], &[('V', VOLT_DUST), ('S', s)], SIGTORCH as Id, 1);
-        // La lanterne andon : quatre poudres de reiseki autour d'un bloc de braise (redstone_lamp, G8).
-        add(&mut v, &[" V ", "VEV", " V "], &[('V', VOLT_DUST), ('E', EMBER as Id)], LAMP as Id, 1);
+        // Le vrai courant (docs/plan-science.md) : du cuivre etire en fil, un voyant, une lampe a filament.
+        add(&mut v, &["CC"], &[('C', COPPER_INGOT)], WIRE as Id, 64);
+        add(&mut v, &["G", "W"], &[('G', GLASS as Id), ('W', WIRE as Id)], SIGTORCH as Id, 2);
+        add(&mut v, &["G", "W", "I"], &[('G', GLASS as Id), ('W', WIRE as Id), ('I', IRON_INGOT)], LAMP as Id, 2);
+        add(&mut v, &["ICI", " T "], &[('I', IRON_INGOT), ('C', COPPER_INGOT), ('T', CRAFT as Id)], crate::apport::ATELIER as Id, 1);
+        add(&mut v, &["WGW", "III"], &[('I', IRON_INGOT), ('W', WIRE as Id), ('G', GLASS as Id)], crate::apport::MULTIMETRE, 1);
         add(&mut v, &["XSX", "SXS", "XSX"], &[('X', SPORE), ('S', SAND as Id)], EXPLOSIVE as Id, 1);
-        // Circuits de reiseki.
-        let (st, d, torch) = (STONE as Id, VOLT_DUST, SIGTORCH as Id);
-        add(&mut v, &["TVT", "SSS"], &[('T', torch), ('V', d), ('S', st)], REPEATER as Id, 1);
-        add(&mut v, &[" T ", "TET", "SSS"], &[('T', torch), ('E', crate::yomi::SEKIEI), ('S', st)], COMPARATOR as Id, 1);
+        // Les relais : une bobine de fil sur du fer, un contact. Un moteur, un electroaimant : du fil aussi.
+        let (st, d) = (STONE as Id, WIRE as Id);
+        add(&mut v, &["VIV", "SSS"], &[('I', IRON_INGOT), ('V', d), ('S', st)], REPEATER as Id, 1);
+        add(&mut v, &["IVI", "SSS"], &[('I', IRON_INGOT), ('V', d), ('S', st)], COMPARATOR as Id, 1);
         add(&mut v, &["S"], &[('S', st)], BUTTON as Id, 1);
         // Les dalles de pierre, d'or et de fer ; le plancher rossignol et le sceau de bois sont avec la menuiserie.
         add(&mut v, &["SS"], &[('S', STONE as Id)], STONE_PLATE as Id, 1);
@@ -675,19 +678,18 @@ fn builtin() -> &'static [Recipe] {
         // Le riz colle : un onigiri rend le poussoir gluant.
         // Un mochi sur le poussoir (la boule de slime sur le piston).
         add(&mut v, &["O", "K"], &[('O', MOCHI), ('K', PISTON as Id)], STICKY_PISTON as Id, 1);
-        add(&mut v, &["CCC", "VVE", "CCC"], &[('C', c), ('V', d), ('E', crate::yomi::SEKIEI)], OBSERVER as Id, 1);
-        add(&mut v, &["VVV", "VVV", "VVV"], &[('V', d)], VOLT_BLOCK as Id, 1);
-        add(&mut v, &["B"], &[('B', VOLT_BLOCK as Id)], d, 9);
-        // Le cadran : trois parois, trois cristaux de braise, trois demi-blocs de bois (`#wooden_slabs`).
-        add(&mut v, &["GGG", "EEE", "HHH"], &[('G', GLASS as Id), ('E', crate::yomi::SEKIEI), ('H', ANY_WOOD_SLAB)], SUNDIAL as Id, 1);
+        // La batterie : du zinc entre des plaques de cuivre, comme celle de Volta.
+        add(&mut v, &["CZC", "CZC", "CZC"], &[('C', COPPER_INGOT), ('Z', VOLT_DUST)], VOLT_BLOCK as Id, 1);
+        // Le panneau solaire : trois parois, trois quartz (du silicium), trois fils.
+        add(&mut v, &["GGG", "EEE", "VVV"], &[('G', GLASS as Id), ('E', crate::yomi::SEKIEI), ('V', d)], SUNDIAL as Id, 1);
         add(&mut v, &["CCC", "C C", "CVC"], &[('C', c), ('V', d)], DROPPER as Id, 1);
         // Le lanceur : le distributeur, un yumi au milieu.
         add(&mut v, &["CCC", "CYC", "CVC"], &[('C', c), ('Y', YUMI), ('V', d)], DISPENSER as Id, 1);
-        // L'artisan : cinq lingots de fer, un etabli, deux poudres de reiseki, un distributeur.
+        // L'artisan : cinq lingots de fer, un etabli, deux poudres de zinc, un distributeur.
         add(&mut v, &["III", "ITI", "VDV"], &[('I', IRON_INGOT), ('T', CRAFT as Id), ('V', d), ('D', DROPPER as Id)], ARTISAN as Id, 1);
         let (iron, gold) = (IRON_INGOT, GOLD_INGOT);
         add(&mut v, &["I I", "IKI", " I "], &[('I', iron), ('K', CHEST as Id)], HOPPER as Id, 1);
-        // Le taiko : huit planches autour d'une poudre de reiseki (note_block, G8).
+        // Le taiko : huit planches autour d'une poudre de zinc (note_block, G8).
         add(&mut v, &["PPP", "PVP", "PPP"], &[('P', p), ('V', d)], NOTE as Id, 1);
         // Menuiserie et maconnerie : trois blocs en ligne font six demi-blocs, six en escalier quatre marches.
         // Tuiles kawara : quatre tuiles cuites (des boules d'argile passees au four).
@@ -748,7 +750,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["ISI", "ILI", "ISI"], &[('I', iron), ('S', s), ('L', SIGTORCH as Id)], ACTIVATOR_RAIL as Id, 6);
         add(&mut v, &["I", "S", "P"], &[('I', iron), ('S', s), ('P', p)], HOOK as Id, 2);
         add_any(&mut v, &[CHEST as Id, HOOK as Id], TRAPPED_CHEST as Id, 1);
-        // La cible : quatre poudres de reiseki autour d'une botte de paille (target, G8).
+        // La cible : quatre poudres de zinc autour d'une botte de paille (target, G8).
         add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WARA as Id)], TARGET as Id, 1);
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
         // La fune : cinq planches d'une essence en creux, comme la barque de Minecraft ; avec une malle, n'importe
@@ -1205,7 +1207,7 @@ pub fn smelt(id: Id) -> Option<Id> {
         RAW_IRON => IRON_INGOT,
         RAW_GOLD => GOLD_INGOT,
         RAW_COPPER => COPPER_INGOT,
-        // Les minerais rendus tels quels par le Toucher de soie : charbon, diamant, reiseki.
+        // Les minerais rendus tels quels par le Toucher de soie : charbon, diamant, blende.
         x if x == COAL_ORE as Id => COAL,
         x if x == DIAMOND_ORE as Id => DIAMOND,
         x if x == VOLT_ORE as Id => VOLT_DUST,
@@ -1264,7 +1266,7 @@ pub fn nugget_of(id: Id) -> Option<Id> {
 }
 
 /// L'experience d'une cuisson, comme les recettes de four de Minecraft : lingot de fer ou d'akagane 0,7, d'or
-/// et diamant 1, reiseki 0,7, cuisine 0,35, verre, pierre, charbon et pepites 0,1, charbon de bois 0,15.
+/// et diamant 1, blende 0,7, cuisine 0,35, verre, pierre, charbon et pepites 0,1, charbon de bois 0,15.
 pub fn smelt_xp(input: Id) -> f64 {
     match input {
         x if x == IRON_ORE as Id || x == SATETSU as Id || x == COPPER_ORE as Id || x == VOLT_ORE as Id => 0.7,
@@ -1366,8 +1368,9 @@ mod tests {
     #[test]
     fn g8_recipes_like_minecraft() {
         let out = |cells: [Id; 9]| match_grid(&grid(cells)).map(|r| (r.out, r.n));
-        let (d, s, p) = (VOLT_DUST, STICK, PLANKS as Id);
-        assert_eq!(out([0, d, 0, d, EMBER as Id, d, 0, d, 0]), Some((LAMP as Id, 1)));
+        let (d, s, p) = (WIRE as Id, STICK, PLANKS as Id);
+        assert_eq!(out([GLASS as Id, 0, 0, d, 0, 0, IRON_INGOT, 0, 0]), Some((LAMP as Id, 2)));
+        assert_eq!(out([COPPER_INGOT, COPPER_INGOT, 0, 0, 0, 0, 0, 0, 0]), Some((d, 64)));
         assert_eq!(out([p, p, p, p, d, p, p, p, p]), Some((NOTE as Id, 1)));
         assert_eq!(out([s, 0, s, s, s, s, s, 0, s]), Some((ROPE_LADDER as Id, 3)));
         assert_eq!(out([0, d, 0, d, WARA as Id, d, 0, d, 0]), Some((TARGET as Id, 1)));
@@ -1501,12 +1504,13 @@ mod tests {
         assert_eq!(out([0, 0, 0, 0, KAKAO_MAME, 0, 0, 0, 0]), Some((crate::dyes::dye(crate::dyes::BROWN), 1)));
         assert_eq!(out([0, 0, 0, WHEAT_ITEM, KAKAO_MAME, WHEAT_ITEM, 0, 0, 0]), Some((KUKKI, 8)));
         assert_eq!((name(INK_SAC).as_str(), name(GLOW_INK).as_str(), icon(GLOW_INK)), ("Poche d'encre sumi", "Encre de hotaru-ika", crate::blocks::t::ITEM_LATE + 1));
-        // Les demi-planchers de toutes les essences font le cadran ; ceux de pierre, non.
+        // Les demi-planchers de toutes les essences se valent ; ceux de pierre, non.
         assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (13 + w::neuves().count(), PLANK_SLAB as Id));
         assert!(!fits(ANY_WOOD_SLAB, STONE_SLAB as Id));
-        let (a, b) = (w::slab(w::SUGI) as Id, w::slab(w::KAEDE) as Id);
-        let q = crate::yomi::SEKIEI;
-        assert_eq!(out([GLASS as Id, GLASS as Id, GLASS as Id, q, q, q, a, b, a]), Some((SUNDIAL as Id, 1)));
+        let (q, f) = (crate::yomi::SEKIEI, WIRE as Id);
+        assert_eq!(out([GLASS as Id, GLASS as Id, GLASS as Id, q, q, q, f, f, f]), Some((SUNDIAL as Id, 1)));
+        let (c, z) = (COPPER_INGOT, VOLT_DUST);
+        assert_eq!(out([c, z, c, c, z, c, c, z, c]), Some((VOLT_BLOCK as Id, 1)));
         // La palissade de bambou garde sa recette et sa chaleur.
         // La palissade de bambou, la cloture de bambou de Minecraft : des planches de bambou, plus des tiges.
         assert!(out([BAMBOO as Id, s, BAMBOO as Id, BAMBOO as Id, s, BAMBOO as Id, 0, 0, 0]).is_none());

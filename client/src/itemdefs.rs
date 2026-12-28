@@ -749,7 +749,7 @@ pub fn design(id: Id) -> Kit {
             k.disc([0.0, 7.4, 0.0], 7.6, 0.9, d);
             k.disc([0.0, 8.1, 0.0], 5.6, 0.6, m(0xC8FAF4));
         }
-        VOLT_DUST => powder(k, ma(0x9A6AE8, 0xE0D0FF, Pat::Dots)),
+        VOLT_DUST => powder(k, ma(0x8E98A2, 0xD4DCE2, Pat::Dots)),
         SPORE => powder(k, ma(0xF2D070, 0xFFF6D0, Pat::Dots)),
         FERTILIZER => powder(k, ma(0x8A6A4A, 0xEDE6D2, Pat::Dots)),
         DRIED_TEA => powder(k, ma(0x3E5A30, 0x6E8A4A, Pat::Dots)),

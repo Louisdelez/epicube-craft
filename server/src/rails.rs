@@ -1,13 +1,13 @@
 //! Rails et chariot daihachi.
 //!
 //! Le chariot suit la ligne des rails : il avance droit jusqu'au centre de chaque case, ou le rail
-//! decide de sa sortie (tout droit, ou l'autre bras d'un virage). Un rail de reiseki alimente le lance,
+//! decide de sa sortie (tout droit, ou l'autre bras d'un virage). Un rail electrique alimente le lance,
 //! eteint il le freine ; un passager peut aussi le pousser doucement dans la direction ou il regarde.
 use super::*;
 use shared::blocks::*;
 use shared::signal::{self as sg, add, DIRS4};
 
-/// Vitesse maximale d'origine sur rail de reiseki, en blocs par seconde (la regle `vitesse_max_chariot` la regle en
+/// Vitesse maximale d'origine sur rail electrique, en blocs par seconde (la regle `vitesse_max_chariot` la regle en
 /// jeu).
 #[cfg(test)]
 pub(crate) const TOP_SPEED: f64 = 8.0;
@@ -141,7 +141,7 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     }
     // Bras du rail vers lequel le passager regarde.
     let want = look.and_then(|l| arms.into_iter().map(|a| (a.dot(l), a)).filter(|(k, _)| *k > 0.3).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1));
-    // Le rail de reiseki (PoweredRailBlock, OldMinecartBehavior) : alimente, il ajoute 0,06 bloc par tick a chaque
+    // Le rail electrique (PoweredRailBlock, OldMinecartBehavior) : alimente, il ajoute 0,06 bloc par tick a chaque
     // tick au chariot qui roule (plus de 0,01 bloc par tick) ; arrete, il le lance a 0,02 bloc par tick dos au bloc
     // plein qui borne la voie (l'ouest, sinon l'est ; le nord, sinon le sud). Eteint, il divise la vitesse par deux
     // a chaque tick, et l'arrete sous 0,03 bloc par tick.
@@ -408,7 +408,7 @@ mod tests {
         for i in -5..=5 {
             lay(&mut srv, [c[0] + i, c[1], c[2]], if i <= -3 { POWERED_RAIL } else { RAIL });
         }
-        // Rail de reiseki alimente par un levier : le chariot arrete repart dos au bloc qui borne la voie.
+        // Rail electrique alimente par un levier : le chariot arrete repart dos au bloc qui borne la voie.
         let lever = [c[0] - 5, c[1], c[2] + 1];
         srv.world.set([c[0] - 6, c[1], c[2]], STONE, 0);
         srv.world.set([c[0] + 6, c[1], c[2]], STONE, 0);
@@ -432,7 +432,7 @@ mod tests {
         assert_eq!(pos.x.floor() as i32, c[0] + 5);
         assert_eq!(vel, Vec3::ZERO);
 
-        // Rail de reiseki eteint : il freine un chariot lance.
+        // Rail electrique eteint : il freine un chariot lance.
         srv.world.set(lever, LEVER, 0);
         for _ in 0..4 {
             srv.tick_signal();

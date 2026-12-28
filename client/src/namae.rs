@@ -938,6 +938,21 @@ const KANJI: &[(&str, &str)] = &[
 
 /// Les noms entiers qui ne se lisent pas mot à mot.
 const WHOLE: &[(&str, &str, &str)] = &[
+    // Le vrai courant (docs/plan-science.md).
+    ("fil de cuivre", "Copper Wire", "銅線"),
+    ("batterie au plomb", "Lead-Acid Battery", "鉛蓄電池"),
+    ("voyant", "Indicator Light", "表示灯"),
+    ("relais", "Relay", "継電器"),
+    ("relais à contact de repos", "Normally Closed Relay", "常閉継電器"),
+    ("panneau solaire", "Solar Panel", "太陽電池パネル"),
+    ("rail électrique", "Electric Rail", "電気レール"),
+    ("blende", "Sphalerite", "閃亜鉛鉱"),
+    ("blende qui luit", "Glowing Sphalerite", "光る閃亜鉛鉱"),
+    ("poudre de zinc", "Zinc Powder", "亜鉛の粉"),
+    ("atelier de montage", "Assembly Workshop", "組み立て台"),
+    ("vieille tringlerie", "Old Linkage", "古い鉄の連結棒"),
+    ("pièce", "Part", "部品"),
+    ("multimètre", "Multimeter", "マルチメーター"),
     // Les betes du reste du monde (lot J1 du plan de la Terre).
     ("lion", "Lion", "ライオン"),
     ("éléphant", "Elephant", "ゾウ"),

@@ -1615,8 +1615,8 @@ fn yashiki_room(room: Room, ox: i32, fy: i32, oz: i32, r: u32) -> Cell {
 }
 
 /// La cache du temple de la generation 2 (l'enigme des leviers du temple de la jungle de Minecraft) : trois leviers
-/// dans le mur est ; une lanterne hitodama allumee, accrochee au support du levier du milieu, tient deploye un poussoir
-/// gluant dont la tete retient le bloc qui ferme une niche. Baisser le levier du milieu eteint la lanterne ; mais le
+/// dans le mur est ; la tringlerie du levier du milieu, baisse, tient deploye un poussoir gluant dont la tete retient le
+/// bloc qui ferme une niche. Relever le levier du milieu lache la tringle ; mais le
 /// support du premier levier touche aussi le poussoir : il faut que celui-la reste leve. Le poussoir rentre alors et
 /// tire le bloc : derriere la niche, un second coffre. L'annexe de pierre (x de 4 a 6) cache le mecanisme.
 pub const TEMPLE_LEVERS: [[i32; 3]; 3] = [[2, 3, 1], [2, 3, 2], [2, 3, 3]];
@@ -1627,18 +1627,17 @@ fn temple_cache(dx: i32, dy: i32, dz: i32, r: u32) -> Option<Cell> {
     use crate::signal::attach_index;
     let piston = 5 | 8;
     Some(match (dx, dy, dz) {
-        // Les leviers, accroches au mur (vers +x), leves.
-        (2, 3, 1..=3) => Some((LEVER, attach_index([1, 0, 0]) << 1)),
+        // Les leviers, accroches au mur (vers +x) : celui du milieu est baisse.
+        (2, 3, 1..=3) => Some((LEVER, attach_index([1, 0, 0]) << 1 | (dz == 2) as u8)),
         // Les supports des leviers conduisent.
         (3, 3, 1..=3) => some(COBBLE),
         // La niche dans le mur, et le bloc qui la ferme.
         (3, 3, -1) => some(AIR),
         (4, 3, -1) => some(COBBLE),
-        // Le poussoir gluant deploye vers -z et sa tete ; la lanterne qui le tient, allumee, accrochee au support du
-        // levier du milieu (pas au-dessus du poussoir : la case du dessus compte aussi, la quasi-connexion).
+        // Le poussoir gluant deploye vers -z et sa tete ; la tringlerie du levier du milieu, tiree, qui le tient.
         (4, 3, 0) => Some((PISTON_HEAD, piston)),
         (4, 3, 1) => Some((STICKY_PISTON, piston)),
-        (4, 3, 2) => Some((SIGTORCH, 1 | attach_index([-1, 0, 0]) << 1)),
+        (4, 3, 2) => Some((crate::apport::TRINGLERIE, 1)),
         (5, 3, -1) => Some((CHEST, LOOT_TEMPLE)),
         (4..=6, 0..=5, -1..=3) => some(if r % 3 == 0 { MOSS } else { COBBLE }),
         _ => return None,
@@ -1647,8 +1646,8 @@ fn temple_cache(dx: i32, dy: i32, dz: i32, r: u32) -> Option<Cell> {
 
 /// G80 : le temple moussu de la generation 4, dresse comme le temple de la jungle de Minecraft (JungleTemplePiece) :
 /// 12 cases sur 15, trois etages et une salle enfouie ; deux cordes tendues font tirer deux lanceurs caches sous la
-/// tsuta, un coffre au bout du couloir ; trois leviers sur trois ishigaki sculptes menent trois poussoirs gluants
-/// et un relais ofuda : le plus loin de l'escalier, puis le plus proche, rabaisser le plus proche, puis le plus loin,
+/// tsuta, un coffre au bout du couloir ; trois leviers sur trois ishigaki sculptes menent, par leurs tringles, trois
+/// poussoirs gluants : le plus loin de l'escalier, puis le plus proche, rabaisser le plus proche, puis le plus loin,
 /// et un bloc du sol de la grande salle est tire, ouvrant la cache du second coffre. Les murs : 4 sur 10 de pierre,
 /// le reste moussu. Cases : x de -6 a 5, y de -4 a 9, z de -7 a 7 (le devant, ses marches, au sud).
 pub const JUNGLE_LO: [i32; 3] = [-6, -4, -7];
@@ -1683,6 +1682,7 @@ fn jungle_grid(seed: u32) -> std::rc::Rc<Vec<Cell>> {
 /// Le temple dans les coordonnees de la piece de Minecraft (x de 0 a 11, y de -4 a 9, z de 0 a 14 ; le nord
 /// des blocs vers les z croissants), case par case, dans l'ordre ou elle les pose.
 fn jungle_build(seed: u32) -> Vec<Cell> {
+    use crate::apport::TRINGLERIE;
     use crate::signal::attach_index;
     const W: i32 = 12;
     const D: i32 = 15;
@@ -1800,16 +1800,16 @@ fn jungle_build(seed: u32) -> Vec<Cell> {
     // Les supports d'accroche : (vers le support) ; ATTACH : sol, est, ouest, sud, nord, plafond.
     let hook = |to: [i32; 3]| Some((HOOK, attach_index(to) << 1));
     let (to_e, to_w, to_s, to_n) = ([1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]);
-    // Le premier piege : la corde en travers du couloir, le fil de reiseki jusqu'au lanceur du bout.
+    // Le premier piege : la corde en travers du couloir, la tringlerie jusqu'au lanceur du bout.
     put(1, -3, 8, hook(to_w));
     put(4, -3, 8, hook(to_e));
     put(2, -3, 8, some(TRIPWIRE));
     put(3, -3, 8, some(TRIPWIRE));
     for z in 1..=7 {
-        put(5, -3, z, some(WIRE));
+        put(5, -3, z, some(TRINGLERIE));
     }
-    put(4, -3, 1, some(WIRE));
-    put(3, -3, 1, some(MOSS));
+    put(4, -3, 1, some(TRINGLERIE));
+    put(3, -3, 1, some(TRINGLERIE));
     // Le lanceur regarde le couloir (le nord de la piece) ; la tsuta le cache (sa face au sud).
     put(3, -2, 1, Some((DISPENSER, 5)));
     put(3, -2, 2, Some((crate::blocks::TSUTA, 1 << 2)));
@@ -1819,11 +1819,11 @@ fn jungle_build(seed: u32) -> Vec<Cell> {
     for z in 2..=4 {
         put(7, -3, z, some(TRIPWIRE));
     }
-    put(8, -3, 6, some(WIRE));
-    put(9, -3, 6, some(WIRE));
-    put(9, -3, 5, some(WIRE));
+    put(8, -3, 6, some(TRINGLERIE));
+    put(9, -3, 6, some(TRINGLERIE));
+    put(9, -3, 5, some(TRINGLERIE));
     put(9, -3, 4, some(MOSS));
-    put(9, -2, 4, some(WIRE));
+    put(9, -2, 4, some(TRINGLERIE));
     put(9, -2, 3, Some((DISPENSER, 1)));
     put(8, -1, 3, Some((crate::blocks::TSUTA, 1)));
     put(8, -2, 3, Some((crate::blocks::TSUTA, 1)));
@@ -1843,15 +1843,14 @@ fn jungle_build(seed: u32) -> Vec<Cell> {
     stones.extend([([8, -3, 8], [8, -3, 10]), ([10, -3, 8], [10, -3, 10])]);
     fill(&mut put, &mut stones);
     put(10, -2, 9, some(MOSS));
-    put(8, -2, 9, some(WIRE));
-    put(8, -2, 10, some(WIRE));
-    put(10, -1, 9, some(WIRE));
+    put(8, -2, 9, some(TRINGLERIE));
+    put(8, -2, 10, some(TRINGLERIE));
+    put(10, -1, 9, some(TRINGLERIE));
     // Poussoirs gluants : vers le haut, et deux vers l'ouest (DIRS6 : est, ouest, haut, bas, sud, nord).
     put(9, -2, 8, Some((STICKY_PISTON, 2)));
     put(10, -2, 8, Some((STICKY_PISTON, 1)));
     put(10, -1, 8, Some((STICKY_PISTON, 1)));
-    // Le relais ofuda : il sort au sud de la piece (DIRS4 : 2).
-    put(10, -2, 10, Some((REPEATER, 2)));
+    put(10, -2, 10, some(TRINGLERIE));
     put(9, -3, 10, Some((CHEST, LOOT_TEMPLE)));
     g
 }
@@ -4775,7 +4774,7 @@ mod tests {
         }
         let chiseled = crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE);
         let count = |b: B| n.get(&b).copied().unwrap_or(0);
-        assert_eq!((count(LEVER), count(STICKY_PISTON), count(REPEATER), count(chiseled)), (3, 3, 1, 3));
+        assert_eq!((count(LEVER), count(STICKY_PISTON), count(REPEATER), count(chiseled)), (3, 3, 0, 3));
         assert_eq!((count(HOOK), count(TRIPWIRE), count(DISPENSER), count(CHEST), count(crate::blocks::TSUTA)), (4, 5, 2, 2, 3));
         let (cobble, moss) = (count(COBBLE), count(MOSS));
         assert!(cobble * 10 > (cobble + moss) * 3 && cobble * 10 < (cobble + moss) * 5, "{cobble} / {moss}");
@@ -4868,7 +4867,8 @@ mod tests {
         assert_eq!(block_at(&mut cache, p.world(TEMPLE_SECRET)), (CHEST, LOOT_TEMPLE));
         for l in TEMPLE_LEVERS {
             let (b, m) = block_at(&mut cache, p.world(l));
-            assert_eq!((b, m & 1), (LEVER, 0));
+            // Celui du milieu est baisse : il tient la porte fermee.
+            assert_eq!((b, m & 1), (LEVER, (l == TEMPLE_LEVERS[1]) as u8));
             assert_eq!(crate::signal::attach_of(m), crate::hinagata::transform([1, 0, 0], 0, p.rot), "accroche au mur");
         }
         let (b, m) = block_at(&mut cache, p.world([4, 3, 1]));

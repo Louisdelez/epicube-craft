@@ -6,7 +6,7 @@
 //!   (5 %, blessee), de rapidite (50 %, sa cible a plus de 11 blocs) ; 32 ticks a boire, a 75 % de sa vitesse, sans
 //!   rien jeter (Witch.aiStep) ;
 //! - la magie (fioles, poison) ne lui fait que 15 % de ses degats ;
-//! - elle laisse 1 a 3 tirages : mousse lumineuse, kuromitsu, poudre de reiseki, oeil d'araignee, tokkuri, spores
+//! - elle laisse 1 a 3 tirages : mousse lumineuse, kuromitsu, poudre de zinc, oeil d'araignee, tokkuri, spores
 //!   (0 a 2 chacun, plus Butin), ou des baguettes (deux fois plus souvent) ;
 //! - le villageois frappe par la foudre devient yamauba (Villager.thunderHit), sauf en paisible.
 use super::*;

@@ -33,6 +33,22 @@ pub const T_OBJETS: Tile = PAYS + 0x30_0000;
 pub const T_BARQUES: Tile = PAYS + 0x40_0000;
 pub const T_ELEMENTS: Tile = PAYS + 0x60_0000;
 pub const T_MINERAUX: Tile = PAYS + 0x70_0000;
+/// Les dessins de la science : une matiere par tuile (`science::matieres`), puis ceux des blocs du courant.
+pub const T_SCIENCE: Tile = PAYS + 0x80_0000;
+pub const S_SPIRES: Tile = 64;
+pub const S_SPIRES_DEBOUT: Tile = 65;
+pub const S_POLE: Tile = 66;
+pub const S_PIECE: Tile = 67;
+pub const S_BATTERIE: Tile = 68;
+pub const S_PLUS: Tile = 69;
+pub const S_MOINS: Tile = 70;
+/// Le dessus d'un relais : au repos, colle ; puis celui a contact de repos.
+pub const S_RELAIS: Tile = 71;
+pub const S_SOLAIRE: Tile = 75;
+pub const S_SOLAIRE_BORD: Tile = 76;
+pub const S_FIL: Tile = 77;
+/// L'icone de chaque plan de piece connu, dans l'ordre ou le client les a appris.
+pub const T_PLANS: Tile = PAYS + 0x90_0000;
 
 /// Ce qu'est un bloc seul.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -77,6 +93,10 @@ pub enum Genre {
     Vitre,
     /// Une cloture a poteaux et traverses.
     Cloture,
+    /// Une piece libre : sa forme est celle de son plan (voir `science`).
+    Piece,
+    /// A plat sur le sol, reliee a ses pareilles.
+    Plate,
 }
 
 /// Un bloc seul.
@@ -569,6 +589,10 @@ pub static NEUFS: &[Neuf] = &[
     globe(roche("roche_a_cristaux_sombres", "Roche à cristaux sombres", 2.0, 3.0, 0)),
     globe(roche("roche_a_cristaux_metalliques", "Roche à cristaux métalliques", 2.0, 3.0, 0)),
     globe(fer("laboratoire", "Laboratoire", 3)),
+    // La science (docs/plan-science.md) : l'atelier ou l'on dessine les pieces, les pieces, la tringlerie des vieux temples.
+    globe(poste("atelier", "Atelier de montage", 2.5, T_HACHE)),
+    globe(Neuf { genre: Genre::Piece, ..fer("piece", "Pièce", 1) }),
+    globe(Neuf { genre: Genre::Plate, ..cube("tringlerie", "Vieille tringlerie", 0.2, T_AUCUN) }),
 ];
 
 /// Un bloc de la vraie Terre.
@@ -648,6 +672,8 @@ suite! { BLOC_GRENAT + 1;
     AIL_SAUVAGE IMMORTELLE }
 // Tout ce que l'on trouve sur Terre : les roches a cristaux, le laboratoire.
 suite! { IMMORTELLE + 1; CRISTAUX_BLANCS CRISTAUX_JAUNES CRISTAUX_ROUGES CRISTAUX_VERTS CRISTAUX_BLEUS CRISTAUX_VIOLETS CRISTAUX_SOMBRES CRISTAUX_METALLIQUES LABORATOIRE }
+// La science.
+suite! { LABORATOIRE + 1; ATELIER PIECE TRINGLERIE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -1109,6 +1135,8 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     terre_o(objet("grenat", "Grenat")),
     terre_o(objet("mercure", "Fiole de mercure")),
     terre_o(Objet { feu: 80.0, ..objet("gaz_naturel", "Bonbonne de gaz naturel") }),
+    // Les instruments (docs/plan-science.md).
+    Objet { pile: 1, ..terre_o(objet("multimetre", "Multimètre")) },
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -1165,6 +1193,7 @@ suite! { BOUQUET_FINAL + 1;
     LINGOT_ALUMINIUM LINGOT_TUNGSTENE LINGOT_MOLYBDENE LINGOT_MANGANESE LINGOT_VANADIUM LINGOT_NIOBIUM LINGOT_TANTALE LINGOT_ANTIMOINE
     LINGOT_LITHIUM LINGOT_URANIUM LINGOT_TERRES_RARES PHOSPHATE POTASSE GRAPHITE BARYTINE MAGNESITE MICA TALC KAOLIN AMIANTE ZIRCON
     BERYL CINABRE EMERAUDE RUBIS SAPHIR OPALE JADE AMETHYSTE TOPAZE GRENAT MERCURE GAZ_NATUREL }
+suite! { GAZ_NATUREL + 1; MULTIMETRE }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -1290,7 +1319,7 @@ fn fiche(n: &Neuf) -> Props {
         needs_tool: n.besoin,
         flame: n.feu,
         replaceable: false,
-        piston: if plante || matches!(n.genre, Genre::Lit | Genre::Cloche | Genre::Meuble) { P_DETRUIT } else if n.genre == Genre::Machine { P_BLOQUE } else { P_NORMAL },
+        piston: if plante || matches!(n.genre, Genre::Lit | Genre::Cloche | Genre::Meuble | Genre::Plate) { P_DETRUIT } else if matches!(n.genre, Genre::Machine | Genre::Piece) { P_BLOQUE } else { P_NORMAL },
     }
 }
 
@@ -1330,6 +1359,8 @@ pub fn forme(b: B) -> Option<Shape> {
         Genre::Cloche | Genre::Meuble | Genre::Machine => Shape::Pod,
         Genre::Vitre => Shape::Pane,
         Genre::Cloture => Shape::Fence,
+        Genre::Piece => Shape::Pod,
+        Genre::Plate => Shape::Flat,
         _ => Shape::Cross,
     })
 }
@@ -1419,7 +1450,7 @@ pub fn tile(b: B, m: u8, f: usize) -> Option<Tile> {
             }
         }
         // Le lit : la courtepointe, le bois, l'icone. La cloche : ses flancs, son dessus, l'icone.
-        Genre::Lit | Genre::Vitre | Genre::Cloture => 0,
+        Genre::Lit | Genre::Vitre | Genre::Cloture | Genre::Piece | Genre::Plate => 0,
         // Un meuble d'un seul morceau de texture : celle de sa plus grande boite (ses eclats, son bruit de pas).
         Genre::Meuble | Genre::Machine => return Some(crate::usa::meubles::teinte(b, f)),
         Genre::Cloche => matches!(f, 2 | 3) as Tile,
@@ -1508,9 +1539,9 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, LABORATOIRE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, TRINGLERIE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, GAZ_NATUREL + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, MULTIMETRE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());

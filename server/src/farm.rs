@@ -1646,9 +1646,10 @@ mod tests {
         // Une fleche : basculee d'un coup.
         srv.hit_target(head, Vec3::new(head[0] as f64 + 0.5, head[1] as f64 + 0.9, head[2] as f64 + 0.5));
         assert_eq!(tilt(meta(&srv, head)), FULL);
-        // Le ki la redresse et la tient droite.
+        // Une poussee la redresse et la tient droite.
         let lever = [head[0] + 1, head[1], head[2]];
-        srv.world.set(lever, VOLT_BLOCK, 0);
+        srv.world.set([lever[0], lever[1] - 1, lever[2]], STONE, 0);
+        srv.world.set(lever, LEVER, 1);
         srv.run_updates(2);
         assert_eq!(tilt(meta(&srv, head)), NONE);
         let _rx = player(&mut srv, head, None);

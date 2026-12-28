@@ -211,14 +211,6 @@ impl Server {
         self.mobs.iter().find(|m| kk::frame(m.kind) && !m.dead && m.kazari.as_deref().is_some_and(|d| d.cell == cell)).and_then(|m| m.hand)
     }
 
-    /// Ce que lit une balance de la tokonoma en `q` tournée vers `dir` (ComparatorBlock.getItemFrame).
-    pub(crate) fn frame_signal(&self, q: [i32; 3], dir: [i32; 3]) -> Option<u8> {
-        self.mobs.iter().filter(|m| kk::frame(m.kind) && !m.dead).find_map(|m| {
-            let d = m.kazari.as_deref()?;
-            (d.cell == q && shared::tokonoma::face(d.meta) == dir).then(|| shared::tokonoma::signal(m.hand.is_some(), d.meta))
-        })
-    }
-
     /// Toutes les cent ticks, chacune vérifie qu'elle tient ; sinon elle tombe (BlockAttachedEntity.tick).
     pub(crate) fn tick_hanging(&mut self) {
         let tick = self.tick;
@@ -493,17 +485,6 @@ mod tests {
             assert_eq!(shared::tokonoma::turn(d.meta), k % 8);
         }
         assert_eq!(srv.clients[&1].inv[1].map(|s| s.n), Some(4), "tourner ne prend rien");
-        // La balance à l'est du mur, son entrée vers l'ouest : elle lit 2 (le tour 1).
-        assert_eq!(srv.frame_signal(spot, [-1, 0, 0]), Some(2));
-        let comp = [6, y, 5];
-        for k in [[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]] {
-            srv.world.set(comp, blocks::COMPARATOR, shared::signal::index4(k));
-            let m = srv.world.get(comp).unwrap().1;
-            let f = shared::signal::facing4(m);
-            if shared::signal::add(comp, shared::signal::neg(f)) == wall {
-                assert_eq!(srv.comparator_inputs(comp, m).0, 2);
-            }
-        }
         // Frappée : la pomme tombe, la tokonoma reste ; frappée vide, elle tombe.
         let before = srv.drops.len();
         assert!(srv.hang_hit(1, mob));

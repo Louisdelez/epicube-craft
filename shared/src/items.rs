@@ -1291,6 +1291,7 @@ pub fn icon(id: Id) -> Tile {
     }
     match id as B {
         IRON_DOOR => return t::DOOR_ICONS + 1,
+        WIRE => return crate::apport::T_SCIENCE + crate::apport::S_FIL,
         // La concretion se montre dressee.
         STALACTITE => return t::STALAGMITE,
         crate::kanketsu::TOGE => return t::TOGE_ICON,
@@ -1444,7 +1445,6 @@ pub fn place_block(id: Id) -> Option<B> {
     match id {
         SEEDS => Some(WHEAT),
         CARROT_ITEM => Some(CARROT),
-        VOLT_DUST => Some(WIRE),
         STRING => Some(TRIPWIRE),
         SOY_BEANS => Some(SOY),
         KABOCHA_SEEDS => Some(STEM),
@@ -1475,7 +1475,7 @@ pub fn place_block(id: Id) -> Option<B> {
         // Le corps d'une liane de Yomi vient de lui-meme ; on pose son bout.
         _ if id == crate::yomi::SHIDARE_PLANT as Id || id == crate::yomi::NEJIRE_PLANT as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
-        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | FIRE) => Some(id as B),
+        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | PISTON_HEAD | TRIPWIRE | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | FIRE) => Some(id as B),
         _ => None,
     }
 }
@@ -1652,7 +1652,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         // Les torches tiennent aussi sur un appui en son milieu : palissade, muret, cloison (TorchBlock.canSurvive,
         // canSupportCenter) ; contre un mur, la pose demande un bloc plein (voir le serveur).
         TORCH | COPPER_TORCH | crate::tamashii::TORCH | SIGTORCH => center_support(below),
-        LEVER | WIRE | REPEATER | COMPARATOR | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL => opaque(below) || crate::dyes::is_glass(below),
+        LEVER | WIRE | crate::apport::TRINGLERIE | REPEATER | COMPARATOR | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL => opaque(below) || crate::dyes::is_glass(below),
         _ if is_button(b) || is_plate(b) => opaque(below) || crate::dyes::is_glass(below),
         // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
         // chaine ou un hiraishin (LanternBlock.canSurvive) ; les bougies aussi (CandleBlock.canSurvive).
@@ -1903,8 +1903,8 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
         return if rng.chance(chance) { vec![Stack::new(GOLD_NUGGET, rng.range(2, 6) as u8)] } else { vec![Stack::new(b as Id, 1)] };
     }
     // G8 : le gravier, un silex une fois sur dix (1/7, 1/4, toujours, selon la Fortune : table_bonus) ; le bloc de
-    // braise (2 a 4 cristaux) et le reiseki (4 ou 5 poudres) gagnent 0 a niveau de plus (uniform_bonus_count), la
-    // braise plafonnee a 4 ; au Toucher de soie, eux-memes (le reiseki allume rend le minerai).
+    // braise (2 a 4 cristaux) et la blende (4 ou 5 poudres) gagnent 0 a niveau de plus (uniform_bonus_count), la
+    // braise plafonnee a 4 ; au Toucher de soie, eux-memes (la blende qui luit rend le minerai).
     if matches!(b, GRAVEL | EMBER | VOLT_ORE_LIT) && ench.level(e::SILK_TOUCH) > 0 {
         return vec![Stack::new(if b == VOLT_ORE_LIT { VOLT_ORE } else { b } as Id, 1)];
     }
@@ -2289,7 +2289,6 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // Le nid ne se ramasse qu'au Toucher de soie.
         BEE_NEST => vec![],
         EMBER => one(EMBER_CRYSTAL, rng.range(2, 5)),
-        WIRE => one(VOLT_DUST, 1),
         TRIPWIRE => one(STRING, 1),
         // La fougere et les hautes herbes : une graine de riz une fois sur huit (les ciseaux les rendent, `drops_by`).
         WARABI | KAYA | ZENMAI => {
@@ -2485,7 +2484,7 @@ pub fn name(id: Id) -> String {
         IRON_INGOT => "Lingot de fer",
         GOLD_INGOT => "Lingot d'or",
         DIAMOND => "Diamant",
-        VOLT_DUST => "Poudre de reiseki",
+        VOLT_DUST => "Poudre de zinc",
         SEEDS => "Grains de riz",
         WHEAT_ITEM => "Gerbe de riz",
         BREAD => "Onigiri",
@@ -2706,7 +2705,7 @@ pub fn name(id: Id) -> String {
             COAL_ORE => "Minerai de charbon",
             GLASS => "Paroi shoji",
             DIAMOND_ORE => "Minerai de diamant",
-            VOLT_ORE => "Minerai de reiseki",
+            VOLT_ORE => "Blende",
             SNOW => "Neige",
             ICE => "Glace",
             CRAFT => "Etabli",
@@ -2724,7 +2723,8 @@ pub fn name(id: Id) -> String {
             KABOCHA_LANTERN => "Kabocha-chochin",
             IRON_TRAPDOOR => "Trappe de kura",
             LEVER => "Levier de bambou",
-            SIGTORCH => "Lanterne hitodama",
+            WIRE => "Fil de cuivre",
+            SIGTORCH => "Voyant",
             LAMP => "Lanterne andon",
             EXPLOSIVE => "Feux d'artifice",
             ROSOKU => "Bougie rōsoku",
@@ -2817,15 +2817,15 @@ pub fn name(id: Id) -> String {
             CACTUS => "Cactus",
             IRON_BLOCK => "Bloc de fer",
             DOOR => "Porte fusuma",
-            REPEATER => "Relais ofuda",
-            COMPARATOR => "Balance onmyo",
+            REPEATER => "Relais",
+            COMPARATOR => "Relais à contact de repos",
             BUTTON => "Sceau hanko",
             PLATE => "Plancher rossignol",
             PISTON => "Poussoir karakuri",
             STICKY_PISTON => "Poussoir karakuri gluant",
-            OBSERVER => "Daruma guetteur",
-            VOLT_BLOCK => "Bloc de reiseki",
-            SUNDIAL => "Cadran solaire",
+            OBSERVER => "Daruma",
+            VOLT_BLOCK => "Batterie au plomb",
+            SUNDIAL => "Panneau solaire",
             DROPPER => "Distributeur karakuri",
             DISPENSER => "Lanceur karakuri",
             ARTISAN => "Artisan karakuri",
@@ -2842,7 +2842,7 @@ pub fn name(id: Id) -> String {
             HOPPER => "Tremie masu",
             NOTE => "Tambour taiko",
             RAIL => "Rail",
-            POWERED_RAIL => "Rail de reiseki",
+            POWERED_RAIL => "Rail électrique",
             DETECTOR_RAIL => "Rail guetteur",
             HOOK => "Piquet de shimenawa",
             TARGET => "Cible de kyudo",
@@ -2891,7 +2891,7 @@ pub fn name(id: Id) -> String {
             BAKU_TAMAGO => "Œuf de baku",
             BONSHO => "Bonshō",
             IRON_DOOR => "Porte de kura",
-            VOLT_ORE_LIT => "Minerai de reiseki allume",
+            VOLT_ORE_LIT => "Blende qui luit",
             SATOKIBI => "Satokibi",
             SHIITAKE => "Shiitake",
             BENITENGU => "Beni-tengu-take",
@@ -3038,7 +3038,7 @@ mod tests {
         assert_eq!(pick(crate::blocks::STONE), Some(crate::blocks::STONE as Id));
         assert_eq!(pick(WHEAT), Some(SEEDS));
         assert_eq!(pick(CARROT), Some(CARROT_ITEM));
-        assert_eq!(pick(WIRE), Some(VOLT_DUST));
+        assert_eq!(pick(WIRE), Some(WIRE as Id));
         assert_eq!(pick(crate::blocks::AIR), None);
         assert_eq!(pick(crate::blocks::WATER), None);
         let red = 14;

@@ -675,7 +675,7 @@ pub fn gunjo_block(res: usize) -> Art {
     flecks_in(a, [t[4], t[5], t[6]], 10, 0.05, 178, 0.9, move |fx, fy| border(fx, fy) > w + 0.5)
 }
 
-/// Le bloc de reiseki : des cristaux violets serres, chacun eclaire en haut a gauche, dans son cadre.
+/// Le batterie : des cristaux violets serres, chacun eclaire en haut a gauche, dans son cadre.
 pub fn reiseki_block(res: usize) -> Art {
     let t = metal_tones(super::REISEKI_PAL);
     let px = 16.0 / res as f32;

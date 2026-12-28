@@ -4,8 +4,8 @@
 //! - La montre de poche dit l'heure exacte du pays ou l'on est (chaque pays a son avance, `terre::Nation::decalage`).
 //! - La montre a lune compte les jours jusqu'a la prochaine pleine lune.
 //! - La montre a repetition sonne l'heure dans le noir, et sonne avant la nuit pour qu'on rentre.
-//! - L'horloge de clocher donne le reiseki a l'heure qu'on lui a choisie.
-//! - L'automate a figure refait son geste quand on le remonte ou que le reiseki le touche.
+//! - L'horloge de clocher ferme son contact a l'heure qu'on lui a choisie.
+//! - L'automate a figure refait son geste quand on le remonte ou que le courant lui arrive.
 //!
 //! Le fabricant signe sa montre : elle porte son nom (`signee`). Le serveur fait le reste (`server::horlogerie`).
 use crate::apport::*;
@@ -83,8 +83,8 @@ pub fn coups(h: u32) -> u32 {
 
 // ------------------------------------------------------------------ l'horloge de clocher
 
-/// Sa meta : le sens de son cadran (les deux bits du poste), l'heure choisie (cinq bits), et `SONNE` quand elle donne
-/// le reiseki.
+/// Sa meta : le sens de son cadran (les deux bits du poste), l'heure choisie (cinq bits), et `SONNE` quand elle ferme
+/// son contact.
 pub const SONNE: u8 = 0x80;
 
 pub fn heure_choisie(m: u8) -> u32 {

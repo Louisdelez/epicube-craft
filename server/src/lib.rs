@@ -50,6 +50,7 @@ mod kinchaku;
 mod nafuda;
 mod toro;
 mod sasayaki;
+mod science;
 mod celeste;
 mod hagoromo;
 mod hanabi;
@@ -983,6 +984,8 @@ struct Client {
     glide_acc: f64,
     /// Combien de motifs de fusees il connait (voir `hanabi::tell_hanabi`).
     hanabi_known: usize,
+    /// Les plans de pieces qu'il connait (voir `science`).
+    plans_connus: HashSet<u64>,
     /// Le lieu de la derniere mort (x, y, z, monde).
     death: Option<[i32; 4]>,
     /// Le point d'apparition et le lieu de mort deja dits au client (pour ses aiguilles).
@@ -1206,6 +1209,8 @@ struct Server {
     pvp: bool,
     /// Les contenus des livres ecrits, sous leur cle (voir `soshi`).
     books: HashMap<u64, shared::soshi::Book>,
+    /// Les plans des pieces libres, sous leur cle (voir `science`).
+    plans: std::collections::BTreeMap<u64, std::sync::Arc<shared::science::Analyse>>,
     /// Le contenu des jūbako-objets, sous leur cle (voir `jubako`).
     jubako: HashMap<u64, Vec<Slot>>,
     /// Les noms donnes aux objets, sous leur cle (voir `nafuda`).
@@ -1566,6 +1571,7 @@ impl Server {
             digger: None,
             pvp: true,
             books: soshi::load(&save_dir_for_rules),
+            plans: science::load(&save_dir_for_rules),
             jubako: jubako::load(&save_dir_for_rules),
             names: nafuda::load(&save_dir_for_rules),
             bags: kinchaku::load(&save_dir_for_rules),
@@ -2201,6 +2207,7 @@ impl Client {
                         shoulders: [None; 2],
                         glide_acc: 0.0,
                         hanabi_known: 0,
+                        plans_connus: HashSet::new(),
                         death: None,
                         bearings: None,
                         gestes: Default::default(),
@@ -3081,6 +3088,7 @@ impl Server {
                 | ClientMsg::Toro { .. }
                 | ClientMsg::SignText { .. }
                 | ClientMsg::Hinagata { .. }
+                | ClientMsg::Atelier { .. }
                 | ClientMsg::Kumiki { .. }
                 | ClientMsg::Kensa { .. }
                 | ClientMsg::Shiken { .. }
@@ -3272,6 +3280,8 @@ impl Server {
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
             ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
             ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
+            ClientMsg::Atelier { pos, plan, n } => self.atelier_msg(id, pos, &plan, n),
+            ClientMsg::Mesure { pos } => self.mesurer(id, pos),
             ClientMsg::Hinagata { pos, mode, data, action } => self.hinagata_msg(id, pos, mode, &data, action),
             ClientMsg::Kumiki { pos, data, generate } => self.kumiki_msg(id, pos, &data, generate),
             ClientMsg::Kensa { pos, mode, message } => self.kensa_msg(id, pos, mode, &message),
@@ -4249,6 +4259,7 @@ impl Server {
         let mobs = self.mob_saves();
         self.world.mob_marks = self.mob_marks();
         self.world.mob_traits = self.mob_traits();
+        self.save_science();
         self.world.save(mobs);
     }
 
@@ -5014,6 +5025,7 @@ impl Server {
         }
         // Les motifs d'une banniere, que son objet garde.
         let art = self.world.art(pos);
+        let entiere = b != shared::apport::PIECE || self.piece_rendue(pos);
         // Le kanju pose dans l'eau la laisse en partant.
         let wet = b == shared::kanju::KANJU && m & shared::kanju::WET != 0;
         self.world.set(pos, if wet { WATER } else { AIR }, 0);
@@ -5071,6 +5083,13 @@ impl Server {
             // G23 : la ruche emportee au Toucher de soie garde son miel et ses abeilles.
             for st in won.iter_mut().filter(|st| hive_art != 0 && st.id == b as shared::items::Id) {
                 st.art = hive_art;
+            }
+            // Une piece garde son plan (abimee, elle ne vaut plus rien) ; une batterie, ce qu'elle a deja donne.
+            if b == shared::apport::PIECE && !entiere {
+                won.clear();
+            }
+            for st in won.iter_mut().filter(|st| matches!(b, shared::apport::PIECE | blocks::VOLT_BLOCK) && st.id == b as shared::items::Id) {
+                st.art = if b == shared::apport::PIECE { shared::science::cle_de(art) } else { art };
             }
             // G49 : la tete de joueur garde son profil.
             for st in won.iter_mut().filter(|st| (b == shared::dokuro::HITO || croisees::numerote(b)) && st.id == b as shared::items::Id) {
@@ -5254,7 +5273,7 @@ impl Server {
             if !self.clients.get(&id).is_some_and(|c| c.sneaking) && self.sans_pouvoir(id, b) {
                 return true;
             }
-            // Toucher le minerai de reiseki l'allume.
+            // Toucher la blende la fait luire.
             if b == blocks::VOLT_ORE {
                 self.light_ore(pos);
             }
@@ -5365,34 +5384,14 @@ impl Server {
                     self.open_store(id, pos);
                     return true;
                 }
-                // Un fil isole passe de la croix au point (et inversement) d'un clic de la main vide ou d'un outil.
-                blocks::WIRE if self.clients.get(&id).is_some_and(|c| c.held().and_then(items::place_block).is_none()) => {
-                    let lone = {
-                        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-                        shared::signal::links(&get, pos) == [0; 4]
-                    };
-                    if lone {
-                        self.world.set(pos, b, bm ^ shared::signal::WIRE_DOT);
-                        return true;
+                // L'atelier s'ouvre ; une piece se tourne, ou son rotor (voir `science`).
+                shared::apport::ATELIER => {
+                    if let Some(c) = self.clients.get(&id) {
+                        c.send(ServerMsg::Atelier { pos });
                     }
-                }
-                // Relais : le retard passe de 1 a 4 battements, puis revient a 1.
-                blocks::REPEATER => {
-                    self.world.set(pos, b, (bm & !12) | ((((bm >> 2) + 1) & 3) << 2));
                     return true;
                 }
-                // Balance : comparaison ou soustraction.
-                blocks::COMPARATOR => {
-                    self.world.set(pos, b, bm ^ 4);
-                    self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_BALANCE);
-                    return true;
-                }
-                // Cadran : jour ou nuit.
-                blocks::SUNDIAL => {
-                    self.world.set(pos, b, bm ^ 16);
-                    self.tick_sundials();
-                    return true;
-                }
+                shared::apport::PIECE if self.piece_use(id, pos, [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]]) => return true,
                 // Tambour : chaque clic monte la note d'un demi-ton (25 notes), et la joue.
                 blocks::NOTE => {
                     let nm = (bm & 32) | ((bm & 31) + 1) % 25;
@@ -6024,7 +6023,7 @@ impl Server {
         let upper = normal == [0, -1, 0] || (normal[1] == 0 && click[1] > 0.5);
         let powered = |p: [i32; 3]| {
             let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-            shared::signal::powered(&get, p) > 0
+            self.world.science.sous_tension.contains(&p) || shared::signal::powered(&get, p) > 0
         };
         // La banniere nobori : debout sur le bloc du dessous ou accrochee a un mur, selon ce que le regard suit le
         // mieux (StandingAndWallBlockItem.getPlacementState) ; elle garde les motifs de son objet.
@@ -6094,7 +6093,17 @@ impl Server {
             {
                 return false
             }
-            blocks::SIGTORCH => 1 | attach << 1,
+            blocks::SIGTORCH => attach << 1,
+            // Le plus d'une batterie part devant ; celui d'un panneau aussi. Une piece se tourne comme le regard.
+            blocks::VOLT_BLOCK => shared::signal::index6(look),
+            blocks::SUNDIAL => shared::signal::index4(look),
+            shared::apport::PIECE => {
+                let art = self.clients.get(&id).and_then(|c| c.inv[c.sel]).map_or(0, |s| s.art);
+                match self.plans.get(&shared::science::cle_de(art)) {
+                    Some(a) => shared::science::meta(&a.plan),
+                    None => return false,
+                }
+            }
             // Le foyer irori se pose allume, sauf dans l'eau (CampfireBlock.getStateForPlacement).
             b if shared::tamashii::is_irori(b) => (self.world.get(cell).map_or(AIR, |x| x.0) != WATER) as u8,
             blocks::TORCH | blocks::COPPER_TORCH | shared::tamashii::TORCH if attach == 5 => return false,
@@ -6277,7 +6286,8 @@ impl Server {
             }
             blocks::REPEATER | blocks::COMPARATOR => shared::signal::index4(look),
             blocks::PISTON | blocks::STICKY_PISTON | blocks::DROPPER | blocks::DISPENSER | blocks::ARTISAN => shared::signal::index6(back),
-            blocks::OBSERVER => shared::signal::index6(look),
+            // Le daruma regarde qui le pose.
+            blocks::OBSERVER => shared::signal::index6(back),
             // L'entree d'une ruche regarde le joueur.
             blocks::BEE_NEST | blocks::BEEHIVE => shared::signal::index4(back),
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
@@ -6484,6 +6494,12 @@ impl Server {
             if nb == shared::apport::TELEGRAPHE_PORTAILS {
                 self.telegraphe_pose(cell, paire);
             }
+        }
+        // Une piece garde son plan, une batterie ce qu'elle a deja donne.
+        if nb == shared::apport::PIECE {
+            self.world.set_art(cell, shared::science::parure(st.art, Server::tour_pose(look)));
+        } else if nb == blocks::VOLT_BLOCK {
+            self.world.set_art(cell, st.art);
         }
         if shared::jubako::is(nb) {
             self.jubako_placed(cell, st.art);
@@ -7965,6 +7981,7 @@ impl Server {
         crate::chrono::mark("tick_gliders");
         if self.tick % TPS as u64 == 7 {
             self.tell_hanabi();
+            self.tell_plans();
             crate::chrono::mark("tell_hanabi");
             self.tell_bearings();
             crate::chrono::mark("tell_bearings");
@@ -8175,8 +8192,6 @@ impl Server {
         self.tick_primed();
         crate::chrono::mark("tick_primed");
         if self.tick % TPS as u64 == 0 {
-            self.tick_sundials();
-            crate::chrono::mark("tick_sundials");
             self.spawn_cycle();
             crate::chrono::mark("spawn_cycle");
             self.send_waypoints();
@@ -8196,9 +8211,6 @@ impl Server {
         self.random_ticks();
         self.tick_updates();
         self.tick_circuits();
-        if self.tick % TPS as u64 == 0 {
-            self.tick_sundials();
-        }
     }
 
     fn tick_circuits(&mut self) {
@@ -8865,6 +8877,7 @@ impl Server {
             disque::fin_ensemble(&d);
         }
         self.save_books();
+        self.save_plans();
         self.save_jubako();
         self.save_names();
         self.save_bags();
@@ -10373,30 +10386,6 @@ mod dim_tests {
         for _ in 0..12 {
             srv.tick_signal();
         }
-    }
-
-    #[test]
-    fn lever_wire_lamp_and_inverter() {
-        let (mut srv, c) = lab();
-        let y = c[1] + 1;
-        let (lever, lamp) = ([c[0] - 3, y, c[2]], [c[0] + 2, y, c[2]]);
-        srv.world.set(lever, LEVER, 0);
-        for dx in -2..=1 {
-            srv.world.set([c[0] + dx, y, c[2]], WIRE, 0);
-        }
-        srv.world.set(lamp, LAMP, 0);
-        settle(&mut srv);
-        assert_eq!(srv.world.get(lamp), Some((LAMP, 0)));
-
-        srv.world.set(lever, LEVER, 1);
-        settle(&mut srv);
-        assert_eq!(srv.world.get([c[0] - 2, y, c[2]]), Some((WIRE, 15)));
-        assert_eq!(srv.world.get([c[0] + 1, y, c[2]]), Some((WIRE, 12)), "le signal perd 1 par bloc");
-        assert_eq!(srv.world.get(lamp), Some((LAMP, 1)));
-
-        srv.world.set(lever, LEVER, 0);
-        settle(&mut srv);
-        assert_eq!(srv.world.get(lamp), Some((LAMP, 0)));
     }
 
     #[test]

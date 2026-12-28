@@ -91,13 +91,13 @@ pub fn recettes(v: &mut Vec<Recipe>) {
     }
     add_any(v, &[PHOSPHATE, POTASSE], crate::items::FERTILIZER, 6);
     // Ce que seuls les etres inventes donnaient, fait comme en vrai : la laine se file, la poudre noire est de soufre, de
-    // charbon et de salpetre, la poudre des signaux de cuivre et de charbon, l'ampoule de verre et de cuivre.
+    // charbon et de salpetre, le zinc se broie.
     use crate::items as it;
     add(v, &["GCG", "GBG", "III"], &[('G', crate::blocks::GLASS as Id), ('C', it::COPPER_INGOT), ('B', it::BOWL), ('I', it::IRON_INGOT)], LABORATOIRE as Id, 1);
     add(v, &["W"], &[('W', crate::blocks::WOOL as Id)], it::STRING, 4);
     add_any(v, &[it::IO, crate::craft::ANY_COAL, POTASSE], it::SPORE, 4);
-    add_any(v, &[it::COPPER_INGOT, crate::craft::ANY_COAL], it::VOLT_DUST, 6);
-    add(v, &["G", "C", "V"], &[('G', crate::blocks::GLASS as Id), ('C', it::COPPER_INGOT), ('V', it::VOLT_DUST)], crate::blocks::LAMP as Id, 2);
+    add(v, &["Z"], &[('Z', LINGOT_ZINC)], it::VOLT_DUST, 9);
+    add(v, &["ZZZ", "ZZZ", "ZZZ"], &[('Z', it::VOLT_DUST)], LINGOT_ZINC, 1);
 }
 
 #[cfg(test)]
@@ -110,9 +110,10 @@ mod tests {
         let mut r = Vec::new();
         recettes(&mut r);
         let d_ici = |id: Id| neuf(id).is_some_and(|n| n.pays == "terre") || objet_de(id).is_some_and(|o| o.pays == "terre");
-        let trouve = |id: Id| RICHESSES.iter().any(|x| x.bloc as Id == id || x.rend == id || x.cuit == id) || r.iter().any(|x| x.out == id);
+        let trouve = |id: Id| RICHESSES.iter().any(|x| x.bloc as Id == id || x.rend == id || x.cuit == id) || r.iter().chain(crate::craft::recipes()).any(|x| x.out == id);
         // Les roches a cristaux, les elements et les mineraux ont leurs propres essais (`mineraux`, `elements`).
-        let a_part = |id: Id| id >= ELEMENTS || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
+        // Une piece se fait a l'atelier ; la tringlerie est celle des vieux temples.
+        let a_part = |id: Id| id >= ELEMENTS || [PIECE as Id, TRINGLERIE as Id].contains(&id) || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
         for id in blocs().chain(objets()).filter(|id| d_ici(*id) && !plante_de(*id) && !a_part(*id)) {
             assert!(trouve(id), "{} est introuvable", crate::items::name(id));
         }
@@ -125,8 +126,8 @@ mod tests {
         use crate::items as it;
         assert_eq!(fait(&[crate::blocks::WOOL as Id]), Some(it::STRING));
         assert_eq!(fait(&[it::IO, it::COAL, POTASSE]), Some(it::SPORE));
-        assert_eq!(fait(&[it::COPPER_INGOT, it::CHARCOAL]), Some(it::VOLT_DUST));
-        assert_eq!(fait(&[crate::blocks::GLASS as Id, it::COPPER_INGOT, it::VOLT_DUST]), Some(crate::blocks::LAMP as Id));
+        assert_eq!(fait(&[LINGOT_ZINC]), Some(it::VOLT_DUST));
+        assert_eq!(fait(&[crate::blocks::GLASS as Id, crate::blocks::WIRE as Id, it::IRON_INGOT]), Some(crate::blocks::LAMP as Id));
         let mut rng = Rng::new(7);
         for x in RICHESSES {
             assert_eq!(crate::usa::mines::rend(x.bloc, 0, &mut rng, 0)[0].id, x.rend, "{}", crate::items::name(x.bloc as Id));

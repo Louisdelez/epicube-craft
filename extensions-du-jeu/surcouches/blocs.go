@@ -5,7 +5,7 @@ package main
 
 // traversables : ce qui n'arrête pas une créature (l'air, les plantes, les torches, les panneaux...).
 const traversables = `
-air akari amamo amas_d_urushi ashiba awa_sango awa_sango_blanchi azami balance_onmyo beni_tengu_take
+air akari amamo amas_d_urushi ashiba awa_sango awa_sango_blanchi azami balance_onmyo fil_de_cuivre piece beni_tengu_take
 bonbori_d_akagane buisson_de_kokemomo buisson_hotarubukuro buisson_mort_kareki buisson_sasa champignon_asagi
 champignon_kurenai dalle_de_sanctuaire dalle_de_sumi_ishi dodan_rouge echelle_de_corde ema_d_asagi ema_de_bambou
 ema_de_hinoki ema_de_hirugi ema_de_kaede ema_de_keyaki ema_de_kurenai ema_de_kusu ema_de_matsu ema_de_sakura
@@ -28,12 +28,12 @@ plancher_rossignol_de_matsu plancher_rossignol_de_sakura plancher_rossignol_de_s
 plancher_rossignol_de_yanagi plateau_de_balance_leger plateau_de_balance_lourd pousse_d_utsubokazura
 pousse_de_hinoki pousse_de_hirugi pousse_de_kaede pousse_de_kagaribibana pousse_de_keyaki pousse_de_kusu
 pousse_de_matsu pousse_de_sakura pousse_de_shirakaba pousse_de_sugi pousse_de_yanagi pousse_pendue_de_hirugi
-pousses_de_yomi racines_asagi racines_higene racines_kurenai rail rail_d_eveil rail_de_reiseki rail_guetteur reishi
-relais_ofuda sasayaki_suji satokibi sceau_d_asagi sceau_de_bambou sceau_de_hinoki sceau_de_hirugi sceau_de_kaede
+pousses_de_yomi racines_asagi racines_higene racines_kurenai rail rail_d_eveil rail_de_reiseki rail_electrique rail_guetteur reishi
+relais relais_a_contact_de_repos relais_ofuda sasayaki_suji satokibi sceau_d_asagi sceau_de_bambou sceau_de_hinoki sceau_de_hirugi sceau_de_kaede
 sceau_de_keyaki sceau_de_kurenai sceau_de_kusu sceau_de_matsu sceau_de_sakura sceau_de_shirakaba sceau_de_sugi
 sceau_de_sumi_ishi sceau_de_yanagi sceau_hanko shakuyaku shidare_zuru shiitake shirayuri suzuran tanpopo
 tanpopo_doree theier tige_d_akita_buki tige_de_suika toile_de_tsuchigumo tokonoma tsubaki tsuno_sango
-tsuno_sango_blanchi tsutsuji utsubokazura
+tsuno_sango_blanchi tsutsuji utsubokazura vieille_tringlerie voyant
 `
 
 // pasDeSol : des blocs pleins sur lesquels rien ne naît (demi-blocs, marches, barrières, verre, feuillages...).

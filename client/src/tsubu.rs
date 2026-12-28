@@ -411,14 +411,6 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                 puff(q.pos, q.vel, q.life, q.tile, q.grav);
             }
         }
-        bk::SIGTORCH if m & 1 == 1 => {
-            let at = shared::signal::attach_of(m);
-            let off = if at == [0, -1, 0] { Vec3::Y * 0.2 } else { Vec3::new(at[0] as f32 * 0.27, 0.42, at[2] as f32 * 0.27) };
-            puff(c + off + Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5) * 0.1, Vec3::ZERO, 0.5 + r() * 0.5, KI, 0.0);
-        }
-        bk::WIRE if m & 15 > 0 && r() * 15.0 < (m & 15) as f32 => {
-            puff(p.as_vec3() + Vec3::new(r(), 0.06, r()), Vec3::Y * 0.1, 0.5 + r() * 0.4, KI, 0.0);
-        }
         _ if bk::is_candle(b) && m & bk::CANDLE_LIT != 0 => {
             let at = c + Vec3::new((r() - 0.5) * 0.3, 0.05, (r() - 0.5) * 0.3);
             let f = flame(at, SMALL_FLAME, r);

@@ -163,10 +163,6 @@ mod tests {
         assert_eq!(srv.hopper_source(p), Some(Some(Stack::new(items::COAL, 3))));
         srv.hopper_take(p, Stack::new(items::COAL, 1));
         assert_eq!(srv.haniwa_inside(p).map(|s| s.n), Some(2));
-        // La balance lit sa pile.
-        let q = [8, y, 9];
-        srv.world.set(q, blocks::COMPARATOR, shared::signal::DIRS4.iter().position(|d| *d == [0, 0, 1]).unwrap() as u8);
-        assert_eq!(srv.comparator_inputs(q, srv.world.get(q).unwrap().1).0, 1);
         // A la pioche, elle eclate : ses morceaux et son charbon.
         let before = srv.drops.len();
         srv.dig_tool = Some(items::tool_id(items::PICK, 0));

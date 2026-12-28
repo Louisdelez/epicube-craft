@@ -1,0 +1,7 @@
+[package]
+name = "science"
+version = "0.1.0"
+edition = "2021"
+description = "Le noyau scientifique du jeu : vraies matieres, pieces libres, circuits, chaleur, aimants, rotation. Aucune dependance."
+
+[dependencies]

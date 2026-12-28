@@ -555,7 +555,7 @@ fn karakuri(l: &mut List) {
         }
     }
 
-    // Les rails : deux fers sur des traverses ; le rail de reiseki (eteint, alimente), le rail guetteur (sa plaque
+    // Les rails : deux fers sur des traverses ; le rail electrique (eteint, alimente), le rail guetteur (sa plaque
     // rougit), le rail d'eveil (son coeur rouge).
     let rail = |pal: &'static Pal| {
         let c = |ch: char| pc(pal, ch);
@@ -571,8 +571,8 @@ fn karakuri(l: &mut List) {
     let wake_on: &'static Pal = &[('w', 0x6B4433), ('I', 0xD8DEE8), ('i', 0x8A919C), ('v', 0xFF4A3A), ('p', 0x86583F)];
     for (tile, map, pal, name) in [
         (t::RAIL, &super::RAIL, super::RAIL_PAL, "rail"),
-        (t::POWERED_RAIL, &super::RAIL_POWERED, super::RAIL_GOLD_OFF, "rail reiseki"),
-        (t::POWERED_RAIL_ON, &super::RAIL_POWERED, super::RAIL_GOLD_ON, "rail reiseki allume"),
+        (t::POWERED_RAIL, &super::RAIL_POWERED, super::RAIL_GOLD_OFF, "rail electrique"),
+        (t::POWERED_RAIL_ON, &super::RAIL_POWERED, super::RAIL_GOLD_ON, "rail electrique allume"),
         (t::DETECTOR_RAIL, &super::RAIL_DETECTOR, super::RAIL_PAL, "rail guetteur"),
         (t::DETECTOR_RAIL_ON, &super::RAIL_DETECTOR, super::RAIL_SEEN, "rail guetteur vu"),
         (t::ACTIVATOR_RAIL, &super::RAIL_POWERED, wake_off, "rail d'eveil"),
@@ -602,7 +602,7 @@ fn karakuri(l: &mut List) {
         })
     });
 
-    // Le fil de reiseki : blanc (le shader le teinte de la puissance du signal), un peu plus sombre a ses bords.
+    // Le fil de cuivre : blanc (le shader le teinte de la puissance du signal), un peu plus sombre a ses bords.
     let wire = vec![m('w', 0xFFFFFF, G::Flat, 0)];
     l.add(t::WIRE, "fil", Kind::Cut, move |r| sharp(&super::WIRE, &wire, false, r, 725));
     // Le levier de bambou, baisse et leve (son pommeau luit).

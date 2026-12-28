@@ -134,10 +134,6 @@ mod tests {
         assert!(srv.kagami_use(1, p, KAGAMI, 1));
         assert_eq!(srv.world.get(p), Some((KAGAMI, 2)));
         assert_eq!(srv.clients[&1].inv[1].map(|s| s.n), Some(2));
-        // La balance : deux par part qui reste.
-        let q = [8, y, 9];
-        srv.world.set(q, blocks::COMPARATOR, shared::signal::DIRS4.iter().position(|d| *d == [0, 0, 1]).unwrap() as u8);
-        assert_eq!(srv.comparator_inputs(q, srv.world.get(q).unwrap().1).0, 10);
         // Jusqu'a la derniere part.
         for _ in 2..7 {
             srv.clients.get_mut(&1).unwrap().hunger = 0.0;
@@ -150,7 +146,6 @@ mod tests {
         assert!(srv.kagami_use(1, p, KAGAMI, 0));
         assert_eq!(srv.world.get(p), Some((KAGAMI_ROSOKU, 0)));
         assert_eq!(srv.clients[&1].inv[1].map(|s| s.n), Some(1));
-        assert_eq!(srv.comparator_inputs(q, srv.world.get(q).unwrap().1).0, 14);
         // Le briquet la laisse a l'objet, qui l'allume.
         srv.clients.get_mut(&1).unwrap().sel = 2;
         assert!(!srv.kagami_use(1, p, KAGAMI_ROSOKU, 0));

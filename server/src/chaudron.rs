@@ -37,11 +37,6 @@ pub(crate) fn kama_meta(kind: u8, level: u8) -> u8 {
     }
 }
 
-/// Ce que lit une balance : le niveau (la lave compte pour 3).
-pub(crate) fn kama_signal(m: u8) -> u8 {
-    kama_level(m)
-}
-
 /// Hauteur du contenu dans le kama, en blocs (6 + 3 x niveau seiziemes).
 pub(crate) fn kama_surface(m: u8) -> f64 {
     (6.0 + 3.0 * kama_level(m) as f64) / 16.0
@@ -408,7 +403,7 @@ mod tests {
         assert!(srv.kama_use(1, c, 0));
         assert_eq!(get(&srv, c).1, kama_meta(KAMA_WATER, 3));
         assert_eq!(held(&srv).map(|s| s.id), Some(items::BUCKET));
-        assert_eq!(kama_signal(get(&srv, c).1), 3, "la balance lit 3");
+        assert_eq!(kama_level(get(&srv, c).1), 3);
         // Un tokkuri y puise un niveau : une fiole d'eau.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::TOKKURI, 2));
         assert!(srv.kama_use(1, c, get(&srv, c).1));

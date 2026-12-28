@@ -19,7 +19,7 @@ func init() {
 	client.Start(ecran)
 }
 
-var colors = []string{"bloc_de_braise", "bloc_de_reiseki", "mousse_lumineuse", "glace", "fourrure", "tuiles_kawara", "mousse_pourpre", "bloc_d_ossements"}
+var colors = []string{"bloc_de_braise", "fourrure_violette", "mousse_lumineuse", "glace", "fourrure", "tuiles_kawara", "mousse_pourpre", "bloc_d_ossements"}
 
 // cell est une case du sol de l'arène.
 type cell struct{ x, z int }

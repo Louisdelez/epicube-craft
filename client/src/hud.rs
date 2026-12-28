@@ -2577,6 +2577,11 @@ impl App {
         if let Some(sc) = &self.kumiki {
             sc.draw(ui, s, self.clock, inp.mouse);
         }
+        if let Some(sc) = &self.atelier {
+            sc.draw(ui, s, self.clock, inp.mouse);
+        } else if let Some(m) = &self.mesure {
+            crate::atelier::multimetre(ui, s, m);
+        }
         if let Some(sc) = &self.kensa {
             sc.draw(ui, s, self.clock, inp.mouse);
         }

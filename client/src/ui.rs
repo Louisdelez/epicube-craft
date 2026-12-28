@@ -329,6 +329,7 @@ impl Ui {
     pub fn item(&mut self, x: f32, y: f32, size: f32, st: &Stack) {
         match self.dials.and_then(|d| d.needle(st)) {
             Some(a) => self.dial(x, y, size, st.id, a),
+            None if st.id == shared::apport::PIECE as shared::items::Id => self.tile(x, y, size, crate::pieces::tuile(st.art), 1.0, [1.0; 4]),
             // Le cuir teint : l'icone a sa couleur (`somekawa`), eclaircie pour que le cuir brun ne l'assombrisse pas.
             None => {
                 let tint = shared::somekawa::color(st).map_or([1.0; 4], |c| {

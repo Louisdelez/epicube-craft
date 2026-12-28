@@ -1,0 +1,413 @@
+//! Les pieces de l'atelier, a l'ecran : les plans connus du client, leur forme en carres, leur dessin dans le monde et en
+//! main, leur icone. Une case vaut un seizieme de bloc, comme les pixels des autres blocs ; un morceau chaud rougeoie de la
+//! couleur de sa temperature ; un rotor tourne entre deux nouvelles du serveur.
+use crate::gfx::{Vtx, NO_TINT};
+use crate::mesh::{FACES, SHADE};
+use glam::{Mat3, Vec3};
+use shared::blocks::Tile;
+use shared::proto::PieceVue;
+use shared::science::{self as sc, geometrie, matieres, plan::*, Analyse, Plan};
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock, RwLock};
+
+/// Un carre : ses quatre coins (la piece va de 0 a 1), sa face, sa tuile, la part qu'il en montre, sa couleur.
+pub struct Carre {
+    pub p: [Vec3; 4],
+    pub face: usize,
+    tuile: Tile,
+    uv: [[f32; 2]; 4],
+    couleur: [u8; 3],
+    morceau: u16,
+    /// Une matiere transparente : une piece posee la montre a part, a travers.
+    pub verre: bool,
+    verre_couleur: [u8; 3],
+}
+
+pub struct Vue {
+    pub plan: Plan,
+    /// Son rang dans l'ordre d'arrivee : la tuile de son icone en vient.
+    pub rang: u32,
+    forme: OnceLock<(Option<Analyse>, Vec<Carre>)>,
+}
+
+#[derive(Default)]
+struct Registre {
+    vues: HashMap<u64, Arc<Vue>>,
+    rangs: Vec<u64>,
+}
+
+static REGISTRE: RwLock<Option<Registre>> = RwLock::new(None);
+
+fn avec<T>(f: impl FnOnce(&mut Registre) -> T) -> T {
+    let mut r = REGISTRE.write().unwrap_or_else(|e| e.into_inner());
+    f(r.get_or_insert_with(|| {
+        let mut r = Registre::default();
+        for (k, p) in sc::modeles() {
+            r.ajoute(*k, p.clone());
+        }
+        r
+    }))
+}
+
+impl Registre {
+    fn ajoute(&mut self, cle: u64, plan: Plan) {
+        if !self.vues.contains_key(&cle) {
+            let rang = self.rangs.len() as u32;
+            self.rangs.push(cle);
+            self.vues.insert(cle, Arc::new(Vue { plan, rang, forme: OnceLock::new() }));
+        }
+    }
+}
+
+/// Un plan que le serveur nous apprend, ou qu'on vient de dessiner.
+pub fn apprendre(plan: Plan) -> u64 {
+    let k = sc::cle(&plan);
+    avec(|r| r.ajoute(k, plan));
+    k
+}
+pub fn recevoir(list: &[Vec<u8>]) {
+    for p in list.iter().filter_map(|o| Plan::lire(o)) {
+        apprendre(p);
+    }
+}
+
+/// La piece de cette parure.
+pub fn vue(art: u64) -> Option<Arc<Vue>> {
+    avec(|r| r.vues.get(&sc::cle_de(art)).cloned())
+}
+
+/// La tuile de l'icone d'une piece.
+pub fn tuile(art: u64) -> Tile {
+    vue(art).map_or(shared::apport::T_SCIENCE + shared::apport::S_PIECE, |v| shared::apport::T_PLANS + v.rang)
+}
+
+/// Le nom d'une piece : celui de son plan.
+pub fn nom(art: u64) -> Option<String> {
+    vue(art).map(|v| v.plan.nom.clone()).filter(|n| !n.is_empty())
+}
+
+/// Le vide ne se voit pas : il ne se dessine que dans la grille de l'atelier.
+pub fn invisible(c: &Corps) -> bool {
+    c.m().nature == matieres::Nature::Vide
+}
+
+fn plein(c: &Corps) -> bool {
+    c.forme != Forme::Fil && !c.m().transparente
+}
+
+impl Vue {
+    pub fn neuve(plan: Plan) -> Vue {
+        Vue { plan, rang: 0, forme: OnceLock::new() }
+    }
+    fn forme(&self) -> &(Option<Analyse>, Vec<Carre>) {
+        self.forme.get_or_init(|| {
+            let a = Analyse::de(&self.plan).ok();
+            let c = carres(&self.plan, a.as_ref());
+            (a, c)
+        })
+    }
+    pub fn analyse(&self) -> Option<&Analyse> {
+        self.forme().0.as_ref()
+    }
+    pub fn a_du_verre(&self) -> bool {
+        self.carres().iter().any(|c| c.verre)
+    }
+    pub fn carres(&self) -> &[Carre] {
+        &self.forme().1
+    }
+}
+
+/// Les deux axes d'une face, dans l'ordre de sa tuile : u vers la droite, v vers le bas.
+fn axes(f: usize) -> (Vec3, Vec3) {
+    let c = FACES[f].1.map(Vec3::from);
+    (c[1] - c[0], c[0] - c[3])
+}
+
+/// La place d'un point dans la tuile de sa face, sur un bloc entier.
+fn sur_tuile(f: usize, p: Vec3) -> [f32; 2] {
+    let (u, v) = axes(f);
+    let o = Vec3::from(FACES[f].1[3]);
+    [(p - o).dot(u), (p - o).dot(v)]
+}
+
+/// Les faces visibles d'un plan, reunies en grands rectangles ; les fils, en tiges.
+fn carres(plan: &Plan, a: Option<&Analyse>) -> Vec<Carre> {
+    // `cases` compte a partir de un : zero est de l'air.
+    let morceau = |i: usize| a.and_then(|a| a.cases.get(i)?.checked_sub(1)).unwrap_or(u16::MAX);
+    let mut out = Vec::new();
+    for f in 0..6 {
+        let n = FACES[f].0;
+        let axe = f / 2;
+        let (b, c) = [(1, 2), (0, 2), (0, 1)][axe];
+        for couche in 0..N {
+            // Ce que montre chaque case de cette couche.
+            let mut vu = [[None::<(u8, u16)>; N]; N];
+            for (j, ligne) in vu.iter_mut().enumerate() {
+                for (k, v) in ligne.iter_mut().enumerate() {
+                    let mut p = [0; 3];
+                    (p[axe], p[b], p[c]) = (couche, j, k);
+                    let i = rang(p);
+                    let Some(x) = plan.corps_de(i).filter(|x| x.forme != Forme::Fil && !invisible(x)) else { continue };
+                    let cache = voisine(i, f).and_then(|q| plan.corps_de(q)).is_some_and(|y| plein(y) || (y.matiere == x.matiere && y.forme != Forme::Fil) || (x.m().transparente && invisible(y)));
+                    if !cache {
+                        *v = Some((plan.cases[i], morceau(i)));
+                    }
+                }
+            }
+            for j in 0..N {
+                for k in 0..N {
+                    let Some(q) = vu[j][k] else { continue };
+                    let l = (k..N).take_while(|z| vu[j][*z] == Some(q)).count();
+                    let h = (j..N).take_while(|z| vu[*z][k..k + l].iter().all(|v| *v == Some(q))).count();
+                    for ligne in &mut vu[j..j + h] {
+                        ligne[k..k + l].fill(None);
+                    }
+                    let (mut mn, mut mx) = ([0.0f32; 3], [0.0f32; 3]);
+                    (mn[axe], mx[axe]) = (couche as f32, couche as f32 + 1.0);
+                    (mn[b], mx[b]) = (j as f32, (j + h) as f32);
+                    (mn[c], mx[c]) = (k as f32, (k + l) as f32);
+                    let x = plan.corps[q.0 as usize - 1];
+                    out.push(carre(f, Vec3::from(mn) / 16.0, Vec3::from(mx) / 16.0, &x, q.1, n));
+                }
+            }
+        }
+    }
+    // Les fils : une tige fine, un bras vers ce qu'elle touche.
+    for i in 0..CASES {
+        let Some(x) = plan.corps_de(i).filter(|x| x.forme == Forme::Fil) else { continue };
+        let r = (x.mesure as f32 * 1e-6 * 0.5).clamp(0.007, 0.03);
+        let m = (Vec3::from(place(i).map(|k| k as f32)) + 0.5) / 16.0;
+        let bras: Vec<usize> = (0..6).filter(|f| voisine(i, *f).map_or(true, |q| plan.cases[q] != 0)).collect();
+        let mut boite = |mn: Vec3, mx: Vec3, sauf: Option<usize>| {
+            for f in (0..6).filter(|f| Some(*f) != sauf) {
+                out.push(carre(f, mn, mx, x, morceau(i), FACES[f].0));
+            }
+        };
+        boite(m - r, m + r, None);
+        for f in bras {
+            let d = Vec3::from(FACES[f].0.map(|v| v as f32));
+            let (a, b) = (m + d * r, m + d / 32.0);
+            let cote = (Vec3::ONE - d.abs()) * r;
+            boite(a.min(b) - cote, a.max(b) + cote, Some(f ^ 1));
+        }
+    }
+    out
+}
+
+fn carre(f: usize, mn: Vec3, mx: Vec3, x: &Corps, morceau: u16, _n: [i32; 3]) -> Carre {
+    let p = FACES[f].1.map(|c| mn + Vec3::from(c) * (mx - mn));
+    let uv = p.map(|q| sur_tuile(f, q));
+    let rgb = x.m().couleur;
+    let (tuile, couleur) = match x.forme {
+        // Les spires tournent autour de l'axe : elles rayent les flancs en travers de lui.
+        Forme::Bobine => {
+            let (u, _) = axes(f);
+            let axe = Vec3::from(FACES[x.axe as usize % 6].0.map(|v| v as f32));
+            (shared::apport::T_SCIENCE + if u.dot(axe).abs() > 0.5 { shared::apport::S_SPIRES_DEBOUT } else { shared::apport::S_SPIRES }, rgb)
+        }
+        // Le nord d'un aimant est rouge, son sud bleu.
+        Forme::Aimant if x.axe as usize == f => (shared::apport::T_SCIENCE + shared::apport::S_POLE, [226, 66, 52]),
+        Forme::Aimant if x.axe as usize ^ 1 == f => (shared::apport::T_SCIENCE + shared::apport::S_POLE, [58, 104, 214]),
+        _ => (shared::apport::T_SCIENCE + x.matiere as Tile, [255; 3]),
+    };
+    Carre { p, face: f, tuile, uv, couleur, morceau, verre: x.m().transparente && x.forme == Forme::Massif, verre_couleur: rgb }
+}
+
+/// La rotation d'une piece posee.
+pub fn tour(k: u8) -> Mat3 {
+    let t = geometrie::tour(k);
+    // `tour` donne ses lignes ; glam veut les colonnes.
+    Mat3::from_cols_array_2d(&[0, 1, 2].map(|c| [0, 1, 2].map(|l| t[l][c] as f32)))
+}
+
+/// L'ombrage d'une face tournee n'importe comment.
+fn ombre(n: Vec3) -> f32 {
+    let k = [n.x, n.y, n.z];
+    (0..3).map(|a| k[a] * k[a] * SHADE[a * 2 + (k[a] < 0.0) as usize] as f32).sum::<f32>() / 255.0
+}
+
+/// La couleur d'un morceau chaud, et la part qu'elle prend.
+pub fn lueur(t: u16) -> Option<([u8; 3], f32)> {
+    let (c, k) = matieres::rougeoiement(t as f64);
+    (k > 0.01).then_some((c, k as f32))
+}
+
+/// Le verre d'une piece posee, dans la liste des transparents : clair, un peu plus marque sur les flancs.
+pub fn pousser_verre(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, oeil: Vec3, chaud: &[u16], lumiere: [u8; 4]) {
+    let uv = crate::ui::Ui::white();
+    for c in v.carres().iter().filter(|c| c.verre && chaud.get(c.morceau as usize) != Some(&0)) {
+        let n = m * Vec3::from(FACES[c.face].0.map(|v| v as f32));
+        // Les faces tournees vers l'oeil seulement : une paroi ne se voit pas deux fois.
+        if n.dot(oeil - (o + m * c.p[0])) <= 0.0 {
+            continue;
+        }
+        let s = ombre(n);
+        let [r, g, b] = c.verre_couleur.map(|v| (v as f32 * s) as u8);
+        for k in [0, 1, 2, 0, 2, 3] {
+            out.push(Vtx { pos: (o + m * c.p[k]).to_array(), uv, color: [r, g, b, 62], light: lumiere, tint: NO_TINT });
+        }
+    }
+}
+
+/// Dessine une piece : `m` et `o` la placent (un point p de la piece va en o + m p).
+pub fn pousser(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, chaud: &[u16], lumiere: [u8; 4], verre: bool) {
+    let blanc = crate::ui::Ui::white();
+    // Une base en miroir (la main en vue subjective) retourne chaque carre.
+    let ordre: [usize; 6] = if m.determinant() < 0.0 { [0, 2, 1, 0, 3, 2] } else { [0, 1, 2, 0, 2, 3] };
+    let echelle = m.x_axis.length().max(1e-6);
+    for c in v.carres().iter().filter(|c| verre || !c.verre) {
+        let t = chaud.get(c.morceau as usize).copied().unwrap_or(293);
+        // Ce qui a cede n'est plus la.
+        if t == 0 {
+            continue;
+        }
+        let n = m * Vec3::from(FACES[c.face].0.map(|v| v as f32)) / echelle;
+        let s = ombre(n);
+        let (mut rgb, mut lum, mut uni) = (c.couleur.map(|v| (v as f32 * s) as u8), lumiere, false);
+        if let Some((g, k)) = lueur(t) {
+            // Il rougeoie : sa couleur passe a celle de sa temperature, et il s'eclaire lui-meme.
+            uni = k > 0.12;
+            let base = v.analyse().and_then(|a| a.morceaux.get(c.morceau as usize)).map_or([128; 3], |x| x.corps.m().couleur);
+            for z in 0..3 {
+                let froid = if uni { base[z] as f32 * s } else { rgb[z] as f32 };
+                rgb[z] = (froid + (g[z] as f32 - froid) * k.sqrt()) as u8;
+            }
+            lum[1] = lum[1].max((k.sqrt() * 255.0) as u8);
+            lum[2] = lum[2].max((k * 255.0) as u8);
+        }
+        let (tu, tv) = crate::atlas::tile_uv(c.tuile);
+        let sommet = |k: usize| {
+            let uv = if uni { blanc } else { [tu + c.uv[k][0].clamp(0.004, 0.996) / 32.0, tv + c.uv[k][1].clamp(0.004, 0.996) / 32.0] };
+            Vtx { pos: (o + m * c.p[k]).to_array(), uv, color: [rgb[0], rgb[1], rgb[2], 255], light: lum, tint: NO_TINT }
+        };
+        for k in ordre {
+            out.push(sommet(k));
+        }
+    }
+}
+
+/// La place d'une piece posee en `coin` : son orientation, et la rotation de son rotor `depuis` secondes apres la nouvelle.
+pub fn place_de(coin: Vec3, orientation: u8, etat: Option<&PieceVue>, depuis: f32) -> (Mat3, Vec3) {
+    let r = tour(orientation);
+    let moitie = Vec3::splat(0.5);
+    let Some((axe, centre, angle, vitesse)) = etat.and_then(|e| e.rotor) else { return (r, coin + moitie - r * moitie) };
+    let a = angle + vitesse * depuis.min(3.0);
+    let q = Mat3::from_axis_angle([Vec3::X, Vec3::Y, Vec3::Z][axe as usize % 3], a);
+    let c = Vec3::from(centre);
+    (q * r, coin + c + q * (moitie - c) - q * r * moitie)
+}
+
+/// Une piece tenue, portee ou jetee : `basis` et `size` comme pour les autres objets.
+pub fn pousser_objet(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, art: u64, light: [u8; 4]) {
+    if let Some(v) = vue(art) {
+        let m = Mat3::from_cols(basis[0], basis[1], basis[2]) * size;
+        pousser(out, &v, m, origin - m * Vec3::splat(0.5), &[], light, true);
+    }
+}
+
+/// L'icone d'un plan, 32 pixels de cote : la piece vue de biais, une case apres l'autre.
+pub fn icone(rang_: u32) -> Option<Vec<u32>> {
+    let v = avec(|r| r.rangs.get(rang_ as usize).and_then(|k| r.vues.get(k)).cloned())?;
+    Some(dessin(&v.plan))
+}
+
+pub fn dessin(plan: &Plan) -> Vec<u32> {
+    // On regarde du coin (1, 1, 1) vers le centre.
+    let avant = -Vec3::ONE.normalize();
+    let droite = Vec3::new(1.0, 0.0, -1.0).normalize();
+    let haut = droite.cross(avant);
+    let mut img = vec![0u32; 32 * 32];
+    for y in 0..32 {
+        for x in 0..32 {
+            let (a, b) = ((x as f32 - 15.5) / 15.5 * 13.6, (15.5 - y as f32) / 15.5 * 13.6);
+            let depart = Vec3::splat(8.0) + droite * a + haut * b - avant * 20.0;
+            let (mut verre, mut avant_case) = (None::<[f32; 3]>, None);
+            for pas in 0..320 {
+                let p = depart + avant * (pas as f32 * 0.125);
+                let c = p.floor();
+                if c.min_element() < 0.0 || c.max_element() > 15.0 {
+                    avant_case = Some(c);
+                    continue;
+                }
+                let i = rang([c.x as usize, c.y as usize, c.z as usize]);
+                if let Some(q) = plan.corps_de(i).filter(|q| !invisible(q)) {
+                    // La face par ou l'on entre dit l'ombrage.
+                    let d = avant_case.map_or(Vec3::Y, |k: Vec3| k - c);
+                    let s = if d.y > 0.5 { 1.0 } else if d.x > 0.5 { 0.8 } else { 0.62 };
+                    let base = match q.forme {
+                        Forme::Aimant if d.y > 0.5 && q.axe == 2 || d.x > 0.5 && q.axe == 0 || d.z > 0.5 && q.axe == 4 => [226, 66, 52],
+                        Forme::Aimant if d.y > 0.5 && q.axe == 3 || d.x > 0.5 && q.axe == 1 || d.z > 0.5 && q.axe == 5 => [58, 104, 214],
+                        Forme::Bobine if (c.x + c.y + c.z) as i32 % 2 == 0 => q.m().couleur.map(|v| (v as f32 * 0.72) as u8),
+                        _ => q.m().couleur,
+                    };
+                    let rgb = base.map(|v| v as f32 * s);
+                    if q.m().transparente && verre.is_none() {
+                        verre = Some(rgb);
+                    } else if !q.m().transparente {
+                        let c = verre.map_or(rgb, |g| [0, 1, 2].map(|k| rgb[k] * 0.72 + g[k] * 0.28));
+                        img[y * 32 + x] = hexa(c);
+                        break;
+                    }
+                }
+                avant_case = Some(c);
+            }
+            if img[y * 32 + x] == 0 {
+                // Rien que du verre : un reflet de loin en loin, et son bord.
+                if let Some(g) = verre {
+                    img[y * 32 + x] = hexa(if (x + y) % 11 < 2 { g.map(|v| (v * 1.25).min(255.0)) } else { g.map(|v| v * 0.86) });
+                }
+            }
+        }
+    }
+    img
+}
+
+fn hexa(c: [f32; 3]) -> u32 {
+    let [r, g, b] = c.map(|v| v.clamp(0.0, 255.0) as u32);
+    0xFF00_0000 | r << 16 | g << 8 | b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chaque modele a une forme et une icone ; les faces de deux cases voisines n'y sont pas, et un bloc plein n'a que six
+    /// carres.
+    #[test]
+    fn chaque_modele_se_dessine() {
+        for (k, p) in sc::modeles() {
+            let v = vue(*k).unwrap();
+            assert!(!v.carres().is_empty() && v.carres().len() < 6000, "{} : {}", p.nom, v.carres().len());
+            assert!(v.carres().iter().all(|c| c.p.iter().all(|q| q.min_element() > -1e-4 && q.max_element() < 1.0001)), "{}", p.nom);
+            assert!(dessin(p).iter().filter(|c| **c != 0).count() > 20, "{}", p.nom);
+            assert_eq!(nom(*k).as_deref(), Some(p.nom.as_str()));
+            // Chaque carre montre la chaleur de son propre morceau, pas celle du voisin ; et rien du vide.
+            let a = v.analyse().unwrap();
+            for c in v.carres() {
+                let x = a.morceaux[c.morceau as usize].corps;
+                assert!(!invisible(&x) && x.m().transparente == (c.verre || x.forme != Forme::Massif && x.m().transparente), "{}", p.nom);
+                assert!(!(shared::apport::T_SCIENCE..shared::apport::T_SCIENCE + 64).contains(&c.tuile) || c.tuile - shared::apport::T_SCIENCE == x.matiere as Tile, "{}", p.nom);
+            }
+        }
+        let mut plan = Plan::nouveau("bloc");
+        plan.remplir(Corps::massif(2), |_| true);
+        assert_eq!(Vue::neuve(plan).carres().len(), 6);
+    }
+
+    /// Une piece tournee reste dans son bloc, et la rotation d'un rotor garde son axe en place.
+    #[test]
+    fn une_piece_tourne_autour_de_son_axe() {
+        for k in 0..24 {
+            let (m, o) = place_de(Vec3::ZERO, k, None, 0.0);
+            assert!((m.determinant() - 1.0).abs() < 1e-5);
+            for c in [Vec3::ZERO, Vec3::ONE] {
+                let p = o + m * c;
+                assert!(p.min_element() > -1e-4 && p.max_element() < 1.0001, "{k} {p}");
+            }
+        }
+        let e = PieceVue { pos: [0; 3], rotor: Some((0, [0.5, 0.5, 0.5], 1.0, 2.0)), chaud: vec![] };
+        let (m, o) = place_de(Vec3::ZERO, 0, Some(&e), 0.5);
+        assert!((o + m * Vec3::new(0.2, 0.5, 0.5) - Vec3::new(0.2, 0.5, 0.5)).length() < 1e-5);
+        assert!((o + m * Vec3::new(0.2, 1.0, 0.5) - Vec3::new(0.2, 0.5 + 0.5 * 2f32.cos(), 0.5 + 0.5 * 2f32.sin())).length() < 1e-5);
+    }
+}

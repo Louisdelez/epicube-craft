@@ -1,0 +1,33 @@
+//! Le noyau scientifique du jeu (docs/plan-science.md). Une piece n'a pas de fonction : elle a une forme et de vraies
+//! matieres, et tout le reste s'en calcule. Unites SI partout (metre, kilogramme, seconde, ampere, kelvin).
+//!
+//! - `matieres` : les vraies matieres et leurs constantes ;
+//! - `plan` : le plan d'une piece (16 x 16 x 16 cases), son ecriture en octets et sa cle ;
+//! - `analyse` : ce que la forme donne : masse, morceaux, resistances, bobines, aimants, prise au vent ;
+//! - `machine` : les pieces posees cote a cote, qui vivent ensemble : courants, chaleur, rotation ;
+//! - `exemples` : des plans tout faits, que rien ne distingue de ceux d'un joueur.
+pub mod analyse;
+pub mod exemples;
+pub mod geometrie;
+pub mod machine;
+pub mod matieres;
+pub mod plan;
+pub mod systeme;
+
+/// Les constantes de la nature.
+pub mod unites {
+    /// La pesanteur au sol (m/s2).
+    pub const G: f64 = 9.806_65;
+    /// Stefan-Boltzmann (W/m2/K4).
+    pub const SIGMA: f64 = 5.670_374_419e-8;
+    /// Faraday (C/mol).
+    pub const FARADAY: f64 = 96_485.332_12;
+    /// La permeabilite du vide (H/m).
+    pub const MU0: f64 = 1.256_637_062_12e-6;
+    /// Zero degre Celsius (K).
+    pub const ZERO: f64 = 273.15;
+    /// La temperature ou se donnent les resistivites (K).
+    pub const T20: f64 = 293.15;
+    /// k/e : la tension thermique par kelvin (V/K).
+    pub const KB_E: f64 = 8.617_333_262e-5;
+}

@@ -840,6 +840,8 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                             cuboid(v, ix, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
                         }
                     }
+                    // Une piece de l'atelier se dessine a chaque image (`pieces`).
+                    Shape::Pod if b == shared::apport::PIECE => {}
                     Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Leaf | Shape::Pod | Shape::MossyMat => {
                         // Futons, nattes et bougies : chaque piece a sa boite et ses tuiles, le dessus tourne dans le
                         // sens du futon ; une meche ou une flamme, deux plans en croix.
@@ -1067,7 +1069,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                             quad(&mut out.ov, &mut out.oi2, pos, tl, [[255; 4]; 4], [own, own, top, top]);
                         }
                     }
-                    Shape::Flat if b != WIRE => {
+                    Shape::Flat if !matches!(b, WIRE | shared::apport::TRINGLERIE) => {
                         let flat = |yy: f32| [[wx, yy, wz + 1.0], [wx + 1.0, yy, wz + 1.0], [wx + 1.0, yy, wz], [wx, yy, wz]];
                         if shared::blocks::segmented(b) {
                             // Les petales de sakura et la litiere, au ras du sol, tournes selon leur sens.
@@ -1098,8 +1100,8 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         }
                     }
                     Shape::Flat => {
-                        // Fil de reiseki : un point central, un bras vers chaque cote relie,
-                        // et un trait vertical quand il grimpe sur le bloc voisin.
+                        // Fil de cuivre ou vieille tringlerie : un point central, un bras vers chaque cote relie, et un trait
+                        // vertical quand il grimpe sur le bloc voisin. La tringle tiree se tend : elle luit un peu.
                         let get = |q: [i32; 3]| -> (B, u8) {
                             if q[1] < 0 || q[1] >= H as i32 {
                                 return (AIR, 0);
@@ -1109,9 +1111,8 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         };
                         let links = shared::signal::links(&get, [px as i32, y as i32, pz as i32]);
                         let arms = shared::signal::arms(&get, [px as i32, y as i32, pz as i32]);
-                        let pw = (m & 15) as f32 / 15.0;
-                        let col = [(70.0 + 185.0 * pw) as u8, (40.0 + 120.0 * pw) as u8, (110.0 + 145.0 * pw) as u8, 255];
-                        let lit = [own[0], own[1].max((pw * 150.0) as u8), 0, 0];
+                        let col = if b == WIRE { [226, 128, 78, 255] } else if m & 1 == 1 { [168, 150, 132, 255] } else { [122, 116, 112, 255] };
+                        let lit = own;
                         let flat = |yy: f32| [[wx, yy, wz + 1.0], [wx + 1.0, yy, wz + 1.0], [wx + 1.0, yy, wz], [wx, yy, wz]];
                         quad(&mut out.ov, &mut out.oi2, flat(wy + 0.034), t::WIRE_DOT, [col; 4], [lit; 4]);
                         for k in 0..4 {

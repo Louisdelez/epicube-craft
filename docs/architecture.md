@@ -4,6 +4,7 @@ Le projet est un espace de travail Cargo, pour Windows, macOS et Linux. Les autr
 
 | Paquet | Rôle |
 |---|---|
+| `science` | le noyau scientifique : vraies matières, courant, chaleur, aimants, piles, rotation, vent ; aucune dépendance, unités SI, comparé à de vraies valeurs par ses essais |
 | `shared` | tout ce que client et serveur doivent comprendre de la même façon : blocs, objets, recettes, génération du monde, règles des circuits, physique, protocole, commandes, voix |
 | `server` | la simulation : il fait autorité sur le monde, les inventaires, les créatures et la survie |
 | `client` | la fenêtre, le rendu, le son, l'interface ; il embarque aussi le serveur pour le solo |
@@ -20,7 +21,8 @@ Le projet est un espace de travail Cargo, pour Windows, macOS et Linux. Les autr
 | `gen` | génération : relief, biomes, grottes, minerais, mondes de Yomi et de Takamagahara |
 | `structures` | villages, sanctuaires, tombes, temples |
 | `chunk` | stockage d'un chunk (16 × 384 × 16) et son codage |
-| `signal` | règles des circuits de reiseki |
+| `signal` | ce qui se pousse et se touche (leviers, boutons, fils, tringlerie) |
+| `science` | le vrai courant : ce que chaque bloc est pour le noyau (`science/`), les pièces libres, leur prix |
 | `physics` | collisions, en simple et double précision |
 | `proto` | messages échangés et leur codage |
 | `rules` | modes de jeu et difficultés |

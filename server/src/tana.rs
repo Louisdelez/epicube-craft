@@ -184,9 +184,9 @@ impl Server {
     }
 
     /// Vitrine (EPICUBE_DEMO=etageres) : un tana de chaque essence, garni, contre un mur ; une rangee de trois
-    /// liee par un bloc de reiseki, et un tana seul sans ki.
+    /// liee par trois leviers baisses, et un tana seul.
     pub(crate) fn demo_shelves(&mut self) {
-        use shared::blocks::{GRASS, STONE, VOLT_BLOCK};
+        use shared::blocks::{GRASS, LEVER, STONE};
         let o = [self.spawn[0].floor() as i32 - 5, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
         for z in -8..=12 {
             for x in -6..=16 {
@@ -220,10 +220,10 @@ impl Server {
             self.world.chests.insert(p, goods[e as usize].iter().map(|id| (*id != 0).then(|| Stack::new(*id, 1))).collect());
             self.cont_dirty.insert(p);
         }
-        // Trois tanas lies par le ki d'un bloc de reiseki pose dessous.
+        // Trois tanas lies par un levier baisse sous chacun.
         for k in 0..3 {
             let p = [o[0] + 11 + k, o[1], o[2] + 4];
-            self.world.set([p[0], o[1] - 1, p[2]], VOLT_BLOCK, 0);
+            self.world.set([p[0], o[1] - 1, p[2]], LEVER, 1);
             self.world.set(p, woods::shelf(woods::SAKURA), 3);
             self.world.chests.insert(p, vec![Some(Stack::new(items::APPLE, 1)), None, Some(Stack::new(items::BREAD, 1))]);
             self.cont_dirty.insert(p);
@@ -236,7 +236,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::blocks::{STONE, VOLT_BLOCK};
+    use shared::blocks::{LEVER, STONE};
     use std::f64::consts::PI;
     use std::sync::mpsc;
 
@@ -325,8 +325,8 @@ mod tests {
         assert_eq!(got, want);
     }
 
-    /// Le ki lie trois tanas au plus, la gauche d'abord ; chargee, la rangee s'echange avec la droite de la
-    /// barre ; le ki parti, ils se delient. Une balance derriere lit 1, 2, 4 ; une tremie dessous en tire.
+    /// Trois tanas pousses se lient au plus, la gauche d'abord ; liee, la rangee s'echange avec la droite de la
+    /// barre ; lachee, ils se delient. Une tremie dessous en tire.
     #[test]
     fn powered_shelves_link_and_swap_the_hotbar() {
         let (mut srv, c) = lab();
@@ -338,7 +338,7 @@ mod tests {
         }
         // Le ki sous chacun, de gauche a droite.
         for p in &row {
-            srv.world.set([p[0], p[1] - 1, p[2]], VOLT_BLOCK, 0);
+            srv.world.set([p[0], p[1] - 1, p[2]], LEVER, 1);
             srv.tick_signal();
         }
         let m = |srv: &Server, p: [i32; 3]| srv.world.get(p).map_or(0, |x| x.1);
@@ -361,24 +361,14 @@ mod tests {
         srv.tick_signal();
         assert_eq!(row.iter().map(|p| m(&srv, *p)).collect::<Vec<_>>(), vec![3 | POWERED, 3, 3 | POWERED, 3 | POWERED]);
         // Le ki revenu, il se relie a gauche puis a droite ; le premier casse, le lien qui le visait tombe.
-        srv.world.set([row[1][0], row[1][1] - 1, row[1][2]], VOLT_BLOCK, 0);
+        srv.world.set([row[1][0], row[1][1] - 1, row[1][2]], LEVER, 1);
         srv.tick_signal();
         assert_eq!(m(&srv, row[1]), 3 | POWERED | LINK_LEFT | LINK_RIGHT);
         srv.world.set(row[0], AIR, 0);
         srv.tick_signal();
         assert_eq!(m(&srv, row[1]), 3 | POWERED | LINK_RIGHT);
-        // Une balance derriere le tana du bout (a +z, sortie vers +z) : places de gauche et de droite, 1 + 4.
         let p = row[3];
         srv.world.chests.insert(p, vec![Some(Stack::new(items::APPLE, 1)), None, Some(Stack::new(items::APPLE, 1))]);
-        let behind = [p[0], p[1], p[2] + 1];
-        let face = shared::signal::index4([0.0, 0.0, 1.0]);
-        srv.world.set(behind, blocks::COMPARATOR, face);
-        assert_eq!(srv.comparator_inputs(behind, face).0, 5);
-        // Devant, elle ne lit rien.
-        let front = [p[0], p[1], p[2] - 1];
-        let back = shared::signal::index4([0.0, 0.0, -1.0]);
-        srv.world.set(front, blocks::COMPARATOR, back);
-        assert_eq!(srv.comparator_inputs(front, back).0, 0);
         // Une tremie dessous en tire la place de gauche d'abord ; une tremie au-dessus y range.
         assert_eq!(srv.hopper_source(p), Some(Some(Stack::new(items::APPLE, 1))));
         srv.hopper_take(p, Stack::new(items::APPLE, 1));

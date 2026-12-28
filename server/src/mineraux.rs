@@ -1,7 +1,6 @@
 //! Les mineraux de la vraie Terre dans la partie (docs/plan-terre/11-tout-sur-terre.md) : ce que rendent les roches a
 //! cristaux, les trouvailles dans la roche et les minerais, et le laboratoire, qui tire d'une chose ses elements.
 use super::*;
-use shared::apport as ap;
 use shared::items::{self, Id};
 use shared::planete::{elements, globe, mineraux};
 use shared::usa::dits::dit;
@@ -71,6 +70,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::apport as ap;
 
     /// La poche dit son mineral quand on la casse : celui que sa couleur annonce.
     #[test]

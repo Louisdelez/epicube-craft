@@ -1,0 +1,1694 @@
+//! Les pieces posees cote a cote vivent ensemble : le courant passe d'une face a l'autre, la chaleur aussi, et ce qui tient
+//! par un palier tourne. Tout se calcule des analyses (`analyse`) et du dehors (l'air, le vent, l'eau, les murs).
+//!
+//! Un pas de temps se coupe en autant de petits pas qu'il en faut pour un filament qui s'allume ou un rotor lance. A chacun :
+//! les tensions et les courants (methode des noeuds, avec les inductances), la chaleur (chaque morceau d'un seul
+//! tenant), puis les rotors. La force qui tourne un rotor et la tension qu'il fait naitre viennent du meme flux : ce que
+//! l'un gagne, l'autre le perd.
+use crate::analyse::*;
+use crate::geometrie::*;
+use crate::matieres::{lumens_par_watt, Nature};
+use crate::plan::*;
+use crate::systeme::{resoudre, Creux};
+use crate::unites::*;
+use std::collections::BTreeMap;
+use std::f64::consts::{PI, TAU};
+use std::sync::Arc;
+
+/// En combien d'angles se tabulent les flux et les frottements d'un tour.
+const ANGLES: usize = 72;
+/// Un frottement (un balai sur son collecteur) : sa conductance (S).
+const BALAI: f64 = 2e3;
+/// Jusqu'ou deux pieces se sentent par le champ magnetique (blocs).
+const PORTEE: f64 = 3.0;
+/// Le frottement d'un palier graisse, et le rayon ou il s'exerce (m).
+const PALIER: f64 = 0.02;
+const TOURILLON: f64 = 0.03;
+/// Ce qu'un bois bien parti brule (kg/m2/s), et la part de sa chaleur qu'il garde.
+const FLAMME: f64 = 0.013;
+const GARDE: f64 = 0.35;
+
+/// Ce qui entoure une piece.
+#[derive(Clone, Copy, Debug)]
+pub struct Milieu {
+    /// La temperature (K), la vitesse (m/s) et la densite (kg/m3) de l'air ou de l'eau qui l'entoure.
+    pub temperature: f64,
+    pub vitesse: V3,
+    pub densite: f64,
+    /// Y a-t-il de l'oxygene ?
+    pub oxygene: bool,
+}
+
+impl Default for Milieu {
+    fn default() -> Milieu {
+        Milieu { temperature: T20, vitesse: [0.0; 3], densite: 1.2, oxygene: true }
+    }
+}
+
+/// Le monde autour de la machine.
+pub trait Dehors {
+    fn milieu(&self, p: P3) -> Milieu;
+    /// Un bloc plein du monde, qui tient une piece ou arrete un rotor.
+    fn solide(&self, p: P3) -> bool;
+}
+
+/// Rien autour : de l'air calme, et un sol sous y = 0.
+pub struct Calme;
+impl Dehors for Calme {
+    fn milieu(&self, _: P3) -> Milieu {
+        Milieu::default()
+    }
+    fn solide(&self, p: P3) -> bool {
+        p[1] < 0
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Posee {
+    pub analyse: Arc<Analyse>,
+    pub tour: u8,
+    /// De chaque morceau : sa temperature (K), ce qu'il en reste (de 1 a 0), et s'il a cede.
+    pub temperature: Vec<f64>,
+    pub reste: Vec<f64>,
+    pub casse: Vec<bool>,
+    /// La puissance electrique qui le chauffe (W) et le plus fort courant de ses prises (A).
+    pub puissance: Vec<f64>,
+    pub courant: Vec<f64>,
+}
+
+impl Posee {
+    pub fn neuve(analyse: Arc<Analyse>, tour: u8, temperature: f64) -> Posee {
+        let n = analyse.morceaux.len();
+        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n] }
+    }
+    /// Les lumens qu'elle jette dehors.
+    pub fn lumens(&self) -> f64 {
+        self.analyse.morceaux.iter().enumerate().filter(|(k, _)| !self.casse[*k] && self.temperature[*k] > 1000.0).map(|(k, m)| {
+            let t = self.temperature[k];
+            let vue = m.a_l_air + m.au_bord.iter().sum::<f64>() + if self.analyse.transparente { m.enfermee + m.au_vide } else { 0.0 };
+            m.corps.m().emissivite * SIGMA * vue * t.powi(4) * lumens_par_watt(t)
+        }).sum()
+    }
+    pub fn plus_chaud(&self) -> f64 {
+        self.temperature.iter().zip(&self.casse).filter(|x| !x.1).map(|x| *x.0).fold(0.0, f64::max)
+    }
+}
+
+/// Ce qu'un bloc du jeu est pour le courant.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Role {
+    /// Un fil de cuivre nu, pose au sol, de dix millimetres carres. `vers` : les fils une marche plus haut ou plus bas.
+    Fil { vers: Vec<P3> },
+    /// Un bloc de metal : il conduit par ses six faces.
+    Masse,
+    /// Une porte, une lampe, un moteur de piston : une resistance entre tout ce qui touche ces cases.
+    Recepteur { resistance: f64, lieux: Vec<P3> },
+    /// Un levier, un bouton, une dalle : il relie, ou non, tout ce qui le touche.
+    Contact { ferme: bool },
+    /// Une batterie, un panneau solaire : le plus sur cette face, le moins sur la face d'en face.
+    Source { plus: usize, tension: f64, resistance: f64 },
+    /// Un relais : un contact de cette face a celle d'en face, qu'une bobine tient entre ses deux cotes. `repos` : le contact
+    /// est ferme sans courant.
+    Relais { avant: usize, repos: bool },
+}
+
+#[derive(Clone, Debug)]
+pub struct Bloc {
+    pub role: Role,
+    /// Ce qu'il recoit (W), la tension a ses bornes (V) et son courant (A).
+    pub puissance: f64,
+    pub tension: f64,
+    pub courant: f64,
+    /// D'un fil : sa temperature (K).
+    pub temperature: f64,
+    /// D'une source : ce qui lui reste (J).
+    pub energie: f64,
+    /// D'un relais : sa bobine le tient-elle ?
+    pub colle: bool,
+}
+
+impl Bloc {
+    pub fn neuf(role: Role) -> Bloc {
+        Bloc { role, puissance: 0.0, tension: 0.0, courant: 0.0, temperature: T20, energie: f64::INFINITY, colle: false }
+    }
+    /// La resistance entre son coeur et une de ses faces.
+    fn demi(&self) -> f64 {
+        match self.role {
+            Role::Fil { .. } => 0.5 * RHO_CUIVRE / SECTION_FIL,
+            Role::Relais { .. } => 1e-4,
+            _ => 1e-6,
+        }
+    }
+}
+
+const RHO_CUIVRE: f64 = 1.68e-8;
+/// Le fil nu du jeu : dix millimetres carres.
+const SECTION_FIL: f64 = 10e-6;
+/// Un contact ferme (S).
+const CONTACT: f64 = 1e3;
+/// La bobine d'un relais (ohms), le courant qui le colle et celui qui le lache (A).
+const BOBINE_RELAIS: f64 = 60.0;
+const COLLE: f64 = 0.1;
+const LACHE: f64 = 0.04;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Evenement {
+    Fond { ou: P3, matiere: u8 },
+    Brule { ou: P3, matiere: u8 },
+    Use { ou: P3, matiere: u8 },
+    PrendFeu { ou: P3, matiere: u8 },
+    /// Un rotor lance trop vite.
+    Eclate { ou: P3 },
+    /// Un fil nu du jeu a fondu, un relais a claque.
+    FilFond { ou: P3 },
+    Claque { ou: P3, colle: bool },
+}
+
+#[derive(Clone, Debug)]
+pub struct Rotor {
+    pub pieces: Vec<P3>,
+    /// L'axe du monde (0, 1, 2), et un point de l'axe.
+    pub axe: usize,
+    pub centre: V3,
+    pub inertie: f64,
+    pub masse: f64,
+    pub rayon: f64,
+    pub angle: f64,
+    pub vitesse: f64,
+    /// Ce qui l'empeche de tourner.
+    pub bloque: Option<P3>,
+    /// Le couple des aimants et celui du vent ou de l'eau (N m).
+    pub magnetique: f64,
+    pub souffle: f64,
+    traction: f64,
+    densite: f64,
+}
+
+struct Bob {
+    piece: usize,
+    k: usize,
+    a: usize,
+    b: usize,
+    rotor: Option<usize>,
+    courant: f64,
+    bouts: Vec<Bout>,
+}
+
+/// Ce que vaut une grandeur a chaque angle d'un rotor, et sa pente.
+struct Table {
+    valeur: Vec<f64>,
+    pente: Vec<f64>,
+}
+
+impl Table {
+    fn de(valeur: Vec<f64>) -> Table {
+        let n = valeur.len();
+        let pente = (0..n).map(|k| (valeur[(k + 1) % n] - valeur[(k + n - 1) % n]) / (2.0 * TAU / n as f64)).collect();
+        Table { valeur, pente }
+    }
+    fn lit(v: &[f64], angle: f64) -> f64 {
+        let x = angle.rem_euclid(TAU) / TAU * v.len() as f64;
+        let (k, f) = (x as usize % v.len(), x.fract());
+        v[k] * (1.0 - f) + v[(k + 1) % v.len()] * f
+    }
+}
+
+enum Couplage {
+    /// L'aimant `d` (piece, morceau) et la bobine : le flux qui la traverse.
+    Aimant { bobine: usize, piece: usize, morceau: usize, rotor: usize, t: Table },
+    /// Deux bobines, dont une tourne.
+    Bobines { a: usize, b: usize, rotor: usize, t: Table },
+    /// Deux aimants : l'energie qui les tient.
+    Aimants { a: (usize, usize), b: (usize, usize), rotor: usize, t: Table },
+}
+
+enum Element {
+    Morceau { piece: usize, morceau: usize, noeuds: Vec<usize> },
+    Bain { a: usize, b: usize, metal: (usize, usize), bain: (usize, usize), tension: f64, resistance: f64 },
+    Diode { a: usize, b: usize, is: f64, p: (usize, usize) },
+    Bobine(usize),
+    Frotte { rotor: usize, table: Vec<Vec<(usize, usize)>> },
+    /// Une resistance entre deux noeuds ; celle d'un fil chauffe ces blocs-la.
+    Ohm { a: usize, b: usize, g: f64, fils: [Option<P3>; 2] },
+    /// Une etoile : un bloc entre tout ce qui le touche (`centre`, `bouts`), d'une branche a `g` siemens.
+    Etoile { ou: P3, centre: usize, bouts: Vec<usize> },
+    Source { ou: P3, plus: usize, moins: usize },
+    Relais { ou: P3, contact: [usize; 2], bobine: [usize; 2] },
+}
+
+struct Ilot {
+    elements: Vec<Element>,
+    /// Les noeuds de l'ilot, et parmi eux une masse par circuit separe.
+    noeuds: Vec<usize>,
+    masses: Vec<usize>,
+    bobines: Vec<usize>,
+    source: bool,
+    /// Le motif de ses equations, et le dernier pas : (matrice, second membre, solution). Si rien n'a bouge, elle sert encore.
+    creux: Creux,
+    dernier: (Vec<f64>, Vec<f64>, Vec<f64>),
+}
+
+#[derive(Default)]
+struct Topologie {
+    ordre: Vec<P3>,
+    noeud: Vec<Vec<usize>>,
+    tension: Vec<f64>,
+    ilots: Vec<Ilot>,
+    rotor_de: Vec<Option<usize>>,
+    bobines: Vec<Bob>,
+    mutuelles: BTreeMap<(usize, usize), f64>,
+    couplages: Vec<Couplage>,
+    chaleurs: Vec<((usize, usize), (usize, usize), f64)>,
+    /// De chaque morceau : l'aire a l'air du dehors, et le morceau qui l'enferme.
+    dehors: Vec<Vec<f64>>,
+    enveloppe: Vec<Option<usize>>,
+    roulements: Vec<(usize, usize, f64, f64, f64)>,
+}
+
+#[derive(Default)]
+pub struct Machine {
+    pub pieces: BTreeMap<P3, Posee>,
+    pub blocs: BTreeMap<P3, Bloc>,
+    pub rotors: Vec<Rotor>,
+    pub evenements: Vec<Evenement>,
+    /// Les petits pas du dernier pas, pour en suivre le cout.
+    pub petits_pas: u32,
+    /// Plus rien n'y change : ni courant, ni temperature, ni rotation.
+    pub calme: bool,
+    topo: Option<Topologie>,
+}
+
+/// La prise d'un morceau sur cette face. Un bobinage est verni : il ne touche que par les bouts de son fil.
+fn prise_franche(a: &Analyse, m: usize, face: usize) -> Option<usize> {
+    let p = a.prise(m, Some(face))?;
+    if !a.morceaux[m].bobine() {
+        return Some(p);
+    }
+    a.bobines.iter().any(|b| b.morceau == m && b.prises.contains(&p) && a.prises[p].ou == Ou::Face(face as u8)).then_some(p)
+}
+
+struct Union(Vec<usize>);
+impl Union {
+    fn racine(&mut self, mut a: usize) -> usize {
+        while self.0[a] != a {
+            self.0[a] = self.0[self.0[a]];
+            a = self.0[a];
+        }
+        a
+    }
+    fn unir(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.racine(a), self.racine(b));
+        self.0[a.max(b)] = a.min(b);
+    }
+}
+
+/// La case de la piece ou tombe cette case du bloc, une fois la piece tournee.
+fn vers_piece(inv: &Tour, p: [usize; 3]) -> usize {
+    let q = tourne_i(inv, p.map(|x| 2 * x as i32 - 15));
+    rang(q.map(|x| ((x + 15) / 2) as usize))
+}
+
+fn k_piece(vue: &Vue, p: P3) -> usize {
+    vue.rang[&p]
+}
+
+struct Vue<'a> {
+    pieces: Vec<&'a Posee>,
+    tours: Vec<Tour>,
+    inverses: Vec<Tour>,
+    rang: BTreeMap<P3, usize>,
+    ordre: &'a [P3],
+}
+
+impl Vue<'_> {
+    /// Le morceau qui occupe ce point du monde.
+    fn en(&self, p: V3) -> Option<(usize, usize)> {
+        let b = p.map(|x| x.floor() as i32);
+        let k = *self.rang.get(&b)?;
+        let c = [0, 1, 2].map(|i| (((p[i] - b[i] as f64) * N as f64) as usize).min(N - 1));
+        self.pieces[k].analyse.cases[vers_piece(&self.inverses[k], c)].checked_sub(1).map(|m| (k, m as usize))
+    }
+    /// Un point de la piece, dans le monde.
+    fn monde(&self, k: usize, p: V3) -> V3 {
+        plus(self.ordre[k].map(|x| x as f64 + 0.5), tourne(&self.tours[k], p))
+    }
+}
+
+impl Machine {
+    pub fn poser(&mut self, ou: P3, analyse: Arc<Analyse>, tour: u8) {
+        self.pieces.insert(ou, Posee::neuve(analyse, tour, T20));
+        self.topo = None;
+    }
+    pub fn retirer(&mut self, ou: P3) -> Option<Posee> {
+        self.topo = None;
+        self.pieces.remove(&ou)
+    }
+    /// Le monde a change autour : tout se relie de nouveau au prochain pas.
+    pub fn secouer(&mut self) {
+        self.topo = None;
+    }
+    pub fn rotor(&self, ou: P3) -> Option<&Rotor> {
+        self.rotors.iter().find(|r| r.pieces.contains(&ou))
+    }
+    /// La tension de chaque prise d'une piece (V), depuis la masse de son circuit.
+    pub fn tensions(&self, ou: P3) -> Vec<f64> {
+        let Some(t) = &self.topo else { return Vec::new() };
+        t.ordre.iter().position(|p| *p == ou).map_or(Vec::new(), |k| t.noeud[k].iter().map(|n| t.tension[*n]).collect())
+    }
+
+    fn relier(&mut self, dehors: &dyn Dehors) {
+        let ordre: Vec<P3> = self.pieces.keys().copied().collect();
+        let np = ordre.len();
+        let vue = Vue {
+            pieces: self.pieces.values().collect(),
+            tours: self.pieces.values().map(|p| tour(p.tour)).collect(),
+            inverses: self.pieces.values().map(|p| inverse(&tour(p.tour))).collect(),
+            rang: ordre.iter().enumerate().map(|(k, p)| (*p, k)).collect(),
+            ordre: &ordre,
+        };
+        let mut debut = vec![0; np + 1];
+        for k in 0..np {
+            debut[k + 1] = debut[k] + vue.pieces[k].analyse.prises.len();
+        }
+        // Qui touche qui, et comment.
+        struct Touche {
+            a: usize,
+            b: usize,
+            axe: usize,
+            paires: Vec<((usize, usize), f64, f64)>,
+            faces: (usize, usize),
+        }
+        let mut touches = Vec::new();
+        let (mut soudees, mut pivots, mut ancres) = (Union((0..np).collect()), Vec::new(), vec![false; np]);
+        let mut murs = Vec::new();
+        let mut couvert = vec![[0.0f64; 6]; np];
+        for a in 0..np {
+            for f in 0..6 {
+                let fa = face_de(tourne_i(&vue.inverses[a], FACES[f]));
+                let (pa, q) = (vue.pieces[a], ajoute(ordre[a], FACES[f]));
+                let la = pa.analyse.plan.liaisons[fa];
+                let Some(&b) = vue.rang.get(&q) else {
+                    if (0..256).any(|k| pa.analyse.sur_face(fa, k).is_some()) && dehors.solide(q) {
+                        match la {
+                            Liaison::Soudee => ancres[a] = true,
+                            Liaison::Pivot => murs.push((a, f / 2)),
+                            Liaison::Libre => {}
+                        }
+                    }
+                    continue;
+                };
+                let pb = vue.pieces[b];
+                let fb = face_de(tourne_i(&vue.inverses[b], FACES[f ^ 1]));
+                let mut paires: BTreeMap<(usize, usize), (f64, f64)> = BTreeMap::new();
+                let mut contact = 0;
+                for k in 0..256 {
+                    let ca = vers_piece(&vue.inverses[a], du_plat(f, k));
+                    let cb = vers_piece(&vue.inverses[b], du_plat(f ^ 1, k));
+                    if let (Some(ma), Some(mb)) = (pa.analyse.cases[ca].checked_sub(1), pb.analyse.cases[cb].checked_sub(1)) {
+                        contact += 1;
+                        let (ka, kb) = (&pa.analyse.morceaux[ma as usize].corps, &pb.analyse.morceaux[mb as usize].corps);
+                        let s = ka.section().min(kb.section()) * H * H;
+                        let e = paires.entry((ma as usize, mb as usize)).or_default();
+                        e.0 += s;
+                        e.1 += s / (H / 2.0 / ka.m().conduction.max(1e-3) + H / 2.0 / kb.m().conduction.max(1e-3));
+                    }
+                }
+                couvert[a][fa] = contact as f64 / 256.0;
+                if contact == 0 || a > b {
+                    continue;
+                }
+                let lb = pb.analyse.plan.liaisons[fb];
+                if la == Liaison::Pivot || lb == Liaison::Pivot {
+                    pivots.push((a, b, f / 2));
+                } else if la == Liaison::Soudee && lb == Liaison::Soudee {
+                    soudees.unir(a, b);
+                }
+                touches.push(Touche { a, b, axe: f / 2, paires: paires.into_iter().map(|(k, v)| (k, v.0, v.1)).collect(), faces: (fa, fb) });
+            }
+        }
+
+        // Ce qui tourne : un groupe que rien n'ancre, tenu par des paliers tous sur le meme axe.
+        let groupe: Vec<usize> = (0..np).map(|k| soudees.racine(k)).collect();
+        let mut ancre = vec![false; np];
+        let mut masse = vec![0.0; np];
+        for k in 0..np {
+            ancre[groupe[k]] |= ancres[k];
+            masse[groupe[k]] += vue.pieces[k].analyse.masse;
+        }
+        let mut paliers: BTreeMap<usize, Vec<(usize, V3)>> = BTreeMap::new();
+        let ligne = |k: usize, axe: usize| {
+            let mut c = ordre[k].map(|x| x as f64 + 0.5);
+            c[axe] = 0.0;
+            (axe, c)
+        };
+        for (a, b, axe) in pivots {
+            let (ga, gb) = (groupe[a], groupe[b]);
+            if ga == gb || (ancre[ga] && ancre[gb]) {
+                continue;
+            }
+            let libre = if ancre[ga] || (!ancre[gb] && masse[gb] < masse[ga]) { b } else { a };
+            paliers.entry(groupe[libre]).or_default().push(ligne(libre, axe));
+        }
+        for (a, axe) in murs {
+            if !ancre[groupe[a]] {
+                paliers.entry(groupe[a]).or_default().push(ligne(a, axe));
+            }
+        }
+        let anciens = std::mem::take(&mut self.rotors);
+        let mut rotor_de = vec![None; np];
+        let mut rotors: Vec<Rotor> = Vec::new();
+        for (g, l) in paliers {
+            let (axe, centre) = l[0];
+            if l.iter().any(|x| x.0 != axe || norme(moins(x.1, centre)) > 1e-6) {
+                continue;
+            }
+            let membres: Vec<usize> = (0..np).filter(|k| groupe[*k] == g).collect();
+            let (mut inertie, mut m, mut rayon, mut traction, mut volume) = (0.0, 0.0, 0.0f64, f64::INFINITY, 0.0);
+            for &k in &membres {
+                let an = &vue.pieces[k].analyse;
+                let axe_l = tourne_i(&vue.inverses[k], FACES[2 * axe]).iter().position(|x| *x != 0).unwrap();
+                let mut r = moins(ordre[k].map(|x| x as f64 + 0.5), centre);
+                r[axe] = 0.0;
+                let c = tourne(&vue.tours[k], an.centre);
+                inertie += an.inertie[axe_l] + 2.0 * an.masse * scalaire(r, c) + an.masse * scalaire(r, r);
+                m += an.masse;
+                volume += an.morceaux.iter().map(|x| x.volume).sum::<f64>();
+                rayon = rayon.max(norme(r) + an.rayon[axe_l]);
+                traction = traction.min(an.traction);
+            }
+            // Un rotor garde son elan quand on change une autre piece.
+            let vieux = anciens.iter().find(|r| r.axe == axe && r.centre == centre && r.pieces.iter().any(|p| membres.iter().any(|k| ordre[*k] == *p)));
+            let (angle, vitesse) = vieux.map_or((0.0, 0.0), |r| (r.angle, r.vitesse * (r.inertie / inertie.max(1e-9)).min(1.0)));
+            for &k in &membres {
+                rotor_de[k] = Some(rotors.len());
+            }
+            rotors.push(Rotor { pieces: membres.iter().map(|k| ordre[*k]).collect(), axe, centre, inertie: inertie.max(1e-6), masse: m, rayon, angle, vitesse, bloque: None, magnetique: 0.0, souffle: 0.0, traction, densite: m / volume.max(1e-9) });
+        }
+        for (n, r) in rotors.iter_mut().enumerate() {
+            r.bloque = obstacle(&vue, r, n, &rotor_de, dehors);
+            if r.bloque.is_some() {
+                r.vitesse = 0.0;
+            }
+        }
+
+        // Les noeuds : les prises que des contacts francs reunissent.
+        let total = debut[np];
+        let mut u = Union((0..total).collect());
+        let mut elements: Vec<Element> = Vec::new();
+        let relie = |u: &mut Union, elements: &mut Vec<Element>, pa: (usize, usize), pb: (usize, usize), genre: Jonction, a: usize, b: usize| match genre {
+            Jonction::Franche => u.unir(a, b),
+            Jonction::Bain { tension, resistance } => elements.push(Element::Bain { a, b, metal: pa, bain: pb, tension, resistance }),
+            Jonction::Diode { aire } => elements.push(Element::Diode { a, b, is: 1e-8 * aire, p: pa }),
+        };
+        for k in 0..np {
+            let an = &vue.pieces[k].analyse;
+            for c in &an.contacts {
+                relie(&mut u, &mut elements, (k, an.prises[c.a].morceau), (k, an.prises[c.b].morceau), c.genre, debut[k] + c.a, debut[k] + c.b);
+            }
+        }
+        let mut chaleurs = Vec::new();
+        for t in &touches {
+            let (pa, pb) = (&vue.pieces[t.a].analyse, &vue.pieces[t.b].analyse);
+            let tourne = rotor_de[t.a] != rotor_de[t.b];
+            for ((ma, mb), aire, g) in &t.paires {
+                // Un palier ou un balai passe la chaleur dix fois moins bien.
+                chaleurs.push(((t.a, *ma), (t.b, *mb), if tourne { g * 0.1 } else { *g }));
+                if tourne {
+                    continue;
+                }
+                let (Some(x), Some(y)) = (prise_franche(pa, *ma, t.faces.0), prise_franche(pb, *mb, t.faces.1)) else { continue };
+                if let Some(c) = jonction(0, pa.morceaux[*ma].corps.m(), 1, pb.morceaux[*mb].corps.m(), *aire) {
+                    let bouts = [((t.a, *ma), debut[t.a] + x), ((t.b, *mb), debut[t.b] + y)];
+                    relie(&mut u, &mut elements, bouts[c.a].0, bouts[c.b].0, c.genre, bouts[c.a].1, bouts[c.b].1);
+                }
+            }
+            let _ = t.axe;
+        }
+        let mut bobines: Vec<Bob> = Vec::new();
+        for k in 0..np {
+            let an = &vue.pieces[k].analyse;
+            for (n, m) in an.morceaux.iter().enumerate() {
+                if m.conduit() && !m.bobine() && m.prises.len() > 1 {
+                    elements.push(Element::Morceau { piece: k, morceau: n, noeuds: m.prises.iter().map(|p| debut[k] + p).collect() });
+                }
+            }
+            for (n, b) in an.bobines.iter().enumerate() {
+                let bouts = b.bouts.iter().map(|x| Bout { ou: vue.monde(k, x.ou), dl: tourne(&vue.tours[k], x.dl), cote: x.cote }).collect();
+                elements.push(Element::Bobine(bobines.len()));
+                bobines.push(Bob { piece: k, k: n, a: debut[k] + b.prises[0], b: debut[k] + b.prises[1], rotor: rotor_de[k], courant: 0.0, bouts });
+            }
+        }
+        for (n, r) in rotors.iter().enumerate() {
+            let table = frottements(&vue, r, n, &rotor_de, &debut);
+            if table.iter().any(|t| !t.is_empty()) {
+                elements.push(Element::Frotte { rotor: n, table });
+            }
+        }
+        let mut total = total;
+        // Les blocs du jeu : leurs noeuds, puis ce qui les touche.
+        let mut coeurs: BTreeMap<P3, Vec<usize>> = BTreeMap::new();
+        for (p, b) in &self.blocs {
+            let n = match b.role {
+                Role::Source { .. } => 2,
+                Role::Relais { .. } => 4,
+                _ => 1,
+            };
+            coeurs.insert(*p, (total..total + n).collect());
+            u.0.extend(total..total + n);
+            total += n;
+        }
+        // Ce que montre la face `f` de cette case : des noeuds, et la resistance qui y mene.
+        let blocs = &self.blocs;
+        let montre = |p: P3, f: usize, fil: bool| -> (Vec<usize>, f64) {
+            if let Some(&k) = vue.rang.get(&p) {
+                let an = &vue.pieces[k].analyse;
+                let fl = face_de(tourne_i(&vue.inverses[k], FACES[f]));
+                let mut l: Vec<(usize, usize)> = (0..an.morceaux.len()).filter(|m| an.morceaux[*m].conduit() && an.morceaux[*m].au_bord[fl] > 0.0).filter_map(|m| Some((m, prise_franche(an, m, fl)?))).collect();
+                if fil && l.len() > 1 {
+                    // Un fil pose au sol touche le conducteur le plus proche du bas de la face.
+                    let bas = |m: usize| (0..256).filter(|k| {
+                        let c = vers_piece(&vue.inverses[k_piece(&vue, p)], du_plat(f, *k));
+                        an.cases[c] as usize == m + 1
+                    }).map(|k| {
+                        let c = du_plat(f, k);
+                        let cote = [0, 2].into_iter().filter(|a| *a != f / 2).map(|a| (c[a] as f64 - 7.5).abs()).sum::<f64>();
+                        c[1] as f64 + 0.1 * cote
+                    }).fold(f64::INFINITY, f64::min);
+                    let choix = l.iter().copied().min_by(|a, b| bas(a.0).total_cmp(&bas(b.0))).unwrap();
+                    l = vec![choix];
+                }
+                return (l.into_iter().map(|x| debut[k] + x.1).collect(), 0.0);
+            }
+            let Some(b) = blocs.get(&p) else { return (Vec::new(), 0.0) };
+            let c = &coeurs[&p];
+            let n = match b.role {
+                Role::Fil { .. } if f != 2 => vec![c[0]],
+                Role::Masse => vec![c[0]],
+                Role::Source { plus, .. } if f == plus => vec![c[0]],
+                Role::Source { plus, .. } if f == plus ^ 1 => vec![c[1]],
+                Role::Relais { avant, .. } if f / 2 != 1 => vec![c[if f == avant { 0 } else if f == avant ^ 1 { 1 } else { 2 + f % 2 }]],
+                _ => Vec::new(),
+            };
+            (n, b.demi())
+        };
+        let est_fil = |p: &P3| matches!(blocs.get(p).map(|b| &b.role), Some(Role::Fil { .. }));
+        let fil_ou_rien = |p: P3| est_fil(&p).then_some(p);
+        for (p, b) in blocs {
+            match &b.role {
+                Role::Recepteur { lieux, .. } => {
+                    let mut bouts = Vec::new();
+                    for l in lieux {
+                        for f in 0..6 {
+                            let q = ajoute(*l, FACES[f]);
+                            if !lieux.contains(&q) {
+                                bouts.extend(montre(q, f ^ 1, false).0);
+                            }
+                        }
+                    }
+                    if bouts.len() > 1 {
+                        elements.push(Element::Etoile { ou: *p, centre: coeurs[p][0], bouts });
+                    }
+                }
+                Role::Contact { .. } => {
+                    let bouts: Vec<usize> = (0..6).flat_map(|f| montre(ajoute(*p, FACES[f]), f ^ 1, false).0).collect();
+                    if bouts.len() > 1 {
+                        elements.push(Element::Etoile { ou: *p, centre: coeurs[p][0], bouts });
+                    }
+                }
+                _ => {
+                    for f in 0..6 {
+                        let q = ajoute(*p, FACES[f]);
+                        // Deux blocs du jeu ne se comptent qu'une fois.
+                        if blocs.contains_key(&q) && q < *p {
+                            continue;
+                        }
+                        let ((mine, ra), (autre, rb)) = (montre(*p, f, est_fil(&q)), montre(q, f ^ 1, est_fil(p)));
+                        for x in &mine {
+                            for y in &autre {
+                                elements.push(Element::Ohm { a: *x, b: *y, g: 1.0 / (ra + rb), fils: [fil_ou_rien(*p), fil_ou_rien(q)] });
+                            }
+                        }
+                    }
+                    if let Role::Fil { vers } = &b.role {
+                        for q in vers.iter().filter(|q| **q > *p && est_fil(q)) {
+                            elements.push(Element::Ohm { a: coeurs[p][0], b: coeurs[q][0], g: SECTION_FIL / RHO_CUIVRE, fils: [Some(*p), Some(*q)] });
+                        }
+                    }
+                    let c = &coeurs[p];
+                    match b.role {
+                        Role::Source { .. } => elements.push(Element::Source { ou: *p, plus: c[0], moins: c[1] }),
+                        Role::Relais { .. } => elements.push(Element::Relais { ou: *p, contact: [c[0], c[1]], bobine: [c[2], c[3]] }),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        // Une racine, un noeud.
+        let mut numero = vec![usize::MAX; total];
+        let mut n = 0;
+        for x in 0..total {
+            let r = u.racine(x);
+            if numero[r] == usize::MAX {
+                numero[r] = n;
+                n += 1;
+            }
+            numero[x] = numero[r];
+        }
+        let f = |x: &mut usize| *x = numero[*x];
+        for e in &mut elements {
+            match e {
+                Element::Morceau { noeuds, .. } => noeuds.iter_mut().for_each(f),
+                Element::Etoile { centre, bouts, .. } => {
+                    f(centre);
+                    bouts.iter_mut().for_each(f);
+                    bouts.sort();
+                    bouts.dedup();
+                }
+                Element::Relais { contact, bobine, .. } => contact.iter_mut().chain(bobine).for_each(f),
+                Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Source { plus: a, moins: b, .. } => {
+                    f(a);
+                    f(b);
+                }
+                Element::Bobine(_) => {}
+                Element::Frotte { table, .. } => {
+                    for t in table {
+                        t.iter_mut().for_each(|(a, b)| {
+                            f(a);
+                            f(b);
+                        });
+                        t.sort();
+                        t.dedup();
+                    }
+                }
+            }
+        }
+        for b in &mut bobines {
+            f(&mut b.a);
+            f(&mut b.b);
+        }
+
+        // Le magnetisme.
+        let mut mutuelles = BTreeMap::new();
+        let mut couplages = Vec::new();
+        let loin = |a: usize, b: usize| norme(moins(ordre[a].map(|x| x as f64), ordre[b].map(|x| x as f64))) > PORTEE;
+        let bob = |b: &Bob| &vue.pieces[b.piece].analyse.bobines[b.k];
+        for i in 0..bobines.len() {
+            let (x, bx) = (&bobines[i], bob(&bobines[i]));
+            mutuelles.insert((i, i), bx.inductance * bx.noyau);
+            for j in i + 1..bobines.len() {
+                let (y, by) = (&bobines[j], bob(&bobines[j]));
+                if loin(x.piece, y.piece) {
+                    continue;
+                }
+                let k = (bx.noyau * by.noyau).sqrt();
+                let max = 0.98 * (bx.inductance * by.inductance).sqrt() * k;
+                if x.rotor == y.rotor {
+                    let m = (mutuelle(&x.bouts, &y.bouts, false) * k).clamp(-max, max);
+                    if m.abs() > 1e-3 * max {
+                        mutuelles.insert((i, j), m);
+                    }
+                } else if let (Some(r), None) | (None, Some(r)) = (x.rotor, y.rotor) {
+                    let (mobile, fixe) = if x.rotor.is_some() { (&x.bouts, &y.bouts) } else { (&y.bouts, &x.bouts) };
+                    let t = Table::de((0..ANGLES).map(|a| (mutuelle(&tournes(mobile, &rotors[r], a), fixe, false) * k).clamp(-max, max)).collect());
+                    couplages.push(Couplage::Bobines { a: i, b: j, rotor: r, t });
+                }
+            }
+        }
+        let mut aimants: Vec<((usize, usize), Vec<Dipole>)> = Vec::new();
+        for k in 0..np {
+            for d in &vue.pieces[k].analyse.dipoles {
+                let v = Dipole { ou: vue.monde(k, d.ou), moment: tourne(&vue.tours[k], d.moment), morceau: d.morceau };
+                match aimants.last_mut() {
+                    Some((q, l)) if *q == (k, d.morceau) => l.push(v),
+                    _ => aimants.push(((k, d.morceau), vec![v])),
+                }
+            }
+        }
+        for (i, b) in bobines.iter().enumerate() {
+            for ((k, m), l) in &aimants {
+                let (Some(r), true) = (match (b.rotor, rotor_de[*k]) {
+                    (Some(r), None) | (None, Some(r)) => Some(r),
+                    _ => None,
+                }, !loin(b.piece, *k)) else { continue };
+                let noyau = bob(b).noyau;
+                // Le flux d'un aimant dans la bobine : son moment dans le champ que ferait un ampere.
+                let valeur = (0..ANGLES).map(|a| {
+                    let sens = if b.rotor.is_some() { -1.0 } else { 1.0 };
+                    let angle = sens * a as f64 / ANGLES as f64 * TAU;
+                    let u = axe(rotors[r].axe);
+                    l.iter().map(|d| scalaire(pivote(d.moment, u, angle), champ(&b.bouts, plus(rotors[r].centre, pivote(moins(d.ou, rotors[r].centre), u, angle))))).sum::<f64>() * noyau
+                }).collect();
+                couplages.push(Couplage::Aimant { bobine: i, piece: *k, morceau: *m, rotor: r, t: Table::de(valeur) });
+            }
+        }
+        for i in 0..aimants.len() {
+            for j in 0..i {
+                let ((ka, ma), la) = &aimants[i];
+                let ((kb, mb), lb) = &aimants[j];
+                let (r, mobile, fixe) = match (rotor_de[*ka], rotor_de[*kb]) {
+                    (Some(r), None) => (r, la, lb),
+                    (None, Some(r)) => (r, lb, la),
+                    _ => continue,
+                };
+                if loin(*ka, *kb) {
+                    continue;
+                }
+                let u = axe(rotors[r].axe);
+                let valeur = (0..ANGLES).map(|a| {
+                    let angle = a as f64 / ANGLES as f64 * TAU;
+                    let tournes: Vec<(V3, V3)> = mobile.iter().map(|d| (plus(rotors[r].centre, pivote(moins(d.ou, rotors[r].centre), u, angle)), pivote(d.moment, u, angle))).collect();
+                    -MU0 / (4.0 * PI) * tournes.iter().map(|(p, m)| fixe.iter().map(|d| {
+                        let v = moins(*p, d.ou);
+                        let r2 = scalaire(v, v).max(H * H);
+                        let r1 = r2.sqrt();
+                        (3.0 * scalaire(*m, v) * scalaire(d.moment, v) / r2 - scalaire(*m, d.moment)) / (r2 * r1)
+                    }).sum::<f64>()).sum::<f64>()
+                }).collect();
+                couplages.push(Couplage::Aimants { a: (*ka, *ma), b: (*kb, *mb), rotor: r, t: Table::de(valeur) });
+            }
+        }
+
+        // Les ilots : ce que des conducteurs ou un champ relient.
+        let mut circuit = Union((0..n).collect());
+        for e in &elements {
+            match e {
+                Element::Morceau { noeuds, .. } => noeuds.windows(2).for_each(|w| circuit.unir(w[0], w[1])),
+                Element::Etoile { centre, bouts, .. } => bouts.iter().for_each(|b| circuit.unir(*centre, *b)),
+                Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Source { plus: a, moins: b, .. } => circuit.unir(*a, *b),
+                Element::Relais { contact, bobine, .. } => {
+                    circuit.unir(contact[0], contact[1]);
+                    circuit.unir(bobine[0], bobine[1]);
+                }
+                Element::Bobine(k) => circuit.unir(bobines[*k].a, bobines[*k].b),
+                Element::Frotte { table, .. } => table.iter().flatten().for_each(|(a, b)| circuit.unir(*a, *b)),
+            }
+        }
+        let mut ilot = Union(circuit.0.clone());
+        let liens = mutuelles.keys().copied().chain(couplages.iter().filter_map(|c| if let Couplage::Bobines { a, b, .. } = c { Some((*a, *b)) } else { None }));
+        for (a, b) in liens {
+            ilot.unir(bobines[a].a, bobines[b].a);
+        }
+        let mut lots: BTreeMap<usize, Ilot> = BTreeMap::new();
+        for e in elements {
+            let x = match &e {
+                Element::Morceau { noeuds, .. } => noeuds[0],
+                Element::Etoile { centre, .. } => *centre,
+                Element::Relais { contact, bobine, .. } => {
+                    ilot.unir(contact[0], bobine[0]);
+                    contact[0]
+                }
+                Element::Bain { a, .. } | Element::Diode { a, .. } | Element::Ohm { a, .. } | Element::Source { plus: a, .. } => *a,
+                Element::Bobine(k) => bobines[*k].a,
+                Element::Frotte { table, .. } => table.iter().flatten().next().unwrap().0,
+            };
+            // Un frottement sert plusieurs circuits : il les reunit.
+            if let Element::Frotte { table, .. } = &e {
+                let l: Vec<usize> = table.iter().flatten().map(|p| p.0).collect();
+                l.iter().for_each(|y| ilot.unir(x, *y));
+            }
+            lots.entry(x).or_insert_with(|| Ilot { elements: Vec::new(), noeuds: Vec::new(), masses: Vec::new(), bobines: Vec::new(), source: false, creux: Creux::default(), dernier: Default::default() }).elements.push(e);
+        }
+        let mut ilots: BTreeMap<usize, Ilot> = BTreeMap::new();
+        for (x, l) in lots {
+            let r = ilot.racine(x);
+            match ilots.get_mut(&r) {
+                Some(i) => i.elements.extend(l.elements),
+                None => {
+                    ilots.insert(r, l);
+                }
+            }
+        }
+        for x in 0..n {
+            if let Some(i) = ilots.get_mut(&ilot.racine(x)) {
+                i.noeuds.push(x);
+                if circuit.racine(x) == x {
+                    i.masses.push(x);
+                }
+            }
+        }
+        for i in ilots.values_mut() {
+            i.bobines = i.elements.iter().filter_map(|e| if let Element::Bobine(k) = e { Some(*k) } else { None }).collect();
+            i.bobines.sort();
+            i.source = !i.bobines.is_empty() || i.elements.iter().any(|e| matches!(e, Element::Bain { .. } | Element::Source { .. }));
+            if i.source {
+                i.creux = motif(i, &bobines, &mutuelles, &couplages);
+            }
+        }
+
+        // Des roues qui se touchent roulent l'une sur l'autre.
+        let mut roulements = Vec::new();
+        for i in 0..rotors.len() {
+            for j in 0..i {
+                let (a, b) = (&rotors[i], &rotors[j]);
+                if a.axe != b.axe || !a.pieces.iter().any(|p| b.pieces.iter().any(|q| p[a.axe] == q[a.axe])) {
+                    continue;
+                }
+                let d = norme(moins(a.centre, b.centre));
+                if (a.rayon + b.rayon - d).abs() < 1.2 * H {
+                    // Des roues lisses glissent ; des dents tiennent (`dents`).
+                    let prise = if dents(&vue, a) && dents(&vue, b) { 2e4 } else { 300.0 };
+                    let k = d / (a.rayon + b.rayon);
+                    roulements.push((i, j, a.rayon * k, b.rayon * k, prise));
+                }
+            }
+        }
+
+        let mut dehors_ = Vec::new();
+        let mut enveloppe = Vec::new();
+        for k in 0..np {
+            let an = &vue.pieces[k].analyse;
+            dehors_.push(an.morceaux.iter().map(|m| m.a_l_air + (0..6).map(|f| m.au_bord[f] * (1.0 - couvert[k][f])).sum::<f64>()).collect());
+            enveloppe.push((0..an.morceaux.len()).filter(|m| an.morceaux[*m].enfermee + an.morceaux[*m].au_vide > 0.0 && !an.morceaux[*m].conduit()).max_by(|a, b| an.morceaux[*a].capacite.total_cmp(&an.morceaux[*b].capacite)));
+        }
+        let noeud = (0..np).map(|k| (debut[k]..debut[k + 1]).map(|x| numero[x]).collect()).collect();
+        // Les courants des bobines survivent a un changement ailleurs.
+        if let Some(v) = &self.topo {
+            for b in &mut bobines {
+                if let Some(x) = v.bobines.iter().find(|x| v.ordre[x.piece] == ordre[b.piece] && x.k == b.k) {
+                    b.courant = x.courant;
+                }
+            }
+        }
+        self.rotors = rotors;
+        self.topo = Some(Topologie { tension: vec![0.0; n], noeud, ilots: ilots.into_values().collect(), rotor_de, bobines, mutuelles, couplages, chaleurs, dehors: dehors_, enveloppe, roulements, ordre });
+    }
+
+    /// Fait passer `dt` secondes.
+    pub fn avancer(&mut self, dt: f64, dehors: &dyn Dehors) {
+        self.calme = true;
+        if self.pieces.is_empty() && self.blocs.is_empty() {
+            self.rotors.clear();
+            return;
+        }
+        if self.topo.is_none() {
+            self.relier(dehors);
+        }
+        let mut t = self.topo.take().unwrap();
+        let mut pieces: Vec<Posee> = std::mem::take(&mut self.pieces).into_values().collect();
+        let milieux: Vec<Milieu> = t.ordre.iter().map(|p| dehors.milieu(*p)).collect();
+        for (k, r) in self.rotors.iter_mut().enumerate() {
+            r.souffle = souffle(r, k, &t, &pieces, &milieux);
+        }
+        let mut passe = 0.0;
+        self.petits_pas = 0;
+        while passe < dt - 1e-12 && self.petits_pas < 600 {
+            self.petits_pas += 1;
+            let mut pas = dt - passe;
+            // Un rotor ne saute pas plus de sept degres.
+            for r in &self.rotors {
+                pas = pas.min((0.12 / r.vitesse.abs().max(1e-9)).max(dt / 64.0));
+            }
+            for n in 0..t.ilots.len() {
+                self.calme &= courants(&mut t, n, &mut pieces, &mut self.blocs, &self.rotors, pas);
+            }
+            // Un fil fin s'echauffe en quelques milliemes de seconde : le pas se raccourcit, et les courants se relisent.
+            let presse = pieces.iter().flat_map(|p| (0..p.temperature.len()).filter(|m| !p.casse[*m]).map(|m| p.puissance[m] / (p.analyse.morceaux[m].capacite * p.reste[m]).max(1e-9) / p.temperature[m])).fold(0.0, f64::max);
+            let court = pas.min((0.10 / presse.max(1e-9)).max(2e-4));
+            let stationnaire = pieces.iter().all(|p| p.temperature.iter().all(|t| *t < 700.0)) && presse * pas < 0.1;
+            let pas = if stationnaire { pas } else { court.max(pas / 200.0) };
+            self.calme &= chaleur(&mut t, &mut pieces, &milieux, pas, &mut self.evenements);
+            elan(&mut self.rotors, &t, &pieces, pas, &mut self.evenements);
+            passe += pas;
+        }
+        self.pieces = t.ordre.iter().copied().zip(pieces).collect();
+        self.topo = Some(t);
+        self.calme &= self.rotors.iter().all(|r| r.vitesse.abs() < 1e-3 && (r.magnetique + r.souffle).abs() < PALIER * r.masse * G * TOURILLON);
+        for (p, b) in &mut self.blocs {
+            match b.role {
+                Role::Relais { .. } => {
+                    let colle = b.courant > if b.colle { LACHE } else { COLLE };
+                    if colle != b.colle {
+                        b.colle = colle;
+                        self.calme = false;
+                        self.evenements.push(Evenement::Claque { ou: *p, colle });
+                    }
+                }
+                Role::Fil { .. } => {
+                    // Un metre de fil : 34 J/K, 0,011 m2 a l'air, et ce qu'il rayonne.
+                    let (chauffe, ta) = (b.courant * b.courant * RHO_CUIVRE / SECTION_FIL * (1.0 + 0.0039 * (b.temperature - T20)), T20);
+                    if chauffe < 0.01 && b.temperature < ta + 0.5 {
+                        continue;
+                    }
+                    let perte = 0.0112 * (12.0 + 0.6 * SIGMA * (b.temperature.powi(2) + ta * ta) * (b.temperature + ta));
+                    let c = 34.5 / dt;
+                    let neuf = (c * b.temperature + chauffe + perte * ta) / (c + perte);
+                    self.calme &= (neuf - b.temperature).abs() < 0.05 * dt;
+                    b.temperature = neuf;
+                    if neuf > 1358.0 {
+                        self.evenements.push(Evenement::FilFond { ou: *p });
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.calme &= self.evenements.is_empty();
+    }
+
+    /// Une main tourne ce rotor d'un angle, et le lache la.
+    pub fn tourner(&mut self, ou: P3, angle: f64) -> bool {
+        let Some(r) = self.rotors.iter_mut().find(|r| r.pieces.contains(&ou) && r.bloque.is_none()) else { return false };
+        r.angle = (r.angle + angle).rem_euclid(TAU);
+        r.vitesse = 0.0;
+        true
+    }
+    /// Une main lance ce rotor : une impulsion (N m s).
+    pub fn lancer(&mut self, ou: P3, impulsion: f64) -> bool {
+        let Some(r) = self.rotors.iter_mut().find(|r| r.pieces.contains(&ou) && r.bloque.is_none()) else { return false };
+        r.vitesse += impulsion / r.inertie;
+        true
+    }
+
+    /// Met le feu a une piece (une torche, un briquet) : ce qui peut bruler prend.
+    pub fn allumer(&mut self, ou: P3) -> bool {
+        let Some(p) = self.pieces.get_mut(&ou) else { return false };
+        let mut pris = false;
+        for (k, m) in p.analyse.morceaux.iter().enumerate() {
+            let i = m.corps.m().ignition;
+            if i.is_finite() && !p.casse[k] && m.a_l_air + m.au_bord.iter().sum::<f64>() > 0.0 {
+                p.temperature[k] = p.temperature[k].max(i + 60.0);
+                pris = true;
+            }
+        }
+        pris
+    }
+}
+
+fn tournes(bouts: &[Bout], r: &Rotor, a: usize) -> Vec<Bout> {
+    let (u, angle) = (axe(r.axe), a as f64 / ANGLES as f64 * TAU);
+    bouts.iter().map(|b| Bout { ou: plus(r.centre, pivote(moins(b.ou, r.centre), u, angle)), dl: pivote(b.dl, u, angle), cote: b.cote }).collect()
+}
+
+/// Les cases pleines d'une piece posee, dans le monde : (morceau, milieu).
+fn cases_du_monde<'a>(vue: &'a Vue, k: usize) -> impl Iterator<Item = (usize, V3)> + 'a {
+    let an = &vue.pieces[k].analyse;
+    an.cases.iter().enumerate().filter(|c| *c.1 != 0).map(move |(i, m)| (*m as usize - 1, vue.monde(k, milieu(i))))
+}
+
+/// Ce que le rotor heurterait en tournant : un bloc du monde ou une piece qui ne tourne pas avec lui.
+fn obstacle(vue: &Vue, r: &Rotor, n: usize, rotor_de: &[Option<usize>], dehors: &dyn Dehors) -> Option<P3> {
+    let (u, v) = ((r.axe + 1) % 3, (r.axe + 2) % 3);
+    // Par tranche d'une case le long de l'axe, les anneaux balayes, en quarts de case.
+    let mut balaye: BTreeMap<i64, Vec<bool>> = BTreeMap::new();
+    let large = (r.rayon / H * 4.0) as usize + 8;
+    let anneau = |p: V3| {
+        let q = moins(p, r.centre);
+        let d = (q[u] * q[u] + q[v] * q[v]).sqrt() / H;
+        (((d - 0.35).max(0.0) * 4.0) as usize, ((d + 0.35) * 4.0) as usize)
+    };
+    for k in (0..rotor_de.len()).filter(|k| rotor_de[*k] == Some(n)) {
+        for (_, p) in cases_du_monde(vue, k) {
+            let l = balaye.entry((p[r.axe] / H).floor() as i64).or_insert_with(|| vec![false; large]);
+            let (a, b) = anneau(p);
+            l[a..=b.min(large - 1)].fill(true);
+        }
+    }
+    let heurte = |p: V3| balaye.get(&((p[r.axe] / H).floor() as i64)).is_some_and(|l| {
+        let (a, b) = anneau(p);
+        a < large && l[a..=b.min(large - 1)].iter().any(|x| *x)
+    });
+    let portee = r.rayon.ceil() as i32;
+    let c = r.centre.map(|x| x.floor() as i32);
+    let mut couches: Vec<i32> = r.pieces.iter().map(|p| p[r.axe]).collect();
+    couches.dedup();
+    for w in couches {
+        for a in -portee..=portee {
+            for b in -portee..=portee {
+                let mut q = [0; 3];
+                (q[r.axe], q[u], q[v]) = (w, c[u] + a, c[v] + b);
+                match vue.rang.get(&q) {
+                    Some(k) if rotor_de[*k] == Some(n) => {}
+                    Some(k) => {
+                        if cases_du_monde(vue, *k).any(|(_, p)| heurte(p)) {
+                            return Some(q);
+                        }
+                    }
+                    None if dehors.solide(q) => {
+                        if (0..CASES).any(|i| heurte(plus(q.map(|x| x as f64 + 0.5), milieu(i)))) {
+                            return Some(q);
+                        }
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Le bord d'une roue porte-t-il des dents ? Six creux au moins en un tour.
+fn dents(vue: &Vue, r: &Rotor) -> bool {
+    let (u, v) = ((r.axe + 1) % 3, (r.axe + 2) % 3);
+    let mut z = r.pieces[0].map(|x| x as f64 + 0.5);
+    let plein: Vec<bool> = (0..360).map(|a| {
+        let (s, c) = (a as f64).to_radians().sin_cos();
+        let d = r.rayon - 0.6 * H;
+        (z[u], z[v]) = (r.centre[u] + d * c, r.centre[v] + d * s);
+        vue.en(z).is_some()
+    }).collect();
+    (0..360).filter(|a| plein[*a] && !plein[(a + 1) % 360]).count() >= 6
+}
+
+/// A chaque angle, quels conducteurs du rotor touchent quels conducteurs fixes : le long de l'axe, ou par le bord.
+fn frottements(vue: &Vue, r: &Rotor, n: usize, rotor_de: &[Option<usize>], debut: &[usize]) -> Vec<Vec<(usize, usize)>> {
+    let mut table = vec![Vec::new(); ANGLES];
+    let u = axe(r.axe);
+    let prise = |k: usize, m: usize| vue.pieces[k].analyse.prise(m, None).map(|p| debut[k] + p);
+    for k in (0..rotor_de.len()).filter(|k| rotor_de[*k] != Some(n)) {
+        let c = moins(vue.ordre[k].map(|x| x as f64 + 0.5), r.centre);
+        let plat = norme(moins(c, fois(u, scalaire(c, u))));
+        if plat > r.rayon + 1.5 || !r.pieces.iter().any(|p| (p[r.axe] - vue.ordre[k][r.axe]).abs() <= 1) {
+            continue;
+        }
+        for (m, p) in cases_du_monde(vue, k) {
+            let mo = &vue.pieces[k].analyse.morceaux[m];
+            if !mo.conduit() || mo.bobine() {
+                continue;
+            }
+            let d = moins(p, r.centre);
+            let long = fois(u, scalaire(d, u));
+            let radial = moins(d, long);
+            let l = norme(radial);
+            if l > r.rayon + 1.1 * H {
+                continue;
+            }
+            // Les points juste a cote de cette case : au bout de l'axe, et vers le centre. Un balai appuie : il suit une
+            // piste un peu creuse.
+            let mut pres = vec![vec![plus(d, fois(u, H))], vec![moins(d, fois(u, H))]];
+            if l > 2.0 * H {
+                pres.push([0.8, 1.2, 1.6].map(|k| plus(long, fois(radial, (l - k * H) / l))).to_vec());
+            }
+            for q in pres {
+                if vue.en(plus(r.centre, *q.last().unwrap())).is_some_and(|x| rotor_de[x.0] != Some(n)) && l <= r.rayon {
+                    continue;
+                }
+                for (a, t) in table.iter_mut().enumerate() {
+                    let touche = q.iter().find_map(|q| {
+                        let w = plus(r.centre, pivote(*q, u, -(a as f64) / ANGLES as f64 * TAU));
+                        vue.en(w).filter(|x| rotor_de[x.0] == Some(n))
+                    });
+                    if let Some((kr, mr)) = touche {
+                        let mo = &vue.pieces[kr].analyse.morceaux[mr];
+                        if mo.conduit() && !mo.bobine() {
+                            if let (Some(x), Some(y)) = (prise(kr, mr), prise(k, m)) {
+                                if !t.contains(&(x, y)) {
+                                    t.push((x, y));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    table
+}
+
+/// Le couple du vent ou de l'eau sur un rotor : la pression sur chaque bout de surface, qui fuit ou vient a sa rencontre.
+fn souffle(r: &Rotor, n: usize, t: &Topologie, pieces: &[Posee], milieux: &[Milieu]) -> f64 {
+    if r.bloque.is_some() {
+        return 0.0;
+    }
+    let (u, mut couple, mut fort, mut dense) = (axe(r.axe), 0.0, 0.0f64, 0.0f64);
+    for k in (0..pieces.len()).filter(|k| t.rotor_de[*k] == Some(n)) {
+        let m = &milieux[k];
+        (fort, dense) = (fort.max(norme(m.vitesse)), dense.max(m.densite));
+        if norme(m.vitesse) < 0.2 && r.vitesse.abs() < 0.01 {
+            continue;
+        }
+        let tr = tour(pieces[k].tour);
+        let base = moins(t.ordre[k].map(|x| x as f64 + 0.5), r.centre);
+        for s in &pieces[k].analyse.surfaces {
+            let ou = pivote(plus(base, tourne(&tr, s.ou)), u, r.angle);
+            let aire = pivote(tourne(&tr, s.aire), u, r.angle);
+            let a = norme(aire);
+            let v = moins(m.vitesse, fois(vectoriel(u, ou), r.vitesse));
+            let vn = scalaire(v, aire) / a;
+            // Le vent pousse la face qui le recoit, et tire un peu celle qui lui tourne le dos.
+            let p = 0.5 * m.densite * vn * vn * if vn < 0.0 { -1.0 } else { 0.35 };
+            couple += scalaire(u, vectoriel(ou, fois(aire, p)));
+        }
+    }
+    // La limite de Betz : nul rotor ne prend plus de seize vingt-septiemes de ce qui le traverse.
+    let max = 16.0 / 27.0 * 0.5 * dense * PI * r.rayon * r.rayon * fort.powi(3);
+    if couple * r.vitesse > max {
+        couple = max / r.vitesse;
+    }
+    couple
+}
+
+/// La conductance d'une branche d'un bloc : d'un recepteur, d'un contact, du contact d'un relais.
+fn branche(b: &Bloc) -> f64 {
+    let ferme = match b.role {
+        Role::Recepteur { resistance, .. } => return 2.0 / resistance,
+        Role::Contact { ferme } => ferme,
+        Role::Relais { repos, .. } => b.colle != repos,
+        _ => true,
+    };
+    if ferme { CONTACT } else { 1e-9 }
+}
+
+/// Quelles inconnues d'un ilot se melangent : les tensions de ses noeuds, puis les courants de ses bobines.
+fn motif(i: &Ilot, bobines: &[Bob], mutuelles: &BTreeMap<(usize, usize), f64>, couplages: &[Couplage]) -> Creux {
+    let nn = i.noeuds.len();
+    let place = |x: &usize| i.noeuds.binary_search(x).unwrap();
+    let place_b = |x: &usize| i.bobines.binary_search(x).ok().map(|k| nn + k);
+    let mut l: Vec<(usize, usize)> = Vec::new();
+    for e in &i.elements {
+        match e {
+            Element::Etoile { centre, bouts, .. } => l.extend(bouts.iter().map(|b| (place(centre), place(b)))),
+            Element::Relais { contact, bobine, .. } => l.extend([contact, bobine].map(|c| (place(&c[0]), place(&c[1])))),
+            Element::Morceau { noeuds, .. } => {
+                for (k, a) in noeuds.iter().enumerate() {
+                    l.extend(noeuds[..k].iter().map(|b| (place(a), place(b))));
+                }
+            }
+            Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Source { plus: a, moins: b, .. } => l.push((place(a), place(b))),
+            Element::Bobine(k) => l.extend([bobines[*k].a, bobines[*k].b].map(|x| (place_b(k).unwrap(), place(&x)))),
+            Element::Frotte { table, .. } => l.extend(table.iter().flatten().map(|(a, b)| (place(a), place(b)))),
+        }
+    }
+    let paires = mutuelles.keys().copied().chain(couplages.iter().filter_map(|c| if let Couplage::Bobines { a, b, .. } = c { Some((*a, *b)) } else { None }));
+    l.extend(paires.filter_map(|(a, b)| Some((place_b(&a)?, place_b(&b)?))));
+    Creux::nouveau(nn + i.bobines.len(), l)
+}
+
+/// Les tensions et les courants d'un ilot, apres un petit pas.
+fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTreeMap<P3, Bloc>, rotors: &[Rotor], dt: f64) -> bool {
+    let ilot = &t.ilots[n];
+    if !ilot.source {
+        return true;
+    }
+    let (nn, nb) = (ilot.noeuds.len(), ilot.bobines.len());
+    let place = |x: usize| ilot.noeuds.binary_search(&x).unwrap();
+    let taille = nn + nb;
+    let place_b = |k: usize| ilot.bobines.binary_search(&k).ok();
+    let ou = |l: usize, c: usize| ilot.creux.place(l, c);
+    let mut a0 = vec![0.0; ilot.creux.termes()];
+    let mut b0 = vec![0.0; taille];
+    let ohm = |m: &mut [f64], x: usize, y: usize, g: f64| {
+        m[ou(x, x)] += g;
+        m[ou(y, y)] += g;
+        m[ou(x, y)] -= g;
+        m[ou(y, x)] -= g;
+    };
+    let mut diodes = Vec::new();
+    for e in &ilot.elements {
+        match e {
+            Element::Morceau { piece, morceau, noeuds } => {
+                let p = &pieces[*piece];
+                if p.casse[*morceau] {
+                    continue;
+                }
+                let m = &p.analyse.morceaux[*morceau];
+                let k = m.corps.m().resistivite / m.corps.m().rho(p.temperature[*morceau]) * p.reste[*morceau];
+                let q = noeuds.len();
+                for i in 0..q {
+                    for j in 0..q {
+                        a0[ou(place(noeuds[i]), place(noeuds[j]))] += m.y[i * q + j] * k;
+                    }
+                }
+            }
+            Element::Bain { a, b, metal, bain, tension, resistance } => {
+                if pieces[metal.0].casse[metal.1] || pieces[bain.0].casse[bain.1] {
+                    continue;
+                }
+                let (x, y, g) = (place(*a), place(*b), 1.0 / resistance);
+                ohm(&mut a0, x, y, g);
+                // Le metal se tient `tension` volts au-dessus du bain.
+                let v = if pieces[bain.0].reste[bain.1] > 0.02 { *tension } else { 0.0 };
+                b0[x] += g * v;
+                b0[y] -= g * v;
+            }
+            Element::Diode { a, b, is, p } => {
+                if !pieces[p.0].casse[p.1] {
+                    diodes.push((place(*a), place(*b), *is, 1.3 * KB_E * pieces[p.0].temperature[p.1]));
+                }
+            }
+            Element::Bobine(k) => {
+                let (bob, i) = (&t.bobines[*k], nn + place_b(*k).unwrap());
+                let (x, y) = (place(bob.a), place(bob.b));
+                let (p, an) = (&pieces[bob.piece], &pieces[bob.piece].analyse.bobines[bob.k]);
+                if p.casse[an.morceau] {
+                    a0[ou(i, i)] = 1.0;
+                    continue;
+                }
+                a0[ou(x, i)] += 1.0;
+                a0[ou(y, i)] -= 1.0;
+                a0[ou(i, x)] += 1.0;
+                a0[ou(i, y)] -= 1.0;
+                let r = p.analyse.morceaux[an.morceau].corps.m().rho(p.temperature[an.morceau]) * an.longueur / an.section;
+                a0[ou(i, i)] -= r;
+            }
+            Element::Frotte { rotor, table } => {
+                let k = (rotors[*rotor].angle.rem_euclid(TAU) / TAU * ANGLES as f64).round() as usize % ANGLES;
+                for (x, y) in &table[k] {
+                    // Un balai peut toucher un circuit d'un autre ilot : `relier` les a reunis.
+                    if x != y {
+                        ohm(&mut a0, place(*x), place(*y), BALAI);
+                    }
+                }
+            }
+            Element::Ohm { a, b, g, .. } => {
+                if a != b {
+                    ohm(&mut a0, place(*a), place(*b), *g);
+                }
+            }
+            Element::Etoile { ou: p, centre, bouts } => {
+                let g = branche(&blocs[p]);
+                for b in bouts {
+                    ohm(&mut a0, place(*centre), place(*b), g);
+                }
+            }
+            Element::Source { ou: p, plus, moins } => {
+                if let Role::Source { tension, resistance, .. } = blocs[p].role {
+                    let (x, y, g) = (place(*plus), place(*moins), 1.0 / resistance);
+                    let v = if blocs[p].energie > 0.0 { tension } else { 0.0 };
+                    if x != y {
+                        ohm(&mut a0, x, y, g);
+                        b0[x] += g * v;
+                        b0[y] -= g * v;
+                    }
+                }
+            }
+            Element::Relais { ou: p, contact, bobine } => {
+                for (c, g) in [(contact, branche(&blocs[p])), (bobine, 1.0 / BOBINE_RELAIS)] {
+                    if c[0] != c[1] {
+                        ohm(&mut a0, place(c[0]), place(c[1]), g);
+                    }
+                }
+            }
+        }
+    }
+    // Les inductances, et ce que le mouvement fait naitre.
+    let affaibli = |k: usize| {
+        let (b, an) = (&t.bobines[k], &pieces[t.bobines[k].piece].analyse.bobines[t.bobines[k].k]);
+        if an.noyau <= 1.0 {
+            return 1.0;
+        }
+        let x = an.champ * b.courant.abs() / an.saturation.max(0.1);
+        1.0 / an.noyau + (1.0 - 1.0 / an.noyau) / (1.0 + x.powi(4)).powf(0.25)
+    };
+    let coupee = |k: usize| {
+        let b = &t.bobines[k];
+        pieces[b.piece].casse[pieces[b.piece].analyse.bobines[b.k].morceau]
+    };
+    let lie = |a0: &mut [f64], b0: &mut [f64], i: usize, j: usize, m: f64, e: f64| {
+        let (Some(x), Some(y)) = (place_b(i), place_b(j)) else { return };
+        if coupee(i) || coupee(j) {
+            return;
+        }
+        let k = (affaibli(i) * affaibli(j)).sqrt();
+        a0[ou(nn + x, nn + y)] -= k * (m / dt + e);
+        b0[nn + x] -= k * m / dt * t.bobines[j].courant;
+    };
+    for k in &ilot.bobines {
+        for ((i, j), m) in t.mutuelles.range((*k, 0)..(*k + 1, 0)) {
+            lie(&mut a0, &mut b0, *i, *j, *m, 0.0);
+            if i != j {
+                lie(&mut a0, &mut b0, *j, *i, *m, 0.0);
+            }
+        }
+    }
+    let aimante = |k: (usize, usize)| {
+        let (p, m) = (&pieces[k.0], &pieces[k.0].analyse.morceaux[k.1]);
+        // Un aimant s'affaiblit en chauffant, et perd tout a sa temperature de Curie.
+        let x = (p.temperature[k.1] / m.corps.m().curie).min(1.0);
+        if p.casse[k.1] { 0.0 } else { (1.0 - x.powi(6)).max(0.0).sqrt() }
+    };
+    for c in &t.couplages {
+        match c {
+            Couplage::Bobines { a, b, rotor, t: tab } if place_b(*a).is_some() => {
+                let r = &rotors[*rotor];
+                let (m, e) = (Table::lit(&tab.valeur, r.angle), Table::lit(&tab.pente, r.angle) * r.vitesse);
+                lie(&mut a0, &mut b0, *a, *b, m, e);
+                lie(&mut a0, &mut b0, *b, *a, m, e);
+            }
+            Couplage::Aimant { bobine, piece, morceau, rotor, t: tab } => {
+                if let Some(x) = place_b(*bobine).filter(|_| !coupee(*bobine)) {
+                    let r = &rotors[*rotor];
+                    let k = Table::lit(&tab.pente, r.angle) * aimante((*piece, *morceau)) * affaibli(*bobine);
+                    b0[nn + x] += k * r.vitesse;
+                    // Le courant de ce pas freine ou pousse le rotor des ce pas : le calcul reste stable.
+                    a0[ou(nn + x, nn + x)] -= k * k * dt / r.inertie;
+                }
+            }
+            _ => {}
+        }
+    }
+    // Un balai entre deux lames laisse un bout de circuit en l'air : une fuite infime le tient.
+    for k in 0..nn {
+        a0[ou(k, k)] += 1e-8;
+    }
+    for m in &ilot.masses {
+        a0[ou(place(*m), place(*m))] += 1.0;
+    }
+    // Les diodes ne sont pas droites : on s'en approche.
+    let mut x: Vec<f64> = ilot.noeuds.iter().map(|k| t.tension[*k]).chain(ilot.bobines.iter().map(|k| t.bobines[*k].courant)).collect();
+    let mut juste = false;
+    let mut vd: Vec<f64> = diodes.iter().map(|d| (x[d.0] - x[d.1]).min(0.6)).collect();
+    // Rien n'a bouge depuis le dernier pas : la solution non plus.
+    let pareil = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-5 * x.abs().max(y.abs()));
+    let (vieux_a, vieux_b, vieux_x) = &ilot.dernier;
+    let repos = pareil(vieux_a, &a0) && pareil(vieux_b, &b0) && diodes.is_empty();
+    if repos {
+        x.clone_from(vieux_x);
+        juste = true;
+    }
+    for _ in 0..if repos { 0 } else if diodes.is_empty() { 1 } else { 60 } {
+        let (mut a, mut b) = (a0.clone(), b0.clone());
+        for (d, v) in diodes.iter().zip(&vd) {
+            let e = (v / d.3).min(60.0).exp();
+            let g = d.2 / d.3 * e + 1e-9;
+            let i = d.2 * (e - 1.0) - g * v;
+            ohm(&mut a, d.0, d.1, g);
+            b[d.0] -= i;
+            b[d.1] += i;
+        }
+        let intact = (a.clone(), b.clone());
+        if !ilot.creux.resoudre(&mut a, &mut b) {
+            // Un pivot nul : la matrice pleine sait en choisir un autre.
+            (a, b) = (ilot.creux.pleine(&intact.0), intact.1);
+            if !resoudre(&mut a, &mut b) {
+                break;
+            }
+        }
+        juste = true;
+        let mut ecart = 0.0f64;
+        for (d, v) in diodes.iter().zip(&mut vd) {
+            let neuf = b[d.0] - b[d.1];
+            // L'exponentielle ne se franchit qu'a petits pas.
+            let pas = if neuf > *v && neuf > 0.3 { d.3 * (1.0 + (neuf - *v) / d.3).ln() } else { neuf - *v };
+            ecart = ecart.max((neuf - *v).abs());
+            *v += pas;
+        }
+        x = b;
+        if ecart < 1e-6 {
+            break;
+        }
+    }
+    if !juste {
+        x.fill(0.0);
+    }
+
+    // Ce que chacun recoit.
+    let v = |k: usize| x[place(k)];
+    let mut passe: Vec<(P3, f64)> = Vec::new();
+    let mut usures: Vec<((usize, usize), f64)> = Vec::new();
+    let mut effets: Vec<((usize, usize), f64, f64)> = Vec::new();
+    for e in &ilot.elements {
+        match e {
+            Element::Morceau { piece, morceau, noeuds } => {
+                let p = &pieces[*piece];
+                let m = &p.analyse.morceaux[*morceau];
+                if p.casse[*morceau] {
+                    effets.push(((*piece, *morceau), 0.0, 0.0));
+                    continue;
+                }
+                let k = m.corps.m().resistivite / m.corps.m().rho(p.temperature[*morceau]) * p.reste[*morceau];
+                let q = noeuds.len();
+                let (mut w, mut fort) = (0.0, 0.0f64);
+                for i in 0..q {
+                    let c: f64 = (0..q).map(|j| m.y[i * q + j] * k * v(noeuds[j])).sum();
+                    w += c * v(noeuds[i]);
+                    fort = fort.max(c.abs());
+                }
+                effets.push(((*piece, *morceau), w.max(0.0), fort));
+            }
+            Element::Bain { a, b, metal, bain, tension, resistance } => {
+                if pieces[metal.0].casse[metal.1] || pieces[bain.0].casse[bain.1] {
+                    continue;
+                }
+                let plein = pieces[bain.0].reste[bain.1] > 0.02;
+                let i = (v(*a) - v(*b) - if plein { *tension } else { 0.0 }) / resistance;
+                let (mm, mb) = (&pieces[metal.0].analyse.morceaux[metal.1], &pieces[bain.0].analyse.morceaux[bain.1]);
+                let (cm, cb) = (mm.corps.m(), mb.corps.m());
+                if i > 0.0 {
+                    // Le courant quitte le metal vers le bain : le metal s'y dissout, s'il n'est pas plus noble.
+                    if cm.potentiel.unwrap_or(9.0) < cb.potentiel.unwrap_or(0.0) + 1.1 && cm.molaire > 0.0 && cm.nature == Nature::Metal {
+                        usures.push((*metal, i * dt * cm.molaire / (cm.electrons * FARADAY) / mm.masse));
+                    }
+                } else {
+                    usures.push((*bain, -i * dt / (cb.molaire * mb.volume * cb.electrons * FARADAY)));
+                }
+                effets.push((*bain, i * i * resistance, i.abs()));
+                effets.push((*metal, 0.0, i.abs()));
+            }
+            Element::Diode { a, b, is, p } => {
+                let vt = 1.3 * KB_E * pieces[p.0].temperature[p.1];
+                let u = v(*a) - v(*b);
+                let i = is * ((u / vt).min(60.0).exp() - 1.0);
+                effets.push((*p, (i * u).max(0.0), i.abs()));
+            }
+            Element::Bobine(k) => {
+                let bob = &t.bobines[*k];
+                let an = &pieces[bob.piece].analyse.bobines[bob.k];
+                let i = x[nn + place_b(*k).unwrap()];
+                let r = pieces[bob.piece].analyse.morceaux[an.morceau].corps.m().rho(pieces[bob.piece].temperature[an.morceau]) * an.longueur / an.section;
+                effets.push(((bob.piece, an.morceau), i * i * r, i.abs()));
+            }
+            Element::Frotte { .. } => {}
+            Element::Ohm { a, b, g, fils } => {
+                let i = (v(*a) - v(*b)).abs() * g;
+                fils.iter().flatten().for_each(|p| passe.push((*p, i)));
+            }
+            Element::Etoile { ou: p, centre, bouts } => {
+                let bl = blocs.get_mut(p).unwrap();
+                let (g, vc) = (branche(bl), v(*centre));
+                let (bas, haut) = bouts.iter().map(|k| v(*k)).fold((f64::MAX, f64::MIN), |a, x| (a.0.min(x), a.1.max(x)));
+                bl.puissance = bouts.iter().map(|k| (v(*k) - vc).powi(2) * g).sum();
+                bl.courant = bouts.iter().map(|k| (v(*k) - vc).abs() * g).sum::<f64>() / 2.0;
+                bl.tension = haut - bas;
+            }
+            Element::Source { ou: p, plus, moins } => {
+                let bl = blocs.get_mut(p).unwrap();
+                if let Role::Source { tension, resistance, .. } = bl.role {
+                    let e = if bl.energie > 0.0 { tension } else { 0.0 };
+                    let u = v(*plus) - v(*moins);
+                    let i = (e - u) / resistance;
+                    // Elle se vide de ce qu'elle donne ; un courant qui entre par le plus la recharge.
+                    bl.energie = (bl.energie - tension * i * dt).max(0.0);
+                    (bl.tension, bl.courant, bl.puissance) = (u, i, u * i);
+                }
+            }
+            Element::Relais { ou: p, bobine, .. } => {
+                let bl = blocs.get_mut(p).unwrap();
+                bl.tension = (v(bobine[0]) - v(bobine[1])).abs();
+                bl.courant = bl.tension / BOBINE_RELAIS;
+                bl.puissance = bl.tension * bl.courant;
+            }
+        }
+    }
+    // Ce qui entre dans un fil en ressort : son courant est la moitie de ce que ses bouts voient passer.
+    for (p, _) in &passe {
+        blocs.get_mut(p).unwrap().courant = 0.0;
+    }
+    for (p, i) in passe {
+        blocs.get_mut(&p).unwrap().courant += i / 2.0;
+    }
+    for (q, _, _) in &effets {
+        (pieces[q.0].puissance[q.1], pieces[q.0].courant[q.1]) = (0.0, 0.0);
+    }
+    for (q, w, i) in effets {
+        pieces[q.0].puissance[q.1] += w;
+        pieces[q.0].courant[q.1] = pieces[q.0].courant[q.1].max(i);
+    }
+    for (q, k) in usures {
+        let r = &mut pieces[q.0].reste[q.1];
+        *r = (*r - k).max(0.0);
+    }
+    let noeuds = t.ilots[n].noeuds.clone();
+    for (k, q) in noeuds.into_iter().enumerate() {
+        t.tension[q] = x[k];
+    }
+    let bobines = t.ilots[n].bobines.clone();
+    for (k, q) in bobines.into_iter().enumerate() {
+        t.bobines[q].courant = x[nn + k];
+    }
+    if !repos {
+        t.ilots[n].dernier = (a0, b0, x);
+    }
+    repos
+}
+
+/// La chaleur : ce que le courant et le feu apportent, ce qui passe aux voisins, a l'air et en lumiere. Implicite : un fil fin
+/// ne s'emballe pas.
+fn chaleur(t: &mut Topologie, pieces: &mut [Posee], milieux: &[Milieu], dt: f64, evenements: &mut Vec<Evenement>) -> bool {
+    let avant: Vec<Vec<f64>> = pieces.iter().map(|p| p.temperature.clone()).collect();
+    let mut liens: Vec<Vec<Vec<(usize, usize, f64)>>> = pieces.iter().map(|p| vec![Vec::new(); p.temperature.len()]).collect();
+    for (k, p) in pieces.iter().enumerate() {
+        for (a, b, g) in &p.analyse.chaleurs {
+            liens[k][*a].push((k, *b, *g));
+            liens[k][*b].push((k, *a, *g));
+        }
+    }
+    for (a, b, g) in &t.chaleurs {
+        liens[a.0][a.1].push((b.0, b.1, *g));
+        liens[b.0][b.1].push((a.0, a.1, *g));
+    }
+    // Rien ne chauffe et tout est a la temperature de l'air : rien a faire.
+    let eveille = pieces.iter().zip(milieux).any(|(p, m)| p.puissance.iter().any(|w| *w > 1e-3) || p.temperature.iter().any(|x| (x - m.temperature).abs() > 0.3));
+    if !eveille {
+        return true;
+    }
+    let mut feu: Vec<Vec<f64>> = pieces.iter().map(|p| vec![0.0; p.temperature.len()]).collect();
+    for (k, p) in pieces.iter_mut().enumerate() {
+        for m in 0..p.temperature.len() {
+            let mo = &p.analyse.morceaux[m];
+            let c = mo.corps.m();
+            if c.combustion > 0.0 && p.temperature[m] > c.ignition && t.dehors[k][m] > 0.0 && milieux[k].oxygene && !p.casse[m] {
+                let kg = (FLAMME * t.dehors[k][m] * dt).min(mo.masse * p.reste[m]);
+                feu[k][m] = kg * c.combustion * GARDE / dt;
+                p.reste[m] -= kg / mo.masse;
+                if p.reste[m] < 0.01 {
+                    p.casse[m] = true;
+                    evenements.push(Evenement::Brule { ou: t.ordre[k], matiere: mo.corps.matiere });
+                }
+            }
+            if p.temperature[m] > c.oxydation && !p.casse[m] && ((t.dehors[k][m] > 0.0 && milieux[k].oxygene) || mo.enfermee > 0.0) {
+                p.reste[m] -= 0.05 * (t.dehors[k][m] + mo.enfermee) * dt / mo.masse;
+                if p.reste[m] < 0.3 {
+                    p.casse[m] = true;
+                    evenements.push(Evenement::Brule { ou: t.ordre[k], matiere: mo.corps.matiere });
+                }
+            }
+        }
+    }
+    for _ in 0..60 {
+        let mut ecart = 0.0f64;
+        for k in 0..pieces.len() {
+            let mi = &milieux[k];
+            let vent = norme(mi.vitesse);
+            for m in 0..pieces[k].temperature.len() {
+                if pieces[k].casse[m] {
+                    continue;
+                }
+                let mo = &pieces[k].analyse.morceaux[m];
+                let (c, x) = (mo.corps.m(), pieces[k].temperature[m]);
+                let fin = if mo.corps.forme == Forme::Fil { 0.026 / (mo.corps.mesure.max(1) as f64 * 1e-6) } else { 0.0 };
+                let eau = if mi.densite > 100.0 { 80.0 } else { 1.0 };
+                // C dT/dt = P + somme g (Tv - T) + h A (Ta - T) + e s A (Ta4 - T4)
+                let cap = mo.capacite * pieces[k].reste[m].max(0.01) / dt;
+                let (mut g, mut b) = (cap, cap * avant[k][m] + pieces[k].puissance[m] + feu[k][m]);
+                for (q, n, gg) in &liens[k][m] {
+                    if !pieces[*q].casse[*n] {
+                        g += gg;
+                        b += gg * pieces[*q].temperature[*n];
+                    }
+                }
+                let mut echange = |aire: f64, h: f64, rayon: f64, ta: f64| {
+                    let r = c.emissivite * SIGMA * aire * rayon;
+                    // T4 se remplace par sa tangente.
+                    g += h * aire + 4.0 * r * x.powi(3);
+                    b += h * aire * ta + r * (ta.powi(4) + 3.0 * x.powi(4));
+                };
+                echange(t.dehors[k][m], ((5.7 + 3.8 * vent) * eau).max(fin), 1.0, mi.temperature);
+                if mo.enfermee + mo.au_vide > 0.0 {
+                    let te = t.enveloppe[k].filter(|e| *e != m && !pieces[k].casse[*e]).map_or(mi.temperature, |e| pieces[k].temperature[e]);
+                    echange(mo.enfermee, 4.0f64.max(fin), 0.0, te);
+                    // Ce qui rayonne traverse le verre.
+                    echange(mo.enfermee + mo.au_vide, 0.0, 1.0, if pieces[k].analyse.transparente { mi.temperature } else { te });
+                }
+                let neuf = (b / g).clamp(20.0, 20_000.0);
+                ecart = ecart.max((neuf - x).abs() / x);
+                pieces[k].temperature[m] = neuf;
+            }
+        }
+        if ecart < 1e-5 {
+            break;
+        }
+    }
+    for (k, p) in pieces.iter_mut().enumerate() {
+        for m in 0..p.temperature.len() {
+            if p.casse[m] {
+                p.temperature[m] = milieux[k].temperature;
+                continue;
+            }
+            let mo = &p.analyse.morceaux[m];
+            let c = mo.corps.m();
+            if avant[k][m] <= c.ignition && p.temperature[m] > c.ignition && t.dehors[k][m] > 0.0 {
+                evenements.push(Evenement::PrendFeu { ou: t.ordre[k], matiere: mo.corps.matiere });
+            }
+            if p.temperature[m] > c.fusion {
+                if c.nature == Nature::Electrolyte {
+                    // Il bout : la chaleur en trop s'en va en vapeur.
+                    let j = (p.temperature[m] - c.fusion) * mo.capacite * p.reste[m];
+                    p.temperature[m] = c.fusion;
+                    p.reste[m] -= j / 2.257e6 / mo.masse;
+                    if p.reste[m] < 0.02 {
+                        p.casse[m] = true;
+                        evenements.push(Evenement::Use { ou: t.ordre[k], matiere: mo.corps.matiere });
+                    }
+                } else {
+                    p.casse[m] = true;
+                    evenements.push(Evenement::Fond { ou: t.ordre[k], matiere: mo.corps.matiere });
+                }
+            } else if p.reste[m] <= 0.0 && !p.casse[m] {
+                p.casse[m] = true;
+                evenements.push(Evenement::Use { ou: t.ordre[k], matiere: mo.corps.matiere });
+            }
+        }
+    }
+    // Un centieme de kelvin par seconde : autant dire que rien ne bouge.
+    pieces.iter().zip(&avant).all(|(p, a)| p.temperature.iter().zip(a).all(|(x, y)| (x - y).abs() < 0.02 * dt))
+}
+
+/// Les rotors : les aimants et le vent les poussent, les paliers les freinent, les roues s'entrainent.
+fn elan(rotors: &mut [Rotor], t: &Topologie, pieces: &[Posee], dt: f64, evenements: &mut Vec<Evenement>) {
+    for r in rotors.iter_mut() {
+        r.magnetique = 0.0;
+    }
+    let courant = |k: usize| t.bobines[k].courant;
+    let affaibli = |k: usize| {
+        let an = &pieces[t.bobines[k].piece].analyse.bobines[t.bobines[k].k];
+        if an.noyau <= 1.0 {
+            return 1.0;
+        }
+        let x = an.champ * courant(k).abs() / an.saturation.max(0.1);
+        1.0 / an.noyau + (1.0 - 1.0 / an.noyau) / (1.0 + x.powi(4)).powf(0.25)
+    };
+    let aimante = |k: (usize, usize)| {
+        let x = (pieces[k.0].temperature[k.1] / pieces[k.0].analyse.morceaux[k.1].corps.m().curie).min(1.0);
+        if pieces[k.0].casse[k.1] { 0.0 } else { (1.0 - x.powi(6)).max(0.0).sqrt() }
+    };
+    for c in &t.couplages {
+        match c {
+            Couplage::Aimant { bobine, piece, morceau, rotor, t } => {
+                let r = &mut rotors[*rotor];
+                r.magnetique += courant(*bobine) * Table::lit(&t.pente, r.angle) * aimante((*piece, *morceau)) * affaibli(*bobine);
+            }
+            Couplage::Bobines { a, b, rotor, t } => {
+                let r = &mut rotors[*rotor];
+                r.magnetique += courant(*a) * courant(*b) * Table::lit(&t.pente, r.angle) * (affaibli(*a) * affaibli(*b)).sqrt();
+            }
+            Couplage::Aimants { a, b, rotor, t } => {
+                let r = &mut rotors[*rotor];
+                r.magnetique -= Table::lit(&t.pente, r.angle) * aimante(*a) * aimante(*b);
+            }
+        }
+    }
+    for r in rotors.iter_mut().filter(|r| r.bloque.is_none()) {
+        r.vitesse += (r.magnetique + r.souffle) * dt / r.inertie;
+        let frein = PALIER * r.masse * G * TOURILLON * dt / r.inertie;
+        r.vitesse -= r.vitesse.clamp(-frein, frein);
+    }
+    for &(i, j, ra, rb, prise) in &t.roulements {
+        // Les deux bords vont a la meme vitesse, en sens contraires, tant que la prise tient.
+        let (a, b) = (&rotors[i], &rotors[j]);
+        let (ia, ib) = (if a.bloque.is_some() { 0.0 } else { 1.0 / a.inertie }, if b.bloque.is_some() { 0.0 } else { 1.0 / b.inertie });
+        let glisse = a.vitesse * ra + b.vitesse * rb;
+        let k = ra * ra * ia + rb * rb * ib;
+        if k > 0.0 {
+            let j_ = (glisse / k).clamp(-prise * dt, prise * dt);
+            rotors[i].vitesse -= j_ * ra * ia;
+            rotors[j].vitesse -= j_ * rb * ib;
+        }
+    }
+    for r in rotors.iter_mut() {
+        r.angle = (r.angle + r.vitesse * dt).rem_euclid(TAU);
+        // La force centrifuge dechire un disque lance trop vite.
+        if 0.41 * r.densite * (r.vitesse * r.rayon).powi(2) > r.traction {
+            evenements.push(Evenement::Eclate { ou: r.pieces[0] });
+            r.vitesse = 0.0;
+        }
+    }
+}

@@ -711,16 +711,12 @@ pub struct World {
     pub pending: Vec<Pending>,
     /// Dalles enfoncees et battement du dernier passage.
     pub plates: HashMap<[i32; 3], u64>,
-    /// Lanternes hitodama grillees, jusqu'a quel battement.
-    pub burnt: HashMap<[i32; 3], u64>,
     /// Les chikuonki qui jouent, et les ticks qui restent a leur morceau (voir `chikuonki`).
     pub songs: HashMap<[i32; 3], u64>,
     /// Les blocs a fouiller en cours de brossage (voir `hakkutsu`) ; non enregistre.
     pub brushing: HashMap<[i32; 3], crate::hakkutsu::Brushing>,
-    /// Extinctions recentes de chaque lanterne.
-    pub toggles: HashMap<[i32; 3], Vec<u64>>,
-    /// Blocs changes depuis le dernier battement, pour les daruma guetteurs.
-    pub observed: Vec<[i32; 3]>,
+    /// Les vrais circuits (voir `science`).
+    pub science: crate::science::Science,
     /// Futons des maisons que la generation vient de poser : un villageois nait pres de chacun.
     pub new_homes: Vec<[i32; 3]>,
     /// Bonsho des puits que la generation vient de poser : un Nio garde chaque village.
@@ -826,11 +822,9 @@ impl World {
             rt: 0,
             pending: Vec::new(),
             plates: HashMap::new(),
-            burnt: HashMap::new(),
             songs: HashMap::new(),
             brushing: HashMap::new(),
-            toggles: HashMap::new(),
-            observed: Vec::new(),
+            science: Default::default(),
             new_homes: Vec::new(),
             new_bells: Vec::new(),
             new_guards: Vec::new(),
@@ -1165,6 +1159,9 @@ impl World {
                     self.signal.insert(p);
                     // Seul le reseau de ce chunk se calcule (et ce qu'il touche), pas tout le circuit charge.
                     self.signal_spots.push(p);
+                    if shared::science::electrique(b) {
+                        self.science.sales.push(p);
+                    }
                 }
                 if !fresh {
                     continue;
@@ -1462,10 +1459,10 @@ impl World {
             }
             self.signal_spots.push(p);
         }
-        self.changes.push((p, b, m));
-        if self.observed.len() < 8192 {
-            self.observed.push(p);
+        if ici {
+            self.science.change(p, old, b);
         }
+        self.changes.push((p, b, m));
         self.updates.push_back(p);
         if self.cubique {
             self.toit_suit(p, b);
@@ -1567,9 +1564,6 @@ impl World {
         let raw = c.c.raw_art(i);
         self.case_changee(p);
         self.art_changes.push((p, raw));
-        if self.observed.len() < 8192 {
-            self.observed.push(p);
-        }
         self.updates.push_back(p);
         true
     }

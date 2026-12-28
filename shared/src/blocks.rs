@@ -306,9 +306,9 @@ pub const FLOWER: B = 44;
 pub const CACTUS: B = 45;
 pub const IRON_BLOCK: B = 46;
 pub const DOOR: B = 47;
-/// Relais ofuda : retarde et regenere le signal.
+/// Relais : sa bobine, entre ses cotes, ferme un contact de l'arriere vers l'avant.
 pub const REPEATER: B = 48;
-/// Balance onmyo : compare ou soustrait deux signaux, lit les conteneurs.
+/// Relais a contact de repos : le meme, ferme quand sa bobine n'a pas de courant.
 pub const COMPARATOR: B = 49;
 /// Sceau hanko : bouton.
 pub const BUTTON: B = 50;
@@ -319,11 +319,11 @@ pub const PISTON: B = 52;
 pub const STICKY_PISTON: B = 53;
 /// Tete d'un poussoir deploye (jamais en objet).
 pub const PISTON_HEAD: B = 54;
-/// Daruma guetteur : signale tout changement du bloc qu'il regarde.
+/// Daruma : un decor (il guettait les blocs, du temps des signaux).
 pub const OBSERVER: B = 55;
-/// Bloc de reiseki : source permanente.
+/// Batterie de douze volts : son plus regarde `facing6`, sa parure compte les kilojoules donnes.
 pub const VOLT_BLOCK: B = 56;
-/// Cadran solaire.
+/// Panneau solaire : son plus regarde `facing4`.
 pub const SUNDIAL: B = 57;
 /// Distributeur karakuri.
 pub const DROPPER: B = 58;
@@ -332,7 +332,7 @@ pub const HOPPER: B = 59;
 /// Tambour taiko.
 pub const NOTE: B = 60;
 pub const RAIL: B = 61;
-/// Rail de reiseki : lance le chariot quand il est alimente, le freine sinon.
+/// Rail electrique : lance le chariot quand il est alimente, le freine sinon.
 pub const POWERED_RAIL: B = 62;
 /// Rail guetteur : donne un signal quand un chariot passe.
 pub const DETECTOR_RAIL: B = 63;
@@ -446,7 +446,7 @@ pub const HEAVY_PLATE: B = 120;
 pub const TRAPPED_CHEST: B = 121;
 /// Porte de kura (la porte en fer) : elle ne s'ouvre qu'au ki (bit 0 : ouverte).
 pub const IRON_DOOR: B = 122;
-/// Minerai de reiseki allume, quand on le touche ou qu'on marche dessus ; il s'eteint de lui-meme.
+/// Blende qui luit, quand on le touche ou qu'on marche dessus ; il s'eteint de lui-meme.
 pub const VOLT_ORE_LIT: B = 123;
 /// Satokibi (la canne a sucre) : pousse au bord de l'eau, jusqu'a trois de haut (meta : age, 0 a 15).
 pub const SATOKIBI: B = 124;
@@ -826,7 +826,7 @@ pub mod t {
     pub const CRYSTAL: Tile = 223;
     pub const LOTUS: Tile = 249;
     pub const SPAWNER: Tile = 250;
-    /// Minerais pris dans l'ardoise : charbon, fer, or, diamant, reiseki.
+    /// Minerais pris dans l'ardoise : charbon, fer, or, diamant, blende.
     pub const SLATE_ORE0: Tile = 251;
     // Tuiles logees a droite des modeles (lignes 12 et 13 de l'atlas).
     pub const CRIMSON_MOSS: Tile = 1011;
@@ -869,7 +869,7 @@ pub mod t {
     pub const REISHI0: Tile = 499;
     pub const MOCHI_BLOCK: Tile = 502;
     pub const MIZUAME_BLOCK: Tile = 503;
-    /// Plateau leger (dore), tansu a clochette, porte de kura, minerai de reiseki allume (et dans l'ardoise).
+    /// Plateau leger (dore), tansu a clochette, porte de kura, blende qui luit (et dans l'ardoise).
     pub const LIGHT_PLATE: Tile = 299;
     pub const TRAPPED_CHEST: Tile = 300;
     pub const IRON_DOOR: Tile = 301;
@@ -1862,7 +1862,7 @@ pub fn is_plate(b: B) -> bool {
 pub fn is_signal(b: B) -> bool {
     matches!(
         b,
-        WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
+        WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
             | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL | BONSHO
     ) || crate::copper::is_bulb(b)
         || crate::woods::is_shelf(b)
@@ -1877,11 +1877,12 @@ pub fn is_signal(b: B) -> bool {
         || b == crate::shiren::SHIREN
         || b == crate::shiren::HOKO
         || crate::dokuro::is(b)
-        // L'horloge de clocher donne le reiseki ; l'automate a figure y repond.
+        // L'horloge de clocher ferme son contact ; l'automate a figure y repond.
         || b == crate::apport::HORLOGE_CLOCHER
         || b == crate::apport::AUTOMATE_FIGURE
         // Le vitrail des heures change de couleur avec elles : le serveur doit savoir ou il est.
         || b == crate::apport::VITRAIL_HEURES
+        || matches!(b, crate::apport::PIECE | crate::apport::TRINGLERIE)
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -1892,6 +1893,8 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Pod if b == crate::ashiba::ASHIBA => false,
         // L'akari se traverse.
         Shape::Pod if b == crate::kekkai::AKARI => false,
+        // Une piece presque vide (un cable, une helice) aussi.
+        Shape::Pod if b == crate::apport::PIECE => m & crate::science::FINE == 0,
         // Le kuhaku se traverse.
         Shape::Pod if b == crate::hinagata::KUHAKU => false,
         // Une base de baseball, une roue posee contre un mur : on passe.
@@ -2228,6 +2231,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
         Shape::Pod if crate::apport::meuble_de(b) => crate::usa::meubles::boites(b, m, collide),
+        Shape::Pod if b == crate::apport::PIECE => if collide && m & crate::science::FINE != 0 { Vec::new() } else { vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]] },
         Shape::Pod if b == SARU => crate::saru::boxes(m),
         Shape::Pod if b == ISHIKIRI => vec![[0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0]],
         Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
@@ -2637,7 +2641,7 @@ fn placed_otherwise(b: B) -> bool {
         || crate::kensa::is(b)
         || matches!(
             b,
-            PISTON | STICKY_PISTON | OBSERVER | DROPPER | DISPENSER | ARTISAN | HOPPER | BEE_NEST | BEEHIVE | BASALT | WARA | DORO_NE | KODAMA | CARVED_KABOCHA | TARU | crate::hinagata::HINAGATA | crate::kumiki::KUMIKI
+            PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | DROPPER | DISPENSER | ARTISAN | HOPPER | BEE_NEST | BEEHIVE | BASALT | WARA | DORO_NE | KODAMA | CARVED_KABOCHA | TARU | crate::hinagata::HINAGATA | crate::kumiki::KUMIKI
         )
         // Ce qui sert au clic droit : on l'utilise au lieu de poser contre lui.
         || matches!(b, VOLT_ORE | CRAFT | NOTE | ANVIL | LOOM | TATARA | ISHIKIRI | KAJIBA | SHODANA | crate::ezu::EZUDAI)
@@ -2863,6 +2867,8 @@ pub fn emit(b: B, m: u8) -> u8 {
         FURNACE | SMOKER | TATARA | LAMP | SIGTORCH if m & 1 == 0 => 0,
         // Le foyer irori n'eclaire qu'allume (CampfireBlock.LIT) ; le tōrō de rappel selon sa charge.
         IRORI if m & 1 == 0 => 0,
+        // Une piece eclaire de ce que rayonnent ses parties chaudes (voir `science`).
+        crate::apport::PIECE => m & 15,
         crate::tamashii::IRORI | crate::tamashii::ANCHOR => crate::tamashii::emit(b, m).unwrap_or(0),
         // La liane hozuki n'eclaire que par ses lanternes mures (CaveVines.emission).
         HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT == 0 => 0,
@@ -3573,14 +3579,14 @@ pub fn tile(b: B, m: u8, f: usize) -> Tile {
         DOOR => t::DOOR,
         REPEATER => {
             if f == 2 {
-                t::REPEATER0 + ((m >> 2) & 3) as Tile + if m & 16 != 0 { 4 } else { 0 }
+                crate::apport::T_SCIENCE + crate::apport::S_RELAIS + (m & 16 != 0) as Tile
             } else {
                 t::SLAB_SIDE
             }
         }
         COMPARATOR => {
             if f == 2 {
-                t::COMPARATOR0 + (m >> 4 != 0) as Tile + if m & 4 != 0 { 2 } else { 0 }
+                crate::apport::T_SCIENCE + crate::apport::S_RELAIS + 2 + (m & 16 != 0) as Tile
             } else {
                 t::SLAB_SIDE
             }
@@ -3669,17 +3675,13 @@ pub fn tile(b: B, m: u8, f: usize) -> Tile {
                 t::OBSERVER_SIDE
             }
         }
-        VOLT_BLOCK => t::VOLT_BLOCK,
+        VOLT_BLOCK => {
+            let plus = crate::signal::facing6(m);
+            let face = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][f.min(5)];
+            crate::apport::T_SCIENCE + if face == plus { crate::apport::S_PLUS } else if face == crate::signal::neg(plus) { crate::apport::S_MOINS } else { crate::apport::S_BATTERIE }
+        }
         SUNDIAL => {
-            if f == 2 {
-                if m & 16 != 0 {
-                    t::SUNDIAL_NIGHT
-                } else {
-                    t::SUNDIAL_TOP
-                }
-            } else {
-                t::SUNDIAL_SIDE
-            }
+            crate::apport::T_SCIENCE + if f == 2 { crate::apport::S_SOLAIRE } else { crate::apport::S_SOLAIRE_BORD }
         }
         ARTISAN => {
             if f == (m & 7) as usize {

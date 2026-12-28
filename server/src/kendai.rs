@@ -97,14 +97,6 @@ impl Server {
         self.give(id, st);
         self.sound(p, shared::proto::sound::BOOK, S_TAKE);
     }
-
-    /// Ce que lit une balance au kendai en `q` : sa page, 0 sans livre.
-    pub(crate) fn kendai_signal(&self, q: [i32; 3]) -> u8 {
-        match self.lectern_book(q) {
-            Some(st) => kendai::signal(self.world.art(q) as usize, self.pages_of(&st)),
-            None => 0,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -142,23 +134,22 @@ mod tests {
         assert!(kendai::has_book(srv.world.get(at).unwrap().1));
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::BOOK, .. })));
-        // Garni : il s'ouvre a la premiere page ; la balance lit 1.
+        // Garni : il s'ouvre a la premiere page .
         srv.use_item(1, Some((at, [8, 301, 7])));
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::OpenBook { lectern: Some(p), page: 0, written: true, .. } if p == at)));
-        assert_eq!(srv.kendai_signal(at), 1);
-        // La derniere page : 15, et le pupitre bat deux ticks.
+        assert_eq!(srv.world.art(at), 0);
+        // La derniere page, et le pupitre bat deux ticks.
         srv.on_msg(1, ClientMsg::LecternPage { page: 40 });
-        assert_eq!((srv.world.art(at), srv.kendai_signal(at)), (4, 15));
+        assert_eq!(srv.world.art(at), 4);
         assert!(srv.world.get(at).unwrap().1 & kendai::POWERED != 0);
         for _ in 0..4 {
             srv.tick_signal();
         }
         assert_eq!(srv.world.get(at).unwrap().1 & kendai::POWERED, 0);
-        // Pris : le livre revient, le kendai est nu, la balance lit 0.
+        // Pris : le livre revient, le kendai est nu.
         srv.on_msg(1, ClientMsg::LecternTake);
         assert!(!kendai::has_book(srv.world.get(at).unwrap().1));
         assert_eq!(srv.clients[&1].inv.iter().flatten().filter(|s| s.id == items::WRITTEN_BOOK).map(|s| s.n).sum::<u8>(), 2);
-        assert_eq!(srv.kendai_signal(at), 0);
         // Un livre nu ne s'y pose pas ; reposé puis casse, il rend le livre.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::BOOK, 1));
         assert!(!srv.kendai_use(1, at, srv.world.get(at).unwrap().1));

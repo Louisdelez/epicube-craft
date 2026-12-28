@@ -435,6 +435,10 @@ pub fn push_item_cloth(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size:
     if art == 0 {
         return;
     }
+    // Une piece de l'atelier se montre telle qu'elle est.
+    if id == shared::apport::PIECE as shared::items::Id {
+        return crate::pieces::pousser_objet(out, origin, basis, size, art, light);
+    }
     let (color, center, half) = if id == shared::items::SHIELD {
         let Some(color) = n::shield_base(art) else { return };
         (color, Vec3::from(SHIELD_CLOTH.0) * size, Vec3::from(SHIELD_CLOTH.1) * size)

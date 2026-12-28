@@ -171,9 +171,9 @@ mod tests {
         srv.clients.get_mut(&id).unwrap().inv[0] = None;
         srv.use_item(id, Some((low, [low[0], low[1], low[2] + 1])));
         assert_eq!(srv.world.get(low), Some((IRON_DOOR, f)));
-        // Un bloc de reiseki contre la moitie haute ouvre les deux.
+        // Un levier baisse contre la moitie haute ouvre les deux.
         let block = [high[0] + 1, high[1], high[2]];
-        srv.world.set(block, blocks::VOLT_BLOCK, 0);
+        srv.world.set(block, blocks::LEVER, 1);
         srv.evaluate(srv.world.rt);
         assert_eq!(srv.world.get(low).map(|x| x.1 & 3), Some(DOOR_OPEN | DOOR_POWERED));
         assert_eq!(srv.world.get(high).map(|x| x.1 & 3), Some(DOOR_OPEN | DOOR_POWERED));
@@ -252,24 +252,24 @@ mod tests {
         srv.world.set(at, gate, 0);
         srv.use_item(id, Some((at, front)));
         assert_eq!(srv.world.get(at), Some((gate, DOOR_OPEN)));
-        // Le ki : un bloc de reiseki a cote l'ouvre, et il s'en souvient.
+        // Un levier baisse a cote l'ouvre, et il s'en souvient.
         srv.world.set(at, gate, north);
         let block = [at[0] + 1, at[1], at[2]];
-        srv.world.set(block, blocks::VOLT_BLOCK, 0);
+        srv.world.set(block, blocks::LEVER, 1);
         srv.evaluate(srv.world.rt);
         assert_eq!(srv.world.get(at), Some((gate, north | DOOR_OPEN | DOOR_POWERED)));
-        // La main le referme entre-temps : le ki, qui n'a pas change, ne le rouvre pas.
+        // La main le referme entre-temps : le levier, qui n'a pas bouge, ne le rouvre pas.
         srv.use_item(id, Some((at, front)));
         srv.evaluate(srv.world.rt);
         assert_eq!(srv.world.get(at), Some((gate, north | DOOR_POWERED)));
-        // Le ki parti, il reste ferme et oublie ; revenu, il s'ouvre.
+        // Le levier parti, il reste ferme et oublie ; revenu, il s'ouvre.
         srv.world.set(block, AIR, 0);
         srv.evaluate(srv.world.rt);
         assert_eq!(srv.world.get(at), Some((gate, north)));
-        srv.world.set(block, blocks::VOLT_BLOCK, 0);
+        srv.world.set(block, blocks::LEVER, 1);
         srv.evaluate(srv.world.rt);
         assert_eq!(srv.world.get(at), Some((gate, north | DOOR_OPEN | DOOR_POWERED)));
-        // Pose contre le ki, il est ouvert d'emblee.
+        // Pose contre lui, il est ouvert d'emblee.
         let (floor2, at2) = ([c[0] + 2, c[1], c[2]], [c[0] + 2, c[1] + 1, c[2]]);
         srv.use_item(id, Some((floor2, at2)));
         assert_eq!(srv.world.get(at2), Some((gate, north | DOOR_OPEN | DOOR_POWERED)));

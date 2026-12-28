@@ -36,7 +36,7 @@ pub fn rights(st: &Stack) -> Option<shared::aventure::Rights> {
 
 /// Le nom qu'on lit sur un objet : son nom donne, sinon celui de son genre.
 pub fn label(st: &Stack) -> String {
-    given(st).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
+    given(st).or_else(|| (st.id == shared::apport::PIECE as items::Id).then(|| crate::pieces::nom(st.art).map(|n| crate::redire(n))).flatten()).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
 }
 
 /// G49 : le texte de profil d'une tete de joueur, s'il est venu.

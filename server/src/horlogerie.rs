@@ -1,7 +1,7 @@
 //! L'horlogerie cote serveur (lot M6 du plan de la Suisse ; ce qui ne change pas est dans `shared::suisse::horlogerie`) :
 //! l'etabli d'horloger ouvre sa grille, ou seules les montres se montent ; le fabricant signe sa montre ; les montres
 //! disent l'heure du pays ou l'on est et la lune, celle a repetition sonne dans le noir et avant la nuit ; l'horloge de
-//! clocher donne le reiseki a son heure ; l'automate refait son geste.
+//! clocher ferme son contact a son heure ; l'automate refait son geste.
 use super::*;
 use shared::apport as ap;
 use shared::suisse::horlogerie as hl;
@@ -17,7 +17,7 @@ const POSE: u32 = 10;
 pub(crate) struct Atelier {
     pub(crate) automates: HashMap<[i32; 3], u32>,
     pub(crate) montres: HashMap<u32, (u32, u64)>,
-    /// Les automates deja charges (ils ne repartent qu'au front montant du reiseki).
+    /// Les automates deja charges (ils ne repartent qu'au front montant du courant).
     charges: HashSet<[i32; 3]>,
     /// Les cors qui ont sonne : ou, par qui, jusqu'a quand l'appel tient (voir `cordee`).
     pub(crate) cors: Vec<(Vec3, u32, u64)>,
@@ -177,10 +177,10 @@ impl Server {
         if self.atelier.automates.is_empty() && self.tick % 4 != 0 {
             return;
         }
-        // Le reiseki qui arrive remonte l'automate (au front montant).
+        // Le courant qui arrive remonte l'automate (au front montant).
         if self.tick.is_multiple_of(4) {
             let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-            let ici: Vec<([i32; 3], bool)> = self.world.signal.iter().filter(|p| get(**p).0 == ap::AUTOMATE_FIGURE).map(|p| (*p, shared::signal::powered(&get, *p) > 0)).collect();
+            let ici: Vec<([i32; 3], bool)> = self.world.signal.iter().filter(|p| get(**p).0 == ap::AUTOMATE_FIGURE).map(|p| (*p, self.joue(*p))).collect();
             for (p, charge) in ici {
                 if charge && self.atelier.charges.insert(p) {
                     self.remonter(p);
@@ -209,7 +209,7 @@ impl Server {
         }
     }
 
-    /// L'horloge de clocher donne le reiseki pendant les premieres minutes de son heure, et remonte les automates
+    /// L'horloge de clocher ferme son contact pendant les premieres minutes de son heure, et remonte les automates
     /// voisins quand elle se met a sonner.
     fn tick_horloges(&mut self) {
         let ici = hl::heure(self.time);
@@ -347,7 +347,7 @@ mod tests {
         assert_eq!(infos(&rx[0]), vec!["12 h 00 (Japon) — Pleine lune dans 5 jours".to_string()]);
     }
 
-    /// M6 : l'horloge de clocher donne le reiseki a l'heure choisie, et fait refaire son geste a l'automate voisin.
+    /// M6 : l'horloge de clocher ferme son contact a l'heure choisie, et fait refaire son geste a l'automate voisin.
     #[test]
     fn l_horloge_de_clocher_sonne_a_son_heure() {
         let mut srv = Server::new(3, None);

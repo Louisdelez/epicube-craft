@@ -1723,10 +1723,16 @@ impl App {
             _ => "",
         };
         let held = self.inv.get(self.sel).copied().flatten().map(|st| st.id);
+        // Une piece de l'atelier porte le nom de son plan.
+        let art = if blk == shared::apport::PIECE { self.world.chunks.get(&(b.x >> 4, b.z >> 4)).map_or(0, |c| c.art_at((b.x & 15) as usize, b.y as usize, (b.z & 15) as usize)) } else { 0 };
+        let nom = match crate::pieces::nom(art) {
+            Some(n) => Val::Str(n.into()),
+            None => Val::Str(shared::items::name(blk)),
+        };
         vec![
             Val::Str("bloc".into()),
             Val::Str(shared::commands::item_word(blk)),
-            Val::Str(shared::items::name(blk)),
+            nom,
             Val::Num(p[0].round()),
             Val::Num(p[1].round()),
             Val::Num(p[2].round()),

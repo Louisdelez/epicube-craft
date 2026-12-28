@@ -477,6 +477,18 @@ pub fn old_word(word: &str) -> Option<Id> {
         "jeune_cerisier" => Some(crate::blocks::SAPLING as Id),
         "feuillage_de_cedre" => Some(crate::blocks::CEDAR_LEAVES as Id),
         "feuillage_d_erable" => Some(crate::blocks::MAPLE_LEAVES as Id),
+        // Les circuits d'avant le vrai courant (docs/plan-science.md).
+        "minerai_de_reiseki" => Some(crate::blocks::VOLT_ORE as Id),
+        "minerai_de_reiseki_allume" => Some(crate::blocks::VOLT_ORE_LIT as Id),
+        "poudre_de_reiseki" => Some(items::VOLT_DUST),
+        "fil_de_reiseki" => Some(crate::blocks::WIRE as Id),
+        "bloc_de_reiseki" => Some(crate::blocks::VOLT_BLOCK as Id),
+        "rail_de_reiseki" => Some(crate::blocks::POWERED_RAIL as Id),
+        "lanterne_hitodama" => Some(crate::blocks::SIGTORCH as Id),
+        "relais_ofuda" => Some(crate::blocks::REPEATER as Id),
+        "balance_onmyo" => Some(crate::blocks::COMPARATOR as Id),
+        "daruma_guetteur" => Some(crate::blocks::OBSERVER as Id),
+        "cadran_solaire" => Some(crate::blocks::SUNDIAL as Id),
         _ => None,
     }
 }

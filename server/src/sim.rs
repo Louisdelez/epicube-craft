@@ -340,7 +340,7 @@ impl Server {
                     self.break_block(p, true);
                 } else if b == AKITABUKI && shared::fuki::is_big(above) {
                     self.world.set(p, AKITABUKI_E, shared::fuki::dir(m));
-                } else if b == AKITABUKI && shared::fuki::tilt(m) != shared::fuki::NONE && self.has_signal(p) {
+                } else if b == AKITABUKI && shared::fuki::tilt(m) != shared::fuki::NONE && self.joue(p) {
                     self.world.set(p, b, shared::fuki::with_tilt(m, shared::fuki::NONE));
                 }
             }
@@ -923,7 +923,7 @@ impl Server {
             }
             return;
         }
-        // Le minerai de reiseki allume s'eteint de lui-meme.
+        // La blende qui luit s'eteint d'elle-meme.
         if b == blocks::VOLT_ORE_LIT {
             self.world.set(p, blocks::VOLT_ORE, m);
             return;

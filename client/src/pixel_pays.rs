@@ -21,6 +21,8 @@ pub fn pixels(tile: Tile) -> Option<Vec<u8>> {
         voile(n)
     } else if let Some(n) = (pt::SCEAU_JAPON..pt::ITEMS_END).find(|s| pt::icon(*s) == Some(tile)).and_then(pt::ouvre) {
         sceau(n)
+    } else if let Some(a) = crate::pixel_science::art(tile) {
+        a
     } else if let Some(a) = crate::pixel_cristaux::art(tile) {
         a
     } else if let Some(a) = crate::pixel_suisse_alpage::art(tile) {
@@ -54,7 +56,7 @@ fn passage() -> Art {
         if bord < 4.0 {
             return pxh(if haut { 0x4C5664 } else { 0x8C98A6 }, G::Stone, 0.4, 0.0);
         }
-        // La rose : quatre grandes pointes, quatre petites, un coeur de poudre de reiseki.
+        // La rose : quatre grandes pointes, quatre petites, un coeur de poudre de zinc.
         let (dx, dy) = (x - 15.5, y - 15.5);
         let (a, b) = (dx.abs(), dy.abs());
         if a + b <= 2.0 {

@@ -542,13 +542,13 @@ pub mod tests {
     #[test]
     fn chaque_richesse_se_dessine() {
         let mut vues = std::collections::HashMap::new();
-        for b in blocs().filter(|b| neuf(*b).is_some_and(|n| n.pays == "terre")) {
+        for b in blocs().filter(|b| neuf(*b).is_some_and(|n| n.pays == "terre") && crate::pixel_science::bloc(*b, 0).is_none()) {
             let a = bloc(b, 0).unwrap_or_else(|| panic!("{} n'a pas de dessin", shared::items::name(b)));
             let pleins = a.px.iter().filter(|p| **p != 0).count();
             assert!(if plante_de(b) { (60..1000).contains(&pleins) } else { pleins == 1024 }, "{} : {pleins} pixels", shared::items::name(b));
             assert!(vues.insert(a.px, b).is_none(), "{} ressemble a une autre", shared::items::name(b));
         }
-        for id in objets().filter(|id| objet_de(*id).is_some_and(|o| o.pays == "terre")) {
+        for id in objets().filter(|id| objet_de(*id).is_some_and(|o| o.pays == "terre") && *id != MULTIMETRE) {
             let a = objet(id).unwrap_or_else(|| panic!("{} n'a pas de dessin", shared::items::name(id)));
             let n = a.px.iter().filter(|p| **p != 0).count();
             assert!((150..900).contains(&n), "{} : {n} pixels", shared::items::name(id));

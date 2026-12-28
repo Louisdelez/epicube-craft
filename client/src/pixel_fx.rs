@@ -396,9 +396,10 @@ pub const TORCH: Torch = Torch { flame: [0xFFF6C8, 0xFFD24A, 0xF59A2A, 0xC8501A]
 pub const COPPER: Torch = Torch { flame: [0xE6FFF0, 0x8CF0B4, 0x3FD98C, 0x1E9A5C], ring: [0xD07A44, 0x8E4A26], wood: [0x8A6038, 0x6A4628, 0x4A301C] };
 /// La lanterne d'onibi : flamme bleue, bague d'indigo.
 pub const SOUL: Torch = Torch { flame: [0xE8FAFF, 0x8CDCFF, 0x4CA0F0, 0x2456C0], ring: [0x3E4E7E, 0x26304E], wood: [0x6A4E3A, 0x4E382A, 0x34241A] };
-/// La torche de reiseki allumee et eteinte.
-pub const SIGNAL_ON: Torch = Torch { flame: [0xF4ECFF, 0xD9C8FF, 0xB48CFF, 0x7A54D0], ring: [0x5A4A8A, 0x3A2E5E], wood: [0x8A6038, 0x6A4628, 0x4A301C] };
-pub const SIGNAL_OFF: Torch = Torch { flame: [0x8A84A0, 0x6E6888, 0x5A5470, 0x443E58], ring: [0x3A3450, 0x2A2640], wood: [0x8A6038, 0x6A4628, 0x4A301C] };
+/// La petite ampoule du voyant, allumee et eteinte.
+/// Le voyant : une petite ampoule rouge sur un pied d'acier.
+pub const SIGNAL_ON: Torch = Torch { flame: [0xFFEAE0, 0xFF9A7A, 0xFF4A30, 0xC02A1A], ring: [0x5A5E66, 0x3A3D44], wood: [0xA4AAB2, 0x7C828A, 0x565B63] };
+pub const SIGNAL_OFF: Torch = Torch { flame: [0x9A7A74, 0x7E4A44, 0x64302C, 0x4A2220], ring: [0x5A5E66, 0x3A3D44], wood: [0xA4AAB2, 0x7C828A, 0x565B63] };
 
 /// Une torche a la facon des jeux de blocs : un baton de deux points de large au milieu de la tuile (colonnes 7 et 8
 /// sur 16), sa flamme en haut (lignes 6 et 7), une bague, puis le manche jusqu'en bas. Le modele 3D lit ces colonnes

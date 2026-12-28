@@ -88,7 +88,7 @@ mod tests {
         assert!(crate::blocks::is_button(SUMI_BUTTON) && crate::blocks::is_plate(SUMI_PLATE) && !crate::blocks::is_wood_plate(SUMI_PLATE));
     }
 
-    /// G8 : la Fortune du gravier, du bloc de braise et du reiseki ; le chemin, le daiza et la meule a leurs mesures ;
+    /// G8 : la Fortune du gravier, du bloc de braise et de la blende ; le chemin, le daiza et la meule a leurs mesures ;
     /// le kido abaisse entre deux murets ; le basalte selon son axe.
     #[test]
     fn g8_numbers_like_minecraft() {
@@ -103,7 +103,7 @@ mod tests {
             let n = drops_with(EMBER, 0, &mut rng, Ench::NONE.with(FORTUNE, 3))[0].n;
             assert!((2..=4).contains(&n), "braise : {n}");
             let v = drops_with(VOLT_ORE, 0, &mut rng, Ench::NONE.with(FORTUNE, 3))[0].n;
-            assert!((4..=8).contains(&v), "reiseki : {v}");
+            assert!((4..=8).contains(&v), "blende : {v}");
         }
         assert_eq!(drops_with(VOLT_ORE_LIT, 0, &mut rng, Ench::NONE.with(SILK_TOUCH, 1))[0].id, VOLT_ORE as crate::items::Id);
         assert_eq!(drops_with(EMBER, 0, &mut rng, Ench::NONE.with(SILK_TOUCH, 1))[0].id, EMBER as crate::items::Id);

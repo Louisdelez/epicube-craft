@@ -617,6 +617,10 @@ pub fn forme(shapes: &Shapes, id: shared::items::Id) -> Option<Forme<'_>> {
     if let Some(m) = shapes.get(&id) {
         return Some(Forme::Jeu(m));
     }
+    // Une piece de l'atelier n'a pas de modele a elle : `nobori::push_item_cloth` montre celle de son plan.
+    if id == shared::apport::PIECE as shared::items::Id {
+        return Some(Forme::Dessin(Default::default()));
+    }
     let tile = items::icon(id);
     let bloc = shared::blocks::is_block_item(id);
     // Un bloc de pays ou de mod qui n'est pas un cube : ses boites, ou son dessin en epaisseur.

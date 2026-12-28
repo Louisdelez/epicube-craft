@@ -48,6 +48,8 @@ pub mod jubako;
 pub mod dokuro;
 pub mod toro;
 pub mod sasayaki;
+pub mod science;
+pub mod dits_science;
 pub mod hanabi;
 pub mod shakujo;
 pub mod glycine;

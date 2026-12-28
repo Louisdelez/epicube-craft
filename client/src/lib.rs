@@ -50,6 +50,9 @@ mod audio;
 mod browser;
 mod demarrage;
 mod carte;
+mod atelier;
+mod pieces;
+mod pixel_science;
 mod carte_ciel;
 mod encyclopedie;
 mod vue_globe;
@@ -287,6 +290,14 @@ pub struct Input {
     /// Lettres que viennent de produire des touches : (touche, lettre). Sert a nommer les touches
     /// d'apres le clavier du joueur.
     pub typed: Vec<(KeyCode, String)>,
+}
+
+/// Ce que lit le multimetre : la case mesuree, ses lignes, la tension et le courant des trente dernieres secondes.
+pub struct Mesure {
+    pub pos: [i32; 3],
+    pub lignes: Vec<String>,
+    pub courbe: std::collections::VecDeque<[f32; 2]>,
+    pub quand: f32,
 }
 
 /// Une phrase du serveur, redite dans la langue du joueur quand les gens d'Amerique la disent (`usa::dits`).
@@ -692,7 +703,7 @@ enum Tex<'a> {
 /// Ce qui se dessine a chaque image : ce que portent les tanas, la cloche des bonsho, les tessons des jarres haniwa
 /// (G105 : les kakejiku et les tokonoma sont des entites, voir `push_hanging`).
 fn shows_items(b: B) -> bool {
-    shared::woods::is_shelf(b) || shared::bonsho::est(b) || b == shared::haniwa::HANIWA
+    shared::woods::is_shelf(b) || shared::bonsho::est(b) || b == shared::haniwa::HANIWA || b == shared::apport::PIECE
 }
 
 /// G105 : une entite accrochee (voir `shared::kakeru`) : la peinture du kakejiku, sa part dans chaque case, contre
@@ -2792,6 +2803,13 @@ pub struct App {
     meirei: Option<meirei::Screen>,
     /// L'ecran d'un kumiki ouvert.
     kumiki: Option<kumiki::Screen>,
+    /// L'atelier de montage ouvert (docs/plan-science/01-noyau.md).
+    atelier: Option<Box<atelier::Screen>>,
+    /// Ce que font les pieces des alentours (sa case sur le serveur), et quand on l'a su.
+    pieces: HashMap<[i32; 3], (shared::proto::PieceVue, f32)>,
+    /// Ce que lit le multimetre : sa case, ses lignes, sa courbe, et quand on l'a su ; puis l'heure de la prochaine question.
+    mesure: Option<Mesure>,
+    mesure_dans: f32,
     /// L'ecran d'un kensa ou d'un shiken ouvert.
     kensa: Option<kensa::KensaScreen>,
     shiken: Option<kensa::ShikenScreen>,
@@ -3209,6 +3227,10 @@ impl App {
             hinagata: None,
             meirei: None,
             kumiki: None,
+            atelier: None,
+            pieces: HashMap::new(),
+            mesure: None,
+            mesure_dans: 0.0,
             kensa: None,
             shiken: None,
             book_titles: HashMap::new(),
@@ -3280,7 +3302,7 @@ impl App {
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
     fn typing(&self) -> bool {
-        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.meirei.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some()
+        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.meirei.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some() || self.atelier.is_some()
     }
 
     /// Ce que demande l'ecran du livre : le fermer, envoyer les pages ou la signature.
@@ -3323,6 +3345,19 @@ impl App {
                     let pos = sc.pos.map(|p| self.abs_cell(p));
                     let d = sc.data;
                     self.net.send(ClientMsg::Meirei { pos, cart: sc.cart, mode: sc.mode, cond: sc.cond, auto: d.auto, track: d.track, command: d.command });
+                }
+            }
+        }
+    }
+
+    /// Ce que demande l'atelier : le fermer, ou fabriquer la piece dessinee.
+    fn atelier_outcome(&mut self, out: atelier::Outcome) {
+        match out {
+            atelier::Outcome::Stay => {}
+            atelier::Outcome::Close => self.atelier = None,
+            atelier::Outcome::Fabriquer(plan, n) => {
+                if let Some(sc) = &self.atelier {
+                    self.net.send(ClientMsg::Atelier { pos: self.abs_cell(sc.pos), plan, n });
                 }
             }
         }
@@ -3699,6 +3734,30 @@ impl App {
                 }
                 ServerMsg::Ezu { id, scale, locked, lieu, x0, w, data } => ezu::receive(id, scale, locked, lieu, x0, w, &data),
                 ServerMsg::EzuMarks { id, marks } => ezu::receive_marks(id, marks),
+                ServerMsg::Plans { list } => pieces::recevoir(&list),
+                ServerMsg::Pieces { list } => {
+                    for v in list {
+                        self.pieces.insert(v.pos, (v, self.clock));
+                    }
+                }
+                ServerMsg::Atelier { pos } => {
+                    if self.window == WindowKind::None && !self.dead() {
+                        // Une piece a la main : l'atelier reprend son plan.
+                        let plan = self.inv.get(self.sel).copied().flatten().filter(|s| s.id == shared::apport::PIECE as shared::items::Id).and_then(|s| pieces::vue(s.art)).map(|v| v.plan.clone());
+                        self.atelier = Some(Box::new(atelier::Screen::open(self.loc_cell(pos), plan)));
+                        self.chat.open = false;
+                    }
+                }
+                ServerMsg::Mesures { pos, lignes, trace } => {
+                    let mut m = self.mesure.take().filter(|m| m.pos == pos).unwrap_or(Mesure { pos, lignes: Vec::new(), courbe: Default::default(), quand: 0.0 });
+                    m.lignes = lignes;
+                    m.quand = self.clock;
+                    m.courbe.push_back(trace);
+                    while m.courbe.len() > 120 {
+                        m.courbe.pop_front();
+                    }
+                    self.mesure = Some(m);
+                }
                 ServerMsg::HanabiDesigns { list } => {
                     for (k, v) in list {
                         shared::hanabi::insert(k, v);
@@ -4355,6 +4414,9 @@ impl App {
                     self.book = None;
                     self.hinagata = None;
                     self.kumiki = None;
+                    self.atelier = None;
+                    self.pieces.clear();
+                    self.mesure = None;
                     self.kensa = None;
                     self.shiken = None;
                     gfx.clear_meshes();
@@ -5001,6 +5063,9 @@ impl App {
     }
 
     fn block_change(&mut self, pos: [i32; 3], b: B, m: u8) {
+        if b != shared::apport::PIECE {
+            self.pieces.remove(&self.abs_cell(pos));
+        }
         // Ce qui arrive dans la case d'un bloc qui y glissait le remplace.
         self.slides.remove(&pos);
         let key = (pos[0] >> 4, pos[2] >> 4);
@@ -6310,6 +6375,11 @@ impl App {
         if let Some(sc) = self.hinagata.as_mut() {
             let out = sc.keys(inp);
             self.hinagata_outcome(out);
+            return false;
+        }
+        if let Some(sc) = self.atelier.as_mut() {
+            let out = sc.keys(inp);
+            self.atelier_outcome(out);
             return false;
         }
         if let Some(sc) = self.kumiki.as_mut() {
@@ -8437,6 +8507,22 @@ impl App {
                 self.hinagata = None;
             }
         }
+        if let Some(sc) = &self.atelier {
+            if self.dead() || self.world.block(sc.pos[0], sc.pos[1], sc.pos[2]).0 != shared::apport::ATELIER {
+                self.atelier = None;
+            }
+        }
+        // Le multimetre tenu interroge le bloc vise, quatre fois par seconde.
+        self.mesure_dans -= dt;
+        if self.mesure_dans <= 0.0 && active && self.inv.get(self.sel).copied().flatten().is_some_and(|s| s.id == shared::apport::MULTIMETRE) {
+            if let Some((p, _)) = self.target {
+                self.mesure_dans = 0.25;
+                self.net.send(ClientMsg::Mesure { pos: self.abs_cell(p.to_array()) });
+            }
+        }
+        if self.mesure.as_ref().is_some_and(|m| self.clock - m.quand > 0.8) {
+            self.mesure = None;
+        }
         if let Some(sc) = &self.kumiki {
             if self.dead() || self.world.block(sc.pos[0], sc.pos[1], sc.pos[2]).0 != shared::kumiki::KUMIKI {
                 self.kumiki = None;
@@ -8475,6 +8561,10 @@ impl App {
             // Le bouton « Terminé » de l'ecran d'ecriture.
             if self.sign_edit.is_some() && inp.lmb_click && kanban::Editor::done_hit(inp.mouse, w, h, s) {
                 self.sign_done();
+            }
+            if let Some(sc) = self.atelier.as_mut() {
+                let out = sc.souris(inp, w, h, s);
+                self.atelier_outcome(out);
             }
             // Les champs et les boutons de l'ecran du hinagata.
             if inp.lmb_click {
@@ -9926,12 +10016,34 @@ impl App {
             let Some(c) = self.world.chunks.get(key) else { continue };
             for p in list {
                 let corner = IVec3::from(*p).as_vec3();
-                if (corner + Vec3::splat(0.5)).distance_squared(eye) > 48.0 * 48.0 || !(0..H as i32).contains(&p[1]) || !sight.sees(corner + Vec3::splat(0.5), 1.0) {
+                let loin = (corner + Vec3::splat(0.5)).distance_squared(eye);
+                if loin > 128.0 * 128.0 || !(0..H as i32).contains(&p[1]) || !sight.sees(corner + Vec3::splat(0.5), 1.0) {
                     continue;
                 }
                 let (lx, ly, lz) = ((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
                 let i = idx(lx, ly, lz);
                 let (b, m) = (c.b[i], c.m[i]);
+                // Une piece de l'atelier : sa forme, sa chaleur, la rotation de son rotor depuis la derniere nouvelle.
+                if b == shared::apport::PIECE {
+                    let art = c.art_at(lx, ly, lz);
+                    let Some(v) = pieces::vue(art) else { continue };
+                    let l = self.light_at(corner + Vec3::splat(0.5));
+                    let etat = self.pieces.get(&self.abs_cell(*p));
+                    let chaud = etat.map_or(&[][..], |e| &e.0.chaud);
+                    let (m, o) = pieces::place_de(corner, shared::science::tour_de(art), etat.map(|e| &e.0), etat.map_or(0.0, |e| self.clock - e.1));
+                    if etat.is_some_and(|e| e.0.rotor.is_some_and(|r| r.3 != 0.0)) {
+                        pieces::pousser(&mut ents, &v, m, o, chaud, l, false);
+                    } else {
+                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&(art, chaud, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l)), &mut ents, |out| pieces::pousser(out, &v, m, o, chaud, l, false));
+                    }
+                    if v.a_du_verre() {
+                        pieces::pousser_verre(&mut overlay, &v, m, o, eye, chaud, l);
+                    }
+                    continue;
+                }
+                if loin > 48.0 * 48.0 {
+                    continue;
+                }
                 // La tokonoma : son objet a plat contre le fond, tourne de son huitieme ; celui de la
                 // hotaru-tokonoma luit.
                 // La cloche du bonsho, qui se balance quelques secondes apres le coup, autour du haut de la cloche.
@@ -11800,7 +11912,7 @@ impl App {
             }
             if m.ready && self.joined {
                 let screen = m.screen_open();
-                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && self.meirei.is_none() && self.kumiki.is_none() && self.kensa.is_none() && self.shiken.is_none() && (grabbed || screen) {
+                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && self.meirei.is_none() && self.kumiki.is_none() && self.kensa.is_none() && self.shiken.is_none() && self.atelier.is_none() && (grabbed || screen) {
                     for k in inp.pressed.iter().filter(|k| **k != KeyCode::Escape) {
                         m.key(&format!("{k:?}"));
                     }

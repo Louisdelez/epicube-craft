@@ -26,12 +26,6 @@ pub fn has_book(m: u8) -> bool {
     m & BOOK != 0
 }
 
-/// Ce que lit une balance (LecternBlockEntity.getRedstoneSignal) : la page ouverte, parmi `pages`.
-pub fn signal(page: usize, pages: usize) -> u8 {
-    let f = if pages > 1 { page as f32 / (pages - 1) as f32 } else { 1.0 };
-    (f * 14.0).floor() as u8 + 1
-}
-
 /// Ses boites, en seiziemes : le socle, le pied, la tablette (LecternBlock.SHAPE_COLLISION : on se tient dessus a
 /// quinze seiziemes).
 pub const BOXES: [[f32; 6]; 3] = [[0.0, 0.0, 0.0, 16.0, 2.0, 16.0], [4.0, 2.0, 4.0, 12.0, 13.0, 12.0], [0.0, 13.0, 0.0, 16.0, 15.0, 16.0]];
@@ -50,9 +44,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_lectern_reads_its_page() {
-        assert_eq!((signal(0, 10), signal(9, 10), signal(4, 10)), (1, 15, 7));
-        assert_eq!((signal(0, 1), signal(0, 2), signal(1, 2)), (15, 1, 15));
+    fn the_lectern_keeps_its_book_and_its_facing() {
         let m = meta(2, true, false);
         assert!(has_book(m) && m & POWERED == 0 && facing(m) == 2);
         assert!(!has_book(meta(3, false, true)));

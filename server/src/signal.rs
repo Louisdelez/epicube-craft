@@ -1,23 +1,14 @@
-//! Simulation des circuits de reiseki.
+//! Les mecanismes : ce que font une porte, un poussoir, un tambour quand on les pousse ou qu'ils recoivent du courant.
 //!
-//! Le temps des circuits avance par « battements » de deux ticks (0,1 s). A chaque battement :
-//! 1. les dalles sentent ce qui marche dessus, les daruma ce qui a change devant eux ;
-//! 2. les changements programmes arrivent a echeance (lanterne 1 battement, relais 1 a 4, balance 1...) ;
-//! 3. si quelque chose a bouge, les fils sont recalcules d'un coup, puis chaque composant lit ses
-//!    entrees et programme son prochain changement.
-//! Un composant n'a jamais qu'un changement en attente : c'est ce qui allonge les impulsions
-//! trop courtes dans les relais et rend les horloges regulieres.
+//! Rien ici n'invente d'energie. Un mecanisme joue pour deux raisons : on le pousse (un levier, un bouton, une dalle le
+//! touchent, ou touchent le bloc qui les separe), ou le vrai courant qui le traverse suffit (voir `science`). Le temps avance
+//! par « battements » de deux ticks (0,1 s) ; a chacun, les dalles sentent ce qui marche dessus, les changements programmes
+//! arrivent a echeance, puis chaque mecanisme touche relit ses entrees.
 use super::*;
 use crate::world::Pending;
 use shared::blocks::*;
 use shared::signal::{self as sg, add, neg, DIRS4, DIRS6};
 
-const K_TORCH: u8 = 0;
-const K_REPEATER: u8 = 1;
-const K_COMPARATOR: u8 = 2;
-const K_OBS_ON: u8 = 3;
-const K_OBS_OFF: u8 = 4;
-const K_LAMP_OFF: u8 = 5;
 pub(crate) const K_BUTTON_OFF: u8 = 6;
 const K_PISTON: u8 = 7;
 const K_EJECT: u8 = 8;
@@ -30,7 +21,7 @@ const HOPPER_BEATS: u64 = 4;
 /// L'instrument du tambour selon le bloc qui le porte (NoteBlockInstrument de Minecraft) : 0 koto (par
 /// defaut), 1 taiko (pierre), 2 kakko (sable, gravier), 3 hyoshigi (verre), 4 shamisen grave (bois),
 /// 5 shakuhachi (bambou), 6 kane (cristal), 7 shamisen (laine), 8 furin (glace), 9 mokkin (ossements),
-/// 10 tekkin (fer), 11 petite cloche (sable des ames), 12 horagai (kabocha), 13 puce (bloc de reiseki),
+/// 10 tekkin (fer), 11 petite cloche (sable des ames), 12 horagai (kabocha), 13 puce (batterie),
 /// 14 biwa (tatami), 15 tintement (mousse lumineuse), 16 a 19 rappa (akagane neuf, terni, patine, rokusho).
 pub(crate) fn instrument(below: B) -> u8 {
     match below {
@@ -77,11 +68,6 @@ pub(crate) const BUTTON_BEATS: u64 = 10;
 pub(crate) const ROD_BEATS: u64 = 4;
 /// Une dalle se relache ce nombre de battements apres le dernier passage.
 const PLATE_BEATS: u64 = 10;
-/// Une lanterne forcee de s'eteindre 8 fois en 30 battements grille, puis se repose.
-const BURN_COUNT: usize = 8;
-const BURN_WINDOW: u64 = 30;
-const BURN_REST: u64 = 80;
-
 /// Duree d'appui d'un sceau, en battements : 10 pour le hanko de pierre, 15 pour un sceau de bois.
 fn button_beats(b: B) -> u64 {
     if shared::woods::is_button(b) {
@@ -101,7 +87,6 @@ impl Server {
         self.world.rt += 1;
         let rt = self.world.rt;
         self.press_plates(rt);
-        self.watch(rt);
         if self.world.pending.iter().any(|e| e.due <= rt) {
             let mut due = Vec::new();
             self.world.pending.retain(|e| {
@@ -110,19 +95,9 @@ impl Server {
                 }
                 e.due > rt
             });
-            // L'ordre de Minecraft entre changements du meme instant : un relais qui vise un relais ou une
-            // balance d'abord (-3), puis un relais qui s'eteint (-2), puis les autres relais (-1) et les
-            // balances qui visent un relais (-1), le reste ensuite.
-            due.sort_by_key(|e| (e.due, self.priority(e)));
+            due.sort_by_key(|e| e.due);
             for e in due {
                 self.apply(e, rt);
-            }
-        }
-        if !self.world.burnt.is_empty() {
-            let before = self.world.burnt.len();
-            self.world.burnt.retain(|_, until| *until > rt);
-            if self.world.burnt.len() != before {
-                self.world.signal_dirty = true;
             }
         }
         if !self.world.songs.is_empty() || rt % 200 == 0 {
@@ -134,6 +109,7 @@ impl Server {
         if rt % HOPPER_BEATS == 0 {
             self.tick_hoppers();
         }
+        self.tick_science(rt);
         self.signal_pass(rt);
     }
 
@@ -151,8 +127,7 @@ impl Server {
     }
 
     /// Le reseau connexe autour de `spots` : les blocs de circuit a trois cases au plus d'une case changee, puis
-    /// de proche en proche (un fil, une torche, un relais, ou le bloc plein entre deux, et la quasi-connexion du
-    /// piston, ne lisent jamais plus loin).
+    /// de proche en proche (une tringlerie, ou le bloc plein entre deux, ne lisent jamais plus loin).
     fn network(&self, spots: &[[i32; 3]]) -> HashSet<[i32; 3]> {
         const R: i32 = 3;
         let mut found: HashSet<[i32; 3]> = HashSet::new();
@@ -178,21 +153,6 @@ impl Server {
         found
     }
 
-    /// Priorite d'un changement programme (TickPriority de Minecraft).
-    fn priority(&self, e: &Pending) -> i8 {
-        let Some((b, m)) = self.world.get(e.pos) else { return 0 };
-        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-        let ahead = get(add(e.pos, sg::facing4(m))).0;
-        let at_diode = matches!(ahead, REPEATER | COMPARATOR);
-        match (e.kind, b) {
-            (K_REPEATER, REPEATER) if at_diode => -3,
-            (K_REPEATER, REPEATER) if m & 16 != 0 => -2,
-            (K_REPEATER, REPEATER) => -1,
-            (K_COMPARATOR, COMPARATOR) if at_diode => -1,
-            _ => 0,
-        }
-    }
-
     /// Fait sonner un tambour taiko.
     pub(crate) fn drum(&mut self, pos: [i32; 3], m: u8) {
         // Comme le bloc musical : une tete posee dessus lui prete la voix de sa creature (sans hauteur) ; un autre bloc
@@ -215,6 +175,7 @@ impl Server {
     }
 
     /// Une fleche vient de se planter dans une cible : plus elle est pres du centre, plus le signal est fort.
+    #[cfg(test)]
     pub(crate) fn hit_target(&mut self, cell: [i32; 3], at: Vec3) {
         self.hit_target_by(cell, at, true);
     }
@@ -520,7 +481,7 @@ impl Server {
         }
     }
 
-    /// Le minerai de reiseki s'allume quand on le touche ou qu'on marche dessus.
+    /// La blende luit quand on la touche ou qu'on marche dessus.
     pub(crate) fn light_ore(&mut self, p: [i32; 3]) {
         if let Some((VOLT_ORE, m)) = self.world.get(p) {
             self.world.set(p, VOLT_ORE_LIT, m);
@@ -560,14 +521,14 @@ impl Server {
         cells.extend(self.world.orbs.iter().map(|o| (cell_of(o.pos), false, false, o.pos.y)));
         let mut weighed: HashMap<[i32; 3], u32> = HashMap::new();
         for (c, cart, living, feet) in cells {
-            // Le minerai de reiseki s'allume sous les pas.
+            // La blende luit sous les pas.
             if living {
                 self.light_ore([c[0], c[1] - 1, c[2]]);
             }
             let Some((b, m)) = self.world.get(c) else { continue };
             // Ce qui se pose sur une feuille d'akita-buki droite la fait pencher, sauf si le ki la tient
             // (BigDripleafBlock.entityInside, canEntityTilt : au-dessus de 11 seiziemes).
-            if b == AKITABUKI && shared::fuki::tilt(m) == shared::fuki::NONE && feet - c[1] as f64 > 0.6875 && !self.has_signal(c) {
+            if b == AKITABUKI && shared::fuki::tilt(m) == shared::fuki::NONE && feet - c[1] as f64 > 0.6875 && !self.joue(c) {
                 self.world.set(c, AKITABUKI, shared::fuki::with_tilt(m, shared::fuki::UNSTABLE));
                 self.world.schedule(c, AKITABUKI, shared::fuki::delay(shared::fuki::UNSTABLE), 0);
                 continue;
@@ -628,159 +589,25 @@ impl Server {
         }
     }
 
-    /// Les daruma guetteurs remarquent tout bloc qui change devant eux.
-    fn watch(&mut self, rt: u64) {
-        if self.world.observed.is_empty() {
-            return;
-        }
-        let changed: HashSet<[i32; 3]> = std::mem::take(&mut self.world.observed).into_iter().collect();
-        for c in changed {
-            for e in DIRS6 {
-                let o = add(c, e);
-                if let Some((OBSERVER, m)) = self.world.get(o) {
-                    if sg::facing6(m) == neg(e) && m & 8 == 0 && !self.world.pending.iter().any(|x| x.pos == o) {
-                        self.schedule(rt + 1, o, K_OBS_ON, 0);
-                    }
-                }
-            }
-        }
-    }
-
-    /// Entrees d'une balance onmyo : (arriere, cote le plus fort).
-    pub(crate) fn comparator_inputs(&self, p: [i32; 3], m: u8) -> (u8, u8) {
-        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-        let f = sg::facing4(m);
-        let back = add(p, neg(f));
-        let read = |q: [i32; 3]| -> Option<u8> {
-            Some(match get(q).0 {
-                b if is_store(b) => sg::fullness(&crate::rangement::all_slots(&self.world, q)),
-                b if matches!(b, DROPPER | DISPENSER | HOPPER | YAKUEN) => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
-                // Shodana : la derniere case touchee, de 1 a 6.
-                SHODANA => self.world.art(q).min(6) as u8,
-                // Kendai : la page ouverte de son livre.
-                KENDAI => self.kendai_signal(q),
-                // G17 : un bloc de commande, ses reussites.
-                x if shared::meirei::is(x) => self.meirei_data(q).signal(),
-                // Chikuonki : la force de sa rekōdo.
-                shared::chikuonki::CHIKUONKI => shared::chikuonki::comparator(self.chikuonki_disc(q).map(|s| s.id)),
-                // Jarre haniwa : sa pile.
-                shared::haniwa::HANIWA => shared::haniwa::comparator(self.haniwa_inside(q)),
-                // Kagami-mochi : deux par part qui reste ; 14 a la bougie.
-                x if shared::kagami::is(x) => shared::kagami::comparator(x, get(q).1),
-                // Artisan : le nombre de cases pleines ou condamnees.
-                ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
-                // Tana : 1, 2 et 4 pour ses places de gauche, du milieu, de droite ; seulement par son dos.
-                x if shared::woods::is_shelf(x) => {
-                    if shared::tana::front(get(q).1) != neg(f) {
-                        return None;
-                    }
-                    self.world.chests.get(&q).map_or(0, |s| shared::tana::signal(s))
-                }
-                x if shared::ro::is_oven(x) => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
-                // Bac a compost : son niveau, de 0 a 8.
-                COMPOSTER => get(q).1.min(8),
-                // Daiza : 15 avec son oeil, rien sans (EndPortalFrameBlock).
-                shared::jingu::DAIZA => {
-                    if shared::jingu::has_eye(get(q).1) {
-                        15
-                    } else {
-                        0
-                    }
-                }
-                // Coeur de kodama : 15 moins sa distance a son kodama sur 32 blocs, rien sans lui
-                // (CreakingHeartBlockEntity.computeAnalogOutputSignal).
-                KODAMA => self.kodama_out.get(&q).copied().unwrap_or(0),
-                // Tōrō de rappel : 0, 3, 7, 11 ou 15 selon sa charge (RespawnAnchorBlock.getAnalogOutputSignal).
-                shared::tamashii::ANCHOR => shared::tamashii::anchor_signal(get(q).1),
-                // Ampoule d'akagane : 15 allumee, 0 eteinte.
-                x if shared::copper::is_bulb(x) => {
-                    if get(q).1 & 1 != 0 {
-                        15
-                    } else {
-                        0
-                    }
-                }
-                // Statue de karakuri : sa pose, de 1 a 4.
-                x if shared::copper::form(x) == Some(shared::copper::STATUE) => shared::copper::statue_pose(get(q).1) + 1,
-                // Mimi-goke eveille : la frequence entendue.
-                x if shared::sasayaki::is_sensor(x) => {
-                    if shared::sasayaki::phase(get(q).1) == shared::sasayaki::ACTIVE {
-                        self.world.art(q).min(15) as u8
-                    } else {
-                        0
-                    }
-                }
-                // Kama : son niveau (la lave compte pour 3).
-                KAMA => crate::chaudron::kama_signal(get(q).1),
-                // Ruche et nid : leur miel, de 0 a 5.
-                BEE_NEST | BEEHIVE => blocks::honey(get(q).1),
-                // Rail guetteur enfonce : le remplissage du chariot a coffre qui s'y trouve (0 pour un autre).
-                DETECTOR_RAIL => {
-                    if get(q).1 & 8 == 0 {
-                        0
-                    } else {
-                        self.mobs
-                            .iter()
-                            .find(|m| m.hp > 0.0 && shared::mobs::is_cart(m.kind) && shared::mobs::cargo_slots(m.kind) > 0 && cell_of(m.pos) == q)
-                            .and_then(|m| self.world.cargo.get(&m.id))
-                            .map_or(0, |s| sg::fullness(s))
-                    }
-                }
-                _ => return None,
-            })
-        };
-        let rear = match read(back) {
-            Some(v) => v,
-            None => {
-                // Comme Minecraft : a travers un bloc plein, la balance lit le conteneur qui est derriere.
-                let direct = sg::input(&get, p, neg(f));
-                let beyond = add(back, neg(f));
-                // Une tokonoma accrochee de l'autre cote du bloc, tournee dans le meme sens (ComparatorBlock.getItemFrame).
-                // G105 : la tokonoma est une entite (voir `kakeru`).
-                let framed = |q: [i32; 3]| -> Option<u8> { self.frame_signal(q, neg(f)) };
-                match read(beyond).or_else(|| framed(beyond)).filter(|_| direct < 15 && sg::conductor(get(back).0)) {
-                    Some(v) => v.max(direct),
-                    None => direct,
-                }
-            }
-        };
-        let mut side = 0u8;
-        for e in DIRS4 {
-            if e == f || e == neg(f) {
-                continue;
-            }
-            let q = add(p, e);
-            let (b, qm) = get(q);
-            // Comme Minecraft : de cote, tout ce qui emet (fil, relais, balance, levier, lanterne, sceau...).
-            let s = match b {
-                WIRE => qm & 15,
-                _ => sg::emit_to(&get, q, neg(e)),
-            };
-            side = side.max(s);
-        }
-        (rear, side)
-    }
-
-    /// Un poussoir recoit-il du ki ? Sa face avant ne compte pas ; et, comme dans Minecraft (la
-    /// « quasi-connexion »), le ki qui arrive a la case du dessus compte aussi.
+    /// Un poussoir doit-il sortir ? Du courant dans son moteur, ou ce qui le pousse, sauf par sa face avant.
     fn piston_powered(&self, p: [i32; 3], m: u8) -> bool {
         let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
         let f = sg::facing6(m);
-        DIRS6.iter().any(|e| *e != f && sg::input(&get, p, *e) > 0) || self.powered_above(p)
+        self.world.science.sous_tension.contains(&p) || DIRS6.iter().any(|e| *e != f && sg::input(&get, p, *e) > 0)
     }
 
-    /// La case `p` recoit-elle du ki par l'une de ses six faces (Level.hasNeighborSignal) ?
-    pub(crate) fn has_signal(&self, p: [i32; 3]) -> bool {
+    /// Ce mecanisme recoit-il de quoi jouer : assez de courant, ou une poussee ?
+    pub(crate) fn joue(&self, p: [i32; 3]) -> bool {
         let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-        DIRS6.iter().any(|e| sg::input(&get, p, *e) > 0)
+        self.world.science.sous_tension.contains(&p) || sg::powered(&get, p) > 0
     }
 
     /// La feuille de l'akita-buki a son tick : elle penche, bascule, puis se redresse (BigDripleafBlock.tick) ;
-    /// le ki la redresse aussitot.
+    /// une poussee la redresse aussitot.
     pub(crate) fn tilt_leaf(&mut self, p: [i32; 3], m: u8) {
         use shared::fuki::{tilt, with_tilt, FULL, NONE, PARTIAL, UNSTABLE};
         let next = match tilt(m) {
-            _ if self.has_signal(p) => NONE,
+            _ if self.joue(p) => NONE,
             UNSTABLE => PARTIAL,
             PARTIAL => FULL,
             _ => NONE,
@@ -799,69 +626,51 @@ impl Server {
         }
     }
 
-    /// Le ki qui arrive a la case au-dessus de `p` (par ses cotes et son dessus).
-    fn powered_above(&self, p: [i32; 3]) -> bool {
-        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-        let above = add(p, [0, 1, 0]);
-        DIRS6.iter().any(|e| *e != [0, -1, 0] && sg::input(&get, above, *e) > 0)
-    }
-
-    /// Recalcule les fils, puis fait lire leurs entrees a tous les composants.
+    /// Fait lire leurs entrees a tous les mecanismes charges.
     pub(crate) fn evaluate(&mut self, rt: u64) {
         self.evaluate_in(rt, None);
     }
 
-    /// Le calcul, sur tout le circuit charge (`None`) ou sur le seul reseau qui touche ces cases.
+    /// La lecture, sur tout ce qui est charge (`None`) ou sur le seul reseau qui touche ces cases.
     pub(crate) fn evaluate_in(&mut self, rt: u64, spots: Option<Vec<[i32; 3]>>) {
         let nodes: Vec<([i32; 3], B, u8)> = match spots {
             None => self.world.signal.iter().filter_map(|p| self.world.get(*p).map(|(b, m)| (*p, b, m))).collect(),
             Some(s) => self.network(&s).into_iter().filter_map(|p| self.world.get(p).map(|(b, m)| (p, b, m))).collect(),
         };
 
-        // 1. Fils : la force des sources, puis un de moins a chaque fil traverse.
+        // 1. La vieille tringlerie des temples : tiree d'un bout, elle bouge toute.
         let mut sets: Vec<([i32; 3], B, u8)> = Vec::new();
         {
+            use shared::apport::TRINGLERIE;
             let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-            let mut power: HashMap<[i32; 3], u8> = HashMap::new();
-            let mut queue: Vec<[i32; 3]> = Vec::new();
-            for (p, b, _) in &nodes {
-                if *b == WIRE {
-                    let s = sg::wire_source(&get, *p);
-                    if s > 0 {
-                        power.insert(*p, s);
-                        queue.push(*p);
-                    }
-                }
-            }
-            let mut head = 0;
-            while head < queue.len() {
-                let p = queue[head];
-                head += 1;
-                let pw = power[&p];
-                if pw <= 1 {
+            // Elle ne se pousse pas elle-meme.
+            let autres = |q: [i32; 3]| match get(q) {
+                (TRINGLERIE, _) => (TRINGLERIE, 0),
+                x => x,
+            };
+            let mut vus: HashSet<[i32; 3]> = HashSet::new();
+            for (p, _, _) in nodes.iter().filter(|n| n.1 == TRINGLERIE) {
+                if !vus.insert(*p) {
                     continue;
                 }
-                for q in sg::wire_neighbors(&get, p) {
-                    if power.get(&q).copied().unwrap_or(0) < pw - 1 {
-                        power.insert(q, pw - 1);
-                        queue.push(q);
+                let (mut l, mut k) = (vec![*p], 0);
+                while k < l.len() {
+                    for q in sg::wire_neighbors(&get, l[k]) {
+                        if vus.insert(q) {
+                            l.push(q);
+                        }
                     }
+                    k += 1;
                 }
-            }
-            for (p, b, m) in &nodes {
-                if *b == WIRE {
-                    let want = power.get(p).copied().unwrap_or(0) | (*m & sg::WIRE_DOT);
-                    if *m != want {
-                        sets.push((*p, WIRE, want));
-                    }
-                }
+                let on = l.iter().any(|q| sg::powered(&autres, *q) > 0) as u8;
+                sets.extend(l.into_iter().filter(|q| get(*q).1 & 1 != on).map(|q| (q, TRINGLERIE, on)));
             }
         }
         for (p, b, m) in sets.drain(..) {
             self.world.set(p, b, m);
         }
 
-        // 2. Composants.
+        // 2. Les mecanismes.
         let busy: HashSet<[i32; 3]> = self.world.pending.iter().map(|e| e.pos).collect();
         let mut plan: Vec<Pending> = Vec::new();
         let mut primes: Vec<[i32; 3]> = Vec::new();
@@ -883,59 +692,21 @@ impl Server {
                 let (p, b, m) = (*p, *b, *m);
                 let free = !busy.contains(&p);
                 match b {
-                    SIGTORCH => {
-                        // Eteinte tant que le bloc qui la porte est charge.
-                        let lit = sg::input(&get, p, sg::attach_of(m)) == 0;
-                        if free && lit != (m & 1 == 1) && !self.world.burnt.contains_key(&p) {
-                            plan.push(Pending { due: rt + 1, pos: p, kind: K_TORCH, val: lit as u8 });
+                    LAMP | SIGTORCH => {
+                        // Une lampe n'a que le courant : la toucher ne l'allume pas.
+                        let on = self.world.science.sous_tension.contains(&p);
+                        if on != (m & 1 == 1) {
+                            sets.push((p, b, m ^ 1));
                         }
                     }
-                    REPEATER => {
-                        let f = sg::facing4(m);
-                        let on = sg::input(&get, p, neg(f)) > 0;
-                        // Verrouille par un relais ou une balance allumes qui le visent de cote.
-                        let locked = DIRS4.iter().any(|e| {
-                            let q = add(p, *e);
-                            *e != f && *e != neg(f) && matches!(get(q).0, REPEATER | COMPARATOR) && sg::emit_to(&get, q, neg(*e)) > 0
-                        });
-                        let nm = if locked { m | 32 } else { m & !32 };
-                        if nm != m {
-                            sets.push((p, b, nm));
-                        }
-                        if free && !locked && on != (m & 16 != 0) {
-                            let delay = 1 + ((m >> 2) & 3) as u64;
-                            plan.push(Pending { due: rt + delay, pos: p, kind: K_REPEATER, val: on as u8 });
-                        }
-                    }
-                    COMPARATOR => {
-                        let (rear, side) = self.comparator_inputs(p, m);
-                        let out = if m & 4 != 0 {
-                            rear.saturating_sub(side)
-                        } else if rear >= side {
-                            rear
-                        } else {
-                            0
-                        };
-                        if free && out != m >> 4 {
-                            plan.push(Pending { due: rt + 1, pos: p, kind: K_COMPARATOR, val: out });
-                        }
-                    }
-                    LAMP => {
-                        let on = sg::powered(&get, p) > 0;
-                        if on && m & 1 == 0 {
-                            sets.push((p, b, m | 1));
-                        } else if !on && m & 1 == 1 && free {
-                            plan.push(Pending { due: rt + 2, pos: p, kind: K_LAMP_OFF, val: 0 });
-                        }
-                    }
-                    // Portes, trappes et kido (bit 1 : memoire du dernier etat du ki, pour laisser la main au joueur
-                    // entre-temps) : le ki qui arrive les ouvre, celui qui part les ferme. Une porte le recoit par
+                    // Portes, trappes et kido (bit 1 : memoire du dernier etat, pour laisser la main au joueur
+                    // entre-temps) : le courant ou la poussee qui arrive les ouvre, qui part les ferme. Une porte le recoit par
                     // l'une ou l'autre de ses moities (DoorBlock.neighborChanged).
                     _ if matches!(blocks::shape(b), blocks::Shape::Door | blocks::Shape::Trapdoor | blocks::Shape::Gate) => {
-                        let mut on = sg::powered(&get, p) > 0;
+                        let mut on = self.joue(p);
                         if blocks::shape(b) == blocks::Shape::Door {
                             let other = add(p, if m & DOOR_UPPER != 0 { [0, -1, 0] } else { [0, 1, 0] });
-                            on |= get(other).0 == b && sg::powered(&get, other) > 0;
+                            on |= get(other).0 == b && self.joue(other);
                         }
                         if on != (m & DOOR_POWERED != 0) {
                             let open = if on { DOOR_OPEN | DOOR_POWERED } else { 0 };
@@ -945,7 +716,7 @@ impl Server {
                             }
                         }
                     }
-                    EXPLOSIVE if m == 0 && sg::powered(&get, p) > 0 => primes.push(p),
+                    EXPLOSIVE if m == 0 && self.joue(p) => primes.push(p),
                     PISTON | STICKY_PISTON => {
                         let want = self.piston_powered(p, m);
                         if free && want != (m & 8 != 0) {
@@ -953,8 +724,8 @@ impl Server {
                         }
                     }
                     DROPPER | DISPENSER | ARTISAN => {
-                        // Declenche sur le front montant seulement (quasi-connexion comprise).
-                        let on = sg::powered(&get, p) > 0 || self.powered_above(p);
+                        // Declenche sur le front montant seulement.
+                        let on = self.joue(p);
                         if on && m & 8 == 0 {
                             sets.push((p, b, m | 8));
                             if free {
@@ -966,7 +737,7 @@ impl Server {
                     }
                     _ if shared::bonsho::est(b) => {
                         // Le bonsho sonne quand le signal arrive (bit 2 : deja sonne).
-                        let on = sg::powered(&get, p) > 0;
+                        let on = self.joue(p);
                         if on != (m & 4 != 0) {
                             sets.push((p, b, m ^ 4));
                             if on {
@@ -976,7 +747,7 @@ impl Server {
                     }
                     shared::kensa::KENSA if shared::kensa::mode(m) != shared::kensa::START => {
                         // Le kensa juge quand le signal arrive (bit 2 : deja recu).
-                        let on = sg::powered(&get, p) > 0;
+                        let on = self.joue(p);
                         if on != (m & shared::kensa::POWERED != 0) {
                             sets.push((p, b, m ^ shared::kensa::POWERED));
                             if on {
@@ -985,8 +756,8 @@ impl Server {
                         }
                     }
                     x if shared::meirei::is(x) => {
-                        // G17 : le bloc de commande retient le ki (bit 4) ; quand il arrive, il agit au tick suivant.
-                        let on = sg::powered(&get, p) > 0;
+                        // G17 : le bloc de commande retient le courant (bit 4) ; quand il arrive, il agit au tick suivant.
+                        let on = self.joue(p);
                         if on != (m & shared::meirei::POWERED != 0) {
                             sets.push((p, b, m ^ shared::meirei::POWERED));
                             commands.push((p, on));
@@ -994,7 +765,7 @@ impl Server {
                     }
                     shared::hinagata::HINAGATA => {
                         // Le hinagata agit quand le signal arrive (bit 2 : deja recu).
-                        let on = sg::powered(&get, p) > 0;
+                        let on = self.joue(p);
                         if on != (m & shared::hinagata::POWERED != 0) {
                             sets.push((p, b, m ^ shared::hinagata::POWERED));
                             if on {
@@ -1004,7 +775,7 @@ impl Server {
                     }
                     NOTE => {
                         // Le tambour sonne quand le signal arrive (bit 5 : deja frappe).
-                        let on = sg::powered(&get, p) > 0;
+                        let on = self.joue(p);
                         if on != (m & 32 != 0) {
                             sets.push((p, b, m ^ 32));
                             if on {
@@ -1013,15 +784,15 @@ impl Server {
                         }
                     }
                     HOPPER => {
-                        let on = sg::powered(&get, p) > 0;
+                        let on = self.joue(p);
                         if on != (m & 8 != 0) {
                             sets.push((p, b, m ^ 8));
                         }
                     }
-                    // G44 : la tete retient le ki (SkullBlock.neighborChanged) : celles de Ryūjin et d'inoshishi-bito
+                    // G44 : la tete retient le courant : celles de Ryūjin et d'inoshishi-bito
                     // s'animent tant qu'il dure.
                     x if shared::dokuro::is(x) => {
-                        let on = sg::powered(&get, p) > 0;
+                        let on = self.joue(p);
                         if on != (m & shared::dokuro::POWERED != 0) {
                             sets.push((p, b, m ^ shared::dokuro::POWERED));
                         }
@@ -1049,7 +820,7 @@ impl Server {
                         }
                     }
                     POWERED_RAIL | ACTIVATOR_RAIL => {
-                        if sg::powered(&get, p) > 0 {
+                        if self.joue(p) {
                             fed.push(p);
                         }
                         rails.push((p, b, m));
@@ -1062,14 +833,13 @@ impl Server {
                     DETECTOR_RAIL if m & 8 != 0 => held.push(p),
                     _ if is_button(b) && m & 1 == 1 && free => plan.push(Pending { due: rt + button_beats(b), pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     LIGHT_PLATE | HEAVY_PLATE if m & 15 != 0 => held.push(p),
-                    OBSERVER if m & 8 != 0 && free => plan.push(Pending { due: rt + 1, pos: p, kind: K_OBS_OFF, val: 0 }),
                     KENDAI if m & shared::kendai::POWERED != 0 && free => plan.push(Pending { due: rt + shared::kendai::PULSE, pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     _ if m & 1 == 1 && shared::copper::is_rod(b) && free => plan.push(Pending { due: rt + ROD_BEATS, pos: p, kind: K_BUTTON_OFF, val: 0 }),
-                    // L'ampoule d'akagane bascule a chaque front montant du ki (CopperBulbBlock) ; le bit 1 retient
+                    // L'ampoule d'akagane bascule chaque fois que le courant arrive ; le bit 1 retient
                     // qu'elle est alimentee, le bit 0 qu'elle est allumee.
-                    // Le tana se lie ou se delie quand le ki change ; un voisin parti defait son lien.
+                    // Le tana se lie ou se delie quand le courant change ; un voisin parti defait son lien.
                     _ if shared::woods::is_shelf(b) => {
-                        let on = sg::powered(&get, p) > 0;
+                        let on = self.joue(p);
                         if on != (m & shared::tana::POWERED != 0) {
                             shelves.push((p, on));
                         } else if let Some(fixed) = Server::shelf_stale(get, p, m) {
@@ -1077,7 +847,7 @@ impl Server {
                         }
                     }
                     _ if shared::copper::is_bulb(b) => {
-                        let on = sg::powered(&get, p) > 0;
+                        let on = self.joue(p);
                         if on != (m & 2 != 0) {
                             let lit = if on { (m & 1) ^ 1 } else { m & 1 };
                             sets.push((p, b, (m & !3) | lit | (on as u8) << 1));
@@ -1090,8 +860,7 @@ impl Server {
                 }
             }
         }
-        // Rails de reiseki et d'eveil : le ki passe de rail en rail du meme genre (pentes comprises), jusqu'a 8
-        // cases de la source.
+        // Un rail electrique joue s'il recoit du courant ; un levier qui le touche entraine jusqu'a huit rails de chaque cote.
         if !rails.is_empty() {
             let kind: HashMap<[i32; 3], B> = rails.iter().map(|r| (r.0, r.1)).collect();
             let mut reach: HashMap<[i32; 3], u8> = fed.iter().map(|p| (*p, 8)).collect();
@@ -1161,38 +930,6 @@ impl Server {
     fn apply(&mut self, e: Pending, rt: u64) {
         let Some((b, m)) = self.world.get(e.pos) else { return };
         match (e.kind, b) {
-            (K_TORCH, SIGTORCH) => {
-                if e.val == 0 {
-                    let log = self.world.toggles.entry(e.pos).or_default();
-                    log.retain(|t| rt - *t < BURN_WINDOW);
-                    log.push(rt);
-                    if log.len() >= BURN_COUNT {
-                        log.clear();
-                        self.world.burnt.insert(e.pos, rt + BURN_REST);
-                        self.sound(e.pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_HITODAMA_ETEINTE);
-                    }
-                }
-                self.world.set(e.pos, b, (m & !1) | e.val);
-            }
-            (K_REPEATER, REPEATER) => {
-                self.world.set(e.pos, b, if e.val == 1 { m | 16 } else { m & !16 });
-            }
-            (K_COMPARATOR, COMPARATOR) => {
-                self.world.set(e.pos, b, (m & 15) | (e.val << 4));
-            }
-            (K_OBS_ON, OBSERVER) => {
-                self.world.set(e.pos, b, m | 8);
-                self.schedule(rt + 1, e.pos, K_OBS_OFF, 0);
-            }
-            (K_OBS_OFF, OBSERVER) => {
-                self.world.set(e.pos, b, m & !8);
-            }
-            (K_LAMP_OFF, LAMP) => {
-                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-                if sg::powered(&get, e.pos) == 0 {
-                    self.world.set(e.pos, b, m & !1);
-                }
-            }
             (K_BUTTON_OFF, _) if is_button(b) => {
                 self.world.set(e.pos, b, m & !1);
                 self.sound(e.pos, shared::proto::sound::BUTTON, 1);
@@ -1297,11 +1034,6 @@ impl Server {
             self.world.slides.push((to, d, b, m));
             self.world.moving.insert(to, self.tick + shared::kaseki::MOVING_TICKS);
             cells.push(to);
-            if b == OBSERVER {
-                // Un daruma deplace sursaute.
-                let due = self.world.rt + 1;
-                self.schedule(due, to, K_OBS_ON, 0);
-            }
         }
         cells
     }
@@ -1360,41 +1092,6 @@ impl Server {
         }
     }
 
-    /// Le cadran solaire suit la hauteur du soleil (une fois par seconde).
-    pub(crate) fn tick_sundials(&mut self) {
-        // Comme DaylightDetectorBlock : la lumiere du ciel sur le cadran moins l'assombrissement, ponderee par la
-        // hauteur du soleil (l'angle ramene d'un cinquieme vers midi), ou son inverse en mode nuit.
-        use std::f64::consts::{PI, TAU};
-        let list: Vec<([i32; 3], u8)> = self
-            .world
-            .signal
-            .iter()
-            .filter_map(|p| match self.world.get(*p) {
-                Some((SUNDIAL, m)) => Some((*p, m)),
-                _ => None,
-            })
-            .collect();
-        for (p, m) in list {
-            let (darken, angle) = if shared::terre::globe(self.dim) {
-                // Le soleil d'ici : son angle depuis le zenith.
-                (self.sky_darken_en(p) as i32, self.soleil_en(p).clamp(-1.0, 1.0).acos())
-            } else {
-                (self.sky_darken() as i32, self.sun_angle())
-            };
-            let mut i = self.light_levels(p, true, 0).0 as i32 - darken;
-            // Bit 4 : mode nuit, le cadran donne l'inverse.
-            if m & 16 != 0 {
-                i = 15 - i;
-            } else if i > 0 {
-                let goal = if angle < PI { 0.0 } else { TAU };
-                i = (i as f64 * (angle + (goal - angle) * 0.2).cos()).round() as i32;
-            }
-            let s = i.clamp(0, 15) as u8;
-            if m & 15 != s {
-                self.world.set(p, SUNDIAL, (m & 16) | s);
-            }
-        }
-    }
 }
 
 impl Server {
@@ -1415,62 +1112,27 @@ impl Server {
                 }
             }
         }
-        // Levier, fil, lampe.
-        put(self, 0, 0, 0, LEVER, 1);
-        for x in 1..=5 {
-            put(self, x, 0, 0, WIRE, 0);
-        }
-        put(self, 6, 0, 0, LAMP, 0);
-        // Deux relais, retards 2 et 4.
-        put(self, 0, 0, 2, LEVER, 1);
-        put(self, 1, 0, 2, WIRE, 0);
-        put(self, 2, 0, 2, REPEATER, 1 << 2);
-        put(self, 3, 0, 2, WIRE, 0);
-        put(self, 4, 0, 2, REPEATER, 3 << 2);
-        put(self, 5, 0, 2, WIRE, 0);
-        put(self, 6, 0, 2, LAMP, 0);
-        // Inverseur : bloc de reiseki, fil, bloc, lanterne eteinte ; a cote, une lanterne libre et sa lampe.
-        put(self, 0, 0, 4, VOLT_BLOCK, 0);
-        put(self, 1, 0, 4, WIRE, 0);
-        put(self, 2, 0, 4, WIRE, 0);
-        put(self, 3, 0, 4, STONE, 0);
-        put(self, 4, 0, 4, SIGTORCH, 1 | 2 << 1);
-        put(self, 5, 0, 4, LAMP, 0);
-        put(self, 8, 0, 4, STONE, 0);
-        put(self, 9, 0, 4, SIGTORCH, 1 | 2 << 1);
-        put(self, 10, 0, 4, LAMP, 0);
-        // Horloge de daruma qui actionne un poussoir gluant.
-        put(self, 1, 0, 6, OBSERVER, 0);
-        put(self, 2, 0, 6, OBSERVER, 1);
-        put(self, 0, 0, 6, WIRE, 0);
-        put(self, 0, 0, 7, WIRE, 0);
-        put(self, 1, 0, 7, REPEATER, 3 << 2);
-        put(self, 2, 0, 7, STICKY_PISTON, 2);
-        put(self, 2, 1, 7, PLANKS, 0);
-        // Balance qui lit un coffre a moitie plein, puis le fil qui s'affaiblit.
-        let chest = put(self, 0, 0, 9, CHEST, 0);
-        let mut slots = vec![None; 27];
-        for s in slots.iter_mut().take(13) {
-            *s = Some(Stack::new(DIRT as shared::items::Id, 64));
-        }
-        self.world.chests.insert(chest, slots);
-        put(self, 1, 0, 9, COMPARATOR, 0);
-        for x in 2..=10 {
-            put(self, x, 0, 9, WIRE, 0);
-        }
-        // Dalle et porte, sceau et lampe, cadran solaire, distributeur, poussoir deploye.
-        put(self, 0, 0, 11, PLATE, 0);
-        put(self, 1, 0, 11, DOOR, 0);
-        put(self, 3, 0, 11, BUTTON, 0);
-        put(self, 4, 0, 11, LAMP, 0);
-        put(self, 6, 0, 11, SUNDIAL, 0);
-        put(self, 7, 0, 11, WIRE, 0);
-        put(self, 8, 0, 11, LAMP, 0);
-        put(self, 10, 0, 11, DROPPER, 2);
+        // Une batterie, un levier, une lampe : le courant part du plus, traverse tout et revient au moins.
+        let boucle = |srv: &mut Server, z: i32, charge: (B, u8)| {
+            put(srv, 1, 0, z, VOLT_BLOCK, 0);
+            for (x, dz) in [(2, 0), (6, 0), (6, 1), (6, 2), (5, 2), (4, 2), (3, 2), (2, 2), (1, 2), (0, 2), (0, 1), (0, 0)] {
+                put(srv, x, 0, z + dz, WIRE, 0);
+            }
+            put(srv, 3, 0, z, LEVER, 1);
+            put(srv, 4, 0, z, WIRE, 0);
+            put(srv, 5, 0, z, charge.0, charge.1);
+        };
+        boucle(self, 0, (LAMP, 0));
+        boucle(self, 4, (NOTE, 7));
+        boucle(self, 8, (PISTON, 2));
+        // Sans courant : une dalle et une porte, un sceau et un poussoir, qu'on touche.
+        put(self, 8, 0, 11, PLATE, 0);
+        put(self, 9, 0, 11, DOOR, 0);
+        put(self, 9, 1, 11, DOOR, DOOR_UPPER);
         put(self, 12, 0, 12, LEVER, 1);
         put(self, 12, 0, 11, PISTON, 0);
         put(self, 13, 0, 11, COBBLE, 0);
-        // Rails : boucle avec rail de reiseki allume et rail guetteur, et un chariot dessus.
+        // Rails : boucle avec un rail electrique qu'un levier tient, et un rail guetteur, et un chariot dessus.
         for i in 0..5 {
             for (x, z) in [(10 + i, 0), (10 + i, 2), (10, i.min(2)), (14, i.min(2))] {
                 let b = if (x, z) == (12, 0) { POWERED_RAIL } else if (x, z) == (12, 2) { DETECTOR_RAIL } else { RAIL };
@@ -1478,28 +1140,10 @@ impl Server {
                 self.fix_rails_around(p);
             }
         }
-        put(self, 12, 0, -1, VOLT_BLOCK, 0);
-        put(self, 12, 0, 3, LAMP, 0);
+        put(self, 12, 0, -1, LEVER, 1);
+        put(self, 12, 0, 3, NOTE, 0);
         let cart = Vec3::new(o[0] as f64 + 11.5, o[1] as f64, o[2] as f64 + 0.5);
         self.spawn_mob(shared::mobs::CART, cart, 0.0, 1.0);
-        // Tremie sous un coffre, tambour taiko, cible, et corde shimenawa entre deux piquets.
-        let top = put(self, 5, 1, 6, CHEST, 0);
-        self.world.chests.insert(top, vec![Some(Stack::new(DIRT as shared::items::Id, 8)); 3]);
-        if let Some(c) = self.world.chests.get_mut(&top) {
-            c.resize(27, None);
-        }
-        put(self, 5, 0, 6, HOPPER, 0);
-        put(self, 6, 0, 6, CHEST, 0);
-        put(self, 8, 0, 6, NOTE, 7);
-        put(self, 9, 0, 6, BUTTON, 0);
-        put(self, 11, 0, 6, TARGET, 0);
-        put(self, 5, 0, 13, STONE, 0);
-        put(self, 6, 0, 13, HOOK, 2 << 1);
-        for x in 7..=9 {
-            put(self, x, 0, 13, TRIPWIRE, 0);
-        }
-        put(self, 10, 0, 13, HOOK, 1 << 1);
-        put(self, 11, 0, 13, STONE, 0);
         self.world.updates.clear();
     }
 }
@@ -1521,7 +1165,6 @@ mod tests {
             }
         }
         srv.world.updates.clear();
-        srv.world.observed.clear();
         (srv, [8, 301, 8])
     }
 
@@ -1539,23 +1182,20 @@ mod tests {
         srv.world.get(p).map(|x| x.1).unwrap_or(0)
     }
 
-    /// D4c : l'ampoule d'akagane bascule a chaque front montant (et garde son etat quand le ki retombe) ; la
-    /// balance lit 15 quand elle est allumee ; elle ne conduit pas le ki ; sur l'akagane, le tambour sonne le rappa.
+    /// D4c : l'ampoule d'akagane bascule a chaque poussee (et garde son etat quand elle cesse) ; sur l'akagane, le tambour
+    /// sonne le rappa.
     #[test]
     fn copper_bulb_toggles_on_each_pulse() {
         let (mut srv, c) = lab();
-        let (lever, bulb, cmp) = (at(c, -3, 0), at(c, -1, 0), at(c, 0, 0));
+        let (lever, bulb) = (at(c, -2, 0), at(c, -1, 0));
         srv.world.set(lever, LEVER, 0);
-        srv.world.set(at(c, -2, 0), WIRE, 0);
         srv.world.set(bulb, COPPER_BULB + 1, 0);
-        srv.world.set(cmp, COMPARATOR, 0);
         beats(&mut srv, 4);
-        assert_eq!((meta(&srv, bulb), meta(&srv, cmp) >> 4), (0, 0));
+        assert_eq!(meta(&srv, bulb), 0);
         for (on, want) in [(1, 3), (0, 1), (1, 2), (0, 0), (1, 3)] {
             srv.world.set(lever, LEVER, on);
             beats(&mut srv, 4);
             assert_eq!(meta(&srv, bulb), want, "levier {on}");
-            assert_eq!(meta(&srv, cmp) >> 4, if want & 1 == 1 { 15 } else { 0 });
         }
         assert_eq!(blocks::emit(COPPER_BULB + 1, meta(&srv, bulb)), 12, "terni : 12 de lumiere");
         assert!(!sg::conductor(COPPER_BULB) && sg::conductor(COPPER_BLOCK));
@@ -1563,26 +1203,23 @@ mod tests {
         assert_eq!((instrument(COPPER_GRATE), instrument(COPPER_BULB + 3)), (0, 0));
     }
 
-    /// D4d : le hiraishin frappe donne 15 au bloc qui le porte (fortement) et a ses voisins, quatre battements ;
-    /// le fil s'y relie.
+    /// D4d : le hiraishin frappe secoue ce qui le touche, et ce que touche le bloc qui le porte, quatre battements.
     #[test]
-    fn lightning_rod_gives_ki_when_struck() {
+    fn lightning_rod_shakes_when_struck() {
         let (mut srv, c) = lab();
-        let (block, wire, lamp) = (at(c, 0, 0), at(c, -1, 0), [c[0] + 1, c[1] + 1, c[2]]);
+        let (block, bas, haut) = (at(c, 0, 0), at(c, -1, 0), [c[0] + 1, c[1] + 1, c[2]]);
         let rod = [block[0], block[1] + 1, block[2]];
         srv.world.set(block, STONE, 0);
         srv.world.set(rod, LIGHTNING_ROD, 0);
-        srv.world.set(wire, WIRE, 0);
-        srv.world.set(lamp, LAMP, 0);
+        srv.world.set(bas, IRON_TRAPDOOR, 0);
+        srv.world.set(haut, IRON_TRAPDOOR, 0);
         beats(&mut srv, 3);
-        assert_eq!((meta(&srv, wire), meta(&srv, lamp)), (0, 0));
-        assert_eq!(sg::links(&|q| srv.world.get(q).unwrap_or((AIR, 0)), [rod[0] - 1, rod[1], rod[2]])[0], 1, "un fil voisin s'y relie");
+        assert_eq!((meta(&srv, bas) & 1, meta(&srv, haut) & 1), (0, 0));
         srv.strike_rod(rod);
         beats(&mut srv, 2);
-        assert_eq!(meta(&srv, wire), 15, "le bloc porteur est charge fortement");
-        assert_eq!(meta(&srv, lamp), 1, "la lampe voisine s'allume");
+        assert_eq!((meta(&srv, bas) & 1, meta(&srv, haut) & 1), (1, 1), "a travers son bloc, et a cote");
         beats(&mut srv, ROD_BEATS as usize + 4);
-        assert_eq!((meta(&srv, rod), meta(&srv, wire)), (0, 0));
+        assert_eq!((meta(&srv, rod), meta(&srv, bas) & 1), (0, 0));
         assert_eq!(instrument(LIGHTNING_ROD), 0);
     }
 
@@ -1594,7 +1231,7 @@ mod tests {
         srv.world.set(head, shared::dokuro::RYUJIN, 4);
         beats(&mut srv, 2);
         assert_eq!(meta(&srv, head), 4);
-        srv.world.set(at(c, 1, 0), VOLT_BLOCK, 0);
+        srv.world.set(at(c, 1, 0), LEVER, 1);
         beats(&mut srv, 2);
         assert_eq!(meta(&srv, head), 4 | shared::dokuro::POWERED);
         srv.world.set(at(c, 1, 0), AIR, 0);
@@ -1602,190 +1239,47 @@ mod tests {
         assert_eq!(meta(&srv, head), 4);
     }
 
-    #[test]
-    fn inverter_and_lamp_delay() {
-        let (mut srv, c) = lab();
-        let (lever, block, torch, lamp) = (at(c, -3, 0), at(c, 0, 0), at(c, 1, 0), at(c, 2, 0));
-        srv.world.set(lever, LEVER, 0);
-        srv.world.set(at(c, -2, 0), WIRE, 0);
-        srv.world.set(at(c, -1, 0), WIRE, 0);
-        srv.world.set(block, STONE, 0);
-        // Lanterne accrochee au flanc +X du bloc : son support est vers -X.
-        srv.world.set(torch, SIGTORCH, 1 | 2 << 1);
-        srv.world.set(lamp, LAMP, 0);
-        beats(&mut srv, 6);
-        assert_eq!(meta(&srv, torch) & 1, 1);
-        assert_eq!(meta(&srv, lamp), 1, "la lanterne allumee eclaire la lampe");
-
-        srv.world.set(lever, LEVER, 1);
-        beats(&mut srv, 1);
-        assert_eq!(meta(&srv, at(c, -1, 0)), 14);
-        assert_eq!(meta(&srv, torch) & 1, 1, "la lanterne met un battement a reagir");
-        beats(&mut srv, 1);
-        assert_eq!(meta(&srv, torch) & 1, 0);
-        assert_eq!(meta(&srv, lamp), 1, "la lampe reste allumee deux battements");
-        beats(&mut srv, 2);
-        assert_eq!(meta(&srv, lamp), 0);
-        // Un fil qui longe un bloc sans pointer vers lui ne le charge pas.
-        let (side, side_torch) = (at(c, -2, 1), [c[0] - 2, c[1] + 1, c[2] + 1]);
-        srv.world.set(side, STONE, 0);
-        srv.world.set(side_torch, SIGTORCH, 1);
-        beats(&mut srv, 6);
-        assert_eq!(meta(&srv, side_torch) & 1, 1);
-    }
-
     /// G34 : un levier ne fait recalculer que son reseau ; un circuit loin de lui reste tel quel, meme faux.
     #[test]
     fn only_the_touched_network_is_recomputed() {
         let (mut srv, c) = lab();
-        let (lever, wire, lamp) = (at(c, -2, 0), at(c, -1, 0), at(c, 0, 0));
+        let (lever, porte) = (at(c, -1, 0), at(c, 0, 0));
         srv.world.set(lever, LEVER, 0);
-        srv.world.set(wire, WIRE, 0);
-        srv.world.set(lamp, LAMP, 0);
+        srv.world.set(porte, IRON_TRAPDOOR, 0);
         let far = at(c, 5, 4);
-        srv.world.set(far, LAMP, 0);
+        srv.world.set(far, IRON_TRAPDOOR, 0);
         beats(&mut srv, 4);
         let net = srv.network(&[lever]);
-        assert!(net.contains(&lever) && net.contains(&wire) && net.contains(&lamp) && !net.contains(&far));
-        // Une lampe loin d'ici, allumee a la main sans courant : le levier ne la touche pas.
+        assert!(net.contains(&lever) && net.contains(&porte) && !net.contains(&far));
+        // Une trappe loin d'ici, tenue ouverte sans rien : le levier ne la touche pas.
         srv.world.signal_spots.clear();
         srv.world.signal_dirty = false;
-        srv.world.set(far, LAMP, 1);
+        srv.world.set(far, IRON_TRAPDOOR, DOOR_OPEN | DOOR_POWERED);
         srv.world.signal_spots.clear();
         srv.world.set(lever, LEVER, 1);
         beats(&mut srv, 2);
-        assert_eq!(meta(&srv, lamp) & 1, 1, "sa lampe s'allume");
-        assert_eq!(meta(&srv, far) & 1, 1, "l'autre n'est pas recalculee");
+        assert_eq!(meta(&srv, porte) & 1, 1, "sa trappe s'ouvre");
+        assert_eq!(meta(&srv, far) & 1, 1, "l'autre n'est pas relue");
     }
 
+    /// La tringlerie des vieux temples : un levier la tire d'un bout, elle ouvre a l'autre ; un fil, lui, ne pousse rien.
     #[test]
-    fn repeater_delay_stretch_and_lock() {
+    fn old_linkage_pulls_what_it_touches() {
         let (mut srv, c) = lab();
-        let (lever, rep, lamp) = (at(c, -3, 0), at(c, -1, 0), at(c, 0, 0));
-        srv.world.set(lever, LEVER, 0);
-        srv.world.set(at(c, -2, 0), WIRE, 0);
-        // Relais tourne vers +X, retard maximal (4 battements).
-        srv.world.set(rep, REPEATER, 3 << 2);
-        srv.world.set(lamp, LAMP, 0);
-        beats(&mut srv, 4);
-
-        // Impulsion d'un seul battement : le relais l'allonge a son retard.
-        srv.world.set(lever, LEVER, 1);
-        beats(&mut srv, 1);
-        srv.world.set(lever, LEVER, 0);
-        beats(&mut srv, 3);
-        assert_eq!(meta(&srv, rep) & 16, 0, "pas encore : 4 battements de retard");
-        beats(&mut srv, 1);
-        assert_eq!(meta(&srv, rep) & 16, 16);
-        assert_eq!(meta(&srv, lamp), 1);
-        beats(&mut srv, 3);
-        assert_eq!(meta(&srv, rep) & 16, 16, "l'impulsion dure autant que le retard");
-        beats(&mut srv, 1);
-        assert_eq!(meta(&srv, rep) & 16, 0);
-
-        // Verrou : un second relais allume vise le flanc du premier, qui ne change plus.
-        let (lock, lock_lever) = (at(c, -1, 1), at(c, -1, 2));
-        srv.world.set(lock, REPEATER, 3);
-        srv.world.set(lock_lever, LEVER, 1);
-        beats(&mut srv, 4);
-        assert_eq!(meta(&srv, lock) & 16, 16);
-        assert_eq!(meta(&srv, rep) & 32, 32, "verrouille");
-        srv.world.set(lever, LEVER, 1);
-        beats(&mut srv, 8);
-        assert_eq!(meta(&srv, rep) & 16, 0, "verrouille eteint : il le reste");
-        srv.world.set(lock_lever, LEVER, 0);
-        beats(&mut srv, 8);
-        assert_eq!(meta(&srv, rep) & 16, 16, "deverrouille, il suit de nouveau son entree");
-    }
-
-    #[test]
-    fn comparator_modes_and_containers() {
-        let (mut srv, c) = lab();
-        let (chest, cmp) = (at(c, -1, 0), at(c, 0, 0));
-        srv.world.set(chest, CHEST, 0);
-        srv.world.set(cmp, COMPARATOR, 0);
-        let mut slots = vec![None; 27];
-        slots[0] = Some(Stack::new(DIRT as shared::items::Id, 1));
-        srv.world.chests.insert(chest, slots);
-        beats(&mut srv, 4);
-        assert_eq!(meta(&srv, cmp) >> 4, 1, "un seul objet : force 1");
-
-        srv.world.chests.insert(chest, vec![Some(Stack::new(DIRT as shared::items::Id, 64)); 27]);
-        srv.world.signal_dirty = true;
-        beats(&mut srv, 4);
-        assert_eq!(meta(&srv, cmp) >> 4, 15, "coffre plein : force 15");
-
-        // Entree de cote a 13 : la comparaison laisse passer 15, la soustraction donne 2.
-        srv.world.set(at(c, 0, 4), VOLT_BLOCK, 0);
-        for z in 1..=3 {
-            srv.world.set(at(c, 0, z), WIRE, 0);
+        for (z, lien) in [(0, shared::apport::TRINGLERIE), (3, WIRE)] {
+            srv.world.set(at(c, -3, z), LEVER, 0);
+            for x in -2..=1 {
+                srv.world.set(at(c, x, z), lien, 0);
+            }
+            srv.world.set(at(c, 2, z), IRON_TRAPDOOR, 0);
+            beats(&mut srv, 2);
+            srv.world.set(at(c, -3, z), LEVER, 1);
+            beats(&mut srv, 2);
+            assert_eq!(meta(&srv, at(c, 2, z)) & 1, (z == 0) as u8);
+            srv.world.set(at(c, -3, z), LEVER, 0);
+            beats(&mut srv, 2);
+            assert_eq!((meta(&srv, at(c, 2, z)) & 1, meta(&srv, at(c, 0, z))), (0, 0), "lachee, elle revient");
         }
-        beats(&mut srv, 4);
-        assert_eq!(meta(&srv, at(c, 0, 1)), 13);
-        assert_eq!(meta(&srv, cmp) >> 4, 15);
-        srv.world.set(cmp, COMPARATOR, meta(&srv, cmp) | 4);
-        beats(&mut srv, 4);
-        assert_eq!(meta(&srv, cmp) >> 4, 2);
-
-        // Cote plus fort que l'arriere : la comparaison coupe.
-        srv.world.chests.insert(chest, { let mut s = vec![None; 27]; s[0] = Some(Stack::new(DIRT as shared::items::Id, 1)); s });
-        srv.world.set(cmp, COMPARATOR, meta(&srv, cmp) & !4);
-        beats(&mut srv, 4);
-        assert_eq!(meta(&srv, cmp) >> 4, 0);
-    }
-
-    #[test]
-    fn fast_torch_clock_burns_out() {
-        let (mut srv, c) = lab();
-        let (block, torch) = (at(c, 0, 0), at(c, 1, 0));
-        srv.world.set(block, STONE, 0);
-        srv.world.set(torch, SIGTORCH, 1 | 2 << 1);
-        // La lanterne charge le bloc au-dessus d'elle, qui alimente un fil pose sur son propre support.
-        srv.world.set([torch[0], torch[1] + 1, torch[2]], STONE, 0);
-        srv.world.set([block[0], block[1] + 1, block[2]], WIRE, 0);
-        let mut flips = 0;
-        let mut last = 1;
-        let mut burnt = false;
-        for _ in 0..60 {
-            beats(&mut srv, 1);
-            let lit = meta(&srv, torch) & 1;
-            flips += (lit != last) as u32;
-            last = lit;
-            burnt |= srv.world.burnt.contains_key(&torch);
-        }
-        assert!(flips >= 8, "l'horloge a bien battu ({flips} changements)");
-        assert!(burnt, "une horloge aussi rapide grille la lanterne");
-        assert!(flips < 40, "grillee, elle s'arrete un moment");
-    }
-
-    #[test]
-    fn torch_latch_remembers() {
-        // Bascule RS : deux lanternes, chacune eteint l'autre.
-        let (mut srv, c) = lab();
-        let (a_block, b_block) = (at(c, -1, 0), at(c, 1, 2));
-        let (a_torch, b_torch) = (at(c, 0, 0), at(c, 0, 2));
-        srv.world.set(a_block, STONE, 0);
-        srv.world.set(b_block, STONE, 0);
-        srv.world.set(a_torch, SIGTORCH, 1 | 2 << 1);
-        // B part eteinte : deux lanternes allumees en meme temps oscilleraient jusqu'a griller.
-        srv.world.set(b_torch, SIGTORCH, 1 << 1);
-        // Fil de la lanterne A vers le bloc B, et de la lanterne B vers le bloc A.
-        srv.world.set(at(c, 1, 0), WIRE, 0);
-        srv.world.set(at(c, 1, 1), WIRE, 0);
-        srv.world.set(at(c, -1, 2), WIRE, 0);
-        srv.world.set(at(c, -1, 1), WIRE, 0);
-        beats(&mut srv, 30);
-        let (a, b) = (meta(&srv, a_torch) & 1, meta(&srv, b_torch) & 1);
-        assert_ne!(a, b, "une seule des deux lanternes reste allumee");
-        // Un sceau pose sur le bloc de la lanterne allumee fait basculer la memoire.
-        let (lit_block, a_wins) = if a == 1 { (a_block, true) } else { (b_block, false) };
-        let button = [lit_block[0], lit_block[1] + 1, lit_block[2]];
-        srv.world.set(button, BUTTON, 0);
-        srv.press_button(button, 0);
-        beats(&mut srv, 30);
-        assert_eq!(meta(&srv, button) & 1, 0, "le sceau est remonte");
-        assert_eq!(meta(&srv, a_torch) & 1, if a_wins { 0 } else { 1 });
-        assert_eq!(meta(&srv, b_torch) & 1, if a_wins { 1 } else { 0 });
     }
 
     #[test]
@@ -1849,51 +1343,20 @@ mod tests {
     }
 
     #[test]
-    fn observers_pulse_and_clock() {
-        let (mut srv, c) = lab();
-        let (obs, lamp, seen) = (at(c, 0, 0), at(c, -1, 0), at(c, 1, 0));
-        // Regarde vers +X ; le signal sort par le dos, vers la lampe.
-        srv.world.set(obs, OBSERVER, 0);
-        srv.world.set(lamp, LAMP, 0);
-        beats(&mut srv, 8);
-        assert_eq!(meta(&srv, obs) & 8, 0);
-        srv.world.set(seen, DIRT, 0);
-        beats(&mut srv, 1);
-        assert_eq!(meta(&srv, obs) & 8, 0, "un battement de retard");
-        beats(&mut srv, 1);
-        assert_eq!(meta(&srv, obs) & 8, 8);
-        assert_eq!(meta(&srv, lamp), 1);
-        beats(&mut srv, 1);
-        assert_eq!(meta(&srv, obs) & 8, 0, "impulsion d'un battement");
-
-        // Deux daruma face a face se surveillent sans fin : une horloge.
-        srv.world.set(seen, OBSERVER, 1);
-        let mut flips = 0;
-        let mut last = 0;
-        for _ in 0..40 {
-            beats(&mut srv, 1);
-            let on = meta(&srv, obs) & 8;
-            flips += (on != last) as u32;
-            last = on;
-        }
-        assert!(flips >= 10, "horloge de daruma : {flips} changements");
-    }
-
-    #[test]
-    fn button_plate_door_and_sundial() {
+    fn button_plate_and_door() {
         let (mut srv, c) = lab();
         let (button, lamp) = (at(c, 0, 0), at(c, 1, 0));
         srv.world.set(button, BUTTON, 0);
-        srv.world.set(lamp, LAMP, 0);
+        srv.world.set(lamp, IRON_TRAPDOOR, 0);
         beats(&mut srv, 3);
         srv.press_button(button, 0);
         beats(&mut srv, 2);
-        assert_eq!(meta(&srv, lamp), 1);
+        assert_eq!(meta(&srv, lamp) & 1, 1);
         beats(&mut srv, BUTTON_BEATS as usize - 3);
         assert_eq!(meta(&srv, button) & 1, 1);
         beats(&mut srv, 5);
         assert_eq!(meta(&srv, button) & 1, 0);
-        assert_eq!(meta(&srv, lamp), 0);
+        assert_eq!(meta(&srv, lamp) & 1, 0);
 
         // Plancher rossignol : enfonce tant qu'un joueur est dessus.
         let (plate, door) = (at(c, 0, 3), at(c, 1, 3));
@@ -1913,15 +1376,6 @@ mod tests {
         assert_eq!(meta(&srv, plate), 0);
         assert_eq!(meta(&srv, door) & 1, 0);
 
-        // Cadran solaire : plein midi, puis mode nuit.
-        let dial = at(c, -3, -3);
-        srv.world.set(dial, SUNDIAL, 0);
-        srv.time = 0.25;
-        srv.tick_sundials();
-        assert_eq!(meta(&srv, dial), 15);
-        srv.world.set(dial, SUNDIAL, 16 | 15);
-        srv.tick_sundials();
-        assert_eq!(meta(&srv, dial), 16);
     }
 
     #[test]
@@ -1943,15 +1397,6 @@ mod tests {
         beats(&mut srv, 30);
         assert_eq!(items::count(&srv.world.chests[&top], DIRT), 0, "le coffre du dessus est vide");
         assert_eq!(srv.world.chests.get(&dest).map(|s| items::count(s, DIRT as shared::items::Id)), Some(3), "tout est arrive en face");
-
-        // Une balance lit le contenu de la tremie.
-        srv.world.chests.insert(hopper, vec![Some(Stack::new(DIRT as shared::items::Id, 64)); 27]);
-        srv.world.set(dest, AIR, 0);
-        srv.world.chests.remove(&dest);
-        let cmp = at(c, -1, 0);
-        srv.world.set(cmp, COMPARATOR, 1);
-        beats(&mut srv, 3);
-        assert_eq!(meta(&srv, cmp) >> 4, 15);
     }
 
     #[test]
@@ -1967,17 +1412,17 @@ mod tests {
         // Cible : une fleche au centre donne 15, au bord beaucoup moins ; le signal retombe ensuite.
         let (target, lamp) = (at(c, 0, 0), at(c, 1, 0));
         srv.world.set(target, TARGET, 0);
-        srv.world.set(lamp, LAMP, 0);
+        srv.world.set(lamp, IRON_TRAPDOOR, 0);
         let face = Vec3::new(target[0] as f64 + 0.5, target[1] as f64 + 0.5, target[2] as f64 + 0.02);
         srv.hit_target(target, face);
         assert_eq!(meta(&srv, target), 15);
         beats(&mut srv, 2);
-        assert_eq!(meta(&srv, lamp), 1);
+        assert_eq!(meta(&srv, lamp) & 1, 1);
         srv.hit_target(target, face + Vec3::new(0.4, 0.0, 0.0));
         assert!(meta(&srv, target) <= 5, "pres du bord : {}", meta(&srv, target));
         beats(&mut srv, 14);
         assert_eq!(meta(&srv, target), 0);
-        assert_eq!(meta(&srv, lamp), 0);
+        assert_eq!(meta(&srv, lamp) & 1, 0);
 
         // Corde shimenawa entre deux piquets : un joueur qui la traverse les declenche.
         let (left, right) = (at(c, -2, 3), at(c, 2, 3));
@@ -2079,14 +1524,14 @@ mod tests {
     }
 
     #[test]
-    fn quasi_connectivity_sticky_blocks_and_comparators() {
-        // Quasi-connexion : un levier a cote de la case au-dessus du poussoir le fait sortir.
+    fn pistons_need_a_touch_and_sticky_blocks_follow() {
+        // Un levier qui ne touche pas le poussoir (a cote de la case du dessus) ne lui fait rien.
         let (mut srv, c) = lab();
         let piston = at(c, 0, 0);
         srv.world.set(piston, PISTON, 0);
         srv.world.set([c[0], c[1] + 1, c[2] + 1], LEVER, 1);
         beats(&mut srv, 3);
-        assert_eq!(meta(&srv, piston) & 8, 8, "alimente par la case du dessus");
+        assert_eq!(meta(&srv, piston) & 8, 0);
 
         // Un bloc de mochi entraine ses voisins de cote ; le mizuame ne colle pas au mochi.
         let (mut srv, c) = lab();
@@ -2115,49 +1560,10 @@ mod tests {
         assert_eq!(srv.world.get(at(c, 1, 0)).map(|x| x.0), Some(MOCHI_BLOCK));
         assert_eq!(srv.world.get(at(c, 1, 1)).map(|x| x.0), Some(STONE), "ramenee avec le mochi");
         assert_eq!(srv.world.get(at(c, 2, 1)).map(|x| x.0), Some(AIR));
-
-        // Balance : un levier de cote retranche (mode soustraction) ; a travers une pierre, elle lit le coffre.
-        let (mut srv, c) = lab();
-        let cmp = at(c, 0, 0);
-        srv.world.set(cmp, COMPARATOR, 0 | 4);
-        srv.world.set(at(c, -1, 0), STONE, 0);
-        srv.world.set(at(c, -2, 0), CHEST, 0);
-        let mut slots = vec![None; 27];
-        for s in slots.iter_mut() {
-            *s = Some(Stack::new(DIRT as shared::items::Id, 64));
-        }
-        srv.world.chests.insert(at(c, -2, 0), slots);
-        srv.world.signal_dirty = true;
-        beats(&mut srv, 3);
-        assert_eq!(meta(&srv, cmp) >> 4, 15, "le coffre plein derriere la pierre");
-        srv.world.set(at(c, 0, 1), LEVER, 1);
-        beats(&mut srv, 3);
-        assert_eq!(meta(&srv, cmp) >> 4, 0, "15 - 15 : le levier de cote retranche");
     }
 
     #[test]
-    fn dot_wires_and_instant_wires_and_targets() {
-        // Un fil seul en point n'alimente plus la lampe a cote.
-        let (mut srv, c) = lab();
-        let wire = at(c, 0, 0);
-        srv.world.set(wire, WIRE, 0);
-        srv.world.set(at(c, 1, 0), LAMP, 0);
-        srv.world.set([c[0], c[1] - 1, c[2]], VOLT_BLOCK, 0);
-        beats(&mut srv, 4);
-        assert_eq!(meta(&srv, at(c, 1, 0)) & 1, 1, "en croix, il pointe vers la lampe");
-        srv.world.set(wire, WIRE, meta(&srv, wire) | shared::signal::WIRE_DOT);
-        beats(&mut srv, 6);
-        assert_eq!(meta(&srv, at(c, 1, 0)) & 1, 0, "en point, il n'alimente que dessous");
-        assert_eq!(meta(&srv, wire) & 15, 15, "il garde sa force");
-        // Un levier allume les fils tout de suite, sans attendre le battement suivant.
-        let (mut srv, c) = lab();
-        let (lever, w1, w2) = (at(c, 0, 0), at(c, 1, 0), at(c, 2, 0));
-        srv.world.set(w1, WIRE, 0);
-        srv.world.set(w2, WIRE, 0);
-        srv.world.set(lever, LEVER, 1);
-        srv.tick += 1;
-        srv.tick_realm();
-        assert_eq!(meta(&srv, w2) & 15, 14);
+    fn targets_read_the_distance_to_their_centre() {
         // La cible : 15 au centre, 1 au bord.
         let (mut srv, c) = lab();
         let t = at(c, 0, 0);
@@ -2258,18 +1664,18 @@ mod tests {
         assert_eq!(meta(&srv, stone_b) & 1, 0, "pas le hanko de pierre");
 
         // Le sceau et le plancher rossignol de chaque essence : 15 battements d'appui, la fleche qui enfonce le
-        // sceau, et le plancher que tout enfonce, un simple objet compris ; ils allument la lampe voisine.
+        // sceau, et le plancher que tout enfonce, un simple objet compris ; ils ouvrent la trappe voisine.
         for e in 0..shared::woods::COUNT {
             let (mut srv, c) = lab();
             let (button, plate) = (shared::woods::button(e), shared::woods::plate(e));
             let (b_at, lamp_b, p_at, lamp_p) = (at(c, -3, 0), at(c, -2, 0), at(c, 2, 0), at(c, 3, 0));
             srv.world.set(b_at, button, 0);
-            srv.world.set(lamp_b, LAMP, 0);
+            srv.world.set(lamp_b, IRON_TRAPDOOR, 0);
             srv.world.set(p_at, plate, 0);
-            srv.world.set(lamp_p, LAMP, 0);
+            srv.world.set(lamp_p, IRON_TRAPDOOR, 0);
             srv.press_button(b_at, 0);
             beats(&mut srv, 2);
-            assert_eq!((meta(&srv, b_at) & 1, meta(&srv, lamp_b) & 1), (1, 1), "{} allume la lampe", shared::items::name(button));
+            assert_eq!((meta(&srv, b_at) & 1, meta(&srv, lamp_b) & 1), (1, 1), "{} ouvre la trappe", shared::items::name(button));
             beats(&mut srv, 9);
             assert_eq!(meta(&srv, b_at) & 1, 1, "{} tient plus de 10 battements", shared::items::name(button));
             beats(&mut srv, 6);
@@ -2284,11 +1690,11 @@ mod tests {
             assert_eq!(meta(&srv, p_at) & 1, 0, "{} remonte", shared::items::name(plate));
         }
 
-        // Tansu a clochette : un cran par joueur qui l'a ouvert, et la lampe a cote s'allume.
+        // Tansu a clochette : un cran par joueur qui l'a ouvert, et la trappe a cote s'ouvre.
         let (mut srv, c) = lab();
         let (chest, lamp) = (at(c, 0, 0), at(c, 1, 0));
         srv.world.set(chest, TRAPPED_CHEST, 0);
-        srv.world.set(lamp, LAMP, 0);
+        srv.world.set(lamp, IRON_TRAPDOOR, 0);
         for id in 1..=2u32 {
             let (tx, _rx) = mpsc::channel();
             std::mem::forget(_rx);
@@ -2306,7 +1712,7 @@ mod tests {
         beats(&mut srv, 4);
         assert_eq!(meta(&srv, lamp) & 1, 0);
 
-        // Porte de kura : seul le ki l'ouvre.
+        // Porte de kura : la main ne l'ouvre pas.
         let (mut srv, c) = lab();
         let door = at(c, 0, 0);
         srv.world.set(door, IRON_DOOR, 0);
@@ -2317,7 +1723,7 @@ mod tests {
         beats(&mut srv, 2);
         assert_eq!(meta(&srv, door) & 1, 0);
 
-        // Minerai de reiseki : il s'allume sous les pas et s'eteint au tick aleatoire suivant.
+        // La blende (elle luit quand on la frotte) : elle s'allume sous les pas et s'eteint au tick aleatoire suivant.
         let (mut srv, c) = lab();
         let ore = [c[0], c[1] - 1, c[2]];
         srv.world.set(ore, VOLT_ORE, 1);

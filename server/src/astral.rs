@@ -201,7 +201,7 @@ impl Server {
     /// Ce qui vit dans l'Astral : les etres, les tirs, ce qui tombe a terre, la vie des joueurs. Aucun bloc n'y bouge.
     pub(crate) fn tick_astral(&mut self) {
         let w = &mut self.world;
-        (w.updates.clear(), w.observed.clear(), w.signal.clear(), w.signal_spots.clear(), w.old_hangings.clear(), w.voiles_tombes.clear());
+        (w.updates.clear(), w.science = Default::default(), w.signal.clear(), w.signal_spots.clear(), w.old_hangings.clear(), w.voiles_tombes.clear());
         (w.new_homes.clear(), w.new_bells.clear(), w.new_guards.clear(), w.new_chunks.clear(), w.primed.clear());
         if self.asleep {
             return;

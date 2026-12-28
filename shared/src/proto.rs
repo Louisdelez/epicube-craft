@@ -20,7 +20,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 66 : lot V1, les milieux de la Terre dans `ServerMsg::Toit`, et des tuiles d'horizon qui disent leur sol.
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
-pub const PROTOCOL_VERSION: u32 = 68;
+pub const PROTOCOL_VERSION: u32 = 69;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -683,6 +683,20 @@ pub enum ClientMsg {
     /// n° 135 de l'audit Horizon : la reponse a un lot de chunks (`ServerMsg::ChunkBatch`), une fois ses chunks
     /// ranges : combien de chunks par tick le client peut prendre (selon ce qu'il lui reste a mailler).
     ChunkAck { per_tick: u16 },
+    /// L'atelier de montage fabrique `n` pieces de ce plan (`science::Plan::ecrire`).
+    Atelier { pos: [i32; 3], plan: Vec<u8>, n: u8 },
+    /// Le multimetre tenu vise ce bloc : quatre fois par seconde.
+    Mesure { pos: [i32; 3] },
+}
+
+/// Ce que fait une piece posee (voir `science`).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PieceVue {
+    pub pos: [i32; 3],
+    /// Son rotor : l'axe (0, 1, 2), un point de l'axe depuis le coin de la piece, l'angle (rad) et la vitesse (rad/s).
+    pub rotor: Option<(u8, [f32; 3], f32, f32)>,
+    /// La temperature de chaque morceau (K) ; 0 : il a cede.
+    pub chaud: Vec<u16>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -1016,6 +1030,14 @@ pub enum ServerMsg {
     AdresseHorizon { url: String },
     /// Lot M10 du plan de la Suisse : les cables tendus dans ce monde (`crate::cables`) ; la liste remplace la precedente.
     Cables { portees: Vec<crate::cables::Portee> },
+    /// Les plans de pieces que ce client ne connait pas (`science::Plan::ecrire`).
+    Plans { list: Vec<Vec<u8>> },
+    /// Ce que font les pieces des alentours : leur rotation, leur chaleur.
+    Pieces { list: Vec<PieceVue> },
+    /// L'atelier de montage s'ouvre.
+    Atelier { pos: [i32; 3] },
+    /// Ce que lit le multimetre : des lignes toutes faites, et la tension et le courant de la courbe.
+    Mesures { pos: [i32; 3], lignes: Vec<String>, trace: [f32; 2] },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

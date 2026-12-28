@@ -408,7 +408,7 @@ fn bloc(b: u32, f: Tile) -> Option<Art> {
     if f >= n.textures as Tile {
         return None;
     }
-    if let Some(a) = crate::pixel_terre::bloc(b, f) {
+    if let Some(a) = crate::pixel_science::bloc(b, f).or_else(|| crate::pixel_terre::bloc(b, f)) {
         return Some(a);
     }
     if let Some(a) = crate::pixel_suisse_gens::bloc(b, f).or_else(|| crate::pixel_suisse_legendes::bloc(b, f)).or_else(|| crate::pixel_suisse_eaux::bloc(b, f)) { return Some(a); }
@@ -884,6 +884,9 @@ pub(crate) fn pelure(t: [u32; 3]) -> Art {
 }
 
 fn objet(id: u32) -> Art {
+    if id == ap::MULTIMETRE {
+        return crate::pixel_science::multimetre();
+    }
     if let Some(a) = crate::pixel_terre::objet(id) {
         return a;
     }

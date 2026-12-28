@@ -11,9 +11,10 @@ version=${etiquette#v}
 ici=$(cd "$(dirname "$0")" && pwd)
 travail=$(mktemp -d)
 trap 'rm -rf "$travail"' EXIT
+# `science` n'existe que depuis le 28 decembre 2026 : l'oter de la liste pour une etiquette d'avant.
 curl -fsSL "https://codeload.github.com/Louisdelez/epicube-craft/tar.gz/$etiquette" \
     | tar -xz -C "$travail" --strip-components=1 \
-        --wildcards '*/Cargo.toml' '*/Cargo.lock' '*/rust-toolchain.toml' '*/shared/*' '*/modkit/*' '*/annuaire/*'
+        --wildcards '*/Cargo.toml' '*/Cargo.lock' '*/rust-toolchain.toml' '*/shared/*' '*/science/*' '*/modkit/*' '*/annuaire/*'
 cp "$ici/Dockerfile" "$travail/Dockerfile"
 docker build -q -t "epicube-craft-annuaire:$version" "$travail"
 docker save "epicube-craft-annuaire:$version" | gzip > "$ici/epicube-craft-annuaire-$version.tar.gz"

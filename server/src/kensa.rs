@@ -230,7 +230,7 @@ pub(crate) fn demo_models() -> (crate::hinagata::Model, crate::hinagata::Model) 
     let mut ok = Vec::new();
     floor(&mut ok);
     ok.push(cell([0, 1, 0], ks::KENSA, ks::START, ""));
-    ok.push(cell([1, 1, 0], blocks::WIRE, 0, ""));
+    ok.push(cell([1, 1, 0], shared::apport::TRINGLERIE, 0, ""));
     ok.push(cell([2, 1, 0], ks::KENSA, ks::ACCEPT, "le fil porte le ki"));
     let mut ko = Vec::new();
     floor(&mut ko);

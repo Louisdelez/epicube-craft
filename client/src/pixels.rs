@@ -420,7 +420,8 @@ const IRON_PAL: &Pal = &[('o', 0xD9A27A), ('h', 0xF2CBA8), ('k', 0x9C6B4C)];
 const GOLD_PAL: &Pal = &[('o', 0xE8B93A), ('h', 0xFFE38A), ('k', 0xA87A1E)];
 const KOBAN_ORE_PAL: &Pal = &[('o', 0xF0C24A), ('h', 0xFFF0A0), ('c', 0xB8861E), ('k', 0x6E5210)];
 const DIAMOND_PAL: &Pal = &[('o', 0x4FD6CF), ('h', 0xB8F5EE), ('k', 0x2B8E8A)];
-const VOLT_PAL: &Pal = &[('o', 0x9A6AE8), ('h', 0xD9C8FF), ('k', 0x5A3AA0)];
+/// La blende, le minerai de zinc : brune, aux reflets de miel.
+const VOLT_PAL: &Pal = &[('o', 0x8A5A2E), ('h', 0xE0B060), ('k', 0x4E2E1A)];
 
 // ---------------------------------------------------------------- bois et feuillage
 
@@ -5428,8 +5429,8 @@ const BONBORI: Map = [
     "......tttt......",
 ];
 const BONBORI_PAL: &Pal = &[('k', 0x8A2A22), ('y', 0xF7E3A6), ('f', 0xFFB23A), ('t', 0x5A3A28)];
-const SIGNAL_ON: &Pal = &[('k', 0x4A3A7A), ('y', 0xD9C8FF), ('f', 0xB48CFF), ('t', 0x5A3A28)];
-const SIGNAL_OFF: &Pal = &[('k', 0x2E2A40), ('y', 0x5A5470), ('f', 0x443E58), ('t', 0x5A3A28)];
+const SIGNAL_ON: &Pal = &[('k', 0x5A5E66), ('y', 0xFF9A7A), ('f', 0xFF4A30), ('t', 0x7C828A)];
+const SIGNAL_OFF: &Pal = &[('k', 0x3A3D44), ('y', 0x7E4A44), ('f', 0x64302C), ('t', 0x7C828A)];
 
 const WIRE: Map = [
     ".......ww.......",
@@ -5957,7 +5958,7 @@ const KAMA_TOP: Map = [
     "kkkkkkkkkkkkkkkk",
 ];
 
-// ---------------------------------------------------------------- circuits de reiseki
+// ---------------------------------------------------------------- circuits
 
 const WIRE_DOT: Map = [
     "................",
@@ -6292,7 +6293,7 @@ const DARUMA_BACK: Map = [
 ];
 const DARUMA_PAL: &Pal = &[('r', 0xC8382A), ('d', 0x8A2A22), ('g', 0xE8B93A), ('w', 0xF2EEE4), ('k', 0x1E1830)];
 const DARUMA_LIT: &Pal = &[('r', 0xC8382A), ('d', 0x8A2A22), ('g', 0xE8B93A), ('w', 0xF2EEE4), ('k', 0xD9C8FF)];
-/// Bloc de reiseki : la plaque du bloc de fer, taillee dans la pierre d'esprit.
+/// Batterie : la plaque du bloc de fer, taillee dans la pierre d'esprit.
 const REISEKI_PAL: &Pal = &[('a', 0x3A2470), ('b', 0x8A5AE0), ('c', 0xD9C8FF), ('d', 0x5A3AA0), ('s', 0x4A2E8A)];
 
 /// Cadran solaire : un soleil d'or sur fond indigo ; en mode nuit, une lune pale.
@@ -8367,7 +8368,7 @@ pub fn paint(img: &mut Img) {
         cracks(stage as u32).blit(img, t::CRACK0 + stage, 220);
     }
 
-    // ---- Circuits de reiseki.
+    // ---- Circuits.
     for (tile, map) in [(t::WIRE_DOT, &WIRE_DOT), (t::WIRE_ARM, &WIRE_ARM), (t::WIRE_V, &WIRE_V)] {
         Canvas::icon(map, WIRE_PAL).blit(img, tile, 255);
     }
@@ -8485,8 +8486,8 @@ pub fn paint(img: &mut Img) {
     for (k, (pal, shine)) in [(COAL_PAL, 0.15), (IRON_PAL, 0.6), (GOLD_PAL, 0.9), (DIAMOND_PAL, 1.0), (VOLT_PAL, 0.8)].into_iter().enumerate() {
         ore_on(img, t::SLATE_ORE0 + k as shared::blocks::Tile, (SLATE_PAL, 149), pal, shine);
     }
-    // Minerai de reiseki touche : ses cristaux s'illuminent un moment.
-    let volt_lit: &Pal = &[('o', 0xC8A8FF), ('h', 0xFFF4FF), ('k', 0x8A5AE8)];
+    // Blende touche : ses cristaux s'illuminent un moment.
+    let volt_lit: &Pal = &[('o', 0xF0A040), ('h', 0xFFE8A0), ('k', 0xB06820)];
     ore_on(img, t::VOLT_ORE_LIT, (STONE_PAL, 31), volt_lit, 1.0);
     ore_on(img, t::VOLT_ORE_LIT_SLATE, (SLATE_PAL, 149), volt_lit, 1.0);
     // Plaque d'or, coffre piege (son fermoir rouge), porte de fer (un fusuma d'acier).
@@ -8669,7 +8670,7 @@ pub fn paint(img: &mut Img) {
         (items::IRON_INGOT, &INGOT, 0xC8CED8, 0xF2F4F8, 0x8E96A4, 0),
         (items::GOLD_INGOT, &INGOT, 0xE8B93A, 0xFFE38A, 0xA87A1E, 0),
         (items::DIAMOND, &GEM, 0x4FD6CF, 0xB8F5EE, 0x2B8E8A, 0),
-        (items::VOLT_DUST, &DUST, 0x9A6AE8, 0xD9C8FF, 0x5A3AA0, 0),
+        (items::VOLT_DUST, &DUST, 0x8E98A2, 0xD4DCE2, 0x5E6872, 0),
         (items::SEEDS, &DUST, 0xE2D9B0, 0xF7F0D0, 0xB0A478, 0),
         (items::WHEAT_ITEM, &SHEAF, 0, 0, 0, 0),
         (items::BREAD, &RICE_BALL, 0, 0, 0, 0),

@@ -488,6 +488,7 @@ pub fn tient(b: B, g: Genre, dessous: B) -> bool {
     match g {
         Genre::Cube | Genre::Sable | Genre::Terre | Genre::Poste | Genre::Lit | Genre::Cloche | Genre::Machine | Genre::Vitre | Genre::Cloture => true,
         // Un meuble pose ses pieds quelque part ; le plafonnier et la moitie haute tiennent ailleurs.
+        Genre::Piece | Genre::Plate => true,
         Genre::Meuble => b == PLAFONNIER || dessous == b || crate::blocks::solid(dessous, 0),
         // Le serveur regarde aussi ses cotes (un bras tient au tronc).
         Genre::Cactus => dessous == b || matches!(dessous, SAND | AKASUNA | GRAVEL),
