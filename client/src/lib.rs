@@ -27,6 +27,7 @@ mod betes_legende;
 mod betes_monde;
 mod betes_sauvages;
 mod betes_terre;
+mod betes_vivant;
 mod vehicules_suisse;
 mod vehicules_usa;
 mod pages;
@@ -34,6 +35,7 @@ mod pixel_pays;
 mod pixel_suisse_ferme;
 mod pixel_suisse_gens;
 mod pixel_suisse_legendes;
+mod pixel_cristaux;
 mod pixel_terre;
 mod pixel_usa;
 mod pixel_usa_gens;
@@ -48,6 +50,7 @@ mod audio;
 mod browser;
 mod demarrage;
 mod carte;
+mod encyclopedie;
 mod vue_globe;
 mod frontieres;
 mod chatbox;
@@ -2809,6 +2812,8 @@ pub struct App {
     bag_sel: Option<(shared::proto::SlotRef, usize)>,
     /// La creature sous le viseur (son nom s'y lit).
     aimed_mob: Option<u32>,
+    /// Sur la vraie Terre : l'espece ou le mineral que l'on regarde (`encyclopedie`).
+    vise_vrai: Option<encyclopedie::Vise>,
     /// Le joueur vise, s'il passe devant le bloc ou la creature (lu par les extensions).
     aimed_player: Option<u32>,
     cont: Vec<Slot>,
@@ -3216,6 +3221,7 @@ impl App {
             unbag_t: 0.0,
             bag_sel: None,
             aimed_mob: None,
+            vise_vrai: None,
             aimed_player: None,
             cont: Vec::new(),
             cont_prog: [0.0; 2],
@@ -6764,6 +6770,32 @@ impl App {
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|(t, _)| mob.is_none_or(|(mt, _)| *t < mt));
         self.aimed_player = rival.map(|(_, id)| id);
+        self.vise_vrai = None;
+        if shared::terre::globe(self.dim) {
+            // A la longue-vue, on reconnait de loin.
+            let loin = if held == Some(items::TOMEGANE) { 96.0 } else { 0.0 };
+            let (bloc, mur) = if loin > 0.0 {
+                let t = self.world.raycast(eye, dir, loin, 0);
+                (t, t.and_then(|(p, _)| ray_box(eye, dir, p.as_vec3(), p.as_vec3() + Vec3::ONE)).unwrap_or(loin))
+            } else {
+                (self.target, 0.0)
+            };
+            let bete = mob.map(|(_, id)| id).or_else(|| {
+                let vues = self.mobs.iter().filter(|_| loin > 0.0).filter_map(|(id, m)| {
+                    let (hw, h) = mk::size(m.espece());
+                    // Un peu plus large que lui : un insecte se vise mal de loin.
+                    let c = Vec3::new(hw as f32 + 0.1, 0.0, hw as f32 + 0.1);
+                    ray_box(eye, dir, m.shown - c, m.shown + c + Vec3::Y * (h as f32 + 0.1)).filter(|t| *t < mur).map(|t| (t, *id))
+                });
+                vues.min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
+            });
+            let p = self.abs(self.pos);
+            let (lat, lon) = shared::planete::globe::latlon_de(p[0], p[2]);
+            self.vise_vrai = match bete.and_then(|id| self.mobs.get(&id)) {
+                Some(m) => encyclopedie::Vise::bete(m.espece(), lat, lon),
+                None => bloc.and_then(|(p, _)| encyclopedie::Vise::bloc(self.world.block(p.x, p.y, p.z), self.abs_cell(p.to_array()), lat, lon)),
+            };
+        }
         if let Some((_, id)) = rival {
             self.target = None;
             self.dig = None;
@@ -11823,6 +11855,8 @@ pub enum Screen {
     PauseSettings,
     /// Le carnet du pelerin (les statistiques), ouvert depuis la pause.
     Stats,
+    /// L'encyclopedie de la Terre (touche J, la pause, ou la carte).
+    Encyclopedie,
     /// L'emaki des exploits (touche L, ou depuis la pause).
     Emaki,
     /// Les reglages de la partie a creer : la roue dentee de l'ecran Jouer, a cote du « + ».
@@ -11895,6 +11929,8 @@ pub struct Shell {
     /// suivante, et l'etat de F1 a remettre apres une capture sans interface.
     pub galerie: Option<shashin::Galerie>,
     pub carte: Option<carte::Carte>,
+    /// L'encyclopedie, gardee fermee pour la rouvrir ou on l'avait laissee.
+    pub encyclopedie: Option<encyclopedie::Encyclopedie>,
     /// La plus grande texture de la carte et son plus grand tampon (`Gfx::limits`), pour la taille des captures.
     pub shot_limits: (u32, u64),
     shot_wait: Option<std::path::PathBuf>,
@@ -12613,6 +12649,10 @@ impl Shell {
             self.screen = match self.screen {
                 Screen::Pause => Screen::Game,
                 Screen::PauseSettings | Screen::Stats => Screen::Pause,
+                Screen::Encyclopedie => {
+                    encyclopedie::quitter(self);
+                    self.screen
+                }
                 Screen::Emaki | Screen::Carte => Screen::Game,
                 // C18 : Echap ferme d'abord la confirmation, puis l'image en grand, puis la galerie.
                 Screen::Captures => match self.galerie.as_mut() {
@@ -12713,6 +12753,7 @@ impl Shell {
             Screen::Captures => "Captures",
             Screen::Relectures => "Relectures",
             Screen::Carte => "Carte du monde",
+            Screen::Encyclopedie => "Encyclopédie",
             Screen::Game => "",
         });
         narrateur::tick();
@@ -12860,6 +12901,10 @@ impl Shell {
             } else if self.screen == Screen::Emaki {
                 self.screen = Screen::Game;
             }
+        }
+        // Celle de l'encyclopedie l'ouvre ; dans la page, les lettres vont a la recherche.
+        if raw.pressed.contains(&self.settings.controls.key(controls::Act::Encyclopedie)) && !closing && playing && self.game.as_ref().is_some_and(|g| g.f3.is_none() && g.free_for_screen()) {
+            encyclopedie::basculer(self);
         }
         if playing && !self.friends.open && !closing && raw.pressed.contains(&friends_key) {
             self.friends.toggle();
@@ -13376,6 +13421,7 @@ pub fn run() {
         stats_scroll: 0,
         galerie: None,
         carte: None,
+        encyclopedie: None,
         shot_limits: (8192, 256 << 20),
         shot_wait: None,
         shot_hud: None,

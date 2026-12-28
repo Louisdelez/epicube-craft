@@ -43,6 +43,9 @@ pub fn habitant(e: Espece) -> bool {
 /// La fiche d'une creature de pays.
 #[inline]
 pub fn fiche(e: Espece) -> Option<&'static Bete> {
+    if e >= crate::planete::especes::DEBUT {
+        return crate::planete::especes::de(e).map(|s| &s.bete);
+    }
     table().ligne(e)
 }
 
@@ -86,16 +89,20 @@ pub fn def(e: Espece) -> Option<&'static MobDef> {
     if e < crate::registre::PAYS {
         return None;
     }
+    if let Some(s) = crate::planete::especes::de(e) {
+        return Some(s.def.get_or_init(|| faire_def(e, &s.bete)));
+    }
     DEFS.get_or_init(|| {
         toutes()
             .filter_map(|id| Some((id, fiche(id)?)))
-            .map(|(id, b)| {
-                let d = MobDef { id, key: b.mot.to_string(), name: b.nom.to_string(), base: b.base, hp: b.hp as f32, damage: b.degats as f32, scale: 1.0, color: [255; 3], rarity: 0.0, loot: b.butin.to_vec(), model: String::new() };
-                (id, d)
-            })
+            .map(|(id, b)| (id, faire_def(id, b)))
             .collect()
     })
     .get(&e)
+}
+
+fn faire_def(id: Espece, b: &Bete) -> MobDef {
+    MobDef { id, key: b.mot.to_string(), name: b.nom.to_string(), base: b.base, hp: b.hp as f32, damage: b.degats as f32, scale: 1.0, color: [255; 3], rarity: 0.0, loot: b.butin.to_vec(), model: String::new() }
 }
 
 /// L'espece qu'est une creature : la sienne si c'est une creature de pays, sinon son genre.

@@ -142,3 +142,4 @@ L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne ti
 8. [Les richesses et la vie](plan-terre/08-richesses-et-vie.md) : gisements, plantes et animaux, là où ils sont en vrai
 9. [Les pays sur la Terre, et le monde Astral](plan-terre/09-pays-et-astral.md) : le Japon, les USA et la Suisse à leur vraie place ; tout ce qui est inventé, de l'autre côté
 10. [Les vrais chemins de fer](plan-terre/10-trains.md) : les vraies lignes et les vraies gares des trois pays, et leurs trains
+11. [Tout ce que l'on trouve sur Terre](plan-terre/11-tout-sur-terre.md) : les éléments, les minéraux et les espèces, leur encyclopédie et leurs cartes

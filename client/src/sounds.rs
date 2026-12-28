@@ -508,6 +508,24 @@ fn cloche(e: shared::mobs::Espece, at: Vec3) {
 
 /// La voix et les pas d'une espece : ceux de quelle creature du jeu, et a quelle hauteur (0 : elle se tait).
 fn comme(e: shared::mobs::Espece) -> (shared::mobs::Espece, f32) {
+    // Une vraie espece : le chant de l'oiseau le plus proche, plus grave s'il est grand ; les insectes et les poissons se
+    // taisent.
+    if let Some(s) = shared::planete::especes::de(e) {
+        use shared::planete::especes::Forme;
+        let k = s.famille.taille;
+        return match s.famille.forme {
+            Forme::Comme(x) => {
+                let (b, h) = comme(x);
+                (b, h / k.clamp(0.6, 1.6))
+            }
+            Forme::Oiseau { .. } => (mk::MEJIRO, (1.1 / k).clamp(0.45, 1.6)),
+            Forme::Petit { .. } => (mk::USAGI, (1.1 / k).clamp(0.6, 1.6)),
+            Forme::ChauveSouris => (mk::KOMORI, 1.1),
+            Forme::Grenouille => (mk::GAMA, 1.0 / k),
+            Forme::Mouche => (mk::BEE, 1.1),
+            _ => (mk::USAGI, 0.0),
+        };
+    }
     use shared::planete::faune as mo;
     use shared::suisse::{betes as sb, faune as sf};
     use shared::usa::betes::*;

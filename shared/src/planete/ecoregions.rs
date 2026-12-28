@@ -136,6 +136,12 @@ pub fn en(lat: f64, lon: f64) -> Eco {
     0
 }
 
+/// L'ecoregion de ce point meme ; 0 en mer.
+pub fn point(lat: f64, lon: f64) -> Eco {
+    let (l, c) = place(lat, lon);
+    case(l, c)
+}
+
 /// La mer est-elle a quelques kilometres ?
 pub fn cote(lat: f64, lon: f64) -> bool {
     let (l, c) = place(lat, lon);
@@ -188,6 +194,22 @@ fn arbre(mot: &str) -> Option<Forme> {
     })
 }
 
+/// L'essence que nomme un arbre de `donnees/arbres.txt`.
+pub fn essence(mot: &str) -> Option<w::Essence> {
+    Some(match mot {
+        "hinoki" => w::HINOKI,
+        "sugi" => w::SUGI,
+        "kusu" => w::KUSU,
+        "keyaki" => w::KEYAKI,
+        "sakura" => w::SAKURA,
+        "shirakaba" => w::SHIRAKABA,
+        "kaede" => w::KAEDE,
+        "matsu" => w::MATSU,
+        "yanagi" => w::YANAGI,
+        _ => w::PREMIERE + w::NEUVES.iter().position(|n| n.mot == mot)? as w::Essence,
+    })
+}
+
 /// Les arbres observes dans une ecoregion, et leur part.
 pub fn arbres(e: Eco) -> &'static [(Forme, u32)] {
     static T: OnceLock<Vec<Vec<(Forme, u32)>>> = OnceLock::new();
@@ -204,7 +226,7 @@ pub fn arbres(e: Eco) -> &'static [(Forme, u32)] {
 }
 
 /// La plante que nomme `donnees/flore.txt` : une plante d'un pays ou de la vraie Terre, ou une fleur du Japon.
-fn plante(mot: &str) -> Option<B> {
+pub fn plante(mot: &str) -> Option<B> {
     use crate::flowers::*;
     Some(match mot {
         "tanpopo" => TANPOPO,

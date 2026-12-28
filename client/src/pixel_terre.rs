@@ -22,6 +22,9 @@ pub fn bloc(b: u32, f: Tile) -> Option<Art> {
     if plante_de(b) {
         return plante(b, f);
     }
+    if b == LABORATOIRE || shared::planete::mineraux::CRISTAUX.iter().any(|c| c.0 == b) {
+        return crate::pixel_cristaux::bloc(b, f);
+    }
     if f > 0 {
         return None;
     }
@@ -532,7 +535,7 @@ pub fn objet(id: u32) -> Option<Art> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     /// Chaque richesse a son dessin, et deux objets ne se confondent pas.
@@ -561,6 +564,10 @@ mod tests {
         let terre = |b: &u32| neuf(*b).is_some_and(|n| n.pays == "terre");
         let mut l: Vec<Art> = blocs().filter(terre).filter_map(|b| bloc(b, 0)).collect();
         l.extend(objets().filter(|id| objet_de(*id).is_some_and(|o| o.pays == "terre")).filter_map(objet));
+        planche(&l, &ou);
+    }
+
+    pub fn planche(l: &[Art], ou: &str) {
         let (n, par) = (N as usize, 16);
         let haut = l.len().div_ceil(par);
         let mut o = format!("P6 {} {} 255\n", par * (n + 4), haut * (n + 4)).into_bytes();

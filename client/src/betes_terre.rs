@@ -686,6 +686,10 @@ pub fn luit(e: Espece) -> bool {
 
 /// Combien de battements d'ailes par seconde, et leur ampleur en radians.
 fn battement(e: Espece) -> (f32, f32) {
+    let e = shared::planete::especes::corps(e);
+    if let Some(b) = crate::betes_vivant::battement(e) {
+        return b;
+    }
     if let Some(b) = crate::betes_legende::battement(e).or_else(|| crate::betes_sauvages::battement(e)) {
         return b;
     }
@@ -719,6 +723,8 @@ impl Pose {
     pub fn de(e: Espece, etat: i16, walk: f32, t: f32, grain: f32) -> Pose {
         let (hw, h) = shared::mobs::size(e);
         let (hw, h) = (hw as f32, h as f32);
+        // Une espece qui a le corps d'une autre en a les gestes.
+        let e = shared::planete::especes::corps(e);
         let t = t + grain;
         let (mut corps, mut appui, mut monte) = (Quat::IDENTITY, Vec3::ZERO, 0.0);
         match etat {

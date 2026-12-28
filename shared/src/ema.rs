@@ -50,6 +50,10 @@ pub fn ema(kind: crate::mobs::Espece) -> Option<Id> {
     if kind == ITTAN_MOMEN {
         return Some(crate::momen::EMA);
     }
+    // Les especes de l'atlas n'en ont pas.
+    if kind >= crate::planete::especes::DEBUT {
+        return None;
+    }
     if crate::betes::fiche(kind).is_some() {
         return Some(crate::apport::EMAS + kind - crate::registre::PAYS);
     }

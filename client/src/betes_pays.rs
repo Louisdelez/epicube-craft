@@ -59,8 +59,11 @@ pub fn couleurs(e: Espece) -> Option<[[u8; 3]; 2]> {
     Some([corps, taches])
 }
 
-fn brut(e: Espece) -> Option<Vec<Raw>> {
+pub(crate) fn brut(e: Espece) -> Option<Vec<Raw>> {
     let mut v = Vec::new();
+    if let Some(s) = shared::planete::especes::de(e) {
+        return crate::betes_vivant::brut(s);
+    }
     match e {
         VACHE => vache(&mut v),
         COCHON => cochon(&mut v),

@@ -1,11 +1,13 @@
 //! La carte du monde (lot J4 de `docs/plan-terre/07-jeu-et-service.md`) : la Terre a plat, pour choisir ou naitre ou se
 //! teleporter (`/carte`). L'image est tiree de la recette (`outils/planete-recette`, `carte-du-monde`). La molette
 //! rapproche, on glisse pour se deplacer, un clic pointe un lieu. Un bouton passe de la carte au globe (`vue_globe`).
+use crate::encyclopedie::{Encyclopedie, Montre};
 use crate::menu::{GREY, W, WHITE};
 use crate::ui::Ui;
 use crate::vue_globe::{self, Globe};
 use crate::{Input, Screen, Shell};
 use shared::planete::gisements::{self, Gisement};
+use shared::planete::{mineraux, vivant};
 use shared::proto::ClientMsg;
 
 const IMAGE: &[u8] = include_bytes!("../carte/monde.png");
@@ -14,7 +16,7 @@ const MER: &str = "C'est la pleine mer : choisissez un point plus près des terr
 const ZOOM: std::ops::RangeInclusive<f32> = 1.0..=20.0;
 
 /// Ce que la carte montre du sous-sol, bouton apres bouton : rien, puis les matieres de chaque liste.
-const SOUS_SOL: [(&str, &[u8]); 8] = [
+const SOUS_SOL: [(&str, &[u8]); 9] = [
     ("Sous-sol", &[]),
     ("Pétrole et gaz", &[55, 56, 57, 53, 54]),
     ("Charbon", &[1]),
@@ -23,6 +25,8 @@ const SOUS_SOL: [(&str, &[u8]); 8] = [
     ("Terres rares", &[24, 22, 23, 18, 19, 20]),
     ("Pierres fines", &[4, 40, 41, 42, 43, 44, 45, 46, 47, 48, 5, 38]),
     ("Sels et roches", &[50, 27, 26, 28, 49, 51, 52, 29, 30, 31, 32, 33, 34, 35, 36, 37, 39]),
+    // Ou chaque mineral a ete decrit pour la premiere fois (`shared::planete::mineraux`).
+    ("Minéraux découverts", &[]),
 ];
 /// Les couleurs des matieres d'une liste, dans l'ordre.
 const TEINTES: [u32; 17] = [
@@ -70,6 +74,13 @@ pub struct Carte {
     couche: usize,
     points: Vec<(&'static Gisement, [f32; 3])>,
     vise: Option<&'static Gisement>,
+    /// Ce que l'encyclopedie demande de montrer, et le point sous la souris.
+    montre: Option<Montre>,
+    /// Les morceaux de la carte ou vit l'espece montree : ligne, premiere et derniere colonne de `vivant::grille`.
+    aires: Vec<(u16, u16, u16)>,
+    sur: Option<usize>,
+    /// Ouverte par l'encyclopedie seule : on regarde, on ne voyage pas.
+    lecture: bool,
     /// Depuis quand on attend d'etre au lieu choisi ; le serveur l'a refuse.
     attente: Option<f32>,
     refuse: bool,
@@ -93,7 +104,7 @@ impl Carte {
             }
         };
         let globe = EN_GLOBE.load(std::sync::atomic::Ordering::Relaxed).then(|| Globe::ouvrir(ici));
-        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), rails: Vec::new(), couche: 0, points: Vec::new(), vise: None, attente: None, refuse: false }
+        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), rails: Vec::new(), couche: 0, points: Vec::new(), vise: None, montre: None, aires: Vec::new(), sur: None, lecture: false, attente: None, refuse: false }
     }
 
     pub fn attend(&self) -> bool {
@@ -126,6 +137,46 @@ impl Carte {
         self.points = gisements::tous().iter().filter_map(|g| g.matieres().iter().find_map(|m| liste.iter().position(|x| x == m)).map(|k| (g, teinte(k)))).collect();
         self.points.sort_by_key(|p| std::cmp::Reverse(p.0.taille));
         self.vise = None;
+        self.montrer((self.couche == SOUS_SOL.len() - 1).then(|| Montre { titre: String::new(), points: (0..).zip(mineraux::lieux()).map(|(k, l)| ([l.lat, l.lon], decouverts(k, l.nom))).collect(), lieux: Vec::new() }));
+    }
+
+    /// Montre (ou retire) ce que veut l'encyclopedie.
+    fn montrer(&mut self, m: Option<Montre>) {
+        (self.sur, self.aires) = (None, Vec::new());
+        if let Some(m) = m.as_ref().filter(|m| !m.lieux.is_empty()) {
+            let dedans: std::collections::HashSet<_> = m.lieux.iter().collect();
+            for (l, rang) in (0..).zip(vivant::grille().chunks(vivant::GRILLE.0)) {
+                let mut de = None;
+                for c in 0..=rang.len() {
+                    let oui = rang.get(c).is_some_and(|x| dedans.contains(x));
+                    match (de, oui) {
+                        (None, true) => de = Some(c),
+                        (Some(d), false) => {
+                            self.aires.push((l, d as u16, c as u16));
+                            de = None;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        self.montre = m;
+    }
+
+    /// Pose les points de l'encyclopedie a l'ecran.
+    fn piquer(&mut self, wd: &mut W, cadre: [f32; 4], ou: impl Fn([f64; 2]) -> Option<(f32, f32)>) {
+        let s = wd.s.max(1.0);
+        let (mut sur, mut pres) = (None, 5.0 * s);
+        for (k, (l, _)) in self.montre.iter().flat_map(|m| &m.points).enumerate() {
+            let Some((x, y)) = ou(*l).filter(|p| p.0 >= cadre[0] + s && p.0 < cadre[2] - s && p.1 >= cadre[1] + s && p.1 < cadre[3] - s) else { continue };
+            wd.ui.rect(x - 1.5 * s, y - 1.5 * s, 3.0 * s, 3.0 * s, [0.05, 0.03, 0.03, 0.9]);
+            wd.ui.rect(x - s, y - s, 2.0 * s, 2.0 * s, [1.0, 0.82, 0.25, 1.0]);
+            let d = (x - wd.mouse.0).hypot(y - wd.mouse.1);
+            if d < pres {
+                (sur, pres) = (Some(k), d);
+            }
+        }
+        self.sur = sur;
     }
 
     /// Pose les gisements a l'ecran : `ou` donne la place d'un lieu, `metre` ce que vaut un metre en pixels.
@@ -158,8 +209,20 @@ impl Carte {
         self.vise = vise;
     }
 
+    /// Le titre de ce qu'on montre, en haut a gauche.
+    fn intitule(&self, wd: &mut W, x: f32, y: f32) {
+        let s = wd.s;
+        if let Some(m) = self.montre.as_ref().filter(|m| !m.titre.is_empty()) {
+            wd.ui.rect(x, y, Ui::text_width(&m.titre, s) + 8.0 * s, 13.0 * s, [0.0, 0.0, 0.02, 0.7]);
+            wd.ui.text(x + 4.0 * s, y + 3.0 * s, s, &m.titre, [1.0, 0.86, 0.36, 1.0]);
+        }
+    }
+
     /// Le gisement sous la souris, a lire a la suite du lieu.
     fn dessous(&self) -> String {
+        if let Some(p) = self.sur.and_then(|k| self.montre.as_ref()?.points.get(k)) {
+            return format!("  -  {}", p.1);
+        }
         self.vise.map_or(String::new(), |g| format!("  -  {}", g.ecrit()))
     }
 
@@ -289,6 +352,19 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
         if c.couche > 0 {
             legende(wd, c.couche, mx + 2.0 * s, my + mh - 2.0 * s);
         }
+        let bout = |(x, y): (f32, f32)| (mx + ((x - x0) / (x1 - x0)).clamp(0.0, 1.0) * mw, my + ((y - y0) / (y1 - y0)).clamp(0.0, 1.0) * mh);
+        let (gl, gh) = (vivant::GRILLE.0 as f32, vivant::GRILLE.1 as f32);
+        for (l, d, f) in &c.aires {
+            let (a, b) = (bout((*d as f32 / gl, *l as f32 / gh)), bout((*f as f32 / gl, (*l as f32 + 1.0) / gh)));
+            if b.0 > a.0 && b.1 > a.1 {
+                wd.ui.rect(a.0, a.1, b.0 - a.0, b.1 - a.1, AIRE);
+            }
+        }
+        c.piquer(wd, [mx, my, mx + mw, my + mh], |l| {
+            let (x, y) = place(l);
+            Some((mx + (x - x0) / (x1 - x0) * mw, my + (y - y0) / (y1 - y0) * mh))
+        });
+        c.intitule(wd, mx + 2.0 * s, my + 2.0 * s);
         let mut marque = |l: [f64; 2], rgb: [f32; 3]| {
             let (x, y) = place(l);
             let (a, b) = ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0));
@@ -311,11 +387,14 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
         wd.ui.text(((w - Ui::text_width(&ligne, s)) / 2.0).floor(), my + mh + 6.0 * s, s, &ligne, if c.choix.is_some() { WHITE } else { GREY });
     }
     let ecart = 4.0 * s;
-    let bw = ((w - 16.0 * s - 4.0 * ecart) / 5.0).min(118.0 * s).floor();
-    let x = ((w - 5.0 * bw - 4.0 * ecart) / 2.0).floor();
-    let aller = wd.button(x, bas, bw, bh, if c.choix.is_some() { "Aller ici" } else { "Choisissez un lieu" });
-    let hasard = wd.button(x + bw + ecart, bas, bw, bh, "Au hasard");
-    let retour = wd.button(x + 2.0 * (bw + ecart), bas, bw, bh, "Rester ici");
+    let bw = ((w - 16.0 * s - 5.0 * ecart) / 6.0).min(118.0 * s).floor();
+    let x = ((w - 6.0 * bw - 5.0 * ecart) / 2.0).floor();
+    let voyage = !c.lecture;
+    let aller = voyage && wd.button(x, bas, bw, bh, if c.choix.is_some() { "Aller ici" } else { "Choisissez un lieu" });
+    let hasard = voyage && wd.button(x + bw + ecart, bas, bw, bh, "Au hasard");
+    let retour = wd.button(x + 2.0 * (bw + ecart), bas, bw, bh, if voyage { "Rester ici" } else { "Retour" });
+    // Ce que l'on trouve au lieu choisi, ou ici.
+    let livre = wd.button(x + 5.0 * (bw + ecart), bas, bw, bh, if c.choix.is_some() { "Ce qui est là" } else { "Encyclopédie" });
     if wd.button(x + 3.0 * (bw + ecart), bas, bw, bh, if c.globe.is_some() { "Carte à plat" } else { "Globe" }) {
         c.changer();
     }
@@ -335,9 +414,48 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
             g.arrive = false;
         }
     }
+    let (ici, choix) = (c.ici, c.choix);
+    if livre {
+        match sh.encyclopedie.as_mut().filter(|_| choix.is_none()) {
+            Some(e) => e.carte = voyage.then_some(ici),
+            None => {
+                let mut e = Encyclopedie::du_lieu(choix.unwrap_or(ici));
+                e.carte = voyage.then_some(ici);
+                sh.encyclopedie = Some(e);
+            }
+        }
+        sh.screen = Screen::Encyclopedie;
+        return;
+    }
+    if retour && !voyage {
+        sh.screen = Screen::Encyclopedie;
+        return;
+    }
     if retour || c.attente.is_some_and(|t| !(0.0..10.0).contains(&(sh.t - t))) {
         sh.screen = Screen::Game;
     }
+}
+
+/// La couleur de l'aire d'une espece.
+const AIRE: [f32; 4] = [1.0, 0.45, 0.1, 0.42];
+
+/// Les mineraux decouverts en un lieu, a lire sous la souris.
+fn decouverts(lieu: u16, nom: &str) -> String {
+    let l = crate::langue::get() as usize;
+    let m = mineraux::du_lieu(lieu);
+    let noms: Vec<&str> = m.iter().take(4).map(|k| mineraux::tous()[*k as usize].noms).map(|n| if n[l.min(2)].is_empty() { n[0] } else { n[l.min(2)] }).collect();
+    let reste = if m.len() > 4 { format!(", +{}", m.len() - 4) } else { String::new() };
+    format!("{nom} : {}{reste}", noms.join(", "))
+}
+
+/// L'encyclopedie ouvre la carte sur une de ses pages.
+pub(crate) fn montrer(sh: &mut Shell, m: Montre) {
+    let Some(e) = sh.encyclopedie.as_ref() else { return };
+    let mut c = Carte::ouvrir(e.carte.or(e.ici()).unwrap_or([46.2, 6.1]));
+    c.lecture = e.carte.is_none();
+    c.montrer(Some(m));
+    sh.carte = Some(c);
+    sh.screen = Screen::Carte;
 }
 
 /// Une distance a lire : « 340 m », « 12 km ».
@@ -361,6 +479,22 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
         c.semer(wd, [0.0, 0.0, w, bord], metre, |x| cam.a_l_ecran(vue_globe::point([x.lat, x.lon], 0.0)).map(e));
         legende(wd, c.couche, 2.0 * s, bord - 2.0 * s);
     }
+    // L'aire de l'espece, par carres de deux degres et demi au plus ; de pres, ils se serrent.
+    let coin = |l: f32, c: f32| cam.a_l_ecran(vue_globe::point([90.0 - l as f64 * 0.5, c as f64 * 0.5 - 180.0], 0.0)).map(|p| [p.0 as f32 * w, p.1 as f32 * h]);
+    for (l, d, f) in &c.aires {
+        let mut a = *d;
+        while a < *f {
+            let b = (a + 5).min(*f);
+            let (l, x, y) = (*l as f32, a as f32, b as f32);
+            if let (Some(p), Some(q), Some(r), Some(t)) = (coin(l, x), coin(l, y), coin(l + 1.0, y), coin(l + 1.0, x)) {
+                wd.ui.quad4([p, q, r, t], [Ui::white(); 4], [AIRE; 4]);
+            }
+            a = b;
+        }
+    }
+    let bord = c.bord;
+    c.piquer(wd, [0.0, 0.0, w, bord], |l| cam.a_l_ecran(vue_globe::point(l, 0.0)).map(e));
+    c.intitule(wd, 4.0 * s, 28.0 * s);
     let Some(g) = &c.globe else { return };
     for (l, sol, rgb) in [(Some(c.ici), c.sols[0], [1.0, 1.0, 1.0]), (c.choix, c.sols[1], [0.95, 0.2, 0.15])] {
         if let Some((u, v)) = l.and_then(|l| cam.a_l_ecran(vue_globe::point(l, sol))) {
@@ -389,6 +523,7 @@ const SOURCES_DES_PAYS: &str = include_str!("../carte/sources-pays.json");
 const SOURCES_DES_RICHESSES: &str = include_str!("../carte/sources-richesses.json");
 const SOURCES_DES_LIEUX: &str = include_str!("../carte/sources-lieux.json");
 const SOURCES_DES_RAILS: &str = include_str!("../carte/sources-rails.json");
+const SOURCES_DU_VIVANT: &str = include_str!("../carte/sources-vivant.json");
 
 struct Source {
     nom: String,
@@ -398,7 +533,7 @@ struct Source {
 }
 
 fn sources() -> Vec<Source> {
-    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES, SOURCES_DES_LIEUX, SOURCES_DES_RAILS].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
+    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES, SOURCES_DES_LIEUX, SOURCES_DES_RAILS, SOURCES_DU_VIVANT].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
     let mot = |s: &serde_json::Value, k: &str| s[k].as_str().unwrap_or_default().to_string();
     v.iter().map(|s| Source { nom: mot(s, "nom"), version: mot(s, "version"), licence: mot(s, "licence"), credit: mot(s, "credit") }).collect()
 }

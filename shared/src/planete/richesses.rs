@@ -93,6 +93,7 @@ pub fn recettes(v: &mut Vec<Recipe>) {
     // Ce que seuls les etres inventes donnaient, fait comme en vrai : la laine se file, la poudre noire est de soufre, de
     // charbon et de salpetre, la poudre des signaux de cuivre et de charbon, l'ampoule de verre et de cuivre.
     use crate::items as it;
+    add(v, &["GCG", "GBG", "III"], &[('G', crate::blocks::GLASS as Id), ('C', it::COPPER_INGOT), ('B', it::BOWL), ('I', it::IRON_INGOT)], LABORATOIRE as Id, 1);
     add(v, &["W"], &[('W', crate::blocks::WOOL as Id)], it::STRING, 4);
     add_any(v, &[it::IO, crate::craft::ANY_COAL, POTASSE], it::SPORE, 4);
     add_any(v, &[it::COPPER_INGOT, crate::craft::ANY_COAL], it::VOLT_DUST, 6);
@@ -110,7 +111,9 @@ mod tests {
         recettes(&mut r);
         let d_ici = |id: Id| neuf(id).is_some_and(|n| n.pays == "terre") || objet_de(id).is_some_and(|o| o.pays == "terre");
         let trouve = |id: Id| RICHESSES.iter().any(|x| x.bloc as Id == id || x.rend == id || x.cuit == id) || r.iter().any(|x| x.out == id);
-        for id in blocs().chain(objets()).filter(|id| d_ici(*id) && !plante_de(*id)) {
+        // Les roches a cristaux, les elements et les mineraux ont leurs propres essais (`mineraux`, `elements`).
+        let a_part = |id: Id| id >= ELEMENTS || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
+        for id in blocs().chain(objets()).filter(|id| d_ici(*id) && !plante_de(*id) && !a_part(*id)) {
             assert!(trouve(id), "{} est introuvable", crate::items::name(id));
         }
         // Sans les monstres, l'arc, la poudre et les signaux se font quand meme.

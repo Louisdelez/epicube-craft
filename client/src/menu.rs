@@ -156,7 +156,7 @@ impl W<'_> {
 }
 
 /// Un texte trop long, coupe a la largeur donnee (trois points a la fin : la police n'a pas de points de suspension).
-fn coupe(text: &str, width: f32, s: f32) -> String {
+pub(crate) fn coupe(text: &str, width: f32, s: f32) -> String {
     if Ui::text_width(text, s) <= width {
         return text.to_string();
     }
@@ -305,7 +305,7 @@ fn relectures_page(sh: &mut Shell, wd: &mut W, inp: &Input, blink: bool, (w, h):
 }
 
 /// Saisie clavier dans le champ actif : lettres, chiffres, ponctuation simple, retour arriere.
-fn type_into(value: &mut String, inp: &Input, max: usize, allow: fn(char) -> bool) {
+pub(crate) fn type_into(value: &mut String, inp: &Input, max: usize, allow: fn(char) -> bool) {
     for _ in 0..inp.backspace {
         value.pop();
     }
@@ -2422,11 +2422,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
             }
             let mut y = (h * 0.34).floor();
-            if wd.button(x, y, bw, bh, "Reprendre") {
+            let half = ((bw - gap) / 2.0).floor();
+            if wd.button(x, y, half, bh, "Reprendre") {
                 sh.screen = Screen::Game;
             }
+            if wd.button(x + half + gap, y, bw - half - gap, bh, "Encyclopédie") {
+                crate::encyclopedie::basculer(sh);
+            }
             y += bh + gap;
-            let half = ((bw - gap) / 2.0).floor();
             if wd.button(x, y, half, bh, "Paramètres") {
                 sh.screen = Screen::PauseSettings;
             }
@@ -2599,6 +2602,10 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         Screen::Carte => {
             title(&mut wd, "Carte du monde", (h * 0.03).floor(), 2.0 * s);
             crate::carte::dessiner(sh, &mut wd, inp, (w, h), (h * 0.03 + 20.0 * s).floor());
+        }
+        Screen::Encyclopedie => {
+            title(&mut wd, "Encyclopédie", (h * 0.02).floor(), 2.0 * s);
+            crate::encyclopedie::dessiner(sh, &mut wd, inp, (w, h), (h * 0.02 + 19.0 * s).floor());
         }
         Screen::Game => {}
     }

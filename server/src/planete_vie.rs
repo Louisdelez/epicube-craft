@@ -7,7 +7,7 @@ use planete_recette::terrain::bruit;
 use shared::apport as ap;
 use shared::blocks::*;
 use shared::planete::contrees::{self, choisir, flore};
-use shared::planete::{ecoregions, gisements};
+use shared::planete::{ecoregions, gisements, mineraux};
 use shared::trees::{self as tr, Cell, Forme};
 use shared::util::{hash, noise2, Rng};
 
@@ -363,6 +363,9 @@ impl Service {
         if let Some(d) = depots.as_ref().filter(|_| ici_dessous) {
             gisements_du_cube(&ici, d, [cx, cy, cz], &mut t);
         }
+        if y0 < haut && y1 > bas - PROFOND && self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= CRISTALLINE {
+            cristaux(&ici, [cx, cy, cz], depots.as_ref().is_some_and(|d| d.celebre), &mut t);
+        }
         if y0 < haut && y1 > bas - PROFOND {
             self.grottes(&ici, [cx, cy, cz], &mut t);
         }
@@ -447,6 +450,8 @@ impl Service {
 pub(super) struct Depots {
     locaux: Vec<gisements::Local>,
     province: Vec<(u8, f32)>,
+    /// On y a decrit un mineral pour la premiere fois.
+    celebre: bool,
 }
 
 impl Service {
@@ -455,7 +460,7 @@ impl Service {
             return d;
         }
         let (lat, lon) = globe::latlon_de(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0);
-        self.depots.garder((cx, cz), Depots { locaux: gisements::du_carre(lat, lon), province: gisements::province(lat, lon) })
+        self.depots.garder((cx, cz), Depots { locaux: gisements::du_carre(lat, lon), province: gisements::province(lat, lon), celebre: !mineraux::decouvertes(lat, lon, mineraux::AUTOUR).is_empty() })
     }
 }
 
@@ -541,6 +546,32 @@ fn minerais(ici: &Carre, [cx, cy, cz]: [i32; 3], vraie: bool, province: Option<&
             _ => 80.0,
         };
         amas(0x40 + m as u32, (gisements::matiere(m).bloc, (part * force) as u32, 6, 4, 300), gisements::du_jeu(m));
+    }
+}
+
+/// Les regles a partir desquelles la roche a ses poches de cristaux (`docs/plan-terre/11-tout-sur-terre.md`).
+const CRISTALLINE: u16 = 5;
+
+/// Une poche de cristaux dans un cube sur douze ; dans deux sur trois autour des lieux ou l'on a decrit des mineraux. La
+/// poche n'a qu'un mineral, que `mineraux::poche` retrouve quand on la casse ; la meta garde sa roche.
+fn cristaux(ici: &Carre, [cx, cy, cz]: [i32; 3], celebre: bool, t: &mut [(B, u8)]) {
+    if hash(cx, cy, cz, SEL + 0x300) % 100 >= if celebre { 66 } else { 8 } {
+        return;
+    }
+    let roche = mineraux::de_la_pile(ici.c[8 * 16 + 8].pile);
+    let m = &mineraux::tous()[mineraux::poche([cx * 16, cy * 16, cz * 16], roche) as usize];
+    let b = mineraux::cristaux(m);
+    let mut rng = Rng::new((hash(cx, cy, cz, SEL + 0x301) as u64) << 32 | hash(cz, cx, cy, SEL + 0x302) as u64);
+    let mut p = [rng.range(1, 15), rng.range(1, 15), rng.range(1, 15)];
+    for _ in 0..14 {
+        let k = (p[2] * 16 + p[0]) as usize;
+        let c = &ici.c[k];
+        let y = cy * 16 + p[1];
+        if y < c.fond() && c.haut - y < PROFOND {
+            t[(p[1] as usize) << 8 | k] = (b, roche as u8);
+        }
+        let i = rng.range(0, 3) as usize;
+        p[i] = (p[i] + rng.range(0, 2) * 2 - 1).clamp(0, 15);
     }
 }
 

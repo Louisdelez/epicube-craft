@@ -21,6 +21,9 @@ pub const OBJETS: Id = PAYS + 0x30_0000;
 pub const BARQUES: Id = PAYS + 0x40_0000;
 /// Les ema d'invocation des creatures de pays, dans l'ordre de `betes`.
 pub const EMAS: Id = PAYS + 0x50_0000;
+/// Les elements du tableau periodique (`planete::elements`) et tous les mineraux de la Terre (`planete::mineraux`).
+pub const ELEMENTS: Id = PAYS + 0x60_0000;
+pub const MINERAUX: Id = PAYS + 0x70_0000;
 
 /// Les textures : seize par essence, quatre par famille de pierre, seize par bloc, une par objet.
 pub const T_BOIS: Tile = PAYS + 0x1_0000;
@@ -28,6 +31,8 @@ pub const T_PIERRES: Tile = PAYS + 0x10_0000;
 pub const T_BLOCS: Tile = PAYS + 0x20_0000;
 pub const T_OBJETS: Tile = PAYS + 0x30_0000;
 pub const T_BARQUES: Tile = PAYS + 0x40_0000;
+pub const T_ELEMENTS: Tile = PAYS + 0x60_0000;
+pub const T_MINERAUX: Tile = PAYS + 0x70_0000;
 
 /// Ce qu'est un bloc seul.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -554,6 +559,16 @@ pub static NEUFS: &[Neuf] = &[
     globe(plante("asclepiade", "Asclépiade", Genre::Plante)),
     globe(plante("ail_sauvage", "Ail sauvage", Genre::Plante)),
     globe(plante("immortelle", "Immortelle", Genre::Seche)),
+    // Les roches a cristaux : leur meta dit dans quelle roche elles sont (`mineraux::Roche`).
+    globe(roche("roche_a_cristaux_blancs", "Roche à cristaux blancs", 2.0, 3.0, 0)),
+    globe(roche("roche_a_cristaux_jaunes", "Roche à cristaux jaunes", 2.0, 3.0, 0)),
+    globe(roche("roche_a_cristaux_rouges", "Roche à cristaux rouges", 2.0, 3.0, 0)),
+    globe(roche("roche_a_cristaux_verts", "Roche à cristaux verts", 2.0, 3.0, 0)),
+    globe(roche("roche_a_cristaux_bleus", "Roche à cristaux bleus", 2.0, 3.0, 0)),
+    globe(roche("roche_a_cristaux_violets", "Roche à cristaux violets", 2.0, 3.0, 0)),
+    globe(roche("roche_a_cristaux_sombres", "Roche à cristaux sombres", 2.0, 3.0, 0)),
+    globe(roche("roche_a_cristaux_metalliques", "Roche à cristaux métalliques", 2.0, 3.0, 0)),
+    globe(fer("laboratoire", "Laboratoire", 3)),
 ];
 
 /// Un bloc de la vraie Terre.
@@ -631,6 +646,8 @@ suite! { BLOC_GRENAT + 1;
     BANKSIA GREVILLEE PATTE_DE_KANGOUROU PHORMIUM STIPE HERBE_DE_LA_PAMPA LOBELIE_GEANTE PUYA SAXIFRAGE LINAIGRETTE DRYADE SILENE
     YARETA WELWITSCHIA ROSE_DU_DESERT PAPYRUS HIBISCUS CREOSOTIER SALICORNE OYAT ASPHODELE VERGE_D_OR ASTER_SAUVAGE ASCLEPIADE
     AIL_SAUVAGE IMMORTELLE }
+// Tout ce que l'on trouve sur Terre : les roches a cristaux, le laboratoire.
+suite! { IMMORTELLE + 1; CRISTAUX_BLANCS CRISTAUX_JAUNES CRISTAUX_ROUGES CRISTAUX_VERTS CRISTAUX_BLEUS CRISTAUX_VIOLETS CRISTAUX_SOMBRES CRISTAUX_METALLIQUES LABORATOIRE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -1196,13 +1213,23 @@ pub fn est_bloc(b: B) -> bool {
 /// Un objet (ou une barque) que le jeu apporte avec un pays.
 #[inline]
 pub fn est_objet(id: Id) -> bool {
-    id >= OBJETS && (id < OBJETS_END || barque(id).is_some() || ema(id).is_some())
+    id >= OBJETS && (id < OBJETS_END || barque(id).is_some() || ema(id).is_some() || element(id).is_some() || mineral(id).is_some())
+}
+
+/// L'element, le mineral que cet objet porte.
+#[inline]
+pub fn element(id: Id) -> Option<&'static crate::planete::elements::Element> {
+    if id < ELEMENTS { None } else { crate::planete::elements::de_objet(id) }
+}
+#[inline]
+pub fn mineral(id: Id) -> Option<&'static crate::planete::mineraux::Mineral> {
+    if id < MINERAUX { None } else { crate::planete::mineraux::de_objet(id) }
 }
 
 /// La creature de pays d'un ema.
 #[inline]
 pub fn ema(id: Id) -> Option<crate::mobs::Espece> {
-    let e = PAYS + id.checked_sub(EMAS)?;
+    let e = PAYS + id.checked_sub(EMAS).filter(|k| *k < ELEMENTS - EMAS)?;
     crate::betes::fiche(e).map(|_| e)
 }
 
@@ -1213,7 +1240,7 @@ pub fn objet_de(id: Id) -> Option<&'static Objet> {
 
 /// Tous les objets de pays qui ne sont pas des blocs, barques comprises.
 pub fn objets() -> impl Iterator<Item = Id> {
-    (OBJETS..OBJETS_END).chain(crate::woods::neuves().flat_map(|e| [barque_de(e, false), barque_de(e, true)])).chain(crate::betes::toutes().map(|e| EMAS + e - PAYS))
+    (OBJETS..OBJETS_END).chain(crate::woods::neuves().flat_map(|e| [barque_de(e, false), barque_de(e, true)])).chain(crate::betes::toutes().map(|e| EMAS + e - PAYS)).chain((ELEMENTS..).take(crate::planete::elements::COMBIEN)).chain((MINERAUX..).take(crate::planete::mineraux::tous().len()))
 }
 
 /// La barque d'une essence d'un autre pays, et sa barque a malle.
@@ -1283,6 +1310,9 @@ pub fn par_mot(cle: &str) -> Option<B> {
 pub fn par_mot_nu(mot: &str) -> Option<Id> {
     let sans = |c: &'static str| c.split_once(':').map_or(c, |x| x.1);
     blocs().find(|b| props(*b).is_some_and(|p| sans(p.key) == mot)).or_else(|| OBJETS_NEUFS.iter().position(|o| o.mot == mot).map(|k| OBJETS + k as Id))
+        // « element_or », « mineral_talc », ou « talc » tout seul.
+        .or_else(|| crate::planete::elements::tous().iter().position(|e| e.mot == mot).map(|k| ELEMENTS + k as Id))
+        .or_else(|| crate::planete::mineraux::rang(mot.strip_prefix("mineral_").unwrap_or(mot)).map(|k| MINERAUX + k as Id))
 }
 
 /// L'objet de pays de ce nom stable (« usa:turquoise »).
@@ -1407,6 +1437,9 @@ pub fn icone(id: Id) -> Option<Tile> {
     if ema(id).is_some() {
         return Some(crate::blocks::t::EMA_ICON);
     }
+    if id >= ELEMENTS {
+        return element(id).map(|_| T_ELEMENTS + id - ELEMENTS).or_else(|| mineral(id).map(|_| T_MINERAUX + id - MINERAUX));
+    }
     if id >= BARQUES {
         return barque(id).map(|_| T_BARQUES + id - BARQUES);
     }
@@ -1440,6 +1473,12 @@ pub fn poste_requis(id: Id) -> Option<B> {
 
 /// Le nom affiche d'un bloc ou d'un objet de pays.
 pub fn nom(id: Id) -> Option<String> {
+    if let Some(e) = element(id) {
+        return Some(format!("Élément : {} ({})", e.noms[0], e.symbole));
+    }
+    if let Some(m) = mineral(id) {
+        return Some(format!("Minéral : {}", m.noms[0]));
+    }
     if let Some((e, malle)) = barque(id) {
         let bois = crate::woods::essence_name(e);
         let de = if bois.starts_with(['a', 'e', 'i', 'o', 'u', 'é']) { "d'" } else { "de " };
@@ -1456,6 +1495,9 @@ pub fn pays_de(id: Id) -> Option<&'static str> {
     if let Some((f, _)) = crate::ishi::of(id).filter(|(f, _)| *f >= crate::ishi::SEVENTH) {
         return Some(crate::ishi::pays_de(f));
     }
+    if id >= ELEMENTS && est_objet(id) {
+        return Some("terre");
+    }
     objet_de(id).map(|o| o.pays).or_else(|| neuf(id).map(|n| n.pays)).or_else(|| ema(id).and_then(crate::betes::nation).map(|n| n.mot))
 }
 
@@ -1466,7 +1508,7 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, IMMORTELLE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, LABORATOIRE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
         assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, GAZ_NATUREL + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));

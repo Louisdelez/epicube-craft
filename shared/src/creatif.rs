@@ -5,7 +5,7 @@
 use crate::blocks::{self, B};
 use crate::items::{self, Id};
 
-pub const TABS: [&str; 13] = ["Construction", "Blocs colorés", "Nature", "Blocs utiles", "Karakuri", "Outils", "Combat", "Cuisine et remèdes", "Ingrédients", "Recherche", "Ema d'invocation", "Barres sauvegardées", "Objets d'opérateur"];
+pub const TABS: [&str; 15] = ["Construction", "Blocs colorés", "Nature", "Blocs utiles", "Karakuri", "Outils", "Combat", "Cuisine et remèdes", "Ingrédients", "Recherche", "Ema d'invocation", "Barres sauvegardées", "Objets d'opérateur", "Éléments chimiques", "Minéraux"];
 pub const BUILDING: u8 = 0;
 pub const COLORED: u8 = 1;
 pub const NATURAL: u8 = 2;
@@ -23,6 +23,10 @@ pub const OPERATOR: u8 = 12;
 pub const EMA: u8 = 10;
 /// G24 : les neuf barres gardees (C + chiffre), ligne apres ligne (l'onglet hotbar) ; un clic en prend la pile.
 pub const BARS: u8 = 11;
+
+/// Les 118 elements, et tous les mineraux de la Terre.
+pub const ELEMENTS: u8 = 13;
+pub const MINERAUX: u8 = 14;
 
 /// Les objets de l'onglet des operateurs.
 pub fn operator(id: Id) -> bool {
@@ -58,6 +62,9 @@ pub fn tab_of(id: Id) -> u8 {
     use blocks::*;
     if operator(id) {
         return OPERATOR;
+    }
+    if id >= crate::apport::ELEMENTS && crate::apport::est_objet(id) {
+        return if crate::apport::element(id).is_some() { ELEMENTS } else { MINERAUX };
     }
     if crate::ema::kind_of(id).is_some() {
         return EMA;
@@ -102,6 +109,7 @@ pub fn natural(b: B) -> bool {
         || crate::woods::is_stem(b)
         || matches!(shape(b), Shape::Cross | Shape::Flat)
         || matches!(b, STONE | GRASS | DIRT | SAND | GRAVEL | SNOW | ICE | CACTUS | OBSIDIAN | BEDROCK | ABYSS_ROCK | ZENITH_STONE | crate::blocks::AKASUNA | crate::blocks::NENDO)
+        || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 == b)
         || items::name(b as Id).starts_with("Minerai")
 }
 

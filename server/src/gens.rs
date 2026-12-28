@@ -31,6 +31,7 @@ impl Server {
             ap::CAQUELON | ap::TABLE_CAQUELON => self.tremper_son_pain(id, pos),
             ap::DEMI_MEULE => self.racler(id, pos),
             ap::POMPE => self.remplir_a_la_pompe(id, pos),
+            ap::LABORATOIRE => self.au_laboratoire(id, pos),
             _ if self.frotter_au_sel(id, pos) => true,
             _ if self.lien_use(id, pos, b) => true,
             _ => self.croise_use(id, pos, b),

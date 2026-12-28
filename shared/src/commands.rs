@@ -502,7 +502,13 @@ pub fn mob_word(kind: crate::mobs::Espece) -> &'static str {
     MOBS.iter().find(|m| m.1 == kind).map(|m| m.0).or_else(|| crate::betes::fiche(kind).map(|b| b.mot)).unwrap_or("creature")
 }
 
+/// La creature que nomme un mot : une bete du jeu, ou une vraie espece par son nom savant (« passer_domesticus »).
 pub fn mob_from(word: &str) -> Option<crate::mobs::Espece> {
+    mob_du_jeu(word).or_else(|| crate::planete::especes::du_nom(word))
+}
+
+/// Les betes que le jeu nomme lui-meme.
+pub(crate) fn mob_du_jeu(word: &str) -> Option<crate::mobs::Espece> {
     let word = plain(word);
     MOBS.iter().find(|m| m.0 == word).map(|m| m.1).or_else(|| crate::betes::toutes().find(|e| crate::betes::fiche(*e).is_some_and(|b| b.mot == word))).or(match word.as_str() {
         // G17 : les entites techniques gardent aussi leur nom de Minecraft, que les cartes ecrivent partout.

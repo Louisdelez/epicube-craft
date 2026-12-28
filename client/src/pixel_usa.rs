@@ -973,7 +973,8 @@ mod tests {
             }
             v.push((shared::items::name(b), shared::items::icon(b)));
         }
-        v.extend(ap::objets().filter(|id| ap::objet_de(*id).is_none_or(|o| o.pays == "usa")).map(|id| (shared::items::name(id), shared::items::icon(id))));
+        v.extend(ap::objets().filter(|id| *id < ap::ELEMENTS && ap::objet_de(*id).is_none_or(|o| o.pays == "usa")).map(|id| (shared::items::name(id), shared::items::icon(id))));
+        // Les elements et les mineraux ont leur essai (`pixel_cristaux`).
         // L'ema d'une bete se peint comme ceux du Japon, dans l'atlas du jeu.
         v.retain(|x| x.1 >= ap::T_BOIS);
         v.sort_by_key(|x| x.1);

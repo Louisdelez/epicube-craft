@@ -1,5 +1,6 @@
 //! Le caractere et le climat des betes sauvages des USA (lots V10 a V14) : qui fuit, qui charge, qui chasse qui, comment
 //! elle nage, et ou elle fait des petits. Les gestes sont dans `server::mobs::faune`.
+use crate::planete::especes;
 use super::betes::*;
 use crate::gen::Pays;
 use crate::mobs::Espece;
@@ -73,6 +74,10 @@ pub(crate) const CALME: Caractere = Caractere { fuite: 0.0, approche: 0.0, nuit:
 
 /// Le caractere de cette bete.
 pub fn de(e: Espece) -> Caractere {
+    let e = especes::corps(e);
+    if let Some(c) = especes::caractere(e) {
+        return c;
+    }
     let fuit = |fuite| Caractere { fuite, ..CALME };
     match e {
         ANTILOPE => fuit(14.0),
@@ -117,31 +122,37 @@ pub fn de(e: Espece) -> Caractere {
 
 /// Celles que le serveur mene a sa facon : qui nagent, qui volent.
 pub fn nageuse(e: Espece) -> bool {
-    matches!(e, CASTOR | ALLIGATOR | TORTUE_HAPPEUSE | HOMARD | CRABE_BLEU | LOUTRE | OTARIE | LAMANTIN | BALEINE | BALEINE_BLANCHE) || crate::planete::faune::nageuse(e) || crate::suisse::faune::nageuse(e)
+    let e = especes::corps(e);
+    especes::nageuse(e) || matches!(e, CASTOR | ALLIGATOR | TORTUE_HAPPEUSE | HOMARD | CRABE_BLEU | LOUTRE | OTARIE | LAMANTIN | BALEINE | BALEINE_BLANCHE) || crate::planete::faune::nageuse(e) || crate::suisse::faune::nageuse(e)
 }
 
 pub fn volante(e: Espece) -> bool {
-    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || crate::planete::faune::volante(e) || crate::suisse::faune::volante(e) || crate::suisse::betes::legende_ailee(e)
+    let e = especes::corps(e);
+    especes::volante(e) || matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON) || crate::planete::faune::volante(e) || crate::suisse::faune::volante(e) || crate::suisse::betes::legende_ailee(e)
 }
 
 /// Celles qui vont de fleur en fleur, comme le colibri.
 pub fn butineuse(e: Espece) -> bool {
+    let e = especes::corps(e);
     e == COLIBRI || crate::suisse::faune::butineuse(e) || crate::planete::faune::butineuse(e)
 }
 
 /// Une creature de legende (V16 a V19) : sa conduite est dans `server::mobs::legendes`.
 pub fn legende(e: Espece) -> bool {
+    let e = especes::corps(e);
     (JACKALOPE..=MARTEAU_VAPEUR).contains(&e) || crate::suisse::betes::de_legende(e) || e == crate::suisse::betes::SERVANTE
 }
 
 /// Un boss, dont la barre de vie se montre.
 pub fn boss(e: Espece) -> bool {
+    let e = especes::corps(e);
     matches!(e, BALEINE_BLANCHE | MARTEAU_VAPEUR) || crate::suisse::betes::boss(e)
 }
 
 /// Les poissons : ils vont comme le saba ou le sake.
 pub fn poisson(e: Espece) -> bool {
-    matches!(e, SILURE | PERCHE_NOIRE | SAUMON_DES_LACS) || crate::suisse::faune::poisson(e) || crate::planete::faune::poisson(e)
+    let e = especes::corps(e);
+    especes::poisson(e) || matches!(e, SILURE | PERCHE_NOIRE | SAUMON_DES_LACS) || crate::suisse::faune::poisson(e) || crate::planete::faune::poisson(e)
 }
 
 /// Une bete sauvage : elle ne mange que ce que dit sa fiche, et a ses gestes a elle.

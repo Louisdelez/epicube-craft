@@ -9,6 +9,7 @@
 use super::*;
 use shared::blocks::*;
 use shared::mobs as mk;
+use shared::planete::especes::{self, Vie};
 use shared::planete::faune::{self, Naissance};
 use shared::planete::{globe, milieu as m, source};
 
@@ -19,7 +20,7 @@ const PRES: f64 = 36.0;
 const LOIN: f64 = 104.0;
 const PARTIE: f64 = 160.0;
 /// Les betes de chacun : sur la terre, dans l'eau, les poissons, dans l'air.
-const PLAFONDS: [usize; 4] = [16, 6, 14, 5];
+const PLAFONDS: [usize; 4] = [22, 10, 18, 12];
 
 /// Ce qu'est une bete pour les plafonds.
 fn sorte(e: shared::mobs::Espece) -> usize {
@@ -144,10 +145,19 @@ impl Server {
                 let (bx, bz) = (x + (a.cos() * 9.0) as i32, z + (a.sin() * 9.0) as i32);
                 self.world.column_find(bx, bz, |b, _| b != AIR).is_some_and(|y| self.world.get([bx, y, bz]).is_some_and(|(b, _)| b == WATER))
             });
-            faune::betes_du_lieu(milieu, lat, lon, haut, rive)
+            // Une fois sur deux, une des vraies especes d'ici que le jeu n'a pas a son nom.
+            let especes = if self.rng.chance(0.5) && milieu != m::GLACES { especes::naissances(lat, lon, Vie::Sol, false) } else { Default::default() };
+            if especes.is_empty() { faune::betes_du_lieu(milieu, lat, lon, haut, rive) } else { especes.to_vec() }
         } else {
+            let especes = if self.rng.chance(0.6) { especes::naissances(lat, lon, if sorte == 1 { Vie::Eau } else { Vie::Poisson }, haut <= 0) } else { Default::default() };
             let (nageuses, poissons) = faune::eaux_de(milieu, lat, lon, haut <= 0);
-            if sorte == 1 { nageuses } else { poissons }
+            if !especes.is_empty() {
+                especes.to_vec()
+            } else if sorte == 1 {
+                nageuses
+            } else {
+                poissons
+            }
         };
         let Some((e, _, min, max)) = self.tire(&liste) else { return 0 };
         let n = (min + self.rng.range(0, (max - min + 1) as i32) as u32).min(reste.max(min as usize) as u32);
@@ -237,7 +247,15 @@ impl Server {
         }
         let jour = self.jour_en(joueur);
         let mut nees = 0;
-        for (e, part, groupe, monte) in faune::volantes_de(milieu, lat, lon, jour) {
+        let mut volantes = faune::volantes_de(milieu, lat, lon, jour);
+        // Et une des vraies especes d'ici.
+        let mer = shared::planete::contrees::CONTREES[(milieu as usize).min(m::MILIEUX - 1)].mer;
+        if self.rng.chance(0.3) {
+            if let Some(n) = self.tire(&especes::naissances(lat, lon, if jour { Vie::Jour } else { Vie::Nuit }, mer)) {
+                volantes.push((n.0, 1.0, n.3 as i32, faune::vol(n.0)));
+            }
+        }
+        for (e, part, groupe, monte) in volantes {
             if !self.rng.chance(part) {
                 continue;
             }

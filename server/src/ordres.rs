@@ -771,7 +771,10 @@ impl Server {
             self.ent_write_pub(Ent::Mob(mob), &v)?;
         }
         Ok(match shared::betes::fiche(kind) {
-            Some(f) => format!("{}{} apparaît", f.nom[..1].to_uppercase(), &f.nom[1..]),
+            Some(f) => {
+                let mut c = f.nom.chars();
+                format!("{}{} apparaît", c.next().map(|p| p.to_uppercase().to_string()).unwrap_or_default(), c.as_str())
+            }
             None => format!("Un(e) {} apparaît", cmd::mob_word(kind)),
         })
     }

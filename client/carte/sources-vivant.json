@@ -1,0 +1,20 @@
+[
+  {
+    "nom": "GBIF, référentiel des espèces et observations",
+    "version": "décembre 2026",
+    "licence": "CC BY 4.0 (référentiel) ; CC0 1.0 et CC BY 4.0 seulement (observations)",
+    "credit": "GBIF Secretariat, GBIF Backbone Taxonomy, https://doi.org/10.15468/39omei. GBIF.org, https://www.gbif.org. Merci à tous ceux qui publient leurs observations.\nLe jeu n'en garde que des listes d'espèces par écorégion et par carré de mer, regroupées et adaptées."
+  },
+  {
+    "nom": "Wikidata, noms des espèces, minéraux et leurs lieux",
+    "version": "décembre 2026",
+    "licence": "CC0 1.0",
+    "credit": "Wikidata contributors, https://www.wikidata.org."
+  },
+  {
+    "nom": "PubChem, tableau périodique des éléments",
+    "version": "décembre 2026",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "National Center for Biotechnology Information, PubChem Periodic Table of Elements, https://pubchem.ncbi.nlm.nih.gov/periodic-table/."
+  }
+]

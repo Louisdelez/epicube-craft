@@ -1663,6 +1663,10 @@ impl App {
             if let Some(e) = shared::planete::ecoregions::fiche(shared::planete::ecoregions::en(lat, lon)) {
                 left.push(format!("Écorégion : {} - {}", e.nom, shared::planete::ecoregions::BIOMES[e.biome.min(14) as usize].to_lowercase()));
             }
+            if let Some(v) = self.vise_vrai {
+                let (nom, quoi) = v.dire();
+                left.push(format!("Regardé : {nom} ({quoi})"));
+            }
             // Le gisement connu le plus proche, et vers ou marcher pour y etre.
             if let Some((d, g)) = shared::planete::gisements::proche(lat, lon) {
                 let (a, b) = (globe::direction_latlon(lat, lon), globe::direction_latlon(g.lat, g.lon));
@@ -2175,6 +2179,17 @@ impl App {
                 y += step;
             }
             ui.rect(cx - 0.5 * s, cy - 0.5 * s, s, s, [1.0, 1.0, 1.0, 0.35]);
+        }
+        // La longue-vue en main, sur la Terre : le vrai nom de ce que l'on regarde.
+        let tient = self.inv.get(self.sel).copied().flatten().is_some_and(|st| st.id == shared::items::TOMEGANE);
+        if let Some(v) = self.vise_vrai.filter(|_| tient && !bare && grabbed) {
+            let (nom, quoi) = v.dire();
+            let y = h / 2.0 + 16.0 * s;
+            let l = Ui::text_width(&nom, s).max(Ui::text_width(&quoi, s)) + 8.0 * s;
+            ui.rect(((w - l) / 2.0).floor(), y, l, 23.0 * s, [0.0, 0.0, 0.0, 0.55]);
+            for (k, (t, c)) in [(nom, [1.0, 0.86, 0.36, 1.0]), (quoi, WHITE)].into_iter().enumerate() {
+                ui.text(((w - Ui::text_width(&t, s)) / 2.0).floor(), y + (3.0 + 10.0 * k as f32) * s, s, &t, c);
+            }
         }
         // Les extensions : boussole, mini-carte, images par seconde, equipement, et celles du joueur.
         self.draw_extensions(ui, s, !bare);

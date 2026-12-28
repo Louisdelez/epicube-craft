@@ -117,6 +117,11 @@ pub fn boites(b: B, haut: bool, etat: u8) -> Option<Vec<([f32; 6], Mat)>> {
         // Le jardin de poche : un plateau, la mousse, l'edelweiss, et l'arete de sa cloche de verre.
         JARDIN_POCHE => v.extend([([3.0, 0.0, 3.0, 13.0, 2.0, 13.0], NOYER), ([4.0, 2.0, 4.0, 12.0, 3.5, 12.0], Bloc(blocks::HAIGOKE)), ([9.0, 3.5, 5.0, 11.0, 5.0, 7.0], GNEISS), ([4.0, 3.5, 8.0, 12.0, 10.0, 8.0], Soi(0)), ([8.0, 3.5, 4.0, 8.0, 10.0, 12.0], Soi(0)), ([3.5, 2.0, 3.5, 4.0, 12.0, 4.0], LAITON), ([12.0, 2.0, 3.5, 12.5, 12.0, 4.0], LAITON), ([3.5, 2.0, 12.0, 4.0, 12.0, 12.5], LAITON), ([12.0, 2.0, 12.0, 12.5, 12.0, 12.5], LAITON), ([3.5, 12.0, 3.5, 12.5, 12.6, 12.5], Soi(1)), ([7.0, 12.6, 7.0, 9.0, 14.0, 9.0], LAITON)]),
         // Le planetaire : trois globes, un par pays, autour d'un soleil de laiton.
+        // Le laboratoire : une paillasse de carreaux, un ballon sur son feu, un tube, des fioles.
+        LABORATOIRE => {
+            pieds(&mut v, [1.0, 2.0, 15.0, 14.0], 8.0, 1.5, FER);
+            v.extend([([0.0, 8.0, 1.0, 16.0, 9.5, 15.0], CATELLE), ([2.0, 9.5, 5.0, 5.0, 11.0, 8.0], FONTE), ([1.5, 11.0, 4.5, 5.5, 14.5, 8.5], Soi(0)), ([3.0, 14.5, 6.0, 4.0, 16.0, 7.0], Soi(1)), ([4.0, 15.0, 6.2, 10.0, 15.6, 6.8], CUIVRE), ([9.0, 9.5, 5.0, 11.0, 15.6, 8.0], Soi(1)), ([12.5, 9.5, 4.0, 14.5, 12.5, 6.0], Soi(2)), ([12.5, 9.5, 8.0, 14.5, 13.5, 10.0], Soi(0)), ([6.5, 9.5, 11.0, 9.5, 10.2, 14.0], FER)]);
+        }
         PLANETAIRE => v.extend([([3.0, 0.0, 3.0, 13.0, 2.0, 13.0], NOYER), ([2.0, 2.0, 2.0, 14.0, 3.0, 14.0], Soi(0)), ([7.5, 3.0, 7.5, 8.5, 9.0, 8.5], LAITON), ([6.0, 9.0, 6.0, 10.0, 13.0, 10.0], Soi(1)), ([1.0, 7.0, 7.6, 15.0, 7.6, 8.4], LAITON), ([7.6, 5.0, 1.0, 8.4, 5.6, 8.0], LAITON), ([0.0, 7.6, 6.5, 3.0, 10.6, 9.5], Laine(14)), ([13.0, 7.6, 6.5, 16.0, 10.6, 9.5], Bloc(BLOC_TURQUOISE)), ([6.5, 5.6, 0.0, 9.5, 8.6, 3.0], CATELLE)]),
         // Le poste des trois mondes : un guichet, neuf cases, un cor de laiton pendu.
         POSTE_MONDES => v.extend([([0.0, 0.0, 1.0, 16.0, 9.0, 15.0], NOYER), ([0.0, 9.0, 1.0, 16.0, 10.0, 16.0], CUIVRE), ([0.0, 10.0, 1.0, 16.0, 16.0, 8.0], Bois(w::ERABLE)), ([1.0, 10.5, 8.0, 15.0, 15.5, 8.4], Soi(0)), ([4.0, 1.0, 15.0, 12.0, 8.0, 15.4], Soi(1)), ([12.0, 10.0, 11.0, 14.0, 11.5, 14.0], LAITON)]),

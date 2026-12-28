@@ -2,6 +2,7 @@
 pub mod accounts;
 mod lieu;
 mod gens;
+mod mineraux;
 mod cordee;
 mod correspondances;
 mod horlogerie;
@@ -5069,6 +5070,7 @@ impl Server {
             if b == shared::haniwa::HANIWA {
                 won = shared::haniwa::drops(art, self.dig_tool, self.dig_ench.level(shared::ench::SILK_TOUCH) > 0);
             }
+            self.mineraux_de(pos, b, m, &mut won);
             loot.extend(won);
             loot.extend(self.herbe_suisse(pos, b));
         }

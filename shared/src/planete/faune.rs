@@ -400,6 +400,10 @@ fn marines(lat: f64, lon: f64, sorte: Sorte) -> impl Iterator<Item = &'static Li
 
 /// Cette bete vit-elle a cet endroit, sur terre, dans l'eau ou dans l'air ?
 pub fn vit_ici(e: Espece, lat: f64, lon: f64) -> bool {
+    if let Some(s) = super::especes::de(e) {
+        let a = super::vivant::atlas();
+        return [super::vivant::lieu(lat, lon), super::vivant::carre(lat, lon)].into_iter().any(|l| a.du_lieu(l).iter().any(|x| x.1.contains(&s.rang)));
+    }
     observees(lat, lon).any(|x| x.0.e == e)
         || [Sorte::Mer, Sorte::PoissonMer, Sorte::OiseauMer].into_iter().any(|s| marines(lat, lon, s).any(|l| l.e == e))
         || (0..m::MILIEUX as u8).any(|k| fermes(k, lat, lon).iter().any(|n| n.0 == e))
@@ -478,8 +482,10 @@ pub fn eaux_de(_milieu: Milieu, lat: f64, lon: f64, mer: bool) -> (Vec<Naissance
 }
 
 /// A quelle hauteur elle vole d'ordinaire, en blocs au-dessus du sol.
-fn vol(e: Espece) -> f64 {
+pub fn vol(e: Espece) -> f64 {
+    let e = super::especes::corps(e);
     match e {
+        e if e >= super::especes::DEBUT => super::especes::vol(e),
         CONDOR_DES_ANDES | VAUTOUR | us::CONDOR => 34.0,
         us::PYGARGUE | ALBATROS => 18.0,
         us::COLIBRI | us::MONARQUE | us::LUCIOLE | MORPHO => 2.0,
@@ -510,7 +516,7 @@ pub fn en_l_air(e: Espece) -> bool {
 
 /// Les geantes de la mer : dix blocs d'eau sous elles et autour.
 pub fn geante(e: Espece) -> bool {
-    matches!(e, us::BALEINE | BALEINE_BLEUE | CACHALOT | REQUIN_BALEINE | ORQUE)
+    matches!(super::especes::corps(e), us::BALEINE | BALEINE_BLEUE | CACHALOT | REQUIN_BALEINE | ORQUE)
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@
 use winit::keyboard::KeyCode;
 
 /// Nombre d'actions.
-pub const COUNT: usize = 37;
+pub const COUNT: usize = 38;
 
 /// Les actions, dans l'ordre de la page des controles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -31,6 +31,8 @@ pub enum Act {
     Camera,
     SwapHands,
     Emaki,
+    /// L'encyclopedie de la Terre : elements, mineraux, especes.
+    Encyclopedie,
     HideHud,
     Screenshot,
     Fullscreen,
@@ -72,6 +74,7 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("vue", "Changer de vue", KeyCode::F5),
     ("mains", "Échanger les mains", KeyCode::KeyF),
     ("exploits", "Emaki des exploits", KeyCode::KeyL),
+    ("encyclopedie", "Encyclopédie", KeyCode::KeyJ),
     ("interface", "Masquer l'interface", KeyCode::F1),
     ("capture", "Capture d'écran", KeyCode::F2),
     ("plein_ecran", "Plein écran", KeyCode::F11),

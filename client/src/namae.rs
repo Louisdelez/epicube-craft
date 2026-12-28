@@ -1170,6 +1170,15 @@ const WHOLE: &[(&str, &str, &str)] = &[
     ("ail sauvage", "Wild Garlic", "行者大蒜"),
     ("immortelle", "Everlasting Daisy", "麦藁菊"),
     // Les richesses du sous-sol de la vraie Terre.
+    ("roche à cristaux blancs", "White Crystal Rock", "白い結晶の岩"),
+    ("roche à cristaux jaunes", "Yellow Crystal Rock", "黄色い結晶の岩"),
+    ("roche à cristaux rouges", "Red Crystal Rock", "赤い結晶の岩"),
+    ("roche à cristaux verts", "Green Crystal Rock", "緑の結晶の岩"),
+    ("roche à cristaux bleus", "Blue Crystal Rock", "青い結晶の岩"),
+    ("roche à cristaux violets", "Purple Crystal Rock", "紫の結晶の岩"),
+    ("roche à cristaux sombres", "Dark Crystal Rock", "黒い結晶の岩"),
+    ("roche à cristaux métalliques", "Metallic Crystal Rock", "金属結晶の岩"),
+    ("laboratoire", "Laboratory", "化学実験台"),
     ("minerai d'argent", "Silver Ore", "銀鉱石"),
     ("minerai d'étain", "Tin Ore", "錫鉱石"),
     ("minerai de plomb", "Lead Ore", "鉛鉱石"),
@@ -2230,6 +2239,9 @@ fn known() -> &'static HashSet<String> {
         use shared::items;
         let mut set = HashSet::new();
         for id in shared::commands::all_items() {
+            if id >= shared::apport::ELEMENTS && shared::apport::est_objet(id) {
+                continue;
+            }
             let modded = shared::mods::with_item(id, |_| ()).is_some() || (shared::blocks::is_block_item(id) && shared::mods::with(id as shared::blocks::B, |_| ()).is_some());
             if !modded {
                 set.insert(items::name(id));
@@ -2274,6 +2286,24 @@ pub fn ajouts(lang: u8, noms: HashMap<String, String>) {
     CACHE.with(|c| c.borrow_mut().iter_mut().for_each(|m| m.clear()));
 }
 
+/// « Élément : fer (Fe) », « Minéral : malachite » : leur nom dans la langue `lang`.
+fn tableau(s: &str, lang: u8) -> Option<String> {
+    use shared::planete::{elements, mineraux};
+    let l = (lang as usize).min(2);
+    if let Some(e) = s.strip_prefix("Élément : ") {
+        let e = elements::tous().iter().find(|x| e.strip_prefix(x.noms[0]).is_some_and(|r| r.starts_with(" (")))?;
+        return Some(if l == 2 { format!("元素：{}（{}）", e.noms[2], e.symbole) } else { format!("Element: {} ({})", e.noms[1], e.symbole) });
+    }
+    static T: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    let m = s.strip_prefix("Minéral : ")?;
+    let m = &mineraux::tous()[*T.get_or_init(|| mineraux::tous().iter().enumerate().map(|(k, m)| (m.noms[0], k)).collect()).get(m)?];
+    Some(match l {
+        2 if !m.noms[2].is_empty() => format!("鉱物：{}", m.noms[2]),
+        2 => format!("鉱物：{}", cap(m.noms[1])),
+        _ => format!("Mineral: {}", cap(m.noms[1])),
+    })
+}
+
 /// Un nom du jeu dans la langue `lang` (1 : anglais, 2 : japonais) ; rien si ce n'est pas un nom du jeu.
 pub fn name(s: &str, lang: u8) -> Option<String> {
     if lang == 0 || s.is_empty() {
@@ -2281,6 +2311,10 @@ pub fn name(s: &str, lang: u8) -> Option<String> {
     }
     if let Some(t) = AJOUTS.with(|a| a.borrow()[(lang as usize).min(2) - 1].get(s).cloned()) {
         return Some(t);
+    }
+    // Les elements et les mineraux portent leurs noms dans leurs tables.
+    if let Some(n) = tableau(s, lang) {
+        return Some(n);
     }
     // Un texte qui porte des chiffres change sans cesse (lignes de F3, compteurs) : on ne le garde pas.
     let keep = !s.bytes().any(|b| b.is_ascii_digit());
