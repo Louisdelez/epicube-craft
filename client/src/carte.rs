@@ -1,11 +1,13 @@
 //! La carte du monde (lot J4 de `docs/plan-terre/07-jeu-et-service.md`) : la Terre a plat, pour choisir ou naitre ou se
 //! teleporter (`/carte`). L'image est tiree de la recette (`outils/planete-recette`, `carte-du-monde`). La molette
 //! rapproche, on glisse pour se deplacer, un clic pointe un lieu. Un bouton passe de la carte au globe (`vue_globe`).
+use crate::carte_ciel::{self, Voile};
 use crate::encyclopedie::{Encyclopedie, Montre};
 use crate::menu::{GREY, W, WHITE};
 use crate::ui::Ui;
 use crate::vue_globe::{self, Globe};
 use crate::{Input, Screen, Shell};
+use shared::planete::astres::Ciel;
 use shared::planete::gisements::{self, Gisement};
 use shared::planete::{mineraux, vivant};
 use shared::proto::ClientMsg;
@@ -74,6 +76,8 @@ pub struct Carte {
     couche: usize,
     points: Vec<(&'static Gisement, [f32; 3])>,
     vise: Option<&'static Gisement>,
+    /// Le climat, les courants et l'heure (`carte_ciel`).
+    voile: Voile,
     /// Ce que l'encyclopedie demande de montrer, et le point sous la souris.
     montre: Option<Montre>,
     /// Les morceaux de la carte ou vit l'espece montree : ligne, premiere et derniere colonne de `vivant::grille`.
@@ -104,7 +108,7 @@ impl Carte {
             }
         };
         let globe = EN_GLOBE.load(std::sync::atomic::Ordering::Relaxed).then(|| Globe::ouvrir(ici));
-        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), rails: Vec::new(), couche: 0, points: Vec::new(), vise: None, montre: None, aires: Vec::new(), sur: None, lecture: false, attente: None, refuse: false }
+        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), rails: Vec::new(), couche: 0, points: Vec::new(), vise: None, voile: Voile::new(), montre: None, aires: Vec::new(), sur: None, lecture: false, attente: None, refuse: false }
     }
 
     pub fn attend(&self) -> bool {
@@ -130,8 +134,17 @@ impl Carte {
         EN_GLOBE.store(self.globe.is_some(), std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// Montre la couche suivante du climat, a la place du sous-sol.
+    fn aerer(&mut self) {
+        self.voile.suivant();
+        (self.couche, self.vise) = (0, None);
+        self.points.clear();
+        self.montrer(None);
+    }
+
     /// Montre la liste suivante du sous-sol.
     fn creuser(&mut self) {
+        self.voile.couche = 0;
         self.couche = (self.couche + 1) % SOUS_SOL.len();
         let liste = SOUS_SOL[self.couche].1;
         self.points = gisements::tous().iter().filter_map(|g| g.matieres().iter().find_map(|m| liste.iter().position(|x| x == m)).map(|k| (g, teinte(k)))).collect();
@@ -283,6 +296,7 @@ impl Carte {
 
 pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f32), haut: f32) {
     let s = wd.s;
+    let ciel = sh.game.as_ref().map_or(Ciel::new(0, 0.25), |g| g.ciel_terre());
     let Some(c) = sh.carte.as_mut() else {
         sh.screen = Screen::Game;
         return;
@@ -290,7 +304,7 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
     let bh = 20.0 * s;
     let bas = h - bh - 8.0 * s;
     if c.globe.is_some() {
-        le_globe(c, wd, (w, h), bas);
+        le_globe(c, wd, (w, h), bas, &ciel);
     } else {
         // Le cadre, deux fois plus large que haut, au-dessus d'une ligne et des boutons.
         let mw = (w - 16.0 * s).min((bas - 18.0 * s - haut) * 2.0).floor();
@@ -325,6 +339,22 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
         wd.ui.rect(mx, my, mw, mh, [0.09, 0.22, 0.42, 1.0]);
         // L'image prend toute la largeur de la page, et la moitie de sa hauteur.
         wd.ui.photo(mx, my, mw, mh, [x0, y0 * 0.5, x1, y1 * 0.5]);
+        let (vue, metre) = (c.vue, mw * c.vue.2 / 40_030_000.0);
+        c.voile.peindre(
+            wd,
+            [mx, my, mx + mw, my + mh],
+            &ciel,
+            metre,
+            |px, py| {
+                let (x, y) = (vue.0 + ((px - mx) / mw - 0.5) / vue.2, vue.1 + ((py - my) / mh - 0.5) / vue.2);
+                Some([(90.0 - y as f64 * 180.0).clamp(-90.0, 90.0), (x as f64 * 360.0 - 180.0).clamp(-180.0, 180.0)])
+            },
+            |l| {
+                let (x, y) = place(l);
+                Some((mx + (x - x0) / (x1 - x0) * mw, my + (y - y0) / (y1 - y0) * mh))
+            },
+        );
+        c.voile.legende(wd, mx + 2.0 * s, my + mh - 2.0 * s);
         if let Some(p) = crate::frontieres::pays() {
             let ecran = |p: [f64; 2]| {
                 let (x, y) = place([p[1], p[0]]);
@@ -380,26 +410,29 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
         }
         let ligne = match (c.choix, dessus) {
             _ if c.refuse => MER.into(),
-            (_, true) => crate::frontieres::ecrit(c.lieu(u, v)) + &c.dessous(),
-            (Some(l), _) => crate::frontieres::ecrit(l),
+            (_, true) => crate::frontieres::ecrit(c.lieu(u, v)) + &c.dessous() + &c.voile.dire(c.lieu(u, v), &ciel),
+            (Some(l), _) => crate::frontieres::ecrit(l) + &c.voile.dire(l, &ciel),
             _ => "Cliquez sur la carte ; molette : zoom, glisser : se déplacer".into(),
         };
         wd.ui.text(((w - Ui::text_width(&ligne, s)) / 2.0).floor(), my + mh + 6.0 * s, s, &ligne, if c.choix.is_some() { WHITE } else { GREY });
     }
     let ecart = 4.0 * s;
-    let bw = ((w - 16.0 * s - 5.0 * ecart) / 6.0).min(118.0 * s).floor();
-    let x = ((w - 6.0 * bw - 5.0 * ecart) / 2.0).floor();
+    let bw = ((w - 16.0 * s - 6.0 * ecart) / 7.0).min(112.0 * s).floor();
+    let x = ((w - 7.0 * bw - 6.0 * ecart) / 2.0).floor();
     let voyage = !c.lecture;
-    let aller = voyage && wd.button(x, bas, bw, bh, if c.choix.is_some() { "Aller ici" } else { "Choisissez un lieu" });
+    let aller = voyage && wd.button(x, bas, bw, bh, if c.choix.is_some() { "Aller ici" } else { "Choisir un lieu" });
     let hasard = voyage && wd.button(x + bw + ecart, bas, bw, bh, "Au hasard");
     let retour = wd.button(x + 2.0 * (bw + ecart), bas, bw, bh, if voyage { "Rester ici" } else { "Retour" });
     // Ce que l'on trouve au lieu choisi, ou ici.
-    let livre = wd.button(x + 5.0 * (bw + ecart), bas, bw, bh, if c.choix.is_some() { "Ce qui est là" } else { "Encyclopédie" });
+    let livre = wd.button(x + 6.0 * (bw + ecart), bas, bw, bh, if c.choix.is_some() { "Ce qui est là" } else { "Encyclopédie" });
     if wd.button(x + 3.0 * (bw + ecart), bas, bw, bh, if c.globe.is_some() { "Carte à plat" } else { "Globe" }) {
         c.changer();
     }
     if wd.button(x + 4.0 * (bw + ecart), bas, bw, bh, SOUS_SOL[c.couche].0) {
         c.creuser();
+    }
+    if wd.button(x + 5.0 * (bw + ecart), bas, bw, bh, carte_ciel::COUCHES[c.voile.couche]) {
+        c.aerer();
     }
     let lieu = if aller { c.choix } else { None };
     if lieu.is_some() || hasard {
@@ -464,17 +497,19 @@ pub(crate) fn loin(m: f64) -> String {
 }
 
 /// Par-dessus le globe, que le jeu dessine : les deux lieux marques et une ligne.
-fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
+fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32, ciel: &Ciel) {
     let s = wd.s;
     c.bord = bas - 14.0 * s;
     let (Some(g), Some(cam)) = (&c.globe, c.vue_du_globe) else { return };
     let e = |p: (f64, f64)| (p.0 as f32 * w, p.1 as f32 * h);
+    let metre = h / (0.73 * g.distance() as f32);
+    c.voile.peindre(wd, [0.0, 26.0 * s, w, c.bord], ciel, metre, |x, y| g.lieu(((x / w) as f64, (y / h) as f64)), |l| cam.a_l_ecran(vue_globe::point(l, 0.0)).map(e));
+    c.voile.legende(wd, 2.0 * s, c.bord - 2.0 * s);
     let voies: Vec<_> = c.rails.iter().map(|q| q.map(e)).collect();
     crate::frontieres::tracer_rails(wd.ui, &voies, [0.0, 0.0, w, c.bord], (s * 0.5).max(1.0));
     let segments: Vec<_> = c.frontieres.iter().map(|q| q.map(e)).collect();
     crate::frontieres::tracer(wd.ui, &segments, [0.0, 0.0, w, c.bord], (s * 0.5).max(1.0));
     if c.couche > 0 {
-        let metre = h / (0.73 * g.distance() as f32);
         let bord = c.bord;
         c.semer(wd, [0.0, 0.0, w, bord], metre, |x| cam.a_l_ecran(vue_globe::point([x.lat, x.lon], 0.0)).map(e));
         legende(wd, c.couche, 2.0 * s, bord - 2.0 * s);
@@ -507,7 +542,7 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
     let lieu = if wd.mouse.1 < c.bord { g.lieu(uv) } else { None }.or(c.choix);
     let ligne = match lieu {
         _ if c.refuse => MER.into(),
-        Some(l) => format!("{}{}  -  vu de {}", crate::frontieres::ecrit(l), c.dessous(), loin(g.distance())),
+        Some(l) => format!("{}{}{}  -  vu de {}", crate::frontieres::ecrit(l), c.dessous(), c.voile.dire(l, ciel), loin(g.distance())),
         None => "Glisser : tourner la Terre ; molette : zoom ; clic droit : pencher ; clic : choisir".into(),
     };
     wd.ui.rect(0.0, bas - 14.0 * s, w, h - bas + 14.0 * s, [0.0, 0.0, 0.02, 0.55]);
@@ -524,6 +559,7 @@ const SOURCES_DES_RICHESSES: &str = include_str!("../carte/sources-richesses.jso
 const SOURCES_DES_LIEUX: &str = include_str!("../carte/sources-lieux.json");
 const SOURCES_DES_RAILS: &str = include_str!("../carte/sources-rails.json");
 const SOURCES_DU_VIVANT: &str = include_str!("../carte/sources-vivant.json");
+const SOURCES_DE_L_AIR: &str = include_str!("../carte/sources-air.json");
 
 struct Source {
     nom: String,
@@ -533,7 +569,7 @@ struct Source {
 }
 
 fn sources() -> Vec<Source> {
-    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES, SOURCES_DES_LIEUX, SOURCES_DES_RAILS, SOURCES_DU_VIVANT].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
+    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES, SOURCES_DES_LIEUX, SOURCES_DES_RAILS, SOURCES_DU_VIVANT, SOURCES_DE_L_AIR].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
     let mot = |s: &serde_json::Value, k: &str| s[k].as_str().unwrap_or_default().to_string();
     v.iter().map(|s| Source { nom: mot(s, "nom"), version: mot(s, "version"), licence: mot(s, "licence"), credit: mot(s, "credit") }).collect()
 }
@@ -594,7 +630,7 @@ mod tests {
         let mots = |t: &str| t.split_whitespace().map(str::to_string).collect::<Vec<_>>();
         let l = lignes(2.0, 700.0);
         let ecran = mots(&l.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join(" ")).join(" ");
-        assert!(sources().len() >= 16);
+        assert!(sources().len() >= 22);
         for d in sources() {
             assert!(ecran.contains(&mots(&d.credit).join(" ")), "{}", d.nom);
             assert!(ecran.contains(&format!("{} ({})", d.nom, d.version)));

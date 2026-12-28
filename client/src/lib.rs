@@ -50,6 +50,7 @@ mod audio;
 mod browser;
 mod demarrage;
 mod carte;
+mod carte_ciel;
 mod encyclopedie;
 mod vue_globe;
 mod frontieres;
@@ -5681,7 +5682,7 @@ impl App {
         audio::ambience("jour", if surface && !night { sky * 0.7 } else { 0.0 });
         audio::ambience("nuit", if surface && night { sky * 0.6 } else { 0.0 });
         audio::ambience("grotte", if shared::terre::jour(self.dim) && !under { (1.0 - sky * 1.6).max(0.0) * 0.7 } else { 0.0 });
-        audio::ambience("vent", if self.dim == shared::terre::TAKAMA { 0.7 } else if surface { high * sky * 0.8 } else { 0.0 });
+        audio::ambience("vent", if self.dim == shared::terre::TAKAMA { 0.7 } else if let Some(a) = self.tempete.air.filter(|_| !under) { ((a.force() - 4.0) / 16.0).clamp(0.0, 1.0) * sky } else if surface { high * sky * 0.8 } else { 0.0 });
         audio::ambience("yomi", if self.dim == shared::terre::YOMI { 0.8 } else { 0.0 });
         audio::ambience("sous_eau", if under { 0.8 } else { 0.0 });
         audio::ambience("feu", if under { 0.0 } else { self.near[0] });
@@ -7425,7 +7426,16 @@ impl App {
                 let n = cells.iter().filter(|f| f.length_squared() > 0.0).count().max(1) as f64;
                 let flow = (cells[0] + cells[1]) / n;
                 let push = if in_lava { if self.dim == shared::terre::YOMI { 0.007 } else { 0.0023333 } } else { 0.014 };
-                (flow * push / (1.0 - friction as f64) * 20.0).as_vec3()
+                let mut derive = (flow * push / (1.0 - friction as f64) * 20.0).as_vec3();
+                // La mer emporte le nageur a la vitesse de son vrai courant.
+                if self.dim == shared::terre::GLOBE && !in_lava && !self.on_ground {
+                    let p = self.abs(self.pos);
+                    if p[1] <= 1.0 {
+                        let c = shared::planete::courants::poussee(p[0], p[1], p[2], &self.ciel_terre());
+                        derive += Vec3::new(c[0] as f32, 0.0, c[1] as f32);
+                    }
+                }
+                derive
             } else {
                 Vec3::ZERO
             };

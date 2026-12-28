@@ -1,0 +1,38 @@
+[
+  {
+    "nom": "ERA5, réanalyse du climat, moyennes de 1990 à 2019",
+    "version": "WeatherBench 2, 1,5 degré",
+    "licence": "Licence to Use Copernicus Products",
+    "credit": "Contains modified Copernicus Climate Change Service information 2020. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.\nHersbach, H. et al. (2020), The ERA5 global reanalysis, https://doi.org/10.1002/qj.3803.\nRasp, S. et al. (2024), WeatherBench 2, https://doi.org/10.1029/2023MS004019. Moyennes par mois, regroupées et adaptées."
+  },
+  {
+    "nom": "Global Drifter Program, courants de surface des océans",
+    "version": "climatologie mensuelle, 0,25 degré",
+    "licence": "CC BY 4.0",
+    "credit": "Laurindo, L., Mariano, A., Lumpkin, R. (2017), An improved near-surface velocity climatology for the global ocean from drifter observations, Deep-Sea Research I, https://doi.org/10.1016/j.dsr.2017.04.009. NOAA AOML. Données simplifiées, prolongées près des côtes."
+  },
+  {
+    "nom": "IBTrACS, trajectoires des cyclones depuis 1980",
+    "version": "v04r01",
+    "licence": "domaine public (NOAA)",
+    "credit": "Knapp, K. R. et al., International Best Track Archive for Climate Stewardship (IBTrACS) Project, Version 4r01, NOAA National Centers for Environmental Information, https://doi.org/10.25921/82ty-9e16."
+  },
+  {
+    "nom": "IANA, base des fuseaux horaires",
+    "version": "2026f",
+    "licence": "domaine public",
+    "credit": "IANA Time Zone Database, https://www.iana.org/time-zones."
+  },
+  {
+    "nom": "GeoNames, villes et leurs fuseaux",
+    "version": "décembre 2026",
+    "licence": "CC BY 4.0",
+    "credit": "GeoNames, https://www.geonames.org. Seuls la place et le fuseau des villes ont servi."
+  },
+  {
+    "nom": "Limites officielles des fuseaux des Etats-Unis",
+    "version": "2026",
+    "licence": "domaine public (gouvernement des Etats-Unis)",
+    "credit": "U.S. Department of Transportation, Bureau of Transportation Statistics, National Transportation Atlas Database, Time Zones."
+  }
+]

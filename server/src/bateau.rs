@@ -58,6 +58,8 @@ pub(crate) struct Ride {
     pub damage: f64,
     /// Ticks passes sous l'eau.
     under: u32,
+    /// Le courant de la mer sous elle, en blocs par seconde : rien quand elle est vide, comme a l'amarre.
+    pub mer: [f64; 2],
     /// Hauteur de chute, et dernier deplacement vertical (en blocs par tick).
     fall: f64,
     last_dy: f64,
@@ -225,6 +227,8 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     let mut d = *vel * DT;
     if st != Status::InAir && st != Status::OnLand {
         d += current(world, *pos);
+        // Freinee de neuf dixiemes a chaque tick, elle finit a la vitesse de la mer.
+        d += Vec3::new(r.mer[0], 0.0, r.mer[1]) * (DT / 9.0);
     }
     if old == Status::InAir && st != Status::InAir && st != Status::OnLand {
         // Tombee dans l'eau : elle se pose a la surface.

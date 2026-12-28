@@ -138,6 +138,8 @@ impl Server {
         }
         c.inv_dirty = true;
         let potion = pot::of(&st).unwrap_or(pot::WATER);
+        // Boire rafraichit (la chaleur de la Terre, voir `air`).
+        c.peau.chaud = 0.0;
         for e in pot::effects(potion) {
             self.give_effect(id, e);
         }

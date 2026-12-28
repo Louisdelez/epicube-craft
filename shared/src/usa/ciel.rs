@@ -80,6 +80,13 @@ const FENETRE: f64 = 2400.0;
 const PAS: f64 = 0.14;
 /// Les tornades a `r` blocs d'un point, a cette heure, sous un orage.
 pub fn tornades(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<Tornade> {
+    let mut out = semees(seed, x, z, r, jour, heure);
+    out.retain(|t| plaine(super::colonne(seed, t.x as i32, t.z as i32).1));
+    out
+}
+
+/// De meme, sans regarder le pays.
+pub fn semees(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<Tornade> {
     let mut out = Vec::new();
     let ticks = heure.rem_euclid(1.0) * 24_000.0;
     let fenetre = (ticks / FENETRE) as i32;
@@ -100,7 +107,7 @@ pub fn tornades(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Ve
             // Elles filent vers l'est, en zigzaguant.
             let derive = noise2(t / 420.0, 0.5, g) as f64 * 26.0;
             let tor = Tornade { x: x0 + t * PAS, z: z0 + derive - t * PAS * 0.3, force: creneau(t, 60.0, FENETRE - 60.0, 260.0) as f64, grain: g };
-            if tor.force > 0.0 && (tor.x - x).hypot(tor.z - z) <= r && plaine(super::colonne(seed, tor.x as i32, tor.z as i32).1) {
+            if tor.force > 0.0 && (tor.x - x).hypot(tor.z - z) <= r {
                 out.push(tor);
             }
         }

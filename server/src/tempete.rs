@@ -15,6 +15,9 @@ impl Server {
         if shared::terre::sol(self.dim).is_none() {
             return ciel::Temps::default();
         }
+        if shared::terre::globe(self.dim) {
+            return if self.dim == shared::terre::GLOBE { self.tempete_terre(Vec3::new(x as f64 + 0.5, y as f64, z as f64 + 0.5)) } else { ciel::Temps::default() };
+        }
         let p = shared::gen::pays_at(self.world.graine(), x, z);
         ciel::temps(self.dim, p, self.sky_kind(x, y, z) == meteo::Precip::Snow, self.weather.rain, self.weather.thunder && self.weather.rain, self.time, self.day)
     }
@@ -26,6 +29,10 @@ impl Server {
 
     /// Le blizzard gele-t-il ce joueur ? Dehors, loin d'un feu.
     pub(crate) fn transi(&self, p: Vec3) -> bool {
+        // Sur la Terre, le froid se compte autrement (`air`).
+        if shared::terre::globe(self.dim) {
+            return false;
+        }
         let q = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
         self.weather.rain && self.dehors(p.x, p.y + 1.0, p.z) && self.temps_en(q[0], q[1], q[2]).blizzard > 0.5 && !self.block_lit(q, 10)
     }
@@ -39,13 +46,21 @@ impl Server {
         if ici.is_empty() {
             return;
         }
-        if self.weather.rain {
+        // Sur la Terre, chaque lieu a son temps : c'est lui qui dit s'il y grele ou s'il y souffle.
+        let terre = shared::terre::globe(self.dim);
+        if self.dim == shared::terre::ASTRAL {
+            return;
+        }
+        if self.weather.rain || terre {
             if self.tick % 40 == 0 {
                 self.grele(&ici);
             }
-            if self.weather.thunder {
+            if self.weather.thunder || terre {
                 self.souffler(&ici);
             }
+        }
+        if terre {
+            return;
         }
         self.grand_geyser(&ici);
         if self.tick % 20 == 0 {
@@ -125,7 +140,13 @@ impl Server {
         }
         // L'ouragan pousse les betes et les objets : doucement, elles gardent pied.
         if self.tick % 10 == 0 {
-            let rose = ciel::rose(self.day, self.time);
+            let mut rose = ciel::rose(self.day, self.time);
+            if shared::terre::globe(self.dim) {
+                let Some((_, p)) = ici.iter().find(|(_, p)| self.temps_en(p.x as i32, p.y as i32, p.z as i32).ouragan > 0.2) else { return };
+                let v = shared::planete::climat::dans_la_grille(p.x, p.z, self.air_terre(*p).vent);
+                let n = v[0].hypot(v[1]).max(1.0);
+                rose = [v[0] / n, v[1] / n];
+            }
             let pousses: Vec<(u32, f64)> = self
                 .mobs
                 .iter()

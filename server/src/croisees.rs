@@ -65,8 +65,21 @@ pub(crate) fn ouvre_une_paire(b: B) -> bool {
     matches!(b, ap::MALLE_JUMELLE | ap::BOITE_SECRET | ap::POSTE_MONDES)
 }
 
-/// Un tick de montgolfiere : `keys`, les touches de qui la mene ; `vent`, la rose du moment.
-pub(crate) fn ballon(world: &World, m: &mut Mob, keys: Option<u8>, vent: [f32; 2]) {
+/// Ce que le vent d'ici donne au ballon, en blocs par tick, et la hauteur ou il ne monte plus.
+pub(crate) fn vent_d_ici(srv: &Server, p: Vec3) -> ([f64; 2], f64) {
+    if srv.dim == shared::terre::GLOBE {
+        // Le vrai vent, a cette hauteur ; pas plus vite que le monde ne se charge.
+        let v = shared::planete::climat::dans_la_grille(p.x, p.z, srv.air_terre(p).vent).map(|v| v as f64);
+        let k = (16.0 / v[0].hypot(v[1]).max(1e-3)).min(1.0) * DT;
+        return (v.map(|v| v * k), 7_000.0);
+    }
+    // Plus haut, le vent est plus fort.
+    let elan = 0.14 + 0.22 * ((p.y - 60.0) / 120.0).clamp(0.0, 1.0);
+    (shared::ciel::rose(srv.day, srv.time).map(|v| v as f64 * elan), shared::chunk::H as f64 - 24.0)
+}
+
+/// Un tick de montgolfiere : `keys`, les touches de qui la mene ; puis ce que dit `vent_d_ici`.
+pub(crate) fn ballon(world: &World, m: &mut Mob, keys: Option<u8>, (vent, plafond): ([f64; 2], f64)) {
     use shared::proto::steer::*;
     let mut v = m.vel * DT;
     let monte = keys.is_some_and(|k| k & UP != 0);
@@ -76,10 +89,8 @@ pub(crate) fn ballon(world: &World, m: &mut Mob, keys: Option<u8>, vent: [f32; 2
     if m.on_ground && !monte {
         (v.x, v.z) = (v.x * 0.5, v.z * 0.5);
     } else {
-        // Plus haut, le vent est plus fort ; on s'y penche un peu.
-        let haut = ((m.pos.y - 60.0) / 120.0).clamp(0.0, 1.0);
-        let elan = 0.14 + 0.22 * haut;
-        let (mut x, mut z) = (vent[0] as f64 * elan, vent[1] as f64 * elan);
+        // On se penche un peu dans le vent.
+        let [mut x, mut z] = vent;
         if let Some(k) = keys {
             let t = ((k & LEFT != 0) as i32 - (k & RIGHT != 0) as i32) as f64;
             m.yaw += t * 0.04;
@@ -91,7 +102,7 @@ pub(crate) fn ballon(world: &World, m: &mut Mob, keys: Option<u8>, vent: [f32; 2
         v.x += (x - v.x) * 0.04;
         v.z += (z - v.z) * 0.04;
     }
-    if m.pos.y > shared::chunk::H as f64 - 24.0 {
+    if m.pos.y > plafond {
         v.y = v.y.min(0.0);
     }
     m.vel = v / DT;
@@ -602,12 +613,12 @@ mod tests {
         let i = srv.mobs.iter().position(|m| m.id == v).unwrap();
         let mut m = srv.mobs.swap_remove(i);
         for _ in 0..60 {
-            ballon(&srv.world, &mut m, Some(shared::proto::steer::UP), [0.5, 0.0]);
+            ballon(&srv.world, &mut m, Some(shared::proto::steer::UP), ([0.1, 0.0], 232.0));
         }
         assert!(m.pos.y > 206.0 && m.pos.x > 9.0, "{:?}", m.pos);
         let haut = m.pos.y;
         for _ in 0..100 {
-            ballon(&srv.world, &mut m, None, [0.0, 0.0]);
+            ballon(&srv.world, &mut m, None, ([0.0, 0.0], 232.0));
         }
         assert!(m.pos.y < haut - 2.0);
     }

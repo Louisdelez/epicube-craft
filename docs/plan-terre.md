@@ -143,3 +143,4 @@ L'inventaire du 21 décembre 2026 (lot D2) a mesuré 625 Go de brut : **il ne ti
 9. [Les pays sur la Terre, et le monde Astral](plan-terre/09-pays-et-astral.md) : le Japon, les USA et la Suisse à leur vraie place ; tout ce qui est inventé, de l'autre côté
 10. [Les vrais chemins de fer](plan-terre/10-trains.md) : les vraies lignes et les vraies gares des trois pays, et leurs trains
 11. [Tout ce que l'on trouve sur Terre](plan-terre/11-tout-sur-terre.md) : les éléments, les minéraux et les espèces, leur encyclopédie et leurs cartes
+12. [L'air, la mer et l'heure](plan-terre/12-air-mer-et-heure.md) : températures, vents, météo, cyclones, courants marins et fuseaux horaires, d'après les mesures

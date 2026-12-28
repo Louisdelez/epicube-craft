@@ -36,7 +36,31 @@ pub struct Teintes {
 
 /// Le ciel de ce monde, s'il en a un a lui.
 pub fn ciel(d: Terre) -> Option<&'static Ciel> {
+    if d == crate::terre::GLOBE {
+        return Some(&LA_TERRE);
+    }
     nation(d)?.ciel
+}
+
+/// Le ciel de la vraie Terre : son temps se lit du lieu et de l'instant (`planete::climat::tempete`), pas de la contree.
+static LA_TERRE: Ciel = Ciel { temps: |_, _, _, _, _, _| Temps::default(), tornades: tornades_de_la_terre, geyser: |_, _, _, _| None, teintes: &crate::usa::ciel::TEINTES, avalanches: false };
+
+/// Les tornades de la Terre : dans l'allee des tornades, de mars a aout, l'apres-midi, sous un orage geant.
+fn tornades_de_la_terre(graine: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<Tornade> {
+    use crate::planete::{astres, climat, globe};
+    let (lat, lon) = globe::latlon_de(x, z);
+    if !(28.0..49.0).contains(&lat) || !(-104.0..-82.0).contains(&lon) {
+        return Vec::new();
+    }
+    let ici = astres::maintenant(jour, heure);
+    if !(3..=8).contains(&astres::date(ici.jd).1) {
+        return Vec::new();
+    }
+    let a = climat::air_ici(x, 300.0, z, &ici);
+    if climat::tempete(&a, globe::direction(x, z), crate::planete::milieu::GRANDES_PLAINES, a.temps.pluie, a.temps.orage, &ici).geant < 0.4 {
+        return Vec::new();
+    }
+    crate::usa::ciel::semees(graine, x, z, r, jour, ici.heure_solaire(lon))
 }
 
 /// Le temps en une contree de ce monde. `neige` : ce qui tombe ici est de la neige. `heure` : 0 a l'aube, 0,25 a midi,

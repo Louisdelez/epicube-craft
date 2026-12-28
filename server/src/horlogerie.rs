@@ -73,6 +73,9 @@ impl Server {
     /// L'heure et le jour du pays ou est ce joueur.
     fn heure_de(&self, id: u32) -> Option<(f64, u64)> {
         let c = self.clients.get(&id)?;
+        if shared::terre::globe(c.dim) {
+            return Some(self.heure_legale(c.pos));
+        }
         Some(self.heure_en(c.dim, self.dim))
     }
 
@@ -84,7 +87,11 @@ impl Server {
         }
         let Some((temps, jour)) = self.heure_de(id) else { return true };
         let (h, mn) = hl::heure(temps);
-        let pays = self.clients.get(&id).and_then(|c| shared::terre::nation(c.dim)).map_or("", |n| n.nom);
+        let terre = self.clients.get(&id).filter(|c| shared::terre::globe(c.dim)).map(|c| c.pos);
+        let pays = match terre {
+            Some(p) => self.dire_le_fuseau(p),
+            None => self.clients.get(&id).and_then(|c| shared::terre::nation(c.dim)).map_or(String::new(), |n| n.nom.to_string()),
+        };
         let dit = match held {
             ap::MONTRE_LUNE => format!("{} ({pays}) — {}", hl::dire(h, mn), hl::dire_la_lune(hl::jours_avant_la_lune(jour, temps))),
             ap::MONTRE_REPETITION => {
@@ -98,7 +105,13 @@ impl Server {
                     .into_iter()
                     .filter_map(|t| {
                         let n = shared::terre::nation(t)?;
-                        let (h, mn) = hl::heure(self.heure_en(t, ici).0);
+                        let (h, mn) = match terre {
+                            Some(_) => {
+                                let a = shared::planete::fuseaux::fuseau(n.foyer.0, n.foyer.1).heure(self.ciel_terre().jd);
+                                (a.h, a.min)
+                            }
+                            None => hl::heure(self.heure_en(t, ici).0),
+                        };
                         Some(format!("{} : {}", n.nom, hl::dire(h, mn)))
                     })
                     .collect::<Vec<_>>()
@@ -199,9 +212,11 @@ impl Server {
     /// L'horloge de clocher donne le reiseki pendant les premieres minutes de son heure, et remonte les automates
     /// voisins quand elle se met a sonner.
     fn tick_horloges(&mut self) {
-        let (h, mn) = hl::heure(self.time);
+        let ici = hl::heure(self.time);
         let liste: Vec<([i32; 3], shared::blocks::B, u8)> = self.world.signal.iter().filter_map(|p| self.world.get(*p).filter(|x| matches!(x.0, ap::HORLOGE_CLOCHER | ap::HORLOGE_GARE)).map(|x| (*p, x.0, x.1))).collect();
         for (p, b, m) in liste {
+            // Sur la Terre, chaque horloge est a l'heure legale de sa ville.
+            let (h, mn) = if shared::terre::globe(self.dim) { hl::heure(self.heure_legale(p.map(|v| v as f64)).0) } else { ici };
             // L'horloge de gare (M14) sonne chaque heure pleine : toutes celles d'un monde a la fois.
             let sonne = if b == ap::HORLOGE_GARE { mn < 2 } else { hl::sonne_a(m, h, mn) };
             if sonne == (m & hl::SONNE != 0) {

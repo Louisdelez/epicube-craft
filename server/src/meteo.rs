@@ -266,8 +266,8 @@ impl Server {
             if terre && self.degeler([x, top, z]) {
                 continue;
             }
-            // La mer ne gele que par grand froid.
-            if terre && under < 0 && self.temps_terre(p).degres > -12.0 {
+            // La mer ne gele que la ou la banquise prend ce mois-ci.
+            if terre && under < 0 && shared::planete::climat::air_ici(p[0] as f64, 0.0, p[2] as f64, &self.ciel_terre()).glace < 50.0 {
                 continue;
             }
             if self.world.get(p) == Some((WATER, 0)) && self.sky_kind(x, under, z) == Precip::Snow && !self.block_lit(p, 10) {

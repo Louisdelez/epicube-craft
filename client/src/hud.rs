@@ -58,7 +58,7 @@ fn inside(m: (f32, f32), x: f32, y: f32, size: f32) -> bool {
 
 /// Case en creux : bord sombre en haut a gauche.
 /// G21 : les lignes de l'ecran F3 que l'on peut regler (F3 + F6) : leur nom et le debut de leur texte.
-pub(crate) const DEBUG_ENTRIES: [(&str, &str); 24] = [
+pub(crate) const DEBUG_ENTRIES: [(&str, &str); 29] = [
     ("Images par seconde", "Epicube Craft"),
     ("Rendu", "Rendu :"),
     ("Chunks affichés", "Chunks :"),
@@ -83,6 +83,11 @@ pub(crate) const DEBUG_ENTRIES: [(&str, &str); 24] = [
     ("Débit du réseau", "Réseau :"),
     ("Position GPS", "GPS :"),
     ("Cap et soleil", "Cap :"),
+    ("Heure légale", "Heure légale :"),
+    ("Température", "Température :"),
+    ("Vent", "Air :"),
+    ("Pression et humidité", "Pression :"),
+    ("Courant marin", "Mer :"),
 ];
 /// Chaque ligne : 0 avec F3, 1 toujours, 2 jamais.
 pub(crate) const DEBUG_STATES: [&str; 3] = ["avec F3", "toujours", "jamais"];
@@ -1678,7 +1683,21 @@ impl App {
                 left.push(format!("Profondeurs : {} - {:.0} °C, gravité à {:.0} % de la surface", profondeur::nom(y, 0.0).unwrap_or(""), profondeur::degres(-y), profondeur::gravite_en(ici) * 100.0));
             }
             left.push(format!("Cap : {:.0}° ({}) - heure du soleil {:02}h{:02}", cap, vents[(cap / 45.0).round() as usize % 8], h as u32 % 24, (h.fract() * 60.0) as u32));
-            left.push(format!("Date : {jour:02}/{mois:02}/{an}, {:02}h{:02} à Greenwich - {:.0} °C, ciel couvert à {:.0} %", tu as u32, (tu.fract() * 60.0) as u32, t.degres, t.nuages * 100.0));
+            let legale = shared::planete::fuseaux::fuseau(lat, lon).heure(ciel.jd);
+            left.push(format!("Heure légale : {} - le {:02}/{:02}/{}", crate::carte_ciel::l_heure([lat, lon], ciel.jd), legale.jour, legale.mois, legale.an));
+            left.push(format!("Date : {jour:02}/{mois:02}/{an}, {:02}h{:02} à Greenwich", tu as u32, (tu.fract() * 60.0) as u32));
+            // L'air d'ici (fiche 12) : sous terre, il n'y en a pas.
+            if let Some(a) = self.tempete.air {
+                left.push(format!("Température : {:.0} °C, ressenti {:.0} °C - ciel couvert à {:.0} %", a.temps.degres, a.ressenti, t.nuages * 100.0));
+                left.push(format!("Air : {}, rafales à {:.0} km/h", crate::carte_ciel::le_vent(&a), a.rafale * 3.6));
+                left.push(format!("Pression : {:.0} hPa, humidité {:.0} %, oxygène à {:.0} % de la plaine", a.pression, a.humide, a.oxygene() * 100.0));
+                if let Some(c) = a.cyclone {
+                    left.push(format!("Cyclone : {}, son oeil à {}", shared::planete::air::titre(&c.oeil), crate::carte::loin(c.loin)));
+                }
+                if let Some(c) = crate::carte_ciel::le_courant([lat, lon], ciel.jd).filter(|_| (-200.0..200.0).contains(&y)) {
+                    left.push(format!("Mer : {c}"));
+                }
+            }
             left.push(format!("Horizon : {dessinees} tuiles dessinées, {gardees} gardées, {attendues} en route"));
         }
         match self.dim {
@@ -1707,12 +1726,15 @@ impl App {
             shared::terre::YOMI => left.push(format!("Contrée : {}", gen::yomi_biome(self.graine(), bx, bz).name())),
             _ => {}
         }
-        left.push(format!("Heure : {:02}:{:02}", hours as u32, (hours.fract() * 60.0) as u32));
+        // Sur la Terre, l'horloge du monde est celle de Greenwich : la ligne « Date » la dit deja.
+        if !shared::terre::globe(self.dim) {
+            left.push(format!("Heure : {:02}:{:02}", hours as u32, (hours.fract() * 60.0) as u32));
+        }
         left.push(format!("Graine : {}", self.seed_label.as_deref().unwrap_or("?")));
         left.push(format!("Origine d'affichage : {} {}", self.origin[0], self.origin[1]));
         // La regle `informations_reduites` : ni lieu, ni contree, ni graine (DebugScreenOverlay, reducedDebugInfo).
         if self.reduced() {
-            left.retain(|l| !["XYZ", "GPS", "Pays", "Cap", "Bloc", "Chunk", "Regard", "Lumière", "Biome", "Sous-sol", "Structure", "Contrée", "Graine", "Origine"].iter().any(|k| l.starts_with(k)));
+            left.retain(|l| !["XYZ", "GPS", "Pays", "Cap", "Bloc", "Chunk", "Regard", "Lumière", "Biome", "Sous-sol", "Structure", "Contrée", "Graine", "Origine", "Heure légale", "Mer", "Cyclone"].iter().any(|k| l.starts_with(k)));
         }
 
         let names: Vec<&str> = self.others.values().map(|r| r.name.as_str()).collect();

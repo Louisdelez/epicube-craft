@@ -17,6 +17,9 @@ pub(crate) struct Tempete {
     pub(crate) abri: f32,
     /// Le grand geyser proche (la surface de sa vasque, en coordonnees du monde).
     geyser: Option<[i32; 3]>,
+    /// Sur la Terre : l'air d'ici, relu avec le temps ; et le vent, dans la grille du monde, en metres par seconde.
+    pub(crate) air: Option<shared::planete::climat::Air>,
+    vent: [f32; 2],
     prochain: f32,
     sirene: f32,
     /// Les tornades prises au lasso de Pecos Bill.
@@ -75,10 +78,15 @@ impl App {
 
     /// Relit le temps autour de soi, quatre fois par seconde, et le fait glisser.
     pub(crate) fn maj_tempete(&mut self, dt: f32) {
-        if shared::terre::sol(self.dim).is_none() {
+        if shared::terre::sol(self.dim).is_none() || self.dim == shared::terre::ASTRAL {
             self.tempete = Tempete::default();
             return;
         }
+        if self.dim == shared::terre::GLOBE {
+            self.maj_air(dt);
+            return;
+        }
+        self.tempete.air = None;
         self.tempete.prochain -= dt;
         self.tempete.sirene -= dt;
         let (heure, jour) = (self.time as f64, self.day);
@@ -101,6 +109,41 @@ impl App {
                 }
             }
         }
+        self.glisser(dt, heure, jour);
+    }
+
+    /// De meme sur la vraie Terre : l'air de ce lieu, a cet instant (fiche 12 du plan de la Terre).
+    fn maj_air(&mut self, dt: f32) {
+        use shared::planete::{climat, globe, source};
+        self.tempete.prochain -= dt;
+        self.tempete.sirene -= dt;
+        if self.tempete.prochain <= 0.0 {
+            self.tempete.prochain = 0.25;
+            let (ici, ciel) = (self.abs(self.pos), self.ciel_terre());
+            let mut a = climat::air_ici(ici[0], ici[1], ici[2], &ciel);
+            // La pluie est celle que dit le serveur : une commande a pu la forcer.
+            (a.temps.pluie, a.temps.orage) = (self.rain_on, self.thunder_on && self.rain_on);
+            let sous_terre = ici[1] < -500.0 || globe::au_coeur(ici[2]);
+            self.tempete.cible = if sous_terre { ciel::Temps::default() } else { climat::tempete(&a, globe::direction(ici[0], ici[2]), source::milieu_de(ici[0].floor() as i32, ici[2].floor() as i32), a.temps.pluie, a.temps.orage, &ciel) };
+            self.tempete.vent = if sous_terre { [0.0; 2] } else { climat::dans_la_grille(ici[0], ici[2], a.vent) };
+            self.tempete.air = (!sous_terre).then_some(a);
+            (self.tempete.geyser, self.tempete.avalanches) = (None, Vec::new());
+        }
+        self.glisser(dt, self.time as f64, self.day);
+    }
+
+    /// Le vent qu'il fait ici : sa direction dans la grille, et sa force en metres par seconde.
+    pub(crate) fn vent_ici(&self) -> (Vec3, f32) {
+        if self.tempete.air.is_some() {
+            let v = Vec3::new(self.tempete.vent[0], 0.0, self.tempete.vent[1]);
+            return (v.normalize_or_zero(), v.length());
+        }
+        let r = ciel::rose(self.day, self.time as f64);
+        (Vec3::new(r[0], 0.0, r[1]), 0.0)
+    }
+
+    /// Glisse vers le temps vise, et suit les tornades.
+    fn glisser(&mut self, dt: f32, heure: f64, jour: u64) {
         let k = 1.0 - (-dt * 0.45).exp();
         self.tempete.temps = self.tempete.temps.vers(self.tempete.cible, k);
         let toit = self.world.column_top(self.pos.x.floor() as i32, self.pos.z.floor() as i32) as f32 > self.pos.y + 1.5;
@@ -162,10 +205,10 @@ impl App {
         }
         let force = self.tempete.temps.ouragan * self.rain;
         if force > 0.2 {
-            let r = ciel::rose(self.day, self.time as f64);
+            let r = self.vent_ici().0;
             // Accroupi, on tient mieux.
             let k = force * dt * if self.sneaking { 2.0 } else { 9.0 } * if self.on_ground { 0.6 } else { 1.0 };
-            let pousse = Vec3::new(r[0], 0.0, r[1]) * k;
+            let pousse = r * k;
             self.vel += pousse;
             self.vel_end += pousse;
         }
@@ -175,9 +218,8 @@ impl App {
     /// grand geyser. Vingt fois par seconde, avec les autres tsubu.
     pub(crate) fn tsubu_tempete(&mut self) {
         let t = self.tempete.temps;
-        let r = ciel::rose(self.day, self.time as f64);
-        let vent = Vec3::new(r[0], 0.0, r[1]);
-        let mut pose = |g: &mut App, n: f32, c: [u8; 4], vite: f32, tombe: f32, vie: f32, tile: shared::blocks::Tile| {
+        let (vent, souffle) = self.vent_ici();
+        let pose = |g: &mut App, n: f32, c: [u8; 4], vite: f32, tombe: f32, vie: f32, tile: shared::blocks::Tile| {
             let n = n as i32 + (g.spark_rand() < n.fract() as f64) as i32;
             for _ in 0..n {
                 let d = Vec3::new(g.spark_rand() as f32 * 26.0 - 13.0, g.spark_rand() as f32 * 9.0 - 2.5, g.spark_rand() as f32 * 26.0 - 13.0);
@@ -200,6 +242,17 @@ impl App {
         }
         if t.ouragan > 0.05 {
             pose(self, 14.0 * t.ouragan * self.rain, [150, 176, 206, 255], 17.0, 8.0, 0.45, tsubu::SPLASH);
+        }
+        // Le vent de la Terre se voit : la pluie et la neige qu'il couche, et ce qu'il souleve du sol quand il forcit.
+        if souffle > 4.0 && self.rain > 0.1 {
+            let n = (souffle - 4.0).min(16.0) * 0.5 * self.rain * (1.0 - t.blizzard.max(t.ouragan));
+            if self.tempete.air.is_some_and(|a| a.temps.neige) {
+                pose(self, n, [255, 255, 255, 255], souffle * 0.8, 2.0, 1.0, tsubu::WHITE_ASH);
+            } else {
+                pose(self, n, [150, 176, 206, 255], souffle, 9.0, 0.45, tsubu::SPLASH);
+            }
+        } else if souffle > 9.0 && !self.underwater {
+            pose(self, (souffle - 9.0).min(14.0) * 0.12, [186, 178, 156, 200], souffle * 0.8, 0.4, 1.0, tsubu::ASH);
         }
         if let (Some(g), Some(h)) = (self.tempete.geyser, merveilles::jet((self.time as f64 * 24_000.0) as u64)) {
             let pied = self.loc([g[0] as f64 + 0.5, g[1] as f64 - 0.5, g[2] as f64 + 0.5]);

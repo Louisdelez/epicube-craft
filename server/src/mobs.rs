@@ -1923,7 +1923,7 @@ impl Server {
                     }
                     m.ride.damage = (m.ride.damage - 1.0).max(0.0);
                     let keys = drivers.get(&m.id).map(|d| d.1);
-                    crate::croisees::ballon(&ile.srv.world, m, keys, shared::ciel::rose(ile.srv.day, ile.srv.time));
+                    crate::croisees::ballon(&ile.srv.world, m, keys, crate::croisees::vent_d_ici(ile.srv, m.pos));
                     let feu = keys.is_some_and(|k| k & shared::proto::steer::UP != 0) as i16;
                     if feu != m.ride.shown {
                         m.ride.shown = feu;
@@ -1954,6 +1954,7 @@ impl Server {
                     _ => 0.04,
                 };
                 m.ride.luge = matches!(m.kind, mk::LUGE | mk::BOB);
+                m.ride.mer = if m.ride.seats.is_empty() { [0.0; 2] } else { ile.srv.courant_marin(m.pos) };
                 let (fall, eject) = crate::bateau::boat_step(&ile.srv.world, &mut m.pos, &mut m.vel, &mut m.yaw, &mut m.ride, keys, elan);
                 if eject {
                     lane.acts.push(Act::Eject(m.id));

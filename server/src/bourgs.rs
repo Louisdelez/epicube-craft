@@ -1,13 +1,14 @@
 //! Les vrais lieux de la Terre, vus de la partie (lots G1 a G3 de `docs/plan-terre/09-pays-et-astral.md`) : dans quel pays
 //! et a quelle heure on est, quels villages sont autour des joueurs, et qui les habite.
 //!
-//! - Un joueur est toujours « ici » : le pays des vraies frontieres, et le fuseau de sa longitude (l'heure ronde la plus
-//!   proche de celle du soleil). Ce que vit un pays se fait pays par pays et fuseau par fuseau (`par_pays`).
+//! - Un joueur est toujours « ici » : le pays des vraies frontieres, et son vrai fuseau horaire, heure d'ete comprise
+//!   (`shared::planete::fuseaux`). Ce que vit un pays se fait pays par pays et fuseau par fuseau (`par_pays`).
 //! - Les gens, les betes et les coffres d'un lieu naissent la premiere fois qu'un joueur en approche, une fois pour toutes :
 //!   la partie retient les lieux deja peuples (`Vie::peuples`).
 use super::*;
 use shared::blocks;
 use shared::planete::bourgs::{self as plan, Resume};
+use shared::planete::fuseaux::{self, Fuseau};
 use shared::planete::{globe, lieux, pays};
 use shared::terre::Terre;
 use shared::villages::{self, Village};
@@ -25,6 +26,7 @@ const OUBLI: f64 = 1500.0;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Ici {
     pub pays: Option<Terre>,
+    /// L'avance de l'heure legale sur Greenwich, en quarts d'heure.
     pub fuseau: i8,
 }
 
@@ -37,7 +39,7 @@ pub(crate) struct Bourgs {
     envoi: Sender<(usize, Connu)>,
     recus: Mutex<Receiver<(usize, Connu)>>,
     /// Le pays de chaque chunk deja demande.
-    pays: Mutex<HashMap<(i32, i32), Ici>>,
+    pays: Mutex<HashMap<(i32, i32), (Option<Terre>, Fuseau)>>,
     /// Le lieu ou se trouve chaque joueur, pour n'en dire le nom qu'une fois.
     dits: HashMap<u32, usize>,
 }
@@ -64,15 +66,34 @@ impl Server {
         let k = ((p.x.floor() as i32) >> 4, (p.z.floor() as i32) >> 4);
         let mut vus = self.bourgs.pays.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(i) = vus.get(&k) {
-            return *i;
+            return self.a_l_heure(*i);
         }
         let (lat, lon) = globe::latlon_de(k.0 as f64 * 16.0 + 8.0, k.1 as f64 * 16.0 + 8.0);
-        let i = Ici { pays: pays::nation(lat, lon).map(|n| n.terre), fuseau: (lon / 15.0).round() as i8 };
+        let i = (pays::nation(lat, lon).map(|n| n.terre), fuseaux::fuseau(lat, lon));
         if vus.len() > 8192 {
             vus.clear();
         }
         vus.insert(k, i);
-        i
+        self.a_l_heure(i)
+    }
+
+    /// L'heure d'ete va et vient : l'avance du fuseau se lit a l'instant.
+    fn a_l_heure(&self, (pays, f): (Option<Terre>, Fuseau)) -> Ici {
+        Ici { pays, fuseau: (f.avance(self.ciel_terre().jd).0 / 15) as i8 }
+    }
+
+    /// Le moment et le jour de l'heure legale d'un point de la Terre (0 : six heures du matin).
+    pub(crate) fn heure_legale(&self, p: [f64; 3]) -> (f64, u64) {
+        let (jour, heure) = self.moment_en(Vec3::from(p));
+        (heure, jour)
+    }
+
+    /// Le pays et le fuseau d'un point de la Terre, a lire : « France, UTC+2, heure d'été ».
+    pub(crate) fn dire_le_fuseau(&self, p: [f64; 3]) -> String {
+        let (lat, lon) = globe::latlon_de(p[0], p[2]);
+        let (avance, ete) = fuseaux::fuseau(lat, lon).avance(self.ciel_terre().jd);
+        let pays = pays::frontieres().and_then(|n| n.pays(lat, lon)).unwrap_or("en mer");
+        format!("{pays}, {}{}", fuseaux::ecart(avance), if ete { ", heure d'été" } else { "" })
     }
 
     /// Se met a l'heure et au pays de ce point (rien ne change hors de la Terre).
@@ -102,7 +123,7 @@ impl Server {
         if fuseau == 0 {
             return (self.day, self.time);
         }
-        let t = (self.day as f64 + self.time + fuseau as f64 / 24.0).max(0.0);
+        let t = (self.day as f64 + self.time + fuseau as f64 / 96.0).max(0.0);
         (t.floor() as u64, t.fract())
     }
     pub(crate) fn jour_ici(&self) -> u64 {

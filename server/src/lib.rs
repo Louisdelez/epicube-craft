@@ -1,5 +1,6 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
+mod air;
 mod lieu;
 mod gens;
 mod mineraux;
@@ -912,6 +913,8 @@ struct Client {
     air: f64,
     /// Ticks de froid pris dans la neige poudreuse (voir `shared::kori`).
     frozen: u16,
+    /// Le froid, le chaud et le manque d'air de la Terre (voir `air`).
+    pub(crate) peau: air::Peau,
     /// Invulnerabilite juste apres un coup.
     inv_t: f64,
     home: Option<[f64; 3]>,
@@ -2159,6 +2162,7 @@ impl Client {
                         dim: 0,
                         air: 10.0,
                         frozen: 0,
+                        peau: Default::default(),
                         inv_t: 0.0,
                         home: None,
                         home_dim: 0,
@@ -4658,6 +4662,12 @@ impl Server {
             // Le courant emporte les objets (0,014 bloc par tick a chaque tick, comme Minecraft).
             let flow = shared::physics::fluid_flow(&self.world, d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32);
             d.vel += flow * 5.6 * DT;
+            // Le courant de la mer aussi, a sa vitesse.
+            let mer = self.courant_marin(d.pos);
+            if mer != [0.0; 2] {
+                d.vel.x += (mer[0] - d.vel.x) * 0.1;
+                d.vel.z += (mer[1] - d.vel.z) * 0.1;
+            }
             // Les colonnes de bulles portent les objets (Entity.onInsideBubbleColumn : +0,1 par tick jusqu'a 1,8 vers le
             // haut, -0,03 jusqu'a -0,9 vers le bas ; au sommet, sous l'air, onAboveBubbleColumn : +0,06 jusqu'a 0,7, -0,03
             // jusqu'a -0,3) ; la pesanteur d'un objet de Minecraft (0,04 par tick) est un peu plus faible que celle-ci.
@@ -7349,7 +7359,7 @@ impl Server {
             c.rest = c.rest.saturating_add(1);
         }
         // Ceux que le blizzard gele.
-        let transis: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && self.transi(Vec3::from(c.pos))).map(|(id, _)| *id).collect();
+        let transis: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && (self.gele_dehors(c) || self.transi(Vec3::from(c.pos)))).map(|(id, _)| *id).collect();
         // Ceux que la pluie mouille : leur feu s'eteint.
         let rainy: HashSet<u32> = self
             .clients
@@ -7698,7 +7708,9 @@ impl Server {
             // La neige poudreuse (voir `shared::kori`) : le froid monte dedans et redescend dehors, sauf vetu de cuir ;
             // gele, un point toutes les 40 ticks ; qui y entre en feu s'y eteint, et elle fond.
             let powder = shared::kori::powder_at(|q| self.world.get(q).map_or(AIR, |x| x.0), [p.x, p.y, p.z], c.hw(), c.h());
-            let can_freeze = !shared::rules::invulnerable(c.mode) && !shared::kori::warm(&c.armor) && self.tick >= c.chaud;
+            // Le grand froid de la Terre a deja compte les habits (`air`).
+            let grand_froid = c.peau.froid >= 1.0 && dim == shared::terre::GLOBE;
+            let can_freeze = !shared::rules::invulnerable(c.mode) && (grand_froid || !shared::kori::warm(&c.armor)) && self.tick >= c.chaud;
             let was = c.frozen;
             c.frozen = shared::kori::chill(c.frozen, powder.is_some() || transis.contains(id) || self.liens.geles.contains(id), can_freeze);
             if was / 10 != c.frozen / 10 || (was == 0) != (c.frozen == 0) || shared::kori::frozen(was) != shared::kori::frozen(c.frozen) {
@@ -8122,6 +8134,7 @@ impl Server {
         self.tick_funki();
         crate::chrono::mark("tick_funki");
         self.tick_tempetes();
+        self.tick_air();
         crate::chrono::mark("tick_tempetes");
         self.tick_avalanches();
         crate::chrono::mark("tick_avalanches");

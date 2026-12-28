@@ -62,6 +62,9 @@ pub(crate) enum Dmg {
     Border,
     /// La chaleur des profondeurs de la Terre : un feu, que l'armure ne retient pas.
     Chaleur,
+    /// La canicule, et l'air trop rare des sommets (`air`) : l'armure ne les retient pas.
+    Canicule,
+    Altitude,
     /// Degat sans genre (scripts des modes).
     #[default]
     Generic,
@@ -73,13 +76,13 @@ pub(crate) enum Dmg {
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::InWall | Dmg::Cramming)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::Canicule | Dmg::Altitude | Dmg::InWall | Dmg::Cramming)
     }
 
     /// La fatigue que coute la blessure (`exhaustion` des damage_type) : 0,1, sauf ce qui vient de soi ou du monde
     /// sans coup porte.
     fn exhaustion(self) -> f64 {
-        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::InWall | Dmg::Cramming) {
+        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::Canicule | Dmg::Altitude | Dmg::InWall | Dmg::Cramming) {
             0.0
         } else {
             0.1
