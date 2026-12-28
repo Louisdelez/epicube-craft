@@ -118,6 +118,17 @@ pub struct Surface {
     pub aire: V3,
 }
 
+/// Ce qui coulisse d'une seule piece : des morceaux qui se touchent, le long du meme axe.
+#[derive(Clone, Debug)]
+pub struct Coulisse {
+    /// 0, 1, 2 : l'axe de la piece.
+    pub axe: usize,
+    pub morceaux: Vec<usize>,
+    pub masse: f64,
+    /// Le jeu autour (m).
+    pub jeu: f64,
+}
+
 #[derive(Clone, Debug)]
 pub struct Analyse {
     pub plan: Plan,
@@ -132,6 +143,11 @@ pub struct Analyse {
     pub bobines: Vec<Bobine>,
     pub dipoles: Vec<Dipole>,
     pub surfaces: Vec<Surface>,
+    pub coulisses: Vec<Coulisse>,
+    /// Les cases dessinees pleines d'eau douce : un creux, et l'eau qu'on y verse en posant la piece.
+    pub eau: Vec<u16>,
+    /// Les cases d'un vide bien ferme.
+    pub pompe: Vec<u16>,
     pub masse: f64,
     pub centre: V3,
     /// L'inertie autour des trois axes qui passent au milieu du bloc (kg m2).
@@ -180,7 +196,8 @@ impl Analyse {
         }
         let mut avis: Vec<String> = Vec::new();
         let est_vide = |i: usize| plan.corps_de(i).is_some_and(|c| c.m().nature == Nature::Vide);
-        let plein = |i: usize| plan.cases[i] != 0 && !est_vide(i);
+        let est_eau = |i: usize| plan.corps_de(i).is_some_and(|c| c.m().mot == "eau");
+        let plein = |i: usize| plan.cases[i] != 0 && !est_vide(i) && !est_eau(i);
         // L'air libre : ce qui communique avec le dehors. Le vide mal ferme s'emplit d'air.
         let mut libre = vec![false; CASES];
         let mut pile: Vec<usize> = (0..CASES).filter(|i| !plein(*i) && place(*i).iter().any(|k| *k == 0 || *k == N - 1)).collect();
@@ -225,6 +242,7 @@ impl Analyse {
         if morceaux.is_empty() {
             return Err("La pièce est vide.".into());
         }
+        let eau: Vec<u16> = (0..CASES).filter(|i| est_eau(*i)).map(|i| i as u16).collect();
 
         // Ce que chaque case touche.
         let mut chaleurs: std::collections::BTreeMap<(usize, usize), f64> = Default::default();
@@ -272,6 +290,7 @@ impl Analyse {
             }
         }
         tient(&morceaux, &touches)?;
+        let coulisses = coulisses(&morceaux, &touches);
 
         // Les prises, et la resistance entre elles.
         let mut prises: Vec<Prise> = Vec::new();
@@ -366,9 +385,13 @@ impl Analyse {
         let transparente = (0..CASES).any(|i| plan.corps_de(i).is_some_and(|c| c.m().transparente));
         let surfaces = surfaces(&plan, &cases, &libre);
         Ok(Analyse {
-            cle: plan.cle(), cases, prises, contacts, chaleurs: chaleurs.into_iter().map(|((a, b), g)| (a, b, g)).collect(), bobines, dipoles, surfaces, masse,
+            cle: plan.cle(), cases, prises, contacts, chaleurs: chaleurs.into_iter().map(|((a, b), g)| (a, b, g)).collect(), bobines, dipoles, surfaces, coulisses, eau, pompe: (0..CASES).filter(|i| pompe(*i)).map(|i| i as u16).collect(), masse,
             centre: fois(centre, 1.0 / masse.max(1e-12)), inertie, rayon, traction, transparente, avis, morceaux, plan,
         })
+    }
+
+    pub fn pompe(&self, i: usize) -> bool {
+        self.pompe.binary_search(&(i as u16)).is_ok()
     }
 
     /// Combien de chaque matiere il faut (m3).
@@ -376,6 +399,9 @@ impl Analyse {
         let mut v = vec![0.0; MATIERES.len()];
         for m in &self.morceaux {
             v[m.corps.matiere as usize] += m.volume;
+        }
+        for i in &self.eau {
+            v[self.plan.corps_de(*i as usize).unwrap().matiere as usize] += H.powi(3);
         }
         v.into_iter().enumerate().filter(|x| x.1 > 0.0).map(|(k, x)| (k as u8, x)).collect()
     }
@@ -397,20 +423,46 @@ pub fn jonction(a: usize, ma: &Matiere, b: usize, mb: &Matiere, aire: f64) -> Op
     })
 }
 
+/// Les morceaux qui coulissent ensemble.
+fn coulisses(morceaux: &[Morceau], touches: &std::collections::BTreeMap<(usize, usize), Vec<(usize, usize)>>) -> Vec<Coulisse> {
+    let axe = |k: usize| (morceaux[k].corps.forme == Forme::Coulisse).then_some(morceaux[k].corps.axe as usize / 2);
+    let mut pris = vec![false; morceaux.len()];
+    let mut l = Vec::new();
+    for k in 0..morceaux.len() {
+        let (Some(a), false) = (axe(k), pris[k]) else { continue };
+        pris[k] = true;
+        let (mut lot, mut i) = (vec![k], 0);
+        while i < lot.len() {
+            let x = lot[i];
+            for (_, y) in touches.keys().filter(|t| t.0 == x) {
+                if axe(*y) == Some(a) && !std::mem::replace(&mut pris[*y], true) {
+                    lot.push(*y);
+                }
+            }
+            i += 1;
+        }
+        let jeu = lot.iter().map(|m| morceaux[*m].corps.mesure.max(1) as f64 * 1e-6).fold(f64::INFINITY, f64::min);
+        l.push(Coulisse { axe: a, masse: lot.iter().map(|m| morceaux[*m].masse).sum(), morceaux: lot, jeu });
+    }
+    l
+}
+
 /// Une partie qui ne touche ni le reste ni une face de la piece tomberait.
 fn tient(morceaux: &[Morceau], touches: &std::collections::BTreeMap<(usize, usize), Vec<(usize, usize)>>) -> Result<(), String> {
+    // Ce qui coulisse ne tient rien, et se guide seul.
+    let libre = |k: usize| morceaux[k].corps.forme == Forme::Coulisse;
     let mut groupe: Vec<usize> = (0..morceaux.len()).collect();
-    for (a, b) in touches.keys() {
+    for (a, b) in touches.keys().filter(|t| !libre(t.0) && !libre(t.1)) {
         let (x, y) = (groupe[*a], groupe[*b]);
         if x != y {
             groupe.iter_mut().filter(|g| **g == x).for_each(|g| *g = y);
         }
     }
-    let premier = groupe[0];
-    if groupe.iter().all(|g| *g == premier) {
+    let fixes: Vec<usize> = (0..morceaux.len()).filter(|k| !libre(*k)).collect();
+    if fixes.iter().all(|k| groupe[*k] == groupe[fixes[0]]) {
         return Ok(());
     }
-    for (n, m) in morceaux.iter().enumerate() {
+    for (n, m) in fixes.iter().map(|k| (*k, &morceaux[*k])) {
         let bord = morceaux.iter().zip(&groupe).filter(|x| *x.1 == groupe[n]).any(|x| x.0.au_bord.iter().any(|a| *a > 0.0));
         if !bord {
             return Err(format!("Une partie de la pièce ({}) ne tient à rien.", m.corps.m().nom));

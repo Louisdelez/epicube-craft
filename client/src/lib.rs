@@ -2530,6 +2530,8 @@ pub struct App {
     /// (ce dont elles dependent, l'image ou elles ont servi, leurs sommets). Refaites seulement quand cela change
     /// (n° 60 et 61 de l'audit).
     ent_cache: HashMap<[i32; 3], (u64, u32, Vec<Vtx>)>,
+    /// La meme chose pour l'eau que tiennent les pieces.
+    eau_cache: HashMap<[i32; 3], (u64, u32, Vec<Vtx>)>,
     ent_frame: u32,
     /// L'ambiance de la contree ou l'on est (teinte, saturation, contraste), qui glisse vers celle de la suivante.
     grade: [f32; 5],
@@ -3069,6 +3071,7 @@ impl App {
             kept_weather_ver: 0,
             sky_cols_gen: 0,
             ent_cache: HashMap::new(),
+            eau_cache: HashMap::new(),
             ent_frame: 0,
             grade: [1.0; 5],
             eat_sent: false,
@@ -9968,6 +9971,7 @@ impl App {
         // chacune a son rythme (celui de sa case, comme dans Minecraft).
         self.ent_frame = self.ent_frame.wrapping_add(1);
         let mut ent_cache = std::mem::take(&mut self.ent_cache);
+        let mut eau_cache = std::mem::take(&mut self.eau_cache);
         for (key, list) in &self.banners {
             let Some(c) = self.world.chunks.get(key) else { continue };
             for p in list {
@@ -10030,14 +10034,23 @@ impl App {
                     let l = self.light_at(corner + Vec3::splat(0.5));
                     let etat = self.pieces.get(&self.abs_cell(*p));
                     let chaud = etat.map_or(&[][..], |e| &e.0.chaud);
-                    let (m, o) = pieces::place_de(corner, shared::science::tour_de(art), etat.map(|e| &e.0), etat.map_or(0.0, |e| self.clock - e.1));
-                    if etat.is_some_and(|e| e.0.rotor.is_some_and(|r| r.3 != 0.0)) {
-                        pieces::pousser(&mut ents, &v, m, o, chaud, l, false);
+                    let depuis = etat.map_or(0.0, |e| self.clock - e.1);
+                    let (m, o) = pieces::place_de(corner, shared::science::tour_de(art), etat.map(|e| &e.0), depuis);
+                    let glisses = pieces::glisses(etat.map(|e| &e.0), depuis);
+                    if etat.is_some_and(|e| e.0.rotor.is_some_and(|r| r.3 != 0.0) || e.0.glisses.iter().any(|g| g.3 != 0.0)) {
+                        pieces::pousser(&mut ents, &v, m, o, (chaud, &glisses), l, false);
                     } else {
-                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&(art, chaud, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l)), &mut ents, |out| pieces::pousser(out, &v, m, o, chaud, l, false));
+                        let places: Vec<u32> = glisses.iter().map(|g| g.1.element_sum().to_bits()).collect();
+                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&(art, chaud, places, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l)), &mut ents, |out| pieces::pousser(out, &v, m, o, (chaud, &glisses), l, false));
                     }
                     if v.a_du_verre() {
-                        pieces::pousser_verre(&mut overlay, &v, m, o, eye, chaud, l);
+                        pieces::pousser_verre(&mut overlay, &v, m, o, eye, (chaud, &glisses), l);
+                    }
+                    // L'eau de ses creux, de pres : au-dela, on n'en verrait rien.
+                    if let Some((e, _)) = etat.filter(|e| !e.0.eaux.is_empty() && loin < 48.0 * 48.0) {
+                        let hauteurs: Vec<(u16, u32)> = e.eaux.iter().map(|x| (x.0, x.1.to_bits())).collect();
+                        let places: Vec<i32> = e.glisses.iter().map(|g| (g.2 * 16.0).round() as i32).collect();
+                        cached(&mut eau_cache, self.ent_frame, *p, key_of(&(art, hauteurs, places, l)), &mut overlay, |out| pieces::pousser_eau(out, &v, corner, shared::science::tour_de(art), e, l));
                     }
                     continue;
                 }
@@ -10112,8 +10125,10 @@ impl App {
         if self.ent_frame % 120 == 0 {
             let now = self.ent_frame;
             ent_cache.retain(|_, e| now.wrapping_sub(e.1) < 240);
+            eau_cache.retain(|_, e| now.wrapping_sub(e.1) < 240);
         }
         self.ent_cache = ent_cache;
+        self.eau_cache = eau_cache;
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.
         if (self.cam != 0 || cam_ask.detached()) && !self.ext_cam_inside(&cam_ask) && !self.dead() && self.mode != shared::rules::SPECTATOR {
             let hit = if self.swing > 0.0 { ((1.0 - self.swing / SWING).sqrt() * std::f32::consts::PI).sin() } else { 0.0 };

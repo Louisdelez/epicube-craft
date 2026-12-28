@@ -24,7 +24,7 @@ const HAUT: f32 = 232.0;
 const MESURES: [u16; 17] = [20, 50, 100, 200, 300, 500, 800, 1000, 1500, 2000, 3000, 5000, 8000, 10000, 20000, 40000, 62500];
 const TENSIONS: [f64; 9] = [0.0, 1.5, 4.5, 12.0, 24.0, 48.0, 120.0, 240.0, 1000.0];
 pub const FACES: [&str; 6] = ["Est", "Ouest", "Haut", "Bas", "Sud", "Nord"];
-const RANGS: usize = 10;
+const RANGS: usize = 9;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Outil {
@@ -142,6 +142,8 @@ pub struct Screen {
     vue: Vue,
     analyse: Option<Arc<Analyse>>,
     avis: Vec<String>,
+    /// Ce qu'elle fait posee sur l'eau.
+    flotte: Option<sc::flotte::Flottaison>,
     pub corps: Corps,
     /// L'axe que regarde la couche (0 : est, 1 : haut, 2 : sud), sa place, et combien de couches on peint d'un coup.
     pub axe: usize,
@@ -188,6 +190,7 @@ impl Screen {
             vue: Vue::neuve(Plan::default()),
             analyse: None,
             avis: Vec::new(),
+            flotte: None,
             corps,
             axe: 1,
             couche: 8,
@@ -225,11 +228,12 @@ impl Screen {
         match Analyse::de(&self.plan) {
             Ok(a) => {
                 self.avis = a.avis.clone();
+                self.flotte = sc::flotte::flottaison(&[([0; 3], &a, 0)], 998.0);
                 self.analyse = Some(Arc::new(a));
             }
             Err(e) => {
                 self.avis = vec![e];
-                self.analyse = None;
+                (self.analyse, self.flotte) = (None, None);
             }
         }
     }
@@ -384,18 +388,18 @@ impl Screen {
         }
         for k in 0..FORMES.len() {
             let (c, l) = (k % 3, k / 3);
-            v.push((Btn::Forme(k), r(284.0 + 41.5 * c as f32, 131.0 + 11.5 * l as f32, 40.5, 10.0)));
+            v.push((Btn::Forme(k), r(284.0 + 41.5 * c as f32, 119.5 + 11.5 * l as f32, 40.5, 10.0)));
         }
         if self.corps.forme != Forme::Massif && self.corps.forme != Forme::Aimant {
             v.push((Btn::Mesure(-1), r(284.0, 154.0, 10.0, 10.0)));
             v.push((Btn::Mesure(1), r(336.0, 154.0, 10.0, 10.0)));
         }
-        if matches!(self.corps.forme, Forme::Bobine | Forme::Aimant) {
+        if matches!(self.corps.forme, Forme::Bobine | Forme::Aimant | Forme::Coulisse | Forme::Perce) {
             v.push((Btn::Axe, r(350.0, 154.0, 58.0, 10.0)));
         }
-        v.push((Btn::Tension, r(0.0, 183.0, 36.0, 10.0)));
-        v.push((Btn::Bornes, r(38.0, 183.0, 58.0, 10.0)));
-        v.push((Btn::Essayer, r(98.0, 183.0, 42.0, 10.0)));
+        v.push((Btn::Tension, r(0.0, 183.0, 34.5, 10.0)));
+        v.push((Btn::Bornes, r(35.5, 183.0, 62.5, 10.0)));
+        v.push((Btn::Essayer, r(99.0, 183.0, 41.0, 10.0)));
         for (k, b) in [Btn::Fabriquer(1), Btn::Fabriquer(8), Btn::Garder, Btn::Neuf].into_iter().enumerate() {
             v.push((b, r(284.0 + 62.5 * (k % 2) as f32, 193.0 + 13.0 * (k / 2) as f32, 61.5, 12.0)));
         }
@@ -445,15 +449,18 @@ impl Screen {
                 self.corps.mesure = match self.corps.forme {
                     Forme::Fil | Forme::Feuille => 1000,
                     Forme::Bobine => 500,
+                    // Le jeu d'un piston bien ajuste ; un trou d'un centimetre.
+                    Forme::Coulisse => 50,
+                    Forme::Perce => 10_000,
                     _ => 0,
                 };
-                self.corps.axe = 0;
+                self.corps.axe = if matches!(self.corps.forme, Forme::Coulisse | Forme::Perce) { 2 } else { 0 };
             }
             Btn::Mesure(d) => {
                 let k = MESURES.iter().position(|m| *m >= self.corps.mesure).unwrap_or(0);
                 self.corps.mesure = MESURES[pas(k, d, 0, MESURES.len() - 1)];
             }
-            Btn::Axe => self.corps.axe = (self.corps.axe + if self.corps.forme == Forme::Bobine { 2 } else { 1 }) % 6,
+            Btn::Axe => self.corps.axe = (self.corps.axe + if self.corps.forme == Forme::Aimant { 1 } else { 2 }) % 6,
             Btn::Liaison(f) => {
                 self.retenir();
                 let k = LIAISONS.iter().position(|l| l.0 == self.plan.liaisons[f]).unwrap_or(0);
@@ -694,6 +701,15 @@ impl Screen {
                         _ => 0.0,
                     };
                     ui.rect(x + e, y + e, c - 2.0 * e, c - 2.0 * e, [r, g, b, 1.0]);
+                    if q.forme == Forme::Perce {
+                        ui.rect(x + 2.5 * s, y + 2.5 * s, 3.0 * s, 3.0 * s, [0.06, 0.06, 0.08, 1.0]);
+                    }
+                    if q.forme == Forme::Coulisse {
+                        // Un lisere clair : ce qui peut bouger.
+                        for (a, b, l, h) in [(0.0, 0.0, 8.0, 0.8), (0.0, 7.2, 8.0, 0.8), (0.0, 0.0, 0.8, 8.0), (7.2, 0.0, 0.8, 8.0)] {
+                            ui.rect(x + a * s, y + b * s, l * s, h * s, [1.0, 1.0, 1.0, 0.45]);
+                        }
+                    }
                     if q.forme == Forme::Bobine {
                         for k in 0..3 {
                             ui.rect(x, y + (k as f32 * 3.0 + 1.0) * s, c, s, [r * 0.6, g * 0.6, b * 0.6, 1.0]);
@@ -749,14 +765,24 @@ impl Screen {
         };
         if let Some(a) = &self.analyse {
             ligne(ui, &crate::redire(dit("{} kg, {} morceaux", &[&nombre(a.masse), &a.morceaux.len().to_string()])), blanc);
+        }
+        for a in &self.avis {
+            ligne(ui, &crate::redire(a.clone()), [1.0, 0.62, 0.45, 1.0]);
+        }
+        if self.analyse.is_some() {
             let c: Vec<String> = sc::cout(&self.plan, 1).iter().map(|(id, n)| {
                 let nom = if *id == shared::craft::ANY_PLANKS { t("Planches") } else { crate::langue::tr(&shared::items::name(*id)).into_owned() };
                 format!("{n} {nom}")
             }).collect();
             ligne(ui, &c.join(", "), gris);
         }
-        for a in &self.avis {
-            ligne(ui, &crate::redire(a.clone()), [1.0, 0.62, 0.45, 1.0]);
+        if let Some(f) = &self.flotte {
+            let l = match f.tirant {
+                None => dit("Dans l'eau, elle coule.", &[]),
+                Some(_) if f.metacentre < 0.0 => dit("Dans l'eau, elle flotte, mais se couche.", &[]),
+                Some(t) => dit("Dans l'eau, elle flotte, enfoncée de {} cm.", &[&nombre(t * 100.0)]),
+            };
+            ligne(ui, &crate::redire(l), gris);
         }
         // Le banc.
         if let Some(e) = &self.essai {
@@ -938,7 +964,8 @@ fn mesure(um: u16) -> String {
 pub fn multimetre(ui: &mut Ui, s: f32, m: &crate::Mesure) {
     let lignes: Vec<String> = m.lignes.iter().map(|l| crate::redire(l.clone())).collect();
     let large = lignes.iter().map(|l| Ui::text_width(l, s)).fold(120.0 * s, f32::max) + 8.0 * s;
-    let (x, y) = ((ui.w / 2.0 + 24.0 * s).floor(), (ui.h / 2.0 - 30.0 * s).floor());
+    // Une longue ligne pousse le cadre vers la gauche plutot que hors de l'ecran.
+    let (x, y) = ((ui.w / 2.0 + 24.0 * s).min(ui.w - large - 4.0 * s).max(0.0).floor(), (ui.h / 2.0 - 30.0 * s).floor());
     let graphe = m.courbe.iter().any(|c| c[0] != 0.0 || c[1] != 0.0);
     let haut = lignes.len() as f32 * 10.0 * s + 6.0 * s + if graphe { 34.0 * s } else { 0.0 };
     ui.rect(x, y, large, haut, [0.05, 0.06, 0.08, 0.86]);

@@ -6,9 +6,9 @@ use crate::blocks::{self, B, *};
 use crate::items::{self, Id};
 use crate::signal::{self as sg, add, facing4, facing6, Get, DIRS4, DIRS6, P3};
 pub use ::science::analyse::Analyse;
-pub use ::science::machine::{Bloc, Evenement, Machine, Milieu, Posee, Role};
+pub use ::science::machine::{Bloc, Evenement, Machine, Milieu, Posee, Reprise, Role};
 pub use ::science::plan::Plan;
-pub use ::science::{analyse, exemples, geometrie, machine, matieres, plan, unites};
+pub use ::science::{analyse, eau, exemples, flotte, fluides, geometrie, machine, matieres, plan, unites};
 
 /// Une piece libre : un bloc d'un metre dont chaque case de 6,25 cm a sa matiere. Sa parure est la cle de son plan et son
 /// orientation (cinq bits) ; sa meta, la lumiere qu'elle donne (quatre bits), et `FINE` si l'on passe au travers.

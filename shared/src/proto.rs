@@ -697,6 +697,10 @@ pub struct PieceVue {
     pub rotor: Option<(u8, [f32; 3], f32, f32)>,
     /// La temperature de chaque morceau (K) ; 0 : il a cede.
     pub chaud: Vec<u16>,
+    /// Les morceaux qui coulissent : lequel, l'axe du monde (0, 1, 2), de combien (m), a quelle vitesse (m/s).
+    pub glisses: Vec<(u16, u8, f32, f32)>,
+    /// L'eau de ses creux : une case de chacun (dans le sens du monde), et sa hauteur au-dessus du bas du bloc (m).
+    pub eaux: Vec<(u16, f32)>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

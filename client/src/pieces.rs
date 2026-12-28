@@ -20,6 +20,8 @@ pub struct Carre {
     morceau: u16,
     /// Une matiere transparente : une piece posee la montre a part, a travers.
     pub verre: bool,
+    /// De l'eau dessinee : une piece posee ne la montre pas, elle montre celle qui s'y trouve vraiment.
+    pub eau: bool,
     verre_couleur: [u8; 3],
 }
 
@@ -91,6 +93,11 @@ pub fn invisible(c: &Corps) -> bool {
     c.m().nature == matieres::Nature::Vide
 }
 
+/// L'eau d'un plan : un creux, et ce qu'on y verse en posant la piece.
+fn eau(c: &Corps) -> bool {
+    c.m().mot == "eau"
+}
+
 fn plein(c: &Corps) -> bool {
     c.forme != Forme::Fil && !c.m().transparente
 }
@@ -110,7 +117,7 @@ impl Vue {
         self.forme().0.as_ref()
     }
     pub fn a_du_verre(&self) -> bool {
-        self.carres().iter().any(|c| c.verre)
+        self.carres().iter().any(|c| c.verre && !c.eau)
     }
     pub fn carres(&self) -> &[Carre] {
         &self.forme().1
@@ -148,7 +155,12 @@ fn carres(plan: &Plan, a: Option<&Analyse>) -> Vec<Carre> {
                     (p[axe], p[b], p[c]) = (couche, j, k);
                     let i = rang(p);
                     let Some(x) = plan.corps_de(i).filter(|x| x.forme != Forme::Fil && !invisible(x)) else { continue };
-                    let cache = voisine(i, f).and_then(|q| plan.corps_de(q)).is_some_and(|y| plein(y) || (y.matiere == x.matiere && y.forme != Forme::Fil) || (x.m().transparente && invisible(y)));
+                    if x.forme == Forme::Perce && x.axe as usize / 2 == axe && voisine(i, f).is_none_or(|q| plan.cases[q] == 0) {
+                        percer(&mut out, f, p, x, morceau(i));
+                        continue;
+                    }
+                    // Ce qui coulisse decouvrira ce qu'il cache.
+                    let cache = voisine(i, f).and_then(|q| plan.corps_de(q)).filter(|y| (y.forme == Forme::Coulisse) == (x.forme == Forme::Coulisse)).is_some_and(|y| plein(y) || (y.matiere == x.matiere && y.forme != Forme::Fil) || (x.m().transparente && invisible(y)));
                     if !cache {
                         *v = Some((plan.cases[i], morceau(i)));
                     }
@@ -194,6 +206,27 @@ fn carres(plan: &Plan, a: Option<&Analyse>) -> Vec<Carre> {
     out
 }
 
+/// La face d'une case percee : quatre bords, et le trou, un peu en retrait.
+fn percer(out: &mut Vec<Carre>, f: usize, p: [usize; 3], x: &Corps, morceau: u16) {
+    let axe = f / 2;
+    let (b, c) = [(1, 2), (0, 2), (0, 1)][axe];
+    let r = (x.mesure as f32 / 62_500.0).clamp(0.12, 0.9) / 2.0;
+    let (bas, haut) = (0.5 - r, 0.5 + r);
+    let base = Vec3::from(p.map(|v| v as f32));
+    let fond = if f % 2 == 0 { (0.0, 0.9) } else { (0.1, 1.0) };
+    for (cb, cc, trou) in [((0.0, 1.0), (0.0, bas), false), ((0.0, 1.0), (haut, 1.0), false), ((0.0, bas), (bas, haut), false), ((haut, 1.0), (bas, haut), false), ((bas, haut), (bas, haut), true)] {
+        let (mut mn, mut mx) = ([0.0f32; 3], [0.0f32; 3]);
+        (mn[axe], mx[axe]) = if trou { fond } else { (0.0, 1.0) };
+        (mn[b], mx[b]) = cb;
+        (mn[c], mx[c]) = cc;
+        let mut q = carre(f, (base + Vec3::from(mn)) / 16.0, (base + Vec3::from(mx)) / 16.0, x, morceau, FACES[f].0);
+        if trou {
+            (q.tuile, q.couleur) = (shared::apport::T_SCIENCE + shared::apport::S_POLE, [30, 30, 34]);
+        }
+        out.push(q);
+    }
+}
+
 fn carre(f: usize, mn: Vec3, mx: Vec3, x: &Corps, morceau: u16, _n: [i32; 3]) -> Carre {
     let p = FACES[f].1.map(|c| mn + Vec3::from(c) * (mx - mn));
     let uv = p.map(|q| sur_tuile(f, q));
@@ -210,7 +243,7 @@ fn carre(f: usize, mn: Vec3, mx: Vec3, x: &Corps, morceau: u16, _n: [i32; 3]) ->
         Forme::Aimant if x.axe as usize ^ 1 == f => (shared::apport::T_SCIENCE + shared::apport::S_POLE, [58, 104, 214]),
         _ => (shared::apport::T_SCIENCE + x.matiere as Tile, [255; 3]),
     };
-    Carre { p, face: f, tuile, uv, couleur, morceau, verre: x.m().transparente && x.forme == Forme::Massif, verre_couleur: rgb }
+    Carre { p, face: f, tuile, uv, couleur, morceau, verre: x.m().transparente && x.forme == Forme::Massif, eau: eau(x), verre_couleur: rgb }
 }
 
 /// La rotation d'une piece posee.
@@ -233,9 +266,10 @@ pub fn lueur(t: u16) -> Option<([u8; 3], f32)> {
 }
 
 /// Le verre d'une piece posee, dans la liste des transparents : clair, un peu plus marque sur les flancs.
-pub fn pousser_verre(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, oeil: Vec3, chaud: &[u16], lumiere: [u8; 4]) {
+pub fn pousser_verre(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, oeil: Vec3, (chaud, glisses): (&[u16], &[Glisse]), lumiere: [u8; 4]) {
     let uv = crate::ui::Ui::white();
-    for c in v.carres().iter().filter(|c| c.verre && chaud.get(c.morceau as usize) != Some(&0)) {
+    for c in v.carres().iter().filter(|c| c.verre && !c.eau && chaud.get(c.morceau as usize) != Some(&0)) {
+        let o = o + glisse_de(glisses, c.morceau);
         let n = m * Vec3::from(FACES[c.face].0.map(|v| v as f32));
         // Les faces tournees vers l'oeil seulement : une paroi ne se voit pas deux fois.
         if n.dot(oeil - (o + m * c.p[0])) <= 0.0 {
@@ -249,8 +283,87 @@ pub fn pousser_verre(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, oeil: Vec3, 
     }
 }
 
+/// Un morceau qui a coulisse, et de combien.
+pub type Glisse = (u16, Vec3);
+
+fn glisse_de(l: &[Glisse], morceau: u16) -> Vec3 {
+    l.iter().find(|g| g.0 == morceau).map_or(Vec3::ZERO, |g| g.1)
+}
+
+/// Ou en sont les coulisseaux d'une piece, `depuis` secondes apres la nouvelle.
+pub fn glisses(etat: Option<&PieceVue>, depuis: f32) -> Vec<Glisse> {
+    etat.map_or(Vec::new(), |e| e.glisses.iter().map(|(m, axe, s, v)| (*m, [Vec3::X, Vec3::Y, Vec3::Z][*axe as usize % 3] * (s + v * depuis.min(0.12)))).collect())
+}
+
+/// L'eau que tient une piece posee en `coin` : elle part de la case que le serveur a dite, et remplit le creux jusqu'a sa
+/// hauteur. On en montre le dessus, et ce que le verre laisse voir.
+pub fn pousser_eau(out: &mut Vec<Vtx>, v: &Vue, coin: Vec3, orientation: u8, etat: &PieceVue, lumiere: [u8; 4]) {
+    let Some(a) = v.analyse() else { return };
+    let inverse = geometrie::inverse(&geometrie::tour(orientation));
+    // 0 : libre ; 1 : plein ; 2 : plein, mais on voit au travers.
+    let mut cases = vec![0u8; CASES];
+    for (i, c) in cases.iter_mut().enumerate() {
+        let local = sc::machine::vers_piece(&inverse, place(i));
+        if let Some(x) = a.cases[local].checked_sub(1).map(|m| &a.morceaux[m as usize].corps).filter(|x| !matches!(x.forme, Forme::Fil | Forme::Coulisse)) {
+            *c = 1 + x.m().transparente as u8;
+        }
+    }
+    for i in 0..CASES {
+        let local = sc::machine::vers_piece(&inverse, place(i));
+        let Some(m) = a.cases[local].checked_sub(1).filter(|m| a.morceaux[*m as usize].corps.forme == Forme::Coulisse) else { continue };
+        let (axe, de) = etat.glisses.iter().find(|g| g.0 == m).map_or((0, 0), |g| (g.1 as usize % 3, (g.2 * 16.0).round() as i32));
+        let mut p = place(i).map(|x| x as i32);
+        p[axe] += de;
+        if p.iter().all(|x| (0..N as i32).contains(x)) {
+            cases[rang(p.map(|x| x as usize))] = 1;
+        }
+    }
+    let blanc = crate::ui::Ui::white();
+    let mut quad = |p: [Vec3; 4], s: f32| {
+        for k in [0, 1, 2, 0, 2, 3] {
+            out.push(Vtx { pos: (coin + p[k]).to_array(), uv: blanc, color: [(58.0 * s) as u8, (112.0 * s) as u8, (208.0 * s) as u8, 150], light: lumiere, tint: NO_TINT });
+        }
+    };
+    for (graine, h) in &etat.eaux {
+        let couches = ((h * 16.0 - 1e-3).ceil().max(1.0) as usize).min(N);
+        let mut mouille = vec![false; CASES];
+        let mut file = vec![*graine as usize % CASES];
+        while let Some(i) = file.pop() {
+            if cases[i] == 0 && !std::mem::replace(&mut mouille[i], true) {
+                file.extend((0..6).filter_map(|f| voisine(i, f)));
+            }
+        }
+        (0..CASES).filter(|i| place(*i)[1] >= couches).for_each(|i| mouille[i] = false);
+        let y_de = |y: usize| ((y + 1) as f32 / 16.0).min(*h);
+        for y in 0..couches {
+            for z in 0..N {
+                let dessus = |x: usize| mouille[rang([x, y, z])] && (y + 1 >= couches || !mouille[rang([x, y + 1, z])] && cases[rang([x, y + 1, z])] != 1);
+                let mut x = 0;
+                while x < N {
+                    let l = (x..N).take_while(|x| dessus(*x)).count();
+                    if l > 0 {
+                        let (x0, x1, z0, z1, h) = (x as f32 / 16.0, (x + l) as f32 / 16.0, z as f32 / 16.0, (z + 1) as f32 / 16.0, y_de(y));
+                        quad([Vec3::new(x0, h, z1), Vec3::new(x1, h, z1), Vec3::new(x1, h, z0), Vec3::new(x0, h, z0)], 1.0);
+                    }
+                    x += l.max(1);
+                }
+            }
+        }
+        for i in (0..CASES).filter(|i| mouille[*i]) {
+            for f in [0, 1, 4, 5] {
+                if voisine(i, f).is_none_or(|q| mouille[q] || cases[q] != 2) {
+                    continue;
+                }
+                let p = place(i);
+                let (mn, haut) = (Vec3::from(p.map(|x| x as f32)) / 16.0, y_de(p[1]));
+                quad(FACES[f].1.map(|c| Vec3::new(mn.x + c[0] as f32 / 16.0, if c[1] as f32 > 0.5 { haut } else { mn.y }, mn.z + c[2] as f32 / 16.0)), SHADE[f] as f32 / 255.0);
+            }
+        }
+    }
+}
+
 /// Dessine une piece : `m` et `o` la placent (un point p de la piece va en o + m p).
-pub fn pousser(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, chaud: &[u16], lumiere: [u8; 4], verre: bool) {
+pub fn pousser(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, (chaud, glisses): (&[u16], &[Glisse]), lumiere: [u8; 4], verre: bool) {
     let blanc = crate::ui::Ui::white();
     // Une base en miroir (la main en vue subjective) retourne chaque carre.
     let ordre: [usize; 6] = if m.determinant() < 0.0 { [0, 2, 1, 0, 3, 2] } else { [0, 1, 2, 0, 2, 3] };
@@ -261,6 +374,7 @@ pub fn pousser(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, chaud: &[u16], lum
         if t == 0 {
             continue;
         }
+        let o = o + glisse_de(glisses, c.morceau);
         let n = m * Vec3::from(FACES[c.face].0.map(|v| v as f32)) / echelle;
         let s = ombre(n);
         let (mut rgb, mut lum, mut uni) = (c.couleur.map(|v| (v as f32 * s) as u8), lumiere, false);
@@ -301,7 +415,7 @@ pub fn place_de(coin: Vec3, orientation: u8, etat: Option<&PieceVue>, depuis: f3
 pub fn pousser_objet(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, art: u64, light: [u8; 4]) {
     if let Some(v) = vue(art) {
         let m = Mat3::from_cols(basis[0], basis[1], basis[2]) * size;
-        pousser(out, &v, m, origin - m * Vec3::splat(0.5), &[], light, true);
+        pousser(out, &v, m, origin - m * Vec3::splat(0.5), (&[], &[]), light, true);
     }
 }
 
@@ -383,7 +497,7 @@ mod tests {
             assert_eq!(nom(*k).as_deref(), Some(p.nom.as_str()));
             // Chaque carre montre la chaleur de son propre morceau, pas celle du voisin ; et rien du vide.
             let a = v.analyse().unwrap();
-            for c in v.carres() {
+            for c in v.carres().iter().filter(|c| !c.eau) {
                 let x = a.morceaux[c.morceau as usize].corps;
                 assert!(!invisible(&x) && x.m().transparente == (c.verre || x.forme != Forme::Massif && x.m().transparente), "{}", p.nom);
                 assert!(!(shared::apport::T_SCIENCE..shared::apport::T_SCIENCE + 64).contains(&c.tuile) || c.tuile - shared::apport::T_SCIENCE == x.matiere as Tile, "{}", p.nom);
@@ -405,7 +519,7 @@ mod tests {
                 assert!(p.min_element() > -1e-4 && p.max_element() < 1.0001, "{k} {p}");
             }
         }
-        let e = PieceVue { pos: [0; 3], rotor: Some((0, [0.5, 0.5, 0.5], 1.0, 2.0)), chaud: vec![] };
+        let e = PieceVue { pos: [0; 3], rotor: Some((0, [0.5, 0.5, 0.5], 1.0, 2.0)), chaud: vec![], glisses: vec![], eaux: vec![] };
         let (m, o) = place_de(Vec3::ZERO, 0, Some(&e), 0.5);
         assert!((o + m * Vec3::new(0.2, 0.5, 0.5) - Vec3::new(0.2, 0.5, 0.5)).length() < 1e-5);
         assert!((o + m * Vec3::new(0.2, 1.0, 0.5) - Vec3::new(0.2, 0.5 + 0.5 * 2f32.cos(), 0.5 + 0.5 * 2f32.sin())).length() < 1e-5);

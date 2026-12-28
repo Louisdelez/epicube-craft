@@ -6,6 +6,8 @@
 //! tenant), puis les rotors. La force qui tourne un rotor et la tension qu'il fait naitre viennent du meme flux : ce que
 //! l'un gagne, l'autre le perd.
 use crate::analyse::*;
+use crate::eau::ATM;
+use crate::fluides::{Contenu, Fluides};
 use crate::geometrie::*;
 use crate::matieres::{lumens_par_watt, Nature};
 use crate::plan::*;
@@ -16,7 +18,7 @@ use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
 /// En combien d'angles se tabulent les flux et les frottements d'un tour.
-const ANGLES: usize = 72;
+pub(crate) const ANGLES: usize = 72;
 /// Un frottement (un balai sur son collecteur) : sa conductance (S).
 const BALAI: f64 = 2e3;
 /// Jusqu'ou deux pieces se sentent par le champ magnetique (blocs).
@@ -27,6 +29,8 @@ const TOURILLON: f64 = 0.03;
 /// Ce qu'un bois bien parti brule (kg/m2/s), et la part de sa chaleur qu'il garde.
 const FLAMME: f64 = 0.013;
 const GARDE: f64 = 0.35;
+/// Les gaz d'un feu de bois ou de charbon (K).
+const T_FLAMME: f64 = 1400.0;
 
 /// Ce qui entoure une piece.
 #[derive(Clone, Copy, Debug)]
@@ -35,19 +39,25 @@ pub struct Milieu {
     pub temperature: f64,
     pub vitesse: V3,
     pub densite: f64,
+    /// Sa pression au milieu du bloc (Pa).
+    pub pression: f64,
     /// Y a-t-il de l'oxygene ?
     pub oxygene: bool,
 }
 
 impl Default for Milieu {
     fn default() -> Milieu {
-        Milieu { temperature: T20, vitesse: [0.0; 3], densite: 1.2, oxygene: true }
+        Milieu { temperature: T20, vitesse: [0.0; 3], densite: 1.2, pression: ATM, oxygene: true }
     }
 }
 
 /// Le monde autour de la machine.
 pub trait Dehors {
     fn milieu(&self, p: P3) -> Milieu;
+    /// Ce qui entoure les ouvertures d'une piece : pour un bloc au bord de l'eau, l'air, tant qu'il n'est pas dessous.
+    fn bain(&self, p: P3) -> Milieu {
+        self.milieu(p)
+    }
     /// Un bloc plein du monde, qui tient une piece ou arrete un rotor.
     fn solide(&self, p: P3) -> bool;
 }
@@ -63,6 +73,13 @@ impl Dehors for Calme {
     }
 }
 
+/// Ce qui etait sauve d'une piece : ce que tenaient ses creux, et ou en etaient ses coulisseaux (morceau, m, m/s).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reprise {
+    pub contenus: Vec<Contenu>,
+    pub glisses: Vec<(u16, f64, f64)>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Posee {
     pub analyse: Arc<Analyse>,
@@ -74,12 +91,15 @@ pub struct Posee {
     /// La puissance electrique qui le chauffe (W) et le plus fort courant de ses prises (A).
     pub puissance: Vec<f64>,
     pub courant: Vec<f64>,
+    /// L'eau de son dessin y a-t-elle deja ete versee ? Et ce qu'elle retrouve en revenant d'un monde sauve.
+    pub pleine: bool,
+    pub reprise: Reprise,
 }
 
 impl Posee {
     pub fn neuve(analyse: Arc<Analyse>, tour: u8, temperature: f64) -> Posee {
         let n = analyse.morceaux.len();
-        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n] }
+        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n], pleine: false, reprise: Reprise::default() }
     }
     /// Les lumens qu'elle jette dehors.
     pub fn lumens(&self) -> f64 {
@@ -159,6 +179,8 @@ pub enum Evenement {
     PrendFeu { ou: P3, matiere: u8 },
     /// Un rotor lance trop vite.
     Eclate { ou: P3 },
+    /// La pression a dechire une paroi : la pression (Pa), et ce qu'elle libere (J).
+    Creve { ou: P3, pression: f64, energie: f64 },
     /// Un fil nu du jeu a fondu, un relais a claque.
     FilFond { ou: P3 },
     Claque { ou: P3, colle: bool },
@@ -182,6 +204,8 @@ pub struct Rotor {
     pub souffle: f64,
     traction: f64,
     densite: f64,
+    /// Son centre de gravite, depuis l'axe, quand il est a l'angle zero (m).
+    balourd: V3,
 }
 
 struct Bob {
@@ -195,18 +219,18 @@ struct Bob {
 }
 
 /// Ce que vaut une grandeur a chaque angle d'un rotor, et sa pente.
-struct Table {
-    valeur: Vec<f64>,
-    pente: Vec<f64>,
+pub(crate) struct Table {
+    pub valeur: Vec<f64>,
+    pub pente: Vec<f64>,
 }
 
 impl Table {
-    fn de(valeur: Vec<f64>) -> Table {
+    pub fn de(valeur: Vec<f64>) -> Table {
         let n = valeur.len();
         let pente = (0..n).map(|k| (valeur[(k + 1) % n] - valeur[(k + n - 1) % n]) / (2.0 * TAU / n as f64)).collect();
         Table { valeur, pente }
     }
-    fn lit(v: &[f64], angle: f64) -> f64 {
+    pub fn lit(v: &[f64], angle: f64) -> f64 {
         let x = angle.rem_euclid(TAU) / TAU * v.len() as f64;
         let (k, f) = (x as usize % v.len(), x.fract());
         v[k] * (1.0 - f) + v[(k + 1) % v.len()] * f
@@ -261,6 +285,7 @@ struct Topologie {
     chaleurs: Vec<((usize, usize), (usize, usize), f64)>,
     /// De chaque morceau : l'aire a l'air du dehors, et le morceau qui l'enferme.
     dehors: Vec<Vec<f64>>,
+    enferme: Vec<Vec<f64>>,
     enveloppe: Vec<Option<usize>>,
     roulements: Vec<(usize, usize, f64, f64, f64)>,
 }
@@ -271,6 +296,8 @@ pub struct Machine {
     pub blocs: BTreeMap<P3, Bloc>,
     pub rotors: Vec<Rotor>,
     pub evenements: Vec<Evenement>,
+    /// Ce qui remplit les creux et y coule.
+    pub fluides: Fluides,
     /// Les petits pas du dernier pas, pour en suivre le cout.
     pub petits_pas: u32,
     /// Plus rien n'y change : ni courant, ni temperature, ni rotation.
@@ -303,7 +330,7 @@ impl Union {
 }
 
 /// La case de la piece ou tombe cette case du bloc, une fois la piece tournee.
-fn vers_piece(inv: &Tour, p: [usize; 3]) -> usize {
+pub fn vers_piece(inv: &Tour, p: [usize; 3]) -> usize {
     let q = tourne_i(inv, p.map(|x| 2 * x as i32 - 15));
     rang(q.map(|x| ((x + 15) / 2) as usize))
 }
@@ -312,12 +339,12 @@ fn k_piece(vue: &Vue, p: P3) -> usize {
     vue.rang[&p]
 }
 
-struct Vue<'a> {
-    pieces: Vec<&'a Posee>,
-    tours: Vec<Tour>,
-    inverses: Vec<Tour>,
-    rang: BTreeMap<P3, usize>,
-    ordre: &'a [P3],
+pub(crate) struct Vue<'a> {
+    pub pieces: Vec<&'a Posee>,
+    pub tours: Vec<Tour>,
+    pub inverses: Vec<Tour>,
+    pub rang: BTreeMap<P3, usize>,
+    pub ordre: &'a [P3],
 }
 
 impl Vue<'_> {
@@ -388,7 +415,7 @@ impl Machine {
                 let (pa, q) = (vue.pieces[a], ajoute(ordre[a], FACES[f]));
                 let la = pa.analyse.plan.liaisons[fa];
                 let Some(&b) = vue.rang.get(&q) else {
-                    if (0..256).any(|k| pa.analyse.sur_face(fa, k).is_some()) && dehors.solide(q) {
+                    if (0..256).any(|k| pa.analyse.sur_face(fa, k).is_some_and(|m| pa.analyse.morceaux[m].corps.forme != Forme::Coulisse)) && dehors.solide(q) {
                         match la {
                             Liaison::Soudee => ancres[a] = true,
                             Liaison::Pivot => murs.push((a, f / 2)),
@@ -405,8 +432,12 @@ impl Machine {
                     let ca = vers_piece(&vue.inverses[a], du_plat(f, k));
                     let cb = vers_piece(&vue.inverses[b], du_plat(f ^ 1, k));
                     if let (Some(ma), Some(mb)) = (pa.analyse.cases[ca].checked_sub(1), pb.analyse.cases[cb].checked_sub(1)) {
-                        contact += 1;
                         let (ka, kb) = (&pa.analyse.morceaux[ma as usize].corps, &pb.analyse.morceaux[mb as usize].corps);
+                        // Ce qui coulisse ne tient pas a ce qu'il touche.
+                        if ka.forme == Forme::Coulisse || kb.forme == Forme::Coulisse {
+                            continue;
+                        }
+                        contact += 1;
                         let s = ka.section().min(kb.section()) * H * H;
                         let e = paires.entry((ma as usize, mb as usize)).or_default();
                         e.0 += s;
@@ -463,7 +494,7 @@ impl Machine {
                 continue;
             }
             let membres: Vec<usize> = (0..np).filter(|k| groupe[*k] == g).collect();
-            let (mut inertie, mut m, mut rayon, mut traction, mut volume) = (0.0, 0.0, 0.0f64, f64::INFINITY, 0.0);
+            let (mut inertie, mut m, mut rayon, mut traction, mut volume, mut balourd) = (0.0, 0.0, 0.0f64, f64::INFINITY, 0.0, [0.0; 3]);
             for &k in &membres {
                 let an = &vue.pieces[k].analyse;
                 let axe_l = tourne_i(&vue.inverses[k], FACES[2 * axe]).iter().position(|x| *x != 0).unwrap();
@@ -472,6 +503,7 @@ impl Machine {
                 let c = tourne(&vue.tours[k], an.centre);
                 inertie += an.inertie[axe_l] + 2.0 * an.masse * scalaire(r, c) + an.masse * scalaire(r, r);
                 m += an.masse;
+                balourd = plus(balourd, fois(plus(r, c), an.masse));
                 volume += an.morceaux.iter().map(|x| x.volume).sum::<f64>();
                 rayon = rayon.max(norme(r) + an.rayon[axe_l]);
                 traction = traction.min(an.traction);
@@ -482,7 +514,7 @@ impl Machine {
             for &k in &membres {
                 rotor_de[k] = Some(rotors.len());
             }
-            rotors.push(Rotor { pieces: membres.iter().map(|k| ordre[*k]).collect(), axe, centre, inertie: inertie.max(1e-6), masse: m, rayon, angle, vitesse, bloque: None, magnetique: 0.0, souffle: 0.0, traction, densite: m / volume.max(1e-9) });
+            rotors.push(Rotor { pieces: membres.iter().map(|k| ordre[*k]).collect(), axe, centre, inertie: inertie.max(1e-6), masse: m, rayon, angle, vitesse, bloque: None, magnetique: 0.0, souffle: 0.0, traction, densite: m / volume.max(1e-9), balourd: fois(balourd, 1.0 / m.max(1e-9)) });
         }
         for (n, r) in rotors.iter_mut().enumerate() {
             r.bloque = obstacle(&vue, r, n, &rotor_de, dehors);
@@ -853,11 +885,23 @@ impl Machine {
             }
         }
 
+        let fluides = Fluides::relier(std::mem::take(&mut self.fluides), &vue, &rotor_de, &rotors, dehors);
+        let occupees = fluides.occupees();
         let mut dehors_ = Vec::new();
+        let mut enferme = Vec::new();
         let mut enveloppe = Vec::new();
         for k in 0..np {
             let an = &vue.pieces[k].analyse;
-            dehors_.push(an.morceaux.iter().map(|m| m.a_l_air + (0..6).map(|f| m.au_bord[f] * (1.0 - couvert[k][f])).sum::<f64>()).collect());
+            // Ce que baigne un creux qui vit (`fluides`) n'est plus a l'air du dehors.
+            let (mut l, mut clos) = (Vec::new(), Vec::new());
+            for (n, m) in an.morceaux.iter().enumerate() {
+                let air = m.a_l_air + (0..6).map(|f| m.au_bord[f] * (1.0 - couvert[k][f])).sum::<f64>();
+                let pris = occupees.get(&(k, n)).copied().unwrap_or(0.0);
+                l.push((air - pris).max(0.0));
+                clos.push((m.enfermee - (pris - air).max(0.0)).max(0.0));
+            }
+            dehors_.push(l);
+            enferme.push(clos);
             enveloppe.push((0..an.morceaux.len()).filter(|m| an.morceaux[*m].enfermee + an.morceaux[*m].au_vide > 0.0 && !an.morceaux[*m].conduit()).max_by(|a, b| an.morceaux[*a].capacite.total_cmp(&an.morceaux[*b].capacite)));
         }
         let noeud = (0..np).map(|k| (debut[k]..debut[k + 1]).map(|x| numero[x]).collect()).collect();
@@ -869,8 +913,13 @@ impl Machine {
                 }
             }
         }
+        for p in self.pieces.values_mut() {
+            p.pleine = true;
+            p.reprise = Reprise::default();
+        }
+        self.fluides = fluides;
         self.rotors = rotors;
-        self.topo = Some(Topologie { tension: vec![0.0; n], noeud, ilots: ilots.into_values().collect(), rotor_de, bobines, mutuelles, couplages, chaleurs, dehors: dehors_, enveloppe, roulements, ordre });
+        self.topo = Some(Topologie { tension: vec![0.0; n], noeud, ilots: ilots.into_values().collect(), rotor_de, bobines, mutuelles, couplages, chaleurs, dehors: dehors_, enferme, enveloppe, roulements, ordre });
     }
 
     /// Fait passer `dt` secondes.
@@ -886,8 +935,9 @@ impl Machine {
         let mut t = self.topo.take().unwrap();
         let mut pieces: Vec<Posee> = std::mem::take(&mut self.pieces).into_values().collect();
         let milieux: Vec<Milieu> = t.ordre.iter().map(|p| dehors.milieu(*p)).collect();
+        self.fluides.dehors(dehors);
         for (k, r) in self.rotors.iter_mut().enumerate() {
-            r.souffle = souffle(r, k, &t, &pieces, &milieux);
+            r.souffle = souffle(r, k, &t, &pieces, &milieux, None);
         }
         let mut passe = 0.0;
         self.petits_pas = 0;
@@ -898,6 +948,7 @@ impl Machine {
             for r in &self.rotors {
                 pas = pas.min((0.12 / r.vitesse.abs().max(1e-9)).max(dt / 64.0));
             }
+            pas = pas.min(self.fluides.pas().max(dt / 100.0));
             for n in 0..t.ilots.len() {
                 self.calme &= courants(&mut t, n, &mut pieces, &mut self.blocs, &self.rotors, pas);
             }
@@ -907,6 +958,16 @@ impl Machine {
             let stationnaire = pieces.iter().all(|p| p.temperature.iter().all(|t| *t < 700.0)) && presse * pas < 0.1;
             let pas = if stationnaire { pas } else { court.max(pas / 200.0) };
             self.calme &= chaleur(&mut t, &mut pieces, &milieux, pas, &mut self.evenements);
+            // Une turbine dans son tuyau : ce qui la traverse la pousse, et elle le freine d'autant.
+            if !self.fluides.courants.is_empty() {
+                self.fluides.poussees.clear();
+                for (k, r) in self.rotors.iter_mut().enumerate() {
+                    if (0..t.ordre.len()).any(|p| t.rotor_de[p] == Some(k) && self.fluides.courants.contains_key(&p)) {
+                        r.souffle = souffle(r, k, &t, &pieces, &milieux, Some(&mut self.fluides));
+                    }
+                }
+            }
+            self.calme &= self.fluides.avancer(&mut pieces, &mut self.rotors, pas, &mut self.evenements);
             elan(&mut self.rotors, &t, &pieces, pas, &mut self.evenements);
             passe += pas;
         }
@@ -958,6 +1019,39 @@ impl Machine {
         true
     }
 
+    /// Une main pousse ce qui coulisse dans cette piece, vers `sens` : un metre par seconde au plus, moins si c'est lourd.
+    pub fn pousser(&mut self, ou: P3, sens: V3, impulsion: f64) -> bool {
+        let Some(c) = self.fluides.coulisseau_mut(ou) else { return false };
+        let k = if sens[c.axe] == 0.0 { 1.0 } else { sens[c.axe].signum() };
+        c.v = k * (impulsion / c.masse).min(1.0);
+        self.calme = false;
+        true
+    }
+    /// Ce qu'il faut garder de chaque piece, dans leur ordre, pour que ses creux et ses coulisseaux se retrouvent.
+    pub fn reprises(&self) -> Vec<Reprise> {
+        let mut l: Vec<Reprise> = self.pieces.keys().map(|p| Reprise { contenus: self.fluides.contenus(*p), glisses: Vec::new() }).collect();
+        for c in &self.fluides.coulisseaux {
+            for (k, m) in &c.membres {
+                if let Some(r) = l.get_mut(*k) {
+                    r.glisses.push((*m as u16, c.s, c.v));
+                }
+            }
+        }
+        l
+    }
+    /// Verse de l'eau (kg, K) par une ouverture de cette piece ; rend ce qui n'entre pas.
+    pub fn verser(&mut self, ou: P3, kg: f64, t: f64, dehors: &dyn Dehors) -> f64 {
+        if !self.pieces.contains_key(&ou) {
+            return kg;
+        }
+        if self.topo.is_none() || !self.fluides.suit(ou) {
+            self.fluides.voulus.insert(ou);
+            self.topo = None;
+            self.relier(dehors);
+        }
+        self.calme = false;
+        self.fluides.verser(ou, kg, t)
+    }
     /// Met le feu a une piece (une torche, un briquet) : ce qui peut bruler prend.
     pub fn allumer(&mut self, ou: P3) -> bool {
         let Some(p) = self.pieces.get_mut(&ou) else { return false };
@@ -979,7 +1073,7 @@ fn tournes(bouts: &[Bout], r: &Rotor, a: usize) -> Vec<Bout> {
 }
 
 /// Les cases pleines d'une piece posee, dans le monde : (morceau, milieu).
-fn cases_du_monde<'a>(vue: &'a Vue, k: usize) -> impl Iterator<Item = (usize, V3)> + 'a {
+pub(crate) fn cases_du_monde<'a>(vue: &'a Vue, k: usize) -> impl Iterator<Item = (usize, V3)> + 'a {
     let an = &vue.pieces[k].analyse;
     an.cases.iter().enumerate().filter(|c| *c.1 != 0).map(move |(i, m)| (*m as usize - 1, vue.monde(k, milieu(i))))
 }
@@ -1104,29 +1198,53 @@ fn frottements(vue: &Vue, r: &Rotor, n: usize, rotor_de: &[Option<usize>], debut
 }
 
 /// Le couple du vent ou de l'eau sur un rotor : la pression sur chaque bout de surface, qui fuit ou vient a sa rencontre.
-fn souffle(r: &Rotor, n: usize, t: &Topologie, pieces: &[Posee], milieux: &[Milieu]) -> f64 {
+fn souffle(r: &Rotor, n: usize, t: &Topologie, pieces: &[Posee], milieux: &[Milieu], mut conduite: Option<&mut Fluides>) -> f64 {
     if r.bloque.is_some() {
         return 0.0;
     }
     let (u, mut couple, mut fort, mut dense) = (axe(r.axe), 0.0, 0.0f64, 0.0f64);
     for k in (0..pieces.len()).filter(|k| t.rotor_de[*k] == Some(n)) {
-        let m = &milieux[k];
+        let mut m = milieux[k];
+        let dedans = conduite.as_ref().and_then(|f| f.courants.get(&k).copied());
+        if let Some((v, rho)) = dedans {
+            (m.vitesse, m.densite) = (v, rho);
+        }
+        let mut poussee = [0.0; 3];
         (fort, dense) = (fort.max(norme(m.vitesse)), dense.max(m.densite));
         if norme(m.vitesse) < 0.2 && r.vitesse.abs() < 0.01 {
             continue;
         }
         let tr = tour(pieces[k].tour);
         let base = moins(t.ordre[k].map(|x| x as f64 + 0.5), r.centre);
+        // Dans un tuyau, les pales ne guident pas deux fois la meme eau.
+        let couvre = pieces[k].analyse.surfaces.iter().map(|s| scalaire(tourne(&tr, s.aire), u).max(0.0)).sum::<f64>();
+        let (passe, part) = (scalaire(m.vitesse, u), (0.8 / couvre.max(1e-6)).min(1.0));
         for s in &pieces[k].analyse.surfaces {
             let ou = pivote(plus(base, tourne(&tr, s.ou)), u, r.angle);
             let aire = pivote(tourne(&tr, s.aire), u, r.angle);
             let a = norme(aire);
             let v = moins(m.vitesse, fois(vectoriel(u, ou), r.vitesse));
             let vn = scalaire(v, aire) / a;
-            // Le vent pousse la face qui le recoit, et tire un peu celle qui lui tourne le dos.
-            let p = 0.5 * m.densite * vn * vn * if vn < 0.0 { -1.0 } else { 0.35 };
+            // Le vent pousse la face qui le recoit, et tire un peu celle qui lui tourne le dos. De biais, une plaque porte comme le
+            // sinus de l'angle, et non comme son carre (Rayleigh) : c'est ce qui fait marcher une voile.
+            let mut p = 0.5 * m.densite * vn * norme(v) * if vn < 0.0 { 1.0 } else { 0.35 };
+            if dedans.is_some() && vn < 0.0 {
+                // Rien ne contourne la roue : ce qui passe repart le long des pales, et pousse d'autant (Euler).
+                let autour = vectoriel(u, ou);
+                let travers = scalaire(aire, autour) / a / norme(autour).max(1e-6);
+                let guide = m.densite * passe.abs() * (scalaire(aire, u) / a).abs() * vn / travers.powi(2).max(0.15) * part;
+                p = p.min(guide);
+            }
             couple += scalaire(u, vectoriel(ou, fois(aire, p)));
+            poussee = plus(poussee, fois(aire, p));
         }
+        if let (Some(_), Some(f)) = (dedans, conduite.as_mut()) {
+            f.poussees.insert(k, poussee);
+        }
+    }
+    // Dans un tuyau, rien ne contourne la roue : la limite de Betz ne vaut pas.
+    if conduite.is_some() {
+        return couple;
     }
     // La limite de Betz : nul rotor ne prend plus de seize vingt-septiemes de ce qui le traverse.
     let max = 16.0 / 27.0 * 0.5 * dense * PI * r.rayon * r.rayon * fort.powi(3);
@@ -1553,6 +1671,27 @@ fn chaleur(t: &mut Topologie, pieces: &mut [Posee], milieux: &[Milieu], dt: f64,
             }
         }
     }
+    // Les flammes : ce que le feu ne garde pas monte lecher ce qui est au-dessus, et rayonne vers les cotes.
+    let mut leche: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+    for (k, f) in feu.iter().enumerate() {
+        let reste = f.iter().sum::<f64>() * (1.0 - GARDE) / GARDE;
+        if reste <= 0.0 {
+            continue;
+        }
+        let vers = |d: P3| t.ordre.binary_search(&ajoute(t.ordre[k], d)).ok();
+        let dessus = vers([0, 1, 0]).or_else(|| vers([0, 2, 0]));
+        let cibles = dessus.map(|q| (q, 100.0)).into_iter().chain([[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].into_iter().filter_map(|d| Some((vers(d)?, 25.0))));
+        let mut l: Vec<((usize, usize), f64)> = Vec::new();
+        for (q, h) in cibles {
+            // Un tiers de sa peau est tourne vers le feu.
+            l.extend((0..pieces[q].temperature.len()).filter(|m| t.dehors[q][*m] > 0.0 && feu[q][*m] == 0.0).map(|m| ((q, m), h * t.dehors[q][m] / 3.0)));
+        }
+        let prend: f64 = l.iter().map(|((q, m), g)| g * (T_FLAMME - pieces[*q].temperature[*m]).max(0.0)).sum();
+        let part = (reste / prend.max(1e-9)).min(1.0);
+        for (qui, g) in l {
+            *leche.entry(qui).or_default() += g * part;
+        }
+    }
     for _ in 0..60 {
         let mut ecart = 0.0f64;
         for k in 0..pieces.len() {
@@ -1569,6 +1708,10 @@ fn chaleur(t: &mut Topologie, pieces: &mut [Posee], milieux: &[Milieu], dt: f64,
                 // C dT/dt = P + somme g (Tv - T) + h A (Ta - T) + e s A (Ta4 - T4)
                 let cap = mo.capacite * pieces[k].reste[m].max(0.01) / dt;
                 let (mut g, mut b) = (cap, cap * avant[k][m] + pieces[k].puissance[m] + feu[k][m]);
+                if let Some(f) = leche.get(&(k, m)) {
+                    g += f;
+                    b += f * T_FLAMME;
+                }
                 for (q, n, gg) in &liens[k][m] {
                     if !pieces[*q].casse[*n] {
                         g += gg;
@@ -1584,9 +1727,10 @@ fn chaleur(t: &mut Topologie, pieces: &mut [Posee], milieux: &[Milieu], dt: f64,
                 echange(t.dehors[k][m], ((5.7 + 3.8 * vent) * eau).max(fin), 1.0, mi.temperature);
                 if mo.enfermee + mo.au_vide > 0.0 {
                     let te = t.enveloppe[k].filter(|e| *e != m && !pieces[k].casse[*e]).map_or(mi.temperature, |e| pieces[k].temperature[e]);
-                    echange(mo.enfermee, 4.0f64.max(fin), 0.0, te);
+                    let enferme = t.enferme[k][m];
+                    echange(enferme, 4.0f64.max(fin), 0.0, te);
                     // Ce qui rayonne traverse le verre.
-                    echange(mo.enfermee + mo.au_vide, 0.0, 1.0, if pieces[k].analyse.transparente { mi.temperature } else { te });
+                    echange(enferme + mo.au_vide, 0.0, 1.0, if pieces[k].analyse.transparente { mi.temperature } else { te });
                 }
                 let neuf = (b / g).clamp(20.0, 20_000.0);
                 ecart = ecart.max((neuf - x).abs() / x);
@@ -1667,7 +1811,10 @@ fn elan(rotors: &mut [Rotor], t: &Topologie, pieces: &[Posee], dt: f64, evenemen
         }
     }
     for r in rotors.iter_mut().filter(|r| r.bloque.is_none()) {
-        r.vitesse += (r.magnetique + r.souffle) * dt / r.inertie;
+        // Ce qui pend d'un cote de l'axe le tire vers le bas.
+        let c = pivote(r.balourd, axe(r.axe), r.angle);
+        let poids = scalaire(axe(r.axe), vectoriel(c, [0.0, -r.masse * G, 0.0]));
+        r.vitesse += (r.magnetique + r.souffle + poids) * dt / r.inertie;
         let frein = PALIER * r.masse * G * TOURILLON * dt / r.inertie;
         r.vitesse -= r.vitesse.clamp(-frein, frein);
     }

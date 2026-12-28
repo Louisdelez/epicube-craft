@@ -13,6 +13,10 @@ use std::sync::Arc;
 /// Les plans des joueurs, a cote du monde ; l'etat des pieces, dans le dossier de chaque monde.
 const PLANS: &str = "plans.bin";
 const ETATS: &str = "science.bin";
+/// Ce que tiennent leurs creux, et ou en sont leurs coulisseaux (a part : `science.bin` garde sa forme).
+const CREUX: &str = "fluides.bin";
+/// L'eau d'un seau, ou d'un bloc d'eau (kg).
+const SEAU: f64 = 1000.0;
 /// Un battement de circuit, en secondes.
 const PAS: f64 = 0.1;
 /// Au-dela, un circuit ne grandit plus.
@@ -30,7 +34,13 @@ pub struct Etat {
     casse: Vec<bool>,
     angle: f32,
     vitesse: f32,
+    #[serde(skip)]
+    reprise: Option<sc::Reprise>,
 }
+
+/// Une ligne de `fluides.bin` : la piece ; chaque creux (sa case, l'air et l'eau en kg, l'energie en J) ; chaque coulisseau (son
+/// morceau, sa place en m, sa vitesse en m/s).
+type Creux = (P3, Vec<(u16, f64, f64, f64)>, Vec<(u16, f64, f64)>);
 
 pub struct Chantier {
     pub m: Machine,
@@ -38,6 +48,8 @@ pub struct Chantier {
     roles: BTreeMap<P3, Role>,
     arts: BTreeMap<P3, u64>,
     milieux: HashMap<P3, Milieu>,
+    /// La pression de l'air de ce chantier (Pa) : la meme partout, puisque le noyau ne pese pas l'air des tuyaux.
+    pression: f64,
     dernier: u64,
 }
 
@@ -52,6 +64,8 @@ pub struct Science {
     /// Les mecanismes qui ont assez de courant pour jouer.
     pub sous_tension: HashSet<P3>,
     etats: HashMap<P3, Etat>,
+    /// L'eau que les pieces ont deversee dans chaque bloc d'air (kg) : a un metre cube, elle devient un bloc d'eau.
+    verse: HashMap<P3, f64>,
     lu: bool,
 }
 
@@ -65,15 +79,24 @@ impl Science {
 }
 
 struct Autour<'a> {
-    world: &'a World,
+    srv: &'a Server,
     milieux: &'a HashMap<P3, Milieu>,
+    pression: f64,
 }
 impl sc::machine::Dehors for Autour<'_> {
     fn milieu(&self, p: P3) -> Milieu {
         self.milieux.get(&p).copied().unwrap_or_default()
     }
+    fn bain(&self, p: P3) -> Milieu {
+        let sec = self.milieux.get(&p).copied().unwrap_or_else(|| self.srv.air_ici(p));
+        match self.srv.fond(p) {
+            Some(h) => Milieu { temperature: sec.temperature.clamp(273.5, 303.0), vitesse: [0.0; 3], densite: 998.0, pression: self.pression + 998.0 * sc::unites::G * h, oxygene: false },
+            // Une piece au bord de l'eau : l'air de ses ouvertures n'est pas mouille.
+            None => Milieu { densite: if sec.densite > 100.0 { 1.225 } else { sec.densite }, pression: self.pression, ..sec },
+        }
+    }
     fn solide(&self, p: P3) -> bool {
-        self.world.get(p).is_some_and(|(b, m)| b != ap::PIECE && blocks::solid(b, m))
+        self.srv.world.get(p).is_some_and(|(b, m)| b != ap::PIECE && blocks::solid(b, m))
     }
 }
 
@@ -180,10 +203,20 @@ impl Server {
             }
             return false;
         }
+        if st == Some(items::WATER_BUCKET) {
+            return self.verser_au_seau(id, pos);
+        }
         if st.is_some() {
             return false;
         }
+        let look = [c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()];
         if let Some(k) = self.world.science.de.get(&pos).copied() {
+            // Ce qui coulisse se pousse dans le sens du regard ; accroupi, on le tire a soi.
+            let ch = self.world.science.chantiers.get_mut(&k).unwrap();
+            if ch.m.pousser(pos, look.map(|v| if accroupi { -v } else { v }), 150.0) {
+                self.sound(pos, shared::proto::sound::LEVER, 0);
+                return true;
+            }
             let ch = self.world.science.chantiers.get_mut(&k).unwrap();
             // Un homme donne une centaine de newtons-metres-secondes d'un bon elan.
             let fait = if accroupi { ch.m.lancer(pos, 120.0) } else { ch.m.tourner(pos, std::f64::consts::FRAC_PI_2) };
@@ -202,12 +235,39 @@ impl Server {
         true
     }
 
+    /// Un seau d'eau verse dans une piece ouverte : ce qui n'y entre pas se perd a cote.
+    fn verser_au_seau(&mut self, id: u32, pos: P3) -> bool {
+        self.relier_circuits();
+        let Some(k) = self.world.science.de.get(&pos).copied() else { return false };
+        let mut ch = self.world.science.chantiers.remove(&k).unwrap();
+        let t = ch.milieux.get(&pos).map_or(288.0, |m| m.temperature).clamp(274.0, 303.0);
+        let reste = ch.m.verser(pos, SEAU, t, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
+        self.world.science.chantiers.insert(k, ch);
+        if reste > SEAU - 0.5 {
+            // Rien n'y entre : le seau se vide a cote, comme sur n'importe quel bloc.
+            return false;
+        }
+        self.sound(pos, shared::proto::sound::SPLASH, 0);
+        self.dire_pieces(k, true);
+        if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {
+            c.inv[c.sel] = Some(Stack::new(items::BUCKET, 1));
+            c.inv_dirty = true;
+        }
+        true
+    }
+
     /// Lit les circuits qui ont change : un contact qui bouge se corrige sur place, le reste se rebatit.
     fn relier_circuits(&mut self) {
         if !self.world.science.lu {
             self.world.science.lu = true;
             let lus: Vec<(P3, Etat)> = self.world.dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(ETATS))).and_then(|b| bincode::deserialize(&b).ok()).unwrap_or_default();
             self.world.science.etats.extend(lus);
+            let creux: Vec<Creux> = self.world.dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(CREUX))).and_then(|b| bincode::deserialize(&b).ok()).unwrap_or_default();
+            for (p, contenus, glisses) in creux {
+                if let Some(e) = self.world.science.etats.get_mut(&p) {
+                    e.reprise = Some(sc::Reprise { contenus: contenus.into_iter().map(|(case, air, eau, u)| sc::fluides::Contenu { case, air, eau, u }).collect(), glisses });
+                }
+            }
         }
         if self.world.fige() {
             self.world.science.sales.clear();
@@ -289,7 +349,11 @@ impl Server {
                 self.world.science.de.remove(p);
                 graines.insert(*p);
             }
-            for (p, x) in ch.m.pieces {
+            let reprises = ch.m.reprises();
+            for ((p, mut x), r) in ch.m.pieces.into_iter().zip(reprises) {
+                if x.pleine {
+                    x.reprise = r;
+                }
                 let elan = ch.m.rotors.iter().find(|r| r.pieces.contains(&p)).map_or((0.0, 0.0), |r| (r.angle as f32, r.vitesse as f32));
                 pieces.insert(p, (ch.arts[&p], x, elan));
             }
@@ -379,7 +443,7 @@ impl Server {
     }
 
     fn monter(&mut self, l: Vec<P3>, pieces: &mut HashMap<P3, (u64, sc::Posee, (f32, f32))>, blocs: &mut HashMap<P3, Bloc>, rotors: &[sc::machine::Rotor]) {
-        let mut ch = Chantier { m: Machine::default(), roles: BTreeMap::new(), arts: BTreeMap::new(), milieux: HashMap::new(), dernier: self.world.rt };
+        let mut ch = Chantier { m: Machine::default(), roles: BTreeMap::new(), arts: BTreeMap::new(), milieux: HashMap::new(), pression: sc::eau::ATM, dernier: self.world.rt };
         let mut elans: Vec<(P3, f32, f32)> = Vec::new();
         for p in &l {
             let (b, _) = self.world.get(*p).unwrap_or((AIR, 0));
@@ -394,6 +458,9 @@ impl Server {
                         x.temperature = e.temperature.iter().map(|t| *t as f64).collect();
                         x.reste = e.reste.iter().map(|t| *t as f64).collect();
                         x.casse.clone_from(&e.casse);
+                        if let Some(r) = &e.reprise {
+                            (x.pleine, x.reprise) = (true, r.clone());
+                        }
                         elans.push((*p, e.angle, e.vitesse));
                     }
                     x
@@ -414,8 +481,9 @@ impl Server {
         }
         ch.m.rotors = rotors.to_vec();
         ch.milieux = self.milieux(ch.m.pieces.keys().copied());
+        ch.pression = ch.m.pieces.keys().next().map_or(sc::eau::ATM, |p| self.air_ici(*p).pression);
         // Un premier pas nul relie tout ; les rotors d'une sauvegarde retrouvent leur elan.
-        ch.m.avancer(1e-6, &Autour { world: &self.world, milieux: &ch.milieux });
+        ch.m.avancer(1e-6, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
         for (p, angle, vitesse) in elans {
             if let Some(r) = ch.m.rotors.iter_mut().find(|r| r.pieces[0] == p && r.bloque.is_none()) {
                 (r.angle, r.vitesse) = (angle as f64, vitesse as f64);
@@ -436,6 +504,48 @@ impl Server {
         self.dire_pieces(k, true);
     }
 
+    /// L'air a l'air libre, au-dessus de ce bloc.
+    fn air_ici(&self, p: P3) -> Milieu {
+        if self.dim == shared::terre::GLOBE {
+            let a = self.air_terre(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5));
+            Milieu { temperature: a.temps.degres as f64 + 273.15, vitesse: [a.vent[0] as f64, 0.0, -a.vent[1] as f64], densite: 1.225 * (a.pression as f64 / 1013.25).clamp(0.0, 2.0), pression: a.pression as f64 * 100.0, oxygene: a.pression > 50.0 }
+        } else {
+            Milieu { temperature: 288.0, vitesse: [5.0, 0.0, 0.0], densite: 1.225, pression: sc::eau::ATM, oxygene: true }
+        }
+    }
+
+    /// Ce qu'il y a d'eau au-dessus du milieu de ce bloc (m), s'il est dans l'eau. Une piece y est quand l'eau la couvre, ou
+    /// l'entoure de trois cotes.
+    fn fond(&self, p: P3) -> Option<f64> {
+        let eau = |q: P3| self.world.liquid(q).filter(|x| x.0 == blocks::WATER).map(|x| x.1);
+        let mut q = p;
+        if eau(p).is_none() {
+            let haut = add(p, [0, 1, 0]);
+            let cotes: Vec<P3> = DIRS4.iter().map(|d| add(p, *d)).filter(|q| eau(*q).is_some_and(|m| m == 0)).collect();
+            if !self.world.get(p).is_some_and(|b| b.0 == ap::PIECE) {
+                return None;
+            }
+            q = if eau(haut).is_some() { haut } else if cotes.len() >= 3 { cotes[0] } else { return None };
+        }
+        // On remonte jusqu'a la surface, en contournant ce qui la cache.
+        for _ in 0..12_000 {
+            let haut = add(q, [0, 1, 0]);
+            if eau(haut).is_some() {
+                q = haut;
+            } else if self.world.get(haut).is_some_and(|(b, m)| b == ap::PIECE || blocks::solid(b, m)) {
+                match DIRS4.iter().map(|d| add(haut, *d)).find(|x| eau(*x).is_some() && eau(add(*x, [0, -1, 0])).is_some()) {
+                    Some(x) => q = x,
+                    None => break,
+                }
+            } else {
+                break;
+            }
+        }
+        let m = eau(q).unwrap_or(0);
+        let surface = q[1] as f64 + if m & 8 != 0 { 1.0 } else { (8 - (m & 7)) as f64 / 9.0 };
+        Some((surface - p[1] as f64 - 0.5).max(0.0))
+    }
+
     /// L'air, le vent et l'eau autour de ces pieces.
     fn milieux(&self, l: impl Iterator<Item = P3>) -> HashMap<P3, Milieu> {
         let mut air: Option<(P3, Milieu)> = None;
@@ -445,12 +555,7 @@ impl Server {
             let base = match air {
                 Some((q, m)) if (0..3).all(|k| (q[k] - p[k]).abs() < 24) => m,
                 _ => {
-                    let m = if self.dim == shared::terre::GLOBE {
-                        let a = self.air_terre(c);
-                        Milieu { temperature: a.temps.degres as f64 + 273.15, vitesse: [a.vent[0] as f64, 0.0, -a.vent[1] as f64], densite: 1.225 * (a.pression as f64 / 1013.25).clamp(0.0, 2.0), oxygene: a.pression > 50.0 }
-                    } else {
-                        Milieu { temperature: 288.0, vitesse: [5.0, 0.0, 0.0], densite: 1.225, oxygene: true }
-                    };
+                    let m = self.air_ici(p);
                     air = Some((p, m));
                     m
                 }
@@ -464,7 +569,7 @@ impl Server {
                     let f = self.courant_ici(*q, *h);
                     (0..3).for_each(|k| v[k] += f[k] / mouillees.len() as f64);
                 }
-                m = Milieu { temperature: base.temperature.clamp(273.5, 303.0), vitesse: v, densite: 1000.0, oxygene: false };
+                m = Milieu { temperature: base.temperature.clamp(273.5, 303.0), vitesse: v, densite: 1000.0, pression: base.pression, oxygene: false };
             } else if !self.dehors(c.x, c.y, c.z) {
                 m.vitesse = [0.0; 3];
             }
@@ -565,14 +670,18 @@ impl Server {
                     self.world.science.sales.extend(parti);
                     continue;
                 }
+                let pression = pieces.first().map_or(sc::eau::ATM, |p| self.air_ici(*p).pression);
                 let m = self.milieux(pieces.into_iter());
-                self.world.science.chantiers.get_mut(&k).unwrap().milieux = m;
+                let ch = self.world.science.chantiers.get_mut(&k).unwrap();
+                (ch.milieux, ch.pression) = (m, pression);
             }
             let mut ch = self.world.science.chantiers.remove(&k).unwrap();
             let dt = ((rt - ch.dernier).clamp(1, 10)) as f64 * PAS;
             ch.dernier = rt;
-            ch.m.avancer(dt, &Autour { world: &self.world, milieux: &ch.milieux });
+            ch.m.avancer(dt, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
             let evenements = std::mem::take(&mut ch.m.evenements);
+            let sorties = std::mem::take(&mut ch.m.fluides.sorties);
+            let bouge = ch.m.fluides.coulisseaux.iter().any(|c| c.v.abs() > 5e-3);
             // Ce qui recoit assez de courant joue ; il lache un peu plus bas, pour ne pas trembler.
             let mut change = Vec::new();
             for (p, b) in &ch.m.blocs {
@@ -618,9 +727,53 @@ impl Server {
             for e in evenements {
                 self.evenement(e);
             }
-            if tour {
+            for (p, s) in sorties {
+                self.deverser(p, s, dt, tour);
+            }
+            // Ce qui va et vient se montre dix fois par seconde.
+            if tour || bouge {
                 self.dire_pieces(k, false);
             }
+        }
+    }
+
+    /// Ce que les pieces ont laisse couler dans un bloc d'air : des eclaboussures, un nuage, et au bout d'un metre cube, de
+    /// l'eau pour de bon.
+    fn deverser(&mut self, p: P3, s: sc::fluides::Sortie, dt: f64, tour: bool) {
+        use shared::proto::sound as so;
+        let au = [p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5];
+        if s.vapeur / dt > 2e-3 {
+            self.puffs("nuage", au, [0.2, 0.2, 0.2], 0.03, (s.vapeur / dt * 30.0).clamp(1.0, 10.0) as u16);
+            if tour && s.vapeur / dt > 0.02 {
+                self.sound(p, so::BLOC, so::BLOC_HITODAMA_ETEINTE);
+            }
+        }
+        // Ce qui retourne a la riviere n'eclabousse rien.
+        if s.eau <= 0.0 || self.world.liquid(p).is_some_and(|x| x.0 == blocks::WATER) {
+            return;
+        }
+        if s.eau / dt > 0.05 {
+            // Le filet part de la face de la piece qui coule, et tombe.
+            let d = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]].into_iter().find(|d| self.world.get(add(p, *d)).is_some_and(|x| x.0 == ap::PIECE)).unwrap_or([0; 3]);
+            let bec = std::array::from_fn(|i| au[i] + d[i] as f64 * 0.42);
+            let n = (s.eau / dt * 0.5).clamp(2.0, 16.0) as u16;
+            self.puffs("eau_qui_tombe", bec, [0.07; 3], 0.0, n);
+            self.puffs("eclaboussure", bec, [0.1, 0.05, 0.1], 0.05, n);
+        }
+        let v = &mut self.world.science.verse;
+        if v.len() > 4096 {
+            v.clear();
+        }
+        let kg = v.entry(p).or_default();
+        *kg += s.eau;
+        if *kg < SEAU {
+            return;
+        }
+        *kg -= SEAU;
+        let libre = |q: &P3| self.world.get(*q).is_some_and(|(b, m)| b == AIR || b == blocks::WATER && m != 0);
+        let ici = [p, add(p, [0, -1, 0])].into_iter().chain(DIRS4.iter().map(|d| add(p, *d))).find(libre);
+        if let Some(q) = ici.filter(|_| !shared::terre::chaud(self.dim)) {
+            self.world.set(q, blocks::WATER, 0);
         }
     }
 
@@ -645,6 +798,15 @@ impl Server {
                     self.world.set(ou, AIR, 0);
                 }
             }
+            Evenement::Creve { ou, energie, .. } => {
+                if self.world.get(ou).is_none_or(|x| x.0 != ap::PIECE) {
+                    return;
+                }
+                self.world.set(ou, AIR, 0);
+                self.puffs("nuage", au(ou), [0.6, 0.6, 0.6], 0.2, 40);
+                // Un kilo de poudre (3 MJ) ouvre un trou d'un metre ; le rayon va comme la racine cubique.
+                self.explode(Vec3::from(au(ou)), (1.2 * (energie / 3e6).cbrt()).clamp(0.4, 8.0));
+            }
             Evenement::Eclate { ou } => {
                 self.world.set(ou, AIR, 0);
                 self.explode(Vec3::from(au(ou)), 1.5);
@@ -656,11 +818,20 @@ impl Server {
     pub(crate) fn dire_pieces(&self, k: u32, tout: bool) {
         let Some(ch) = self.world.science.chantiers.get(&k) else { return };
         let mut list = Vec::new();
+        let ordre: Vec<P3> = ch.m.pieces.keys().copied().collect();
+        let mut glisses: HashMap<P3, Vec<(u16, u8, f32, f32)>> = HashMap::new();
+        for c in &ch.m.fluides.coulisseaux {
+            for (k, m) in &c.membres {
+                glisses.entry(ordre[*k]).or_default().push((*m as u16, c.axe as u8, c.s as f32, c.v as f32));
+            }
+        }
         for (p, x) in &ch.m.pieces {
             let r = ch.m.rotor(*p).filter(|r| r.bloque.is_none());
             let chaud: Vec<u16> = x.temperature.iter().zip(&x.casse).map(|(t, c)| if *c { 0 } else { t.clamp(1.0, 60000.0) as u16 }).collect();
-            if tout || r.is_some_and(|r| r.vitesse != 0.0 || r.angle != 0.0) || chaud.iter().any(|t| *t == 0 || *t > 600) {
-                list.push(PieceVue { pos: *p, rotor: r.map(|r| (r.axe as u8, [0, 1, 2].map(|k| (r.centre[k] - p[k] as f64) as f32), r.angle as f32, r.vitesse as f32)), chaud });
+            let glisses: Vec<(u16, u8, f32, f32)> = glisses.get(p).cloned().unwrap_or_default();
+            let eaux: Vec<(u16, f32)> = ch.m.fluides.eaux(*p).into_iter().map(|(c, h)| (c, h as f32)).collect();
+            if tout || !glisses.is_empty() || !eaux.is_empty() || r.is_some_and(|r| r.vitesse != 0.0 || r.angle != 0.0) || chaud.iter().any(|t| *t == 0 || *t > 600) {
+                list.push(PieceVue { pos: *p, rotor: r.map(|r| (r.axe as u8, [0, 1, 2].map(|k| (r.centre[k] - p[k] as f64) as f32), r.angle as f32, r.vitesse as f32)), chaud, glisses, eaux });
             }
         }
         for l in list.chunks(256) {
@@ -700,6 +871,20 @@ impl Server {
                         }
                     }
                 }
+                // Ses creux, le plus plein d'abord ; ce qui y passe ; ce qui y coulisse.
+                let f = &ch.m.fluides;
+                let mut creux: Vec<_> = f.volumes_de(pos).iter().filter(|v| v.vif && (v.cases > 8 || v.eau > 0.01)).collect();
+                creux.sort_by(|a, b| b.eau.total_cmp(&a.eau).then(b.cases.cmp(&a.cases)));
+                for v in creux.iter().take(3) {
+                    l.push(dit("{} bar   {} °C   {} L d'eau", &[&nb(v.etat.p / 1e5), &nb(v.etat.t - 273.15), &nb(v.etat.liquide * v.etat.vl * 1e3)]));
+                }
+                let (eau, gaz) = f.debit(pos);
+                if eau.max(gaz) > 1e-3 {
+                    l.push(dit("Il y passe {} kg d'eau et {} kg de gaz par seconde", &[&nb(eau), &nb(gaz)]));
+                }
+                if let Some(c) = f.coulisseau(pos) {
+                    l.push(dit("Coulisse de {} cm, à {} m/s ; poussée : {} N", &[&nb(c.s * 100.0), &nb(c.v), &nb(c.force)]));
+                }
                 for (k, m) in x.analyse.morceaux.iter().enumerate() {
                     if x.casse[k] {
                         l.push(dit("Hors d'usage : {}", &[&m.corps.m().nom]));
@@ -708,6 +893,9 @@ impl Server {
                     }
                 }
                 trace = [u as f32, i as f32];
+                if let Some(v) = creux.first().filter(|_| u.abs() + i.abs() < 1e-6) {
+                    trace = [((v.etat.p - ch.pression) / 1e5) as f32, eau.max(gaz) as f32];
+                }
             } else if let Some(b) = ch.m.blocs.get(&pos).or_else(|| ch.m.blocs.values().find(|b| matches!(&b.role, Role::Recepteur { lieux, .. } if lieux.contains(&pos)))) {
                 l.push(self.world.get(pos).map_or(String::new(), |x| items::name(x.0 as items::Id)));
                 match b.role {
@@ -737,13 +925,24 @@ impl Server {
         let mut l: Vec<(P3, Etat)> = self.world.science.etats.iter().map(|(p, e)| (*p, e.clone())).collect();
         for ch in self.world.science.chantiers.values() {
             l.retain(|x| !ch.arts.contains_key(&x.0));
-            l.extend(ch.m.pieces.iter().map(|(p, x)| (*p, etat_de(ch.arts[p], x, ch.m.rotor(*p).map_or((0.0, 0.0), |r| (r.angle as f32, r.vitesse as f32))))));
+            l.extend(ch.m.pieces.iter().zip(ch.m.reprises()).map(|((p, x), r)| {
+                let mut e = etat_de(ch.arts[p], x, ch.m.rotor(*p).map_or((0.0, 0.0), |r| (r.angle as f32, r.vitesse as f32)));
+                e.reprise = x.pleine.then_some(r);
+                (*p, e)
+            }));
         }
         if l.is_empty() {
             return;
         }
         if let Ok(b) = bincode::serialize(&l) {
             disque::ecrire_en_gardant_plus_tard(dir.join(ETATS), b);
+        }
+        let creux: Vec<Creux> = l.into_iter().filter_map(|(p, e)| {
+            let r = e.reprise?;
+            Some((p, r.contenus.iter().map(|c| (c.case, c.air, c.eau, c.u)).collect(), r.glisses))
+        }).collect();
+        if let Ok(b) = bincode::serialize(&creux) {
+            disque::ecrire_en_gardant_plus_tard(dir.join(CREUX), b);
         }
     }
 
@@ -759,7 +958,8 @@ impl Server {
 
 impl Server {
     /// Aide au developpement : EPICUBE_VITRINE=<secondes> batit, tant de secondes apres le lancement, une vitrine devant le premier
-    /// joueur : une lampe sur sa batterie, un rechaud rouge, une ampoule de 120 volts, un moteur, une helice, un atelier.
+    /// joueur : une lampe sur sa batterie, un rechaud rouge, une ampoule de 120 volts, un moteur, une helice, un atelier. Avec
+    /// EPICUBE_VITRINE_EAU, celle de l'eau et de la vapeur.
     fn vitrine_science(&mut self, rt: u64) {
         static QUAND: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
         let Some(q) = QUAND.get_or_init(|| std::env::var("EPICUBE_VITRINE").ok()?.parse().ok()) else { return };
@@ -768,7 +968,87 @@ impl Server {
         }
         let Some(c) = self.clients.values().find(|c| c.ready) else { return };
         let o = [c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32 + 4];
-        self.batir_vitrine(o);
+        if std::env::var_os("EPICUBE_VITRINE_EAU").is_some() {
+            self.batir_vitrine_eau(o);
+        } else {
+            self.batir_vitrine(o);
+        }
+    }
+
+    /// Pose des pieces ensemble, a partir de `o`.
+    fn poser_montage(&mut self, o: P3, l: sc::exemples::Montage) {
+        for (q, plan, tour) in l {
+            let p = add(o, q);
+            self.world.set(p, ap::PIECE, sc::meta(&plan));
+            self.world.set_art(p, sc::parure(sc::cle(&plan), tour));
+        }
+    }
+
+    /// Une machine a vapeur sous pression, que son volant attend ; une pompe dans un bassin, tournee par un moulin ; une cuve, un
+    /// tuyau et un robinet.
+    pub(crate) fn batir_vitrine_eau(&mut self, o: P3) {
+        use sc::exemples as ex;
+        let a = |x: i32, y: i32, z: i32| [o[0] + x, o[1] + y, o[2] + z];
+        for z in -3..=14 {
+            for x in -9..=9 {
+                self.world.ensure((a(x, 0, z)[0] >> 4, a(x, 0, z)[2] >> 4));
+                for y in 0..9 {
+                    self.world.set(a(x, y, z), AIR, 0);
+                }
+                for y in -3..0 {
+                    self.world.set(a(x, y, z), blocks::STONE, 0);
+                }
+            }
+        }
+        // La machine, sur deux poteaux ; le foyer sous la chaudiere.
+        let m = a(-5, 1, 2);
+        self.poser_montage(m, ex::machine_a_vapeur());
+        self.poser_montage(m, vec![([1, 0, 1], ex::foyer(), 0)]);
+        for z in [-1, 3] {
+            self.world.set(add(m, [0, -1, z]), blocks::STONE, 0);
+        }
+        self.world.set(add(m, [1, -1, 1]), blocks::STONE, 0);
+        // La pompe : sa prise d'eau plonge dans un bassin.
+        let p = a(1, 1, 3);
+        for x in 0..4 {
+            for z in 1..4 {
+                self.world.set(add(p, [x - 1, -2, z]), blocks::WATER, 0);
+            }
+        }
+        for x in 0..4 {
+            for z in 1..4 {
+                self.world.set(add(p, [x - 1, -1, z]), blocks::WATER, 0);
+            }
+        }
+        for x in -1..6 {
+            for z in 0..5 {
+                if self.world.get(add(p, [x - 1, -1, z])).is_some_and(|b| b.0 == AIR) {
+                    self.world.set(add(p, [x - 1, -1, z]), blocks::STONE, 0);
+                }
+            }
+        }
+        self.poser_montage(p, ex::pompe(2));
+        self.world.set(add(p, [0, -1, -2]), blocks::STONE, 0);
+        // La cuve a sortie, un tuyau, un robinet, un tuyau.
+        let c = a(4, 2, 11);
+        let droit = || ex::tuyau("Tuyau droit", &[0, 1]);
+        self.poser_montage(c, vec![([0, 0, 0], ex::cuve("Cuve à sortie", true), 0), ([1, 0, 0], droit(), 0), ([2, 0, 0], ex::robinet(), ex::vers(&[(4, 0), (2, 2)]))]);
+        for y in 0..2 {
+            self.world.set(add(c, [0, y - 2, 0]), blocks::STONE, 0);
+        }
+        self.world.set(a(0, 0, 0), ap::ATELIER, 1);
+        self.relier_circuits();
+        // La chaudiere a deja chauffe un quart d'heure : trois bars, avec l'air qui s'y trouvait.
+        let chaude = add(m, [1, 1, 1]);
+        if let Some(ch) = self.world.science.de.get(&chaude).copied().and_then(|k| self.world.science.chantiers.get_mut(&k)) {
+            let t = 390.0;
+            for v in ch.m.fluides.volumes.iter_mut().filter(|v| v.ou == chaude) {
+                v.u = v.eau * sc::eau::eau(t).ul;
+            }
+            ch.m.pieces.get_mut(&chaude).unwrap().temperature.fill(t);
+            ch.m.allumer(add(m, [1, 0, 1]));
+            ch.m.calme = false;
+        }
     }
 
     pub(crate) fn batir_vitrine(&mut self, o: P3) {
@@ -857,7 +1137,7 @@ impl Server {
 }
 
 fn etat_de(art: u64, x: &sc::Posee, (angle, vitesse): (f32, f32)) -> Etat {
-    Etat { art, temperature: x.temperature.iter().map(|t| *t as f32).collect(), reste: x.reste.iter().map(|t| *t as f32).collect(), casse: x.casse.clone(), angle, vitesse }
+    Etat { art, temperature: x.temperature.iter().map(|t| *t as f32).collect(), reste: x.reste.iter().map(|t| *t as f32).collect(), casse: x.casse.clone(), angle, vitesse, reprise: x.pleine.then(|| x.reprise.clone()) }
 }
 
 /// Un nombre lisible, a trois chiffres.
@@ -939,6 +1219,78 @@ mod tests {
         assert!(m(a(-5, 2, 6)).rotor(a(-5, 2, 6)).unwrap().vitesse.abs() > 0.5);
         assert!(m(a(6, 2, 6)).rotor(a(6, 2, 6)).unwrap().bloque.is_none());
         assert!(srv.world.science.chantiers.values().all(|c| c.m.pieces.values().all(|p| !p.casse.contains(&true))));
+    }
+
+    /// L'eau et la vapeur dans le monde : la machine lancee tourne seule, la pompe prend l'eau du bassin et la rejette en haut,
+    /// le seau remplit la cuve, et tout se retrouve apres une sauvegarde.
+    #[test]
+    fn la_vitrine_de_l_eau_vit() {
+        let (mut srv, c) = labo();
+        for z in 8..=14 {
+            for x in -9..=9 {
+                srv.world.ensure(((c[0] + x) >> 4, (c[2] + z) >> 4));
+            }
+        }
+        srv.batir_vitrine_eau(c);
+        assert!(srv.world.science.de.contains_key(&add(c, [6, 2, 11])));
+        battements(&mut srv, 2);
+        let a = |x: i32, y: i32, z: i32| [c[0] + x, c[1] + y, c[2] + z];
+        let (came, pompe, cuve) = (a(-5, 1, 2), a(1, 1, 3), a(4, 2, 11));
+        let k = |srv: &Server, p: P3| srv.world.science.de[&p];
+        let lance = |srv: &mut Server, p: P3, v: f64| {
+            let k = srv.world.science.de[&p];
+            let m = &mut srv.world.science.chantiers.get_mut(&k).unwrap().m;
+            m.calme = false;
+            let autres: Vec<_> = m.rotors.iter().map(|r| (r.pieces.clone(), r.bloque)).collect();
+            let r = m.rotors.iter_mut().find(|r| r.pieces.contains(&p)).unwrap_or_else(|| panic!("pas de rotor en {p:?} : {autres:?} ; casse : {:?}", m.pieces.iter().filter(|x| x.1.casse.contains(&true)).map(|x| *x.0).collect::<Vec<_>>()));
+            assert_eq!(r.bloque, None);
+            r.vitesse = v;
+        };
+        let bars = srv.world.science.chantiers[&k(&srv, came)].m.fluides.volumes_de(add(came, [1, 1, 1])).iter().map(|v| v.etat.p / 1e5).fold(0.0, f64::max);
+        assert!((2.5..3.5).contains(&bars), "{bars} bar");
+        lance(&mut srv, came, 2.5);
+        let mut monte = 0.0;
+        for _ in 0..500 {
+            lance(&mut srv, pompe, 3.14);
+            battements(&mut srv, 1);
+            monte = srv.world.science.verse.values().sum::<f64>();
+        }
+        let v = srv.world.science.chantiers[&k(&srv, came)].m.rotor(came).unwrap().vitesse;
+        println!("machine {:.0} tr/min ; {monte:.0} kg montes en cinquante secondes", v * 9.549);
+        assert!(v > 1.0, "elle tourne seule : {v}");
+        assert!(monte > 150.0, "{monte} kg");
+        // Le seau : la cuve prend ce qu'elle tient au-dessus de son fond, et le robinet ferme retient l'eau.
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [cuve[0] as f64 + 0.5, cuve[1] as f64 + 1.0, cuve[2] as f64 - 1.5]);
+        cl.ready = true;
+        cl.inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
+        srv.clients.insert(1, cl);
+        // Le robinet, pousse a la main vers le sud, ferme le tuyau ; accroupi, on le rouvre.
+        let robinet = add(cuve, [2, 0, 0]);
+        let main = |srv: &mut Server, accroupi: bool| {
+            let c = srv.clients.get_mut(&1).unwrap();
+            (c.sneaking, c.inv[0]) = (accroupi, None);
+            assert!(srv.piece_use(1, robinet, [0, 0, -1]));
+            battements(srv, 30);
+        };
+        main(&mut srv, false);
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
+        assert!(srv.piece_use(1, cuve, [0, 1, 0]));
+        assert_eq!(srv.clients[&1].inv[0].unwrap().id, items::BUCKET);
+        let eau = |srv: &Server| srv.world.science.chantiers[&k(srv, cuve)].m.fluides.volumes_de(cuve).iter().map(|v| v.eau).sum::<f64>();
+        battements(&mut srv, 20);
+        let plein = eau(&srv);
+        assert!(plein > 300.0, "{plein} kg");
+        // Tout se rebatit : l'eau, la pression et les coulisseaux se retrouvent.
+        let avant = srv.world.science.chantiers[&k(&srv, came)].m.fluides.total();
+        piece(&mut srv, add(came, [-3, 1, 0]), "Support", 0);
+        piece(&mut srv, add(cuve, [0, 0, 2]), "Support", 0);
+        srv.relier_circuits();
+        assert!((eau(&srv) - plein).abs() < 0.01 * plein);
+        let apres = srv.world.science.chantiers[&k(&srv, came)].m.fluides.total();
+        assert!((apres.0 - avant.0).abs() < 0.01 * avant.0 && (apres.2 - avant.2).abs() < 0.01 * avant.2, "{avant:?} {apres:?}");
+        main(&mut srv, true);
+        assert!(eau(&srv) < plein - 20.0, "{} kg sur {plein}", eau(&srv));
     }
 
     #[test]

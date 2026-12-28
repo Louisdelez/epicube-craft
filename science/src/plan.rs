@@ -23,9 +23,14 @@ pub enum Forme {
     Bobine,
     /// Un aimant dont le nord regarde la face `axe` (l'ordre de `geometrie::FACES`).
     Aimant,
+    /// Une partie qui coulisse le long de `axe` dans ce qui l'entoure : un piston, une tige, un clapet. Sa mesure : le jeu
+    /// qui la separe des parois.
+    Coulisse,
+    /// Un bloc perce d'un trou rond de ce diametre, le long de `axe`.
+    Perce,
 }
 
-pub const FORMES: [(Forme, &str); 5] = [(Forme::Massif, "Massif"), (Forme::Fil, "Fil"), (Forme::Feuille, "Feuille"), (Forme::Bobine, "Bobine"), (Forme::Aimant, "Aimant")];
+pub const FORMES: [(Forme, &str); 7] = [(Forme::Massif, "Massif"), (Forme::Fil, "Fil"), (Forme::Feuille, "Feuille"), (Forme::Bobine, "Bobine"), (Forme::Aimant, "Aimant"), (Forme::Coulisse, "Glisse"), (Forme::Perce, "Percé")];
 
 /// De quoi est faite une case : sa matiere, sa forme, l'epaisseur ou le diametre en micrometres, et son sens.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -49,7 +54,8 @@ impl Corps {
     /// La part de la case que la matiere traverse, vue d'une face.
     pub fn section(&self) -> f64 {
         match self.forme {
-            Forme::Massif | Forme::Aimant => 1.0,
+            Forme::Massif | Forme::Aimant | Forme::Coulisse => 1.0,
+            Forme::Perce => 1.0 - (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(0.8),
             Forme::Fil => (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(1.0),
             Forme::Feuille => (self.d() / H).min(1.0),
             Forme::Bobine => REMPLI,

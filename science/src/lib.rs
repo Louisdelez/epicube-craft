@@ -5,9 +5,14 @@
 //! - `plan` : le plan d'une piece (16 x 16 x 16 cases), son ecriture en octets et sa cle ;
 //! - `analyse` : ce que la forme donne : masse, morceaux, resistances, bobines, aimants, prise au vent ;
 //! - `machine` : les pieces posees cote a cote, qui vivent ensemble : courants, chaleur, rotation ;
+//! - `eau` : l'eau, sa vapeur et l'air, d'apres les vraies tables ;
+//! - `fluides` : ce qui remplit les creux des pieces et y coule, et ce que sa pression pousse ;
 //! - `exemples` : des plans tout faits, que rien ne distingue de ceux d'un joueur.
 pub mod analyse;
+pub mod eau;
 pub mod exemples;
+pub mod flotte;
+pub mod fluides;
 pub mod geometrie;
 pub mod machine;
 pub mod matieres;
