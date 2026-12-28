@@ -424,7 +424,7 @@ mod tests {
     #[test]
     fn chaque_vehicule_a_ses_couleurs() {
         use shared::mobs::{BOB, CANOE, CREMAILLERE, GRANDE_CABINE, LOCO_PACIFIQUE, MONTGOLFIERE, POSTALE, VOITURE};
-        for e in (CANOE..=VOITURE).chain(MONTGOLFIERE..=LOCO_PACIFIQUE).chain(POSTALE..=CREMAILLERE).chain(BOB..=GRANDE_CABINE) {
+        for e in (CANOE..=VOITURE).chain(MONTGOLFIERE..=LOCO_PACIFIQUE).chain(POSTALE..=CREMAILLERE).chain(BOB..=GRANDE_CABINE).chain(shared::mobs::RAMES.into_iter().flatten()) {
             let (m, px) = peint(e).expect("un modele");
             let coins: std::collections::HashSet<[u32; 2]> = m.parts.iter().flat_map(|p| &p.uv).map(|u| [u[0].to_bits(), u[1].to_bits()]).collect();
             assert!(coins.len() >= m.parts.len() * 5, "{e} : {} faces pour {} pieces", coins.len(), m.parts.len());

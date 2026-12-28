@@ -9,3 +9,5 @@ pub mod horizon;
 pub mod nations;
 #[path = "../../../../shared/src/planete/lieux.rs"]
 pub mod lieux;
+#[path = "../../../../shared/src/planete/rails.rs"]
+pub mod rails;

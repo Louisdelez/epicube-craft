@@ -64,6 +64,8 @@ pub struct Carte {
     vue_du_globe: Option<vue_globe::Camera>,
     /// Les frontieres des pays a l'ecran du globe.
     frontieres: Vec<[(f64, f64); 2]>,
+    /// Et les chemins de fer.
+    rails: Vec<[(f64, f64); 2]>,
     /// Le sous-sol : la liste montree, ses gisements (les plus grands d'abord, avec leur couleur), et celui sous la souris.
     couche: usize,
     points: Vec<(&'static Gisement, [f32; 3])>,
@@ -91,7 +93,7 @@ impl Carte {
             }
         };
         let globe = EN_GLOBE.load(std::sync::atomic::Ordering::Relaxed).then(|| Globe::ouvrir(ici));
-        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), couche: 0, points: Vec::new(), vise: None, attente: None, refuse: false }
+        Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), rails: Vec::new(), couche: 0, points: Vec::new(), vise: None, attente: None, refuse: false }
     }
 
     pub fn attend(&self) -> bool {
@@ -183,7 +185,8 @@ impl Carte {
             (self.choix, self.refuse) = (Some(l), false);
         }
         let cam = g.camera();
-        self.frontieres = crate::frontieres::pays().map_or(Vec::new(), |p| cam.frontieres(p, g.distance(), sol));
+        self.frontieres = crate::frontieres::pays().map_or(Vec::new(), |p| cam.frontieres(p.morceaux(g.distance() / 1500.0), g.distance(), &sol));
+        self.rails = cam.frontieres(crate::frontieres::rails(g.distance() / 800.0), g.distance(), &sol);
         self.vue_du_globe = Some(cam);
         self.vue_du_globe
     }
@@ -271,6 +274,8 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
             };
             // Ce que vaut un pixel, en metres.
             let metres = 40_030_000.0 / (mw * c.vue.2) as f64;
+            let voies: Vec<_> = crate::frontieres::rails(metres).iter().filter(|m| vu(&m.cadre)).flat_map(|m| m.points.windows(2)).map(|q| [ecran(q[0]), ecran(q[1])]).collect();
+            crate::frontieres::tracer_rails(wd.ui, &voies, cadre, (s * 0.5).max(1.0));
             let segments: Vec<_> = p.morceaux(metres / 3.0).iter().filter(|m| vu(&m.cadre)).flat_map(|m| m.points.windows(2)).map(|q| [ecran(q[0]), ecran(q[1])]).collect();
             crate::frontieres::tracer(wd.ui, &segments, cadre, (s * 0.5).max(1.0));
         }
@@ -346,6 +351,8 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32) {
     c.bord = bas - 14.0 * s;
     let (Some(g), Some(cam)) = (&c.globe, c.vue_du_globe) else { return };
     let e = |p: (f64, f64)| (p.0 as f32 * w, p.1 as f32 * h);
+    let voies: Vec<_> = c.rails.iter().map(|q| q.map(e)).collect();
+    crate::frontieres::tracer_rails(wd.ui, &voies, [0.0, 0.0, w, c.bord], (s * 0.5).max(1.0));
     let segments: Vec<_> = c.frontieres.iter().map(|q| q.map(e)).collect();
     crate::frontieres::tracer(wd.ui, &segments, [0.0, 0.0, w, c.bord], (s * 0.5).max(1.0));
     if c.couche > 0 {
@@ -381,6 +388,7 @@ const SOURCES_DES_PAYS: &str = include_str!("../carte/sources-pays.json");
 /// Celles des arbres, des plantes, des animaux et des gisements.
 const SOURCES_DES_RICHESSES: &str = include_str!("../carte/sources-richesses.json");
 const SOURCES_DES_LIEUX: &str = include_str!("../carte/sources-lieux.json");
+const SOURCES_DES_RAILS: &str = include_str!("../carte/sources-rails.json");
 
 struct Source {
     nom: String,
@@ -390,7 +398,7 @@ struct Source {
 }
 
 fn sources() -> Vec<Source> {
-    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES, SOURCES_DES_LIEUX].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
+    let v: Vec<serde_json::Value> = [SOURCES, SOURCES_DES_PAYS, SOURCES_DES_RICHESSES, SOURCES_DES_LIEUX, SOURCES_DES_RAILS].iter().flat_map(|t| serde_json::from_str::<Vec<_>>(t).unwrap_or_default()).collect();
     let mot = |s: &serde_json::Value, k: &str| s[k].as_str().unwrap_or_default().to_string();
     v.iter().map(|s| Source { nom: mot(s, "nom"), version: mot(s, "version"), licence: mot(s, "licence"), credit: mot(s, "credit") }).collect()
 }

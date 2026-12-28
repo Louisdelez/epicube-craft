@@ -4,11 +4,15 @@ use super::*;
 use shared::planete::bourgs::{self, Bourg, Col, Resume};
 use shared::planete::contrees;
 use shared::planete::lieux;
+use shared::planete::rails;
+use shared::planete::rails_pose::{Loin, Pose, Sol};
 
 /// Les lieux batis gardes en memoire (un village pese quelques centaines de Ko, une grande ville deux Mo).
 const BOURGS: usize = 192;
 /// Les regles a partir desquelles la Terre est habitee.
 const HABITEE: u16 = 3;
+/// Celles a partir desquelles ses vrais trains roulent.
+const FERREE: u16 = 4;
 
 type Une = Arc<OnceLock<Option<Arc<Bourg>>>>;
 
@@ -43,11 +47,12 @@ impl Service {
         self.bourgs.place(i).get_or_init(|| {
             let (x, z) = globe::colonne_de(l.lat, l.lon);
             let r = bourgs::PORTEE as f64;
-            if [(0.0, 0.0), (-r, -r), (r, -r), (-r, r), (r, r)].iter().any(|d| self.regles(x + d.0, z + d.1) < HABITEE) {
+            let regles = [(0.0, 0.0), (-r, -r), (r, -r), (-r, r), (r, r)].iter().map(|d| self.regles(x + d.0, z + d.1)).min().unwrap_or(0);
+            if regles < HABITEE {
                 return None;
             }
             // Un petit lieu laisse la place aux villages.
-            let villages: Vec<Arc<Bourg>> = if l.genre.habite() { vec![] } else {
+            let villages: Vec<Arc<Bourg>> = if l.genre.habite() || l.gare.is_some() { vec![] } else {
                 lieux::table().autour(l.lat, l.lon, 2.0 * r).into_iter().filter(|(_, j)| lieux::table().lieux[*j].genre.habite()).filter_map(|(_, j)| self.bourg(j)).collect()
             };
             let voisins: Vec<&Bourg> = villages.iter().map(|b| &**b).collect();
@@ -58,7 +63,7 @@ impl Service {
                     None => self.colonne(&mut loupes.borrow_mut(), x as f64 + 0.5, z as f64 + 0.5),
                 };
                 col(&c)
-            }, &voisins).map(Arc::new)
+            }, &voisins, regles >= FERREE).map(Arc::new)
         }).clone()
     }
 
@@ -80,6 +85,21 @@ impl Service {
             let c = b.resume.cadre;
             x as i32 + r >= c[0] - 32 && x as i32 - r <= c[2] + 32 && z as i32 + r >= c[1] - 32 && z as i32 - r <= c[3] + 32
         }).collect()
+    }
+
+    /// Les chemins de fer qui passent pres de ce carre.
+    pub(super) fn rails_du_carre(&self, cx: i32, cz: i32) -> Option<Pose> {
+        (self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= FERREE).then(|| Pose::autour(rails::reseau(), cx, cz)).flatten()
+    }
+
+    /// Ceux qu'une tuile d'horizon montre.
+    pub(super) fn rails_de_loin(&self, t: Tuile) -> Option<Loin<'static>> {
+        if t.pas() > 5.0 {
+            return None;
+        }
+        let (a, b) = (t.point(0, 0), t.point(horizon::N as i32, horizon::N as i32));
+        let (x, z) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        (self.regles(x, z) >= FERREE).then(|| Loin::autour(rails::reseau(), x, z, (b.0 - a.0).abs() * 0.75)).flatten()
     }
 
     /// Ce qu'une tuile d'horizon montre des toits : (x, z) donne la hauteur et l'aspect, s'il y a un batiment.
@@ -114,6 +134,30 @@ pub(super) fn dresser(c: &mut [Colonne; 256], (cx, cz): (i32, i32), bourgs: &[Ar
             } else {
                 *c = c.decalee(*de as i32);
             }
+        }
+    }
+}
+
+/// Le carre, une fois le ballast et ses talus poses. Une eau que la voie comble devient de la terre, celle de l'axe.
+pub(super) fn terrasser(c: &mut [Colonne; 256], p: &Pose) {
+    // De quoi faire de la terre : une colonne au sec du meme carre.
+    let sec = c.iter().find(|c| c.haut == c.sol()).copied();
+    for (k, c) in c.iter_mut().enumerate() {
+        let Some(s) = p.terrasser(k) else { continue };
+        let but = match s {
+            Sol::Plan(y) => y,
+            Sol::Entre(a, b) => c.haut.clamp(a, b),
+        };
+        if c.haut > c.sol() {
+            // Dans l'eau, un talus ne se voit que s'il en sort.
+            if s == Sol::Plan(but) || but > c.haut {
+                *c = match sec {
+                    Some(t) => t.decalee(but - t.haut),
+                    None => Colonne::terre(but, c),
+                };
+            }
+        } else if but != c.haut {
+            *c = c.decalee(but - c.haut);
         }
     }
 }

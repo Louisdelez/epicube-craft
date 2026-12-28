@@ -57,8 +57,8 @@ impl Camera {
         Some((0.5 + v.dot(self.droite) / (t * self.large) * 0.5, 0.5 - v.dot(self.haut) / t * 0.5))
     }
 
-    /// Les frontieres des pays a l'ecran, en segments ; `sol` donne la hauteur du sol, demandee seulement de pres.
-    pub fn frontieres(&self, pays: &crate::frontieres::Pays, distance: f64, sol: impl Fn([f64; 2]) -> Option<f64>) -> Vec<[(f64, f64); 2]> {
+    /// Des frontieres ou des chemins de fer a l'ecran, en segments ; `sol` donne la hauteur du sol, demandee seulement de pres.
+    pub fn frontieres(&self, morceaux: &[crate::frontieres::Morceau], distance: f64, sol: impl Fn([f64; 2]) -> Option<f64>) -> Vec<[(f64, f64); 2]> {
         let mut o = Vec::new();
         let r = self.oeil.length();
         // Jusqu'ou l'on voit : l'horizon, et les montagnes derriere lui ; mais de pres, pas plus loin que quarante fois la
@@ -66,7 +66,7 @@ impl Camera {
         let vu = ((r * r - globe::RAYON * globe::RAYON).max(0.0).sqrt() + 250_000.0).min(distance * 40.0);
         let ty = (CHAMP as f64 / 2.0).to_radians().tan();
         let tx = ty * self.large;
-        for m in pays.morceaux(distance / 1500.0) {
+        for m in morceaux {
             // La boule du morceau contre les quatre bords de l'ecran.
             let v = m.centre - self.oeil;
             let z = v.dot(self.avant);
@@ -293,6 +293,29 @@ mod tests {
         assert!(Globe::ouvrir([0.0, 0.0]).lieu((0.5, 0.03)).is_none());
     }
 
+    /// Les chemins de fer se voient de pres, pas de loin, et ne ralentissent pas l'image, meme au-dessus de Tokyo.
+    #[test]
+    fn les_chemins_de_fer_se_voient_et_coutent_peu() {
+        while crate::frontieres::rails(100.0).is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(crate::frontieres::rails(LOIN / 800.0).is_empty());
+        let mut g = Globe::ouvrir([35.68, 139.76]);
+        g.sol = 10.0;
+        for distance in [1.5e6, 390_000.0, 100_000.0, 30_000.0, 5_000.0] {
+            (g.distance, g.voulue) = (distance, distance);
+            let c = g.camera();
+            let t = std::time::Instant::now();
+            let mut n = 0;
+            for _ in 0..10 {
+                n = c.frontieres(crate::frontieres::rails(distance / 800.0), distance, |_| Some(10.0)).len();
+            }
+            let ms = t.elapsed().as_secs_f64() * 100.0;
+            println!("{distance} m : {n} segments, {ms:.2} ms");
+            assert!(n > 10 && n < 30_000 && ms < 8.0, "{distance} : {n} segments, {ms} ms");
+        }
+    }
+
     /// Les frontieres a l'ecran : autour du Mont-Blanc il y en a a toutes les distances, elles sont ou l'on pointe, et une
     /// image ne coute presque rien.
     #[test]
@@ -311,13 +334,13 @@ mod tests {
             let t = std::time::Instant::now();
             let mut n = 0;
             for _ in 0..10 {
-                n = c.frontieres(p, distance, |_| Some(2500.0)).len();
+                n = c.frontieres(p.morceaux(distance / 1500.0), distance, |_| Some(2500.0)).len();
             }
             let ms = t.elapsed().as_secs_f64() * 100.0;
             println!("{distance} m : {n} segments, {ms:.2} ms");
             assert!(n > 10 && n < 20_000 && ms < 8.0, "{distance} : {n} segments, {ms} ms");
             // Le milieu de chaque segment, pointe a l'ecran, est a deux pas d'une frontiere.
-            for s in c.frontieres(p, distance, |_| Some(2500.0)).iter().step_by(n / 10 + 1) {
+            for s in c.frontieres(p.morceaux(distance / 1500.0), distance, |_| Some(2500.0)).iter().step_by(n / 10 + 1) {
                 let uv = ((s[0].0 + s[1].0) / 2.0, (s[0].1 + s[1].1) / 2.0);
                 if distance <= 1.0e6 && (0.1..0.9).contains(&uv.0) && (0.1..0.9).contains(&uv.1) {
                     let l = g.lieu(uv).unwrap();

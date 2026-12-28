@@ -22,14 +22,14 @@ pub struct Morceau {
     pub points: Vec<[f64; 2]>,
 }
 
-fn charger() -> Option<Pays> {
-    let nations = shared::planete::pays::frontieres()?;
-    let niveaux = NIVEAUX
+/// Des traits (longitude, latitude, en `FIN`), a chaque niveau de detail, en morceaux.
+fn morceler<'a, I: Iterator<Item = &'a [[i32; 2]]>>(traits: impl Fn() -> I) -> Vec<Vec<Morceau>> {
+    NIVEAUX
         .iter()
         .map(|&d| {
             let mut o = Vec::new();
-            for t in &nations.reseau.traits {
-                let simple = if d > 0.0 { simplifier(&t.points, d) } else { t.points.clone() };
+            for t in traits() {
+                let simple = if d > 0.0 { simplifier(t, d) } else { t.to_vec() };
                 let p: Vec<[f64; 2]> = simple.iter().map(|p| p.map(|v| v as f64 / FIN)).collect();
                 for k in (0..p.len() - 1).step_by(MORCEAU) {
                     let points = p[k..(k + MORCEAU + 1).min(p.len())].to_vec();
@@ -45,7 +45,38 @@ fn charger() -> Option<Pays> {
             }
             o
         })
-        .collect();
+        .collect()
+}
+
+/// Ceux d'un niveau, quand un point de l'ecran vaut `metres`.
+fn du_niveau(niveaux: &[Vec<Morceau>], metres: f64) -> &[Morceau] {
+    &niveaux[NIVEAUX.iter().rposition(|d| *d <= metres).unwrap_or(0)]
+}
+
+/// D'aussi loin (metres par point), les chemins de fer ne se voient plus : ils couvriraient tout.
+const RAILS_VUS: f64 = 2_500.0;
+
+/// Les chemins de fer a montrer quand un point de l'ecran vaut `metres` ; un fil les prepare la premiere fois.
+pub fn rails(metres: f64) -> &'static [Morceau] {
+    static LUS: OnceLock<Vec<Vec<Morceau>>> = OnceLock::new();
+    static PARTI: std::sync::Once = std::sync::Once::new();
+    if metres > RAILS_VUS {
+        return &[];
+    }
+    PARTI.call_once(|| {
+        std::thread::spawn(|| {
+            let r = shared::planete::rails::reseau();
+            let k = FIN / shared::planete::rails::FIN;
+            let traits: Vec<Vec<[i32; 2]>> = r.voies.iter().map(|v| r.points[v.de as usize..v.a as usize].iter().map(|p| [(p.lo as f64 * k).round() as i32, (p.la as f64 * k).round() as i32]).collect()).collect();
+            let _ = LUS.set(morceler(|| traits.iter().map(|t| &t[..])));
+        });
+    });
+    LUS.get().map_or(&[], |n| du_niveau(n, metres))
+}
+
+fn charger() -> Option<Pays> {
+    let nations = shared::planete::pays::frontieres()?;
+    let niveaux = morceler(|| nations.reseau.traits.iter().map(|t| &t.points[..]));
     Some(Pays { nations, niveaux })
 }
 
@@ -77,8 +108,7 @@ pub fn ecrit([la, lo]: [f64; 2]) -> String {
 impl Pays {
     /// Les frontieres a montrer quand un point de l'ecran vaut `metres`.
     pub fn morceaux(&self, metres: f64) -> &[Morceau] {
-        let k = NIVEAUX.iter().rposition(|d| *d <= metres).unwrap_or(0);
-        &self.niveaux[k]
+        du_niveau(&self.niveaux, metres)
     }
 }
 
@@ -103,7 +133,16 @@ pub fn couper(a: (f32, f32), b: (f32, f32), c: [f32; 4]) -> Option<((f32, f32), 
 /// Des frontieres deja a leur place a l'ecran, coupees au cadre : un trait clair borde de sombre, qui se voit sur le sable
 /// comme sur la foret.
 pub fn tracer(ui: &mut crate::ui::Ui, segments: &[[(f32, f32); 2]], cadre: [f32; 4], large: f32) {
-    for (l, couleur) in [(large + 2.0, [0.16, 0.08, 0.04, 0.55]), (large, [1.0, 0.93, 0.45, 1.0])] {
+    traits(ui, segments, cadre, [(large + 2.0, [0.16, 0.08, 0.04, 0.55]), (large, [1.0, 0.93, 0.45, 1.0])]);
+}
+
+/// Les chemins de fer : un trait rouge borde de sombre.
+pub fn tracer_rails(ui: &mut crate::ui::Ui, segments: &[[(f32, f32); 2]], cadre: [f32; 4], large: f32) {
+    traits(ui, segments, cadre, [(large + 1.0, [0.1, 0.04, 0.04, 0.6]), (large, [0.9, 0.22, 0.18, 1.0])]);
+}
+
+fn traits(ui: &mut crate::ui::Ui, segments: &[[(f32, f32); 2]], cadre: [f32; 4], deux: [(f32, [f32; 4]); 2]) {
+    for (l, couleur) in deux {
         for (a, b) in segments.iter().filter_map(|s| couper(s[0], s[1], cadre)) {
             let (dx, dy) = (b.0 - a.0, b.1 - a.1);
             let k = l / 2.0 / dx.hypot(dy).max(1e-3);

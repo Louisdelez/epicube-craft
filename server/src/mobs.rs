@@ -1466,7 +1466,7 @@ impl Server {
         if m.am.passage && !m.pet.kept && m.name.is_none() && m.leash.to.is_none() {
             return false;
         }
-        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI | mk::LOCOMOTIVE | mk::VOITURE | mk::CREMAILLERE | mk::TELESIEGE | mk::CABINE | mk::GRANDE_CABINE);
+        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI | mk::LOCOMOTIVE | mk::VOITURE | mk::CREMAILLERE | mk::TELESIEGE | mk::CABINE | mk::GRANDE_CABINE) || mk::rame(k).is_some();
         (!mk::spectral(m.kind) || shared::kazari::is(m.kind)) && !reborn(m.kind) && m.raid.is_none() && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
     }
 

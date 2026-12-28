@@ -376,6 +376,18 @@ pub const CREMAILLERE: Espece = 243;
 pub const BOB: Espece = 244;
 pub const EXPRESS_CIMES: Espece = 245;
 pub const GRANDE_CABINE: Espece = 246;
+/// Les rames des vrais chemins de fer de la Terre : pour chacune, la motrice (elle a une cabine de conduite) et la
+/// voiture. Le train de banlieue du Japon, celui des Etats-Unis, celui de la Suisse, le Shinkansen.
+pub const RAMES: [[Espece; 2]; 4] = [[247, 248], [249, 250], [251, 252], [253, 254]];
+pub const RAME_JAPON: usize = 0;
+pub const RAME_USA: usize = 1;
+pub const RAME_SUISSE: usize = 2;
+pub const SHINKANSEN: usize = 3;
+/// Un vehicule d'une de ces rames : laquelle, et est-ce une motrice.
+pub fn rame(kind: Espece) -> Option<(usize, bool)> {
+    let k = kind.checked_sub(RAMES[0][0]).filter(|k| *k < 8)? as usize;
+    Some((k / 2, k % 2 == 0))
+}
 /// G17 : les entites techniques (voir `kazari`).
 pub const SHIRUSHI: Espece = crate::kazari::SHIRUSHI;
 pub const SAWARI: Espece = crate::kazari::SAWARI;
@@ -650,6 +662,7 @@ pub fn sheet(kind: Espece) -> Sheet {
         TELESIEGE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6, 1.8)),
         CABINE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.9, 2.3)),
         LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.9, 2.4)),
+        k if rame(k).is_some() => sh(1.0, 0.0, 0.0, 0.0, 0.0, (2.0, 3.4)),
         _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
     }
 }
@@ -763,6 +776,8 @@ pub fn label(kind: Espece) -> String {
         mk::KAKEJIKU_E => "un kakejiku",
         mk::TOKONOMA_E => "une tokonoma",
         mk::HOTARU_E => "une hotaru-tokonoma",
+        k if rame(k).is_some_and(|r| r.0 == SHINKANSEN) => "un Shinkansen",
+        k if rame(k).is_some() => "un train",
         _ => "une créature",
     }
     .to_string()
@@ -1225,12 +1240,12 @@ pub fn a_vapeur(kind: Espece) -> bool {
 
 /// Un vehicule qui suit sa ligne tout seul : le bateau a aubes, le train. Rien ne le casse, personne ne le conduit.
 pub fn a_horaire(kind: Espece) -> bool {
-    matches!(kind, VAPEUR | LOCOMOTIVE | VOITURE | POSTALE | TELESIEGE | CABINE | CREMAILLERE | GRANDE_CABINE)
+    matches!(kind, VAPEUR | LOCOMOTIVE | VOITURE | POSTALE | TELESIEGE | CABINE | CREMAILLERE | GRANDE_CABINE) || rame(kind).is_some()
 }
 
 /// Un vehicule d'Amerique ou de Suisse : il a son modele a lui.
 pub fn d_amerique(kind: Espece) -> bool {
-    (CANOE..=GRANDE_CABINE).contains(&kind)
+    (CANOE..=GRANDE_CABINE).contains(&kind) || rame(kind).is_some()
 }
 
 /// A quelle distance on monte dans un vehicule : le bateau a aubes est grand.
@@ -1253,7 +1268,7 @@ pub fn convoi_fantome(etat: i16) -> bool {
 }
 
 pub fn pente_du_convoi(kind: Espece, etat: i16) -> f64 {
-    if etat < 2 || !matches!(kind, LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE) { 0.0 } else { ((etat >> 1) - 90) as f64 }
+    if etat < 2 || !matches!(kind, LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE) && rame(kind).is_none() { 0.0 } else { ((etat >> 1) - 90) as f64 }
 }
 
 /// Un siege monte ou descend avec la pente de son vehicule.
@@ -1270,6 +1285,7 @@ pub fn seats(kind: Espece) -> usize {
         WAGON_SALON | BOB => 4,
         VAPEUR | CABINE | GRANDE_CABINE => 8,
         VOITURE | POSTALE => 6,
+        k if rame(k).is_some() => if rame(k).is_some_and(|r| r.1) { 6 } else { 8 },
         RAKUDA | MIIRA_RAKUDA => 2,
         ITTAN_MOMEN => crate::momen::SEATS,
         CART | CHEST_BOAT | ZABUTON | UMA | ROBA | RABA | KAMOSHIKA | PIG | YOGAN_GANI | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
@@ -1403,7 +1419,7 @@ pub fn seat_offset(kind: Espece, yaw: f64, k: usize, n: usize, player: bool, ani
         }
         // Le banc du chariot, les bancs du pont du bateau, la cabine et les banquettes du train : (cote, hauteur,
         // avant), le joueur assis s'enfonce de 0,6.
-        CHARIOT | VAPEUR | LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE | TELESIEGE | CABINE | GRANDE_CABINE => {
+        k_ if rame(k_).is_some() || matches!(k_, CHARIOT | VAPEUR | LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE | TELESIEGE | CABINE | GRANDE_CABINE) => {
             let cote = if k % 2 == 0 { 1.0 } else { -1.0 };
             let (c, y, f) = match kind {
                 CHARIOT => (0.36 * cote, 0.72, 1.12),
@@ -1414,6 +1430,8 @@ pub fn seat_offset(kind: Espece, yaw: f64, k: usize, n: usize, player: bool, ani
                 POSTALE if k < 4 => (0.38 * cote, 0.72, 0.35 - (k / 2) as f64 * 0.95),
                 POSTALE => (0.38 * cote, 2.02, -0.1),
                 TELESIEGE => (0.36 * cote, -0.05, 0.05),
+                // Quatre rangs dans une voiture, trois derriere la cabine de conduite.
+                _ if rame(kind).is_some() => (0.72 * cote, 1.02, if rame(kind).is_some_and(|r| r.1) { 0.9 } else { 2.55 } - (k / 2) as f64 * 1.7),
                 CABINE | GRANDE_CABINE => (0.5 * cote, 0.0, 1.0 - (k / 2) as f64 * 0.66),
                 _ => (0.44 * cote, 0.82, 1.5 - (k / 2) as f64 * 1.5),
             };

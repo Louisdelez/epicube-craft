@@ -40,6 +40,8 @@ struct Carre {
     eau: i32,
     /// Ce qui est bati la ou tout pres.
     bourgs: Vec<Arc<shared::planete::bourgs::Bourg>>,
+    /// Les chemins de fer qui y passent.
+    rails: Option<shared::planete::rails_pose::Pose>,
 }
 
 /// Une version de la Terre : son terrain, et les colonnes qui gardent celui de l'etage d'en dessous (voir `editions`).
@@ -190,14 +192,22 @@ impl Service {
             }
         });
         let eau = |c: &[Colonne; 256]| c.iter().flat_map(|c| c.couches()).filter(|c| c.0.eau()).map(|c| c.1).min().unwrap_or(i32::MAX);
-        let bourgs = if globe::sur_face(cx * 16, cz * 16) { self.bourgs_du_carre(cx, cz) } else { vec![] };
-        if bourgs.is_empty() {
-            return self.carres.garder((cx, cz), Carre { eau: eau(&c), c, bourgs });
+        let vraie = globe::sur_face(cx * 16, cz * 16);
+        let bourgs = if vraie { self.bourgs_du_carre(cx, cz) } else { vec![] };
+        let rails = if vraie { self.rails_du_carre(cx, cz) } else { None };
+        if bourgs.is_empty() && rails.is_none() {
+            return self.carres.garder((cx, cz), Carre { eau: eau(&c), c, bourgs, rails });
         }
-        self.nus.garder((cx, cz), Carre { eau: eau(&c), c, bourgs: vec![] });
         let mut d = c;
-        villes::dresser(&mut d, (cx, cz), &bourgs, &|x, z| self.colonne(&mut self.loupes(), x as f64 + 0.5, z as f64 + 0.5));
-        self.carres.garder((cx, cz), Carre { eau: eau(&d), c: d, bourgs })
+        if !bourgs.is_empty() {
+            self.nus.garder((cx, cz), Carre { eau: eau(&c), c, bourgs: vec![], rails: None });
+            villes::dresser(&mut d, (cx, cz), &bourgs, &|x, z| self.colonne(&mut self.loupes(), x as f64 + 0.5, z as f64 + 0.5));
+        }
+        // La voie passe apres les villages : ils se sont ecartes d'elle.
+        if let Some(r) = &rails {
+            villes::terrasser(&mut d, r);
+        }
+        self.carres.garder((cx, cz), Carre { eau: eau(&d), c: d, bourgs, rails })
     }
 
     /// Les limites de la croute sous chaque colonne d'un carre (CRUST1.0, une valeur par degre, adoucie entre), avec un pli
@@ -244,6 +254,7 @@ impl Service {
     fn tuile(&self, t: Tuile) -> Vec<u8> {
         let mut l = self.loupes();
         let bourgs = self.toits_de_loin(t);
+        let rails = self.rails_de_loin(t);
         let mut d = Donnees { h: vec![0; horizon::L * horizon::L], m: vec![[0; 3]; horizon::L * horizon::L] };
         let n = horizon::N as i32;
         for j in -1..=n + 1 {
@@ -269,6 +280,18 @@ impl Service {
                         Some((y, a)) if a != 0 => (haut, m) = (y, [a, a, 255]),
                         Some((de, _)) => (haut, m) = (c.haut + de, [sol, sol, 255]),
                         None => {}
+                    }
+                }
+                // Le talus d'un chemin de fer, son ballast, ses ponts.
+                if let Some((s, voie)) = rails.as_ref().map(|r| r.voir(x, z)) {
+                    use shared::planete::rails_pose::Sol;
+                    match s {
+                        Some(Sol::Entre(a, b)) if c.haut == c.sol() && !(a..=b).contains(&c.haut) => (haut, m) = (c.haut.clamp(a, b), [sol, sol, 255]),
+                        _ => {}
+                    }
+                    if let Some(y) = voie {
+                        let a = shared::planete::bourgs::TOITS[3];
+                        (haut, m) = (y, [a, a, 255]);
                     }
                 }
                 d.h[horizon::pi(i, j)] = haut as i16;

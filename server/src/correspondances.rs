@@ -297,6 +297,9 @@ impl Server {
     }
 
     pub(crate) fn prochains_departs(&self, pos: [i32; 3]) -> Vec<String> {
+        if self.dim == shared::terre::GLOBE {
+            return self.prochains_trains(pos);
+        }
         let Some(seed) = self.graine_des_lignes().filter(|s| voies::lignes(*s).is_some_and(|l| l.horaire)) else { return vec![] };
         const PRES: i32 = 90;
         let pres = |p: [i32; 3]| (p[0] - pos[0]).abs().max((p[2] - pos[2]).abs()) <= PRES;

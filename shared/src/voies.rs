@@ -297,6 +297,22 @@ pub(crate) fn gare(l: &Lignes, sens: u8, p: [i32; 3], y: i32, g: u32) -> Village
     Village { sorte: &GARE, site: [p[0], y, p[2]], batis: vec![bati], rues: vec![], lampes: vec![] }
 }
 
+/// Une gare dont le milieu est en `c` et dont la facade regarde vers `vers` ; `y` : la hauteur de son plancher.
+pub(crate) fn gare_a(q: Rc<Maquette>, vers: [i32; 2], c: [i32; 2], y: i32, g: u32) -> Village {
+    let rot = (0..4u8).find(|r| {
+        let d = transform([0, 0, -1], 0, *r);
+        [d[0], d[2]] == vers
+    }).unwrap_or(0);
+    let hi = [q.dim[0] - 1, q.dim[1] - 1, q.dim[2] - 1];
+    let t = transform(hi, 0, rot);
+    let (lx, lz) = (t[0].abs(), t[2].abs());
+    let coin = [c[0] - lx / 2, c[1] - lz / 2];
+    let origin = [coin[0] - t[0].min(0), y - q.creux, coin[1] - t[2].min(0)];
+    let pose = Placed { t: 0, origin, rot, lo: [coin[0], origin[1], coin[1]], hi: [coin[0] + lx, origin[1] + hi[1], coin[1] + lz], depth: 0, seed: g };
+    let bati = Bati { pose, gabarit: Template { lo: [0; 3], hi, conns: &[], rigid: true, beard: true }, maquette: q };
+    Village { sorte: &GARE, site: [c[0], y, c[1]], batis: vec![bati], rues: vec![], lampes: vec![] }
+}
+
 /// Les voies dont la boite touche ce rectangle.
 pub fn autour(seed: Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Rc<Voie>> {
     let Some((l, pas)) = lignes(seed).zip(villages::urbanisme(seed).map(|u| u.cases.spacing * 16)) else { return vec![] };

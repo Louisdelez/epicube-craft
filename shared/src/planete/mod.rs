@@ -19,4 +19,6 @@ pub mod mini;
 pub mod nations;
 pub mod pays;
 pub mod profondeur;
+pub mod rails;
+pub mod rails_pose;
 pub mod source;

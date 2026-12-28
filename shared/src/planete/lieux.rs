@@ -24,6 +24,8 @@ sortes! {
     Phare 10, Chateau 11, Ruine 12, Col 13, Moulin 14, Fort 15, Observatoire 16, PontCouvert 17, MineDOr 18,
     Geyser 19, Sanctuaire 20, Temple 21, Gare 22, Refuge 23, Ranch 24, Ferme 25, Monastere 26, Kofun 27,
     Arche 28, Epave 29, Alpe 30, PontDuDiable 31, Vestige 32,
+    // Celles des vrais chemins de fer (`rails`) : elles ne sont pas dans le fichier des lieux.
+    Station 33,
 }
 
 impl Genre {
@@ -45,6 +47,8 @@ pub struct Lieu {
     /// Combien d'habitants, a peu pres ; 0 : on ne sait pas.
     pub gens: u32,
     pub nom: &'static str,
+    /// D'une station : son rang dans `rails::Reseau::gares`.
+    pub gare: Option<u32>,
 }
 
 /// Les cases de la recherche : un quart de degre.
@@ -67,17 +71,17 @@ pub struct Table {
 pub const FIN: f64 = 46_603.0;
 
 /// Lit le contenu du fichier, deplie : pour chaque lieu sa place (2 x 3 octets), son genre, son pays, sa region, le
-/// logarithme de ses habitants (en huitiemes), et son nom. Ils sont deja ranges par case.
-pub fn lire(brut: &'static [u8]) -> Table {
+/// logarithme de ses habitants (en huitiemes), et son nom. Les `stations` s'y melent.
+pub fn lire(brut: &'static [u8], stations: Vec<Lieu>) -> Table {
     let trois = |i: usize| u32::from_le_bytes([brut[i], brut[i + 1], brut[i + 2], 0]) as f64 / FIN;
-    let (mut lieux, mut i) = (Vec::new(), 0);
+    let (mut lieux, mut i) = (stations, 0);
     while i + 13 <= brut.len() {
         let n = brut[i + 12] as usize;
         let (lat, lon) = (trois(i) - 90.0, trois(i + 3) - 180.0);
         let nom = std::str::from_utf8(brut.get(i + 13..i + 13 + n).unwrap_or_default()).unwrap_or_default();
         if let Some(genre) = Genre::du_numero(brut[i + 6]) {
             let gens = if brut[i + 11] == 0 { 0 } else { libm::exp2(brut[i + 11] as f64 / 8.0) as u32 };
-            lieux.push(Lieu { lat, lon, d: globe::direction_latlon(lat, lon), genre, pays: [brut[i + 7], brut[i + 8]], region: [brut[i + 9], brut[i + 10]], gens, nom });
+            lieux.push(Lieu { lat, lon, d: globe::direction_latlon(lat, lon), genre, pays: [brut[i + 7], brut[i + 8]], region: [brut[i + 9], brut[i + 10]], gens, nom, gare: None });
         }
         i += 13 + n;
     }
@@ -117,12 +121,22 @@ impl Table {
     }
 }
 
+/// Les gares des vrais chemins de fer, chacune au milieu de son quai.
+fn stations() -> Vec<Lieu> {
+    let r = super::rails::reseau();
+    r.gares.iter().enumerate().map(|(i, g)| {
+        let d = r.quai(i as u32).0;
+        let (lat, lon) = globe::latlon(d);
+        Lieu { lat, lon, d, genre: Genre::Station, pays: g.pays, region: g.region, gens: 0, nom: &g.nom, gare: Some(i as u32) }
+    }).collect()
+}
+
 /// Tous les lieux, lus une fois.
 pub fn table() -> &'static Table {
     static T: OnceLock<Table> = OnceLock::new();
     T.get_or_init(|| {
         const F: &[u8] = include_bytes!("../../donnees/lieux.bin");
-        lire(Box::leak(miniz_oxide::inflate::decompress_to_vec(F).unwrap_or_default().into_boxed_slice()))
+        lire(Box::leak(miniz_oxide::inflate::decompress_to_vec(F).unwrap_or_default().into_boxed_slice()), stations())
     })
 }
 

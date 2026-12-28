@@ -32,6 +32,8 @@ const BATI: u8 = 3;
 pub(super) struct Vert {
     pub cases: Vec<Case>,
     pub toit: [i32; 256],
+    /// Les enseignes et les panneaux : (y, colonne, texte).
+    pub textes: Vec<(i16, u8, String)>,
 }
 
 /// Un pied d'arbre.
@@ -123,7 +125,8 @@ impl Service {
         }
         // Rien ne pousse sur les maisons ni contre leurs murs.
         let large = tr::crown(forme) as i32 + 1;
-        if v.carre(x >> 4, z >> 4).bourgs.iter().any(|b| b.tient(x, z, large)) {
+        let la = v.carre(x >> 4, z >> 4);
+        if la.bourgs.iter().any(|b| b.tient(x, z, large)) || la.rails.as_ref().is_some_and(|r| r.tient(((z & 15) * 16 + (x & 15)) as usize, large as f64)) {
             return None;
         }
         Some(Pied { x, z, y: c.haut, forme, rang: hash(gx, 0x73, gz, SEL) })
@@ -250,7 +253,7 @@ impl Service {
                 t.entry((c.y, c.z, c.x)).or_insert(c);
             };
             let (gx, gz) = (cx * 16 + x, cz * 16 + z);
-            if ici.bourgs.iter().any(|b| b.tient(gx, gz, 0)) {
+            if ici.bourgs.iter().any(|b| b.tient(gx, gz, 0)) || ici.rails.as_ref().is_some_and(|r| r.nu(k)) {
                 continue;
             }
             if c.dessus().eau() {
@@ -278,17 +281,24 @@ impl Service {
             *h = (*h).max(c.y as i32);
         }
         let mut ouvertes = [false; 256];
-        for k in ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))) {
-            for &(y, k, b, m) in &k.cases {
-                let c = Case { b, y, x: (k % 16) as i8, z: (k / 16) as i8, m, force: BATI };
-                t.insert((c.y, c.z, c.x), c);
-                let h = &mut toit[k as usize];
-                if b != AIR {
-                    *h = (*h).max(y as i32);
-                } else if y as i32 == *h {
-                    ouvertes[k as usize] = true;
-                }
+        let mut batir = |&(y, k, b, m): &(i16, u8, B, u8)| {
+            let c = Case { b, y, x: (k % 16) as i8, z: (k / 16) as i8, m, force: BATI };
+            t.insert((c.y, c.z, c.x), c);
+            let h = &mut toit[k as usize];
+            if b != AIR {
+                *h = (*h).max(y as i32);
+            } else if y as i32 == *h {
+                ouvertes[k as usize] = true;
             }
+        };
+        let ici_batis: Vec<_> = ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))).collect();
+        ici_batis.iter().flat_map(|k| &k.cases).for_each(&mut batir);
+        let mut textes: Vec<(i16, u8, String)> = ici_batis.iter().flat_map(|k| k.textes.iter().cloned()).collect();
+        // Le chemin de fer, par-dessus les rues des villages.
+        if let Some(r) = &ici.rails {
+            let (cases, noms) = r.batir(shared::planete::rails::reseau(), &|k| (ici.c[k].sol(), ici.c[k].haut), !ici.bourgs.is_empty());
+            cases.iter().for_each(&mut batir);
+            textes.extend(noms);
         }
         // La ou batir a ote le dessus du sol : le toit descend jusqu'au premier bloc.
         for k in (0..256).filter(|k| ouvertes[*k]) {
@@ -301,7 +311,7 @@ impl Service {
                 toit[k] -= 1;
             }
         }
-        self.verts.garder((cx, cz), Vert { cases: t.into_values().collect(), toit })
+        self.verts.garder((cx, cz), Vert { cases: t.into_values().collect(), toit, textes })
     }
 
     /// Un cube de la Terre, arbres, grottes et minerais compris.
@@ -321,7 +331,7 @@ impl Service {
         // Les vrais gisements, qui descendent parfois a des kilometres.
         let depots = (y0 < haut && y1 > bas - 4_200 && self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= 2).then(|| self.depots(cx, cz));
         let ici_dessous = depots.as_ref().is_some_and(|d| d.locaux.iter().any(|l| l.touche(bas - y1, haut - y0)));
-        let bati = ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))).filter_map(|k| k.cases.first()).map(|c| c.0 as i32).min();
+        let bati = ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))).filter_map(|k| k.cases.first()).map(|c| c.0 as i32).chain(ici.rails.as_ref().and_then(|r| r.bas())).min();
         if y1 <= bas - ROCHES && !ici_dessous && bati.is_none_or(|b| y1 <= b) {
             // Sous les roches nommees de la surface : la croute, puis le manteau.
             let croute = self.croute(cx, cz);
@@ -363,7 +373,7 @@ impl Service {
         let mut cube = Cube::de(|x, y, z| t[y << 8 | z << 4 | x]);
         // Les enseignes et le panneau au nom du lieu.
         if let Cube::Plein(c) = &mut cube {
-            for (y, k, s) in ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))).flat_map(|k| &k.textes) {
+            for (y, k, s) in &vert.textes {
                 if (y0..y1).contains(&(*y as i32)) {
                     c.text.insert(((*y as i32 - y0) as u16) << 8 | *k as u16, s.clone());
                 }
@@ -415,7 +425,7 @@ impl Service {
             };
             // Sous la foret, et partout ailleurs qu'aux entrees, le plafond tient.
             // Sous une maison, il n'y a pas de trou.
-            let maison = ici.bourgs.iter().any(|b| b.tient(x0 + (k % 16) as i32, z0 + (k / 16) as i32, 2));
+            let maison = ici.bourgs.iter().any(|b| b.tient(x0 + (k % 16) as i32, z0 + (k / 16) as i32, 2)) || ici.rails.as_ref().is_some_and(|r| r.tient(k, 2.0));
             let ouvert = !maison && matches!(c.couvert, Couvert::Rien | Couvert::Herbe | Couvert::Nu) && c.couches().iter().all(|m| !matches!(m.0, Matiere::Glace | Matiere::Neige));
             for y in y0..(y0 + 16).min(c.haut).min(sec) {
                 let sous = c.haut - y;

@@ -58,6 +58,6 @@ N1 à N5, puis G, R, A. Chaque lot a ses essais ; photos en jeu à la fin de N, 
 
 Pas encore faits :
 
-- les trains et leurs lignes : les gares sont posées, aucun train n'y roule ;
+- les trains : faits depuis, voir la [fiche 10](10-trains.md) ;
 - faute de bâtiment dans le jeu : les gares et les moulins du Japon, les monastères de Suisse, les geysers et les arches des USA ;
 - dans l'Astral : le palais du Ryūgū-jō, la cité de Kurayami, le dōjō des épreuves, le galion des noyés et le cœur du glacier ; les coffres ne s'y ouvrent pas.

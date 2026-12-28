@@ -35,6 +35,7 @@ pub fn brut(e: Espece) -> Option<Vec<Raw>> {
         VAPEUR => vapeur(&mut v),
         LOCOMOTIVE => locomotive(&mut v),
         VOITURE => voiture(&mut v),
+        _ if shared::mobs::rame(e).is_some() => rame(&mut v, shared::mobs::rame(e)?),
         _ => return crate::vehicules_suisse::brut(e),
     }
     Some(v)
@@ -270,6 +271,105 @@ fn voiture(v: &mut Vec<Raw>) {
         }
     }
     b(v, [0.0, 2.3, 0.0], [0.08, 0.12, 0.08], [255, 226, 140]);
+}
+
+/// Une voiture ou une motrice des vraies lignes : la caisse et ses fenetres ouvertes, deux portes par cote, quatre rangs
+/// de sieges ; la motrice a sa cabine et son nez a l'avant.
+fn rame(v: &mut Vec<Raw>, (sorte, motrice): (usize, bool)) {
+    // La caisse, sa bande, son filet, le toit, les sieges, le nez.
+    let [caisse, bande, filet, toit, siege, nez]: [Col; 6] = [
+        [[206, 212, 218], [58, 150, 86], [120, 200, 120], [150, 156, 164], [54, 92, 160], [226, 230, 234]],
+        [[196, 202, 210], [34, 72, 140], [200, 48, 52], [120, 126, 136], [44, 62, 108], [214, 218, 224]],
+        [[200, 38, 40], [244, 242, 236], [60, 56, 62], [104, 108, 118], [92, 70, 120], [200, 38, 40]],
+        [[242, 244, 248], [28, 84, 172], [60, 140, 214], [214, 220, 228], [40, 82, 150], [242, 244, 248]],
+    ][sorte];
+    let (noir, sol, verre, feu) = ([44, 44, 52], [122, 116, 112], [44, 58, 74], [255, 246, 206]);
+    let l = 4.25f32;
+    // Le chassis, le plancher, les bogies.
+    b(v, [0.0, 0.8, 0.0], [1.3, 0.14, l], noir);
+    b(v, [0.0, 0.97, 0.0], [1.38, 0.04, l], sol);
+    pair(v, [1.2, 0.55, 0.0], [0.12, 0.16, 1.2], [70, 72, 80]);
+    for s in [1.0, -1.0] {
+        b(v, [0.0, 0.5, 2.9 * s], [0.8, 0.12, 1.0], noir);
+        for dz in [-0.6, 0.6] {
+            roue(v, [0.68, 0.42, 2.9 * s + dz], 0.42, 0.05, 4, noir, [120, 120, 130]);
+        }
+        b(v, [0.0, 0.7, (l + 0.12) * s], [0.1, 0.08, 0.16], noir);
+    }
+    // Les flancs : le bas, sa bande ; le haut sous le toit ; les montants entre les fenetres ; les portes.
+    let avant = if motrice { 2.0 } else { l };
+    let (mi, demi) = ((avant - l) / 2.0, (avant + l) / 2.0);
+    pair(v, [1.4, 1.36, mi], [0.04, 0.38, demi], caisse);
+    pair(v, [1.445, 1.5, mi], [0.008, 0.12, demi], bande);
+    pair(v, [1.445, 1.3, mi], [0.008, 0.035, demi], filet);
+    pair(v, [1.4, 2.98, mi], [0.04, 0.18, demi], caisse);
+    pair(v, [1.445, 2.98, mi], [0.008, 0.05, demi], bande);
+    let mut z = -l + 0.12;
+    while z < avant {
+        pair(v, [1.4, 2.27, z], [0.04, 0.53, 0.12], caisse);
+        z += 1.66;
+    }
+    for z in if motrice { vec![1.2, -3.35] } else { vec![3.35, -3.35] } {
+        pair(v, [1.41, 2.06, z], [0.045, 1.08, 0.5], [filet, caisse][(sorte == 1) as usize]);
+        pair(v, [1.462, 2.3, z], [0.006, 0.42, 0.3], verre);
+        pair(v, [1.462, 1.6, z], [0.008, 0.7, 0.015], noir);
+    }
+    // Le toit, sa climatisation ; le fond.
+    b(v, [0.0, 3.22, mi], [1.42, 0.07, demi], toit);
+    b(v, [0.0, 3.34, mi], [1.1, 0.06, demi - 0.05], toit);
+    b(v, [0.0, 3.48, -0.9], [0.72, 0.1, 0.9], [176, 182, 190]);
+    let mut bout = |z: f32| {
+        pair(v, [0.98, 2.06, z], [0.42, 1.08, 0.04], caisse);
+        b(v, [0.0, 2.95, z], [0.56, 0.2, 0.04], caisse);
+    };
+    bout(-l + 0.04);
+    if !motrice {
+        bout(l - 0.04);
+    }
+    // Les sieges, leur dossier, le couloir au milieu ; les barres, les lampes du plafond.
+    for k in 0..if motrice { 3 } else { 4 } {
+        let z = if motrice { 0.9 } else { 2.55 } - k as f32 * 1.7;
+        pair(v, [0.86, 1.48, z], [0.42, 0.07, 0.3], siege);
+        pair(v, [0.86, 1.86, z - 0.32], [0.42, 0.42, 0.05], siege);
+        pair(v, [0.86, 1.2, z], [0.34, 0.22, 0.06], noir);
+        pair(v, [0.36, 2.12, z - 0.32], [0.02, 1.08, 0.02], [214, 216, 220]);
+    }
+    b(v, [0.0, 3.13, mi], [0.12, 0.025, demi - 0.4], feu);
+    if !motrice {
+        return;
+    }
+    // La cabine de conduite : une cloison, puis le nez, carre pour un train de banlieue, long pour le Shinkansen.
+    b(v, [0.0, 2.06, 2.0], [1.38, 1.08, 0.04], caisse);
+    b(v, [0.0, 2.35, 2.045], [0.3, 0.4, 0.006], verre);
+    if sorte == 3 {
+        for k in 0..9 {
+            let t = k as f32 / 8.0;
+            let (h, large) = (1.12 * (1.0 - t * t * 0.82), 1.42 - 0.62 * t * t);
+            b(v, [0.0, 0.92 + h, 2.25 + k as f32 * 0.3], [large, h, 0.16], nez);
+            pair(v, [large + 0.006, 1.26, 2.25 + k as f32 * 0.3], [0.006, 0.09, 0.16], bande);
+        }
+        r(v, [0.0, 2.72, 3.22], [0.86, 0.04, 0.44], verre, [32.0, 0.0, 0.0]);
+        pair(v, [0.5, 1.5, 4.72], [0.18, 0.07, 0.05], feu);
+        b(v, [0.0, 3.2, 2.2], [1.36, 0.09, 0.2], toit);
+        return;
+    }
+    pair(v, [1.4, 1.36, 3.1], [0.04, 0.38, 1.1], caisse);
+    pair(v, [1.445, 1.5, 3.1], [0.008, 0.12, 1.1], bande);
+    pair(v, [1.4, 2.98, 3.0], [0.04, 0.18, 1.0], caisse);
+    pair(v, [1.41, 2.27, 3.0], [0.03, 0.53, 0.94], verre);
+    b(v, [0.0, 3.22, 3.0], [1.42, 0.07, 1.02], toit);
+    b(v, [0.0, 1.4, 4.18], [1.42, 0.46, 0.1], if sorte == 1 { bande } else { nez });
+    b(v, [0.0, 1.05, 4.24], [1.3, 0.14, 0.1], noir);
+    r(v, [0.0, 2.38, 4.06], [1.4, 0.58, 0.06], verre, [-9.0, 0.0, 0.0]);
+    b(v, [0.0, 3.02, 3.98], [1.42, 0.16, 0.09], if sorte == 2 { bande } else { nez });
+    b(v, [0.0, 3.02, 4.08], [0.5, 0.09, 0.02], [255, 190, 90]);
+    pair(v, [1.0, 1.52, 4.29], [0.2, 0.11, 0.02], feu);
+    pair(v, [1.0, 1.3, 4.29], [0.14, 0.05, 0.02], [214, 40, 40]);
+    if sorte != 1 {
+        // Le pantographe.
+        r(v, [0.0, 3.72, -2.6], [0.04, 0.03, 0.5], noir, [-32.0, 0.0, 0.0]);
+        b(v, [0.0, 3.98, -2.2], [0.8, 0.03, 0.06], noir);
+    }
 }
 
 /// L'or sur la coque laquee : un filet, une vague a la proue et a la poupe.

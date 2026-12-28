@@ -146,7 +146,7 @@ pub fn lance(d: &Dossiers, args: &[String]) -> Result<(), String> {
     let z = miniz_oxide::deflate::compress_to_vec(&o, 9);
     println!("{} lieux gardes ; {} octets, {} serres", garde.len(), o.len(), z.len());
     std::fs::write(sortie, z).map_err(|e| format!("{sortie} : {e}"))?;
-    let t = lire(Box::leak(o.into_boxed_slice()));
+    let t = lire(Box::leak(o.into_boxed_slice()), vec![]);
     if t.lieux.len() != garde.len() {
         return Err("le fichier ne se relit pas en entier".into());
     }

@@ -181,7 +181,7 @@ pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile
 /// Moments de la journee et l'heure correspondante.
 pub const TIMES: [(&str, f64); 6] = [("aube", 6.0), ("jour", 8.0), ("midi", 12.0), ("crepuscule", 18.0), ("nuit", 20.0), ("minuit", 0.0)];
 /// Creatures que l'on peut invoquer.
-pub const MOBS: [(&str, crate::mobs::Espece); 128] = [
+pub const MOBS: [(&str, crate::mobs::Espece); 136] = [
     ("cerf", mk::COW),
     ("sanglier", mk::PIG),
     ("tanuki", mk::SHEEP),
@@ -230,6 +230,14 @@ pub const MOBS: [(&str, crate::mobs::Espece); 128] = [
     ("bob_a_quatre", mk::BOB),
     ("express_des_cimes", mk::EXPRESS_CIMES),
     ("grande_cabine", mk::GRANDE_CABINE),
+    ("motrice_du_japon", mk::RAMES[0][0]),
+    ("rame_du_japon", mk::RAMES[0][1]),
+    ("motrice_des_usa", mk::RAMES[1][0]),
+    ("rame_des_usa", mk::RAMES[1][1]),
+    ("motrice_de_suisse", mk::RAMES[2][0]),
+    ("rame_de_suisse", mk::RAMES[2][1]),
+    ("motrice_du_shinkansen", mk::RAMES[3][0]),
+    ("rame_du_shinkansen", mk::RAMES[3][1]),
     ("wagon_salon", mk::WAGON_SALON),
     ("locomotive_du_pacifique", mk::LOCO_PACIFIQUE),
     ("okami", mk::OKAMI),

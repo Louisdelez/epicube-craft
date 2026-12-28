@@ -7,6 +7,8 @@
 //! pas de terrain n'est pas bati ; ce qui n'existe pas (les steles qui font naitre des monstres) ne l'est jamais.
 use super::globe;
 use super::lieux::{self, Genre, Lieu};
+use super::rails;
+use super::rails_pose::{self, Emprise};
 use crate::blocks::*;
 use crate::chunk::{idx, Chunk, H};
 use crate::gen::Seed;
@@ -148,6 +150,8 @@ enum Plan {
     Halte(&'static Halte),
     Mine,
     Gare(&'static Lignes),
+    /// Le batiment d'une vraie gare, le long de son quai.
+    Station(u32),
     Japon(Kind, Style),
 }
 
@@ -212,6 +216,9 @@ pub fn langue(l: &Lieu) -> Langue {
 /// Ce qu'on batit a ce lieu, haut de `alt` metres : le premier choix, puis ce qui le remplace s'il ne trouve pas sa place.
 /// `rive` : de l'eau est tout pres ; `mer` : c'est la mer.
 fn plans(l: &Lieu, alt: i32, rive: bool, mer: bool, g: u32) -> Vec<Plan> {
+    if let Some(g) = l.gare {
+        return vec![Plan::Station(g)];
+    }
     match pays_de(l) {
         terre::USA => plans_usa(l, alt, rive, mer, g),
         terre::SUISSE => plans_suisse(l, alt, rive, g),
@@ -449,10 +456,15 @@ impl Oeuvre {
 }
 
 /// Le lieu numero `i`, bati, s'il trouve son terrain. `col` : le vrai sol, sans rien de bati. `voisins` : les villages
-/// deja batis autour, qu'un petit lieu evite.
-pub fn batir(i: usize, col: &dyn Fn(i32, i32) -> Col, voisins: &[&Bourg]) -> Option<Bourg> {
+/// deja batis autour, qu'un petit lieu evite. `trains` : les vrais chemins de fer passent, et l'on batit autour d'eux.
+pub fn batir(i: usize, col: &dyn Fn(i32, i32) -> Col, voisins: &[&Bourg], trains: bool) -> Option<Bourg> {
     let l = lieux::table().lieux.get(i)?;
+    // Les gares de GeoNames cedent la place aux vraies, sur leurs lignes.
+    if trains && l.genre == Genre::Gare || !trains && l.genre == Genre::Station {
+        return None;
+    }
     let (x, z) = globe::colonne_de(l.lat, l.lon);
+    let emprise = Emprise::autour(if trains { rails::reseau() } else { rails::aucun() }, x, z, PORTEE as f64);
     let (x, z) = (x.floor() as i32, z.floor() as i32);
     // Pas a cheval sur une arete de la Terre : les murs s'y casseraient.
     let r = PORTEE;
@@ -493,8 +505,48 @@ pub fn batir(i: usize, col: &dyn Fn(i32, i32) -> Col, voisins: &[&Bourg]) -> Opt
         _ => ici.sol - 1 - mer - 20,
     };
     let pret = Pret { col: &col, base, mer };
-    let (oeuvre, sorte, seed) = plans(l, alt, rive, sur_mer, g).into_iter().find_map(|p| chercher(p, &pret, seed, x, z, g, voisins).map(|(o, s)| (o, s, seed)))?;
+    let (oeuvre, sorte, seed) = plans(l, alt, rive, sur_mer, g).into_iter().find_map(|p| chercher(p, &pret, seed, x, z, g, voisins, &emprise).map(|(o, s)| (o, s, seed)))?;
     Some(peindre(i, l, &pret, seed, oeuvre, sorte, pays))
+}
+
+/// La gare de campagne du Japon : les murs de platre et de cedre, le toit de tuiles qui deborde sur le quai, le guichet.
+fn gare_du_japon(g: u32) -> std::rc::Rc<vi::Maquette> {
+    use crate::apport::{BAGAGES, BANC, HORLOGE_GARE, TABLEAU_HEURES};
+    use vi::{MX, MZ, Z};
+    let b = crate::ishi::block;
+    let mut q = vi::Maquette::new(15, 11, 8);
+    q.toit = crate::ishi::KAWARA;
+    q.bois = w::SUGI;
+    q.plein([0, 1, 0], [14, 10, 7], AIR);
+    q.plein([0, 0, 0], [14, 0, 7], b(crate::ishi::MIKAGE_POLI));
+    q.murs([1, 1, 2], [13, 4, 7], b(crate::ishi::PLATRE));
+    q.murs([1, 1, 2], [13, 1, 7], w::planks(w::SUGI));
+    for (x, z) in [(1, 2), (5, 2), (9, 2), (13, 2), (1, 7), (5, 7), (9, 7), (13, 7)] {
+        q.plein([x, 1, z], [x, 4, z], w::log(w::SUGI));
+    }
+    q.plein([2, 5, 3], [12, 5, 6], w::planks(w::SUGI));
+    suisse::bourgs::toit_doux(&mut q, [0, 0, 14, 7], 5, crate::ishi::KAWARA, b(crate::ishi::PLATRE), false);
+    for x in [1, 13] {
+        q.plein([x, 1, 0], [x, 4, 0], w::log(w::SUGI));
+    }
+    // De plain-pied d'un cote a l'autre : la rue, la salle, le quai.
+    q.plein([7, 1, 2], [7, 3, 2], AIR);
+    q.plein([7, 1, 7], [7, 3, 7], AIR);
+    for x in [3, 11] {
+        q.plein([x, 2, 2], [x, 3, 2], GLASS);
+        q.plein([x, 2, 7], [x, 3, 7], GLASS);
+    }
+    q.met(7, 4, 1, HORLOGE_GARE, MZ);
+    q.met(5, 2, 1, TABLEAU_HEURES, MZ);
+    q.met(10, 1, 1, BANC, MZ);
+    q.met(11, 1, 6, BANC, MZ);
+    q.met(12, 1, 6, BANC, MZ);
+    q.met(2, 1, 4, if g % 2 == 0 { BAGAGES } else { BANC }, crate::villages::X);
+    q.met(3, 1, 6, BAGAGES, MX);
+    q.pend(4, 4, 4);
+    q.pend(10, 4, 4);
+    let _ = Z;
+    std::rc::Rc::new(q)
 }
 
 /// Les places a essayer, de la plus proche a la plus lointaine.
@@ -505,11 +557,16 @@ fn spirale(pas: i32, loin: i32) -> Vec<(i32, i32)> {
     v
 }
 
-fn chercher(p: Plan, t: &Pret, seed: Seed, x: i32, z: i32, g: u32, voisins: &[&Bourg]) -> Option<(Oeuvre, &'static str)> {
+#[allow(clippy::too_many_arguments)]
+fn chercher(p: Plan, t: &Pret, seed: Seed, x: i32, z: i32, g: u32, voisins: &[&Bourg], emprise: &Emprise) -> Option<(Oeuvre, &'static str)> {
     let sol = |x: i32, z: i32| t.h(x, z);
     // Le meilleur terrain d'un village : le moins pentu, en restant pres.
     let terrain = |a: Assise| {
         spirale(24, ECART_VILLAGE).into_iter().filter_map(|(dx, dz)| {
+            // Le coeur du village n'est pas sur la voie.
+            if emprise.gene([x + dx - 9, z + dz - 9, x + dx + 9, z + dz + 9]) {
+                return None;
+            }
             let (mut bas, mut haut, mut mouilles) = (i32::MAX, i32::MIN, 0);
             for (i, j) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j))) {
                 let (px, pz) = (x + dx + i * a.pas, z + dz + j * a.pas);
@@ -529,13 +586,25 @@ fn chercher(p: Plan, t: &Pret, seed: Seed, x: i32, z: i32, g: u32, voisins: &[&B
     match p {
         Plan::Ville(s, a) => {
             let [x, z] = terrain(a)?;
-            let v = vi::batir_sur(seed, s, x, z, &sol);
+            let mut v = vi::batir_sur(seed, s, x, z, &sol);
+            v.batis.retain(|b| !emprise.gene([b.pose.lo[0], b.pose.lo[2], b.pose.hi[0], b.pose.hi[2]]));
+            v.lampes.retain(|l| !emprise.gene([l[0], l[1], l[0], l[1]]));
             // Un village d'une ou deux maisons n'en est pas un.
             (v.batis.len() >= 3).then_some((Oeuvre::Village(v), s.nom))
         }
         Plan::Japon(k, style) => {
             let [x, z] = terrain(if k == Kind::Village { COLLINE } else { Assise { pente: 14, pas: 6, eau: (0, 0) } })?;
-            let l = st::layout_sur(k, style, [x, z], g, t.mer, &sol)?;
+            let mut l = st::layout_sur(k, style, [x, z], g, t.mer, &sol)?;
+            let gene = |p: &crate::haichi::Placed| emprise.gene([p.lo[0], p.lo[2], p.hi[0], p.hi[2]]);
+            if k == Kind::Village {
+                let avant = l.pieces.len();
+                l.pieces.retain(|p| (st::P_STRAIGHT..=st::P_END).contains(&p.t) || !gene(p));
+                if avant > 0 && l.pieces.iter().filter(|p| !(st::P_STRAIGHT..=st::P_END).contains(&p.t)).count() < 3 {
+                    return None;
+                }
+            } else if l.pieces.iter().any(gene) {
+                return None;
+            }
             if k != Kind::Village && !libre(&Oeuvre::Japon(Box::new(l.clone())), voisins) {
                 return None;
             }
@@ -547,6 +616,18 @@ fn chercher(p: Plan, t: &Pret, seed: Seed, x: i32, z: i32, g: u32, voisins: &[&B
                 _ => "Kofun",
             };
             Some((Oeuvre::Japon(Box::new(l)), nom))
+        }
+        Plan::Station(n) => {
+            let r = rails::reseau();
+            let q = match &r.gares[n as usize].pays {
+                b"US" => (usa::voies::LIGNES.gare)(g),
+                b"CH" => (suisse::voies::LIGNES.gare)(g),
+                _ => gare_du_japon(g),
+            };
+            let (c, vers) = rails_pose::batiment(r, n, [q.dim[0], q.dim[2]])?;
+            let y = r.quai(n).1.round() as i32 - t.base;
+            // Les villages lui ont laisse la place.
+            Some((Oeuvre::Village(crate::voies::gare_a(q, vers, c, y, g)), "gare"))
         }
         _ => {
             let c = |x: i32, z: i32| t.terrain(x, z);
@@ -563,7 +644,7 @@ fn chercher(p: Plan, t: &Pret, seed: Seed, x: i32, z: i32, g: u32, voisins: &[&B
                     }
                     _ => None,
                 }?;
-                libre_village(&v, voisins).then_some(v)
+                (libre_village(&v, voisins) && !v.batis.iter().any(|b| emprise.gene([b.pose.lo[0], b.pose.lo[2], b.pose.hi[0], b.pose.hi[2]]))).then_some(v)
             })?;
             let nom = v.sorte.nom;
             Some((Oeuvre::Village(v), nom))

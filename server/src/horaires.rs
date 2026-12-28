@@ -31,6 +31,8 @@ pub(crate) struct Convoi {
     /// La pente, en degres, le nez en l'air ; la ou une diligence s'arretera pour celui qui l'appelle.
     pub pente: i16,
     pub arret: Option<f64>,
+    /// Sur une vraie ligne (`trains`) : de combien de ticks il est en retard.
+    pub retard: f64,
 }
 
 impl Convoi {

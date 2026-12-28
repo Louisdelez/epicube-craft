@@ -95,6 +95,17 @@ impl Colonne {
         self
     }
 
+    /// Ce que devient le fond d'une eau qu'on comble jusqu'au plan `haut` : son sol, sans elle.
+    pub fn terre(haut: i32, eau: &Colonne) -> Colonne {
+        let mut c = eau.decalee(haut - eau.sol());
+        if c.couches().first().is_some_and(|k| k.0.eau()) {
+            c.haut = haut;
+            c.couches.copy_within(1.., 0);
+            c.n -= 1;
+        }
+        c
+    }
+
     /// Entre deux versions du terrain, la part `w` de `vieille` et le reste de `neuve` : le sol passe de l'une a l'autre
     /// sans marche, fait comme la plus proche des deux. Une eau garde son plan, et couvre ce qui est plus bas.
     pub fn fondue(vieille: &Colonne, neuve: &Colonne, w: f64) -> Colonne {

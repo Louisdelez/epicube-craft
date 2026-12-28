@@ -404,10 +404,10 @@ impl Server {
         let cle = word(mot);
         let genre = SORTES.iter().find(|s| s.0 == cle).map(|s| s.1);
         let mut choix: Vec<(f64, usize)> = match genre {
-            Some(g) => [20e3, 200e3, 2000e3].into_iter().map(|r| t.autour(lat, lon, r).into_iter().filter(|(_, i)| t.lieux[*i].genre == g).collect::<Vec<_>>()).find(|v| v.len() >= 6).unwrap_or_default(),
+            Some(g) => [20e3, 200e3, 2000e3].into_iter().map(|r| t.autour(lat, lon, r).into_iter().filter(|(_, i)| t.lieux[*i].genre == g || g == Genre::Gare && t.lieux[*i].gare.is_some()).collect::<Vec<_>>()).find(|v| v.len() >= 6).unwrap_or_default(),
             None => {
                 let d = shared::planete::globe::direction_latlon(lat, lon);
-                t.lieux.iter().enumerate().filter(|(_, l)| word(l.nom) == cle).map(|(i, l)| ((l.d - d).length(), i)).collect()
+                t.lieux.iter().enumerate().filter(|(_, l)| l.gare.is_none() && word(l.nom) == cle).map(|(i, l)| ((l.d - d).length(), i)).collect()
             }
         };
         // Moins de six a deux mille kilometres : on prend sur toute la Terre.
@@ -931,10 +931,9 @@ impl Server {
             "descendre" | "dismount" => {
                 match r {
                     Ent::Player(p) => {
-                        if self.clients.get(&p).and_then(|c| c.riding).is_none() {
-                            return Err("Il n'est monté sur rien".into());
-                        }
+                        let Some(v) = self.clients.get(&p).and_then(|c| c.riding) else { return Err("Il n'est monté sur rien".into()) };
                         self.set_ride(p, None);
+                        self.sur_le_quai(p, v);
                     }
                     Ent::Mob(m) => {
                         let Some(v) = self.mobs.iter().find(|x| x.id == m).and_then(|x| x.seat) else { return Err("Elle n'est montée sur rien".into()) };

@@ -351,7 +351,8 @@ impl Server {
     pub(crate) fn ride_toggle(&mut self, id: u32, vehicle: u32) {
         let Some(c) = self.clients.get(&id) else { return };
         if c.riding == Some(vehicle) {
-            return self.set_ride(id, None);
+            self.set_ride(id, None);
+            return self.sur_le_quai(id, vehicle);
         }
         let Some(m) = self.mobs.iter().find(|m| m.id == vehicle && m.hp > 0.0) else { return };
         if c.dead || c.sneaking || c.eye().distance(m.pos) > mk::portee(m.kind) || !room(m) {

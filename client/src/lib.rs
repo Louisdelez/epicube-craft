@@ -7008,7 +7008,9 @@ impl App {
     }
 
     fn update_player(&mut self, dt: f32, inp: &Input, grabbed: bool, st: &Settings) -> bool {
-        if !self.joined || self.dead() || !self.world.chunks.contains_key(&chunk_of(self.pos)) {
+        // Sans sol, on attend ; mais un passager suit son vehicule et dit ou il est, sinon le terrain n'arriverait jamais.
+        let porte = self.riding.is_some_and(|v| self.mobs.contains_key(&v));
+        if !self.joined || self.dead() || !porte && !self.world.chunks.contains_key(&chunk_of(self.pos)) {
             return false;
         }
         // G27 : la boite du corps suit la taille du joueur (attribut `scale`, comme Minecraft).

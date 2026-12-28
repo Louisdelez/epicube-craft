@@ -108,6 +108,7 @@ mod remedes;
 pub mod party;
 mod attelage;
 mod horaires;
+mod trains;
 mod commune;
 mod bourgs;
 mod reel;
@@ -1160,6 +1161,8 @@ struct Server {
     pub(crate) ici: bourgs::Ici,
     pub(crate) par_groupe: bool,
     pub(crate) bourgs: bourgs::Bourgs,
+    /// Les horaires des vrais trains (voir `trains`).
+    pub(crate) trains: trains::Trains,
     pub(crate) airs: Vec<fetes::EnCours>,
     pub(crate) portes: Vec<(String, u32, u64)>,
     pub(crate) conteurs: HashMap<String, (u32, Vec3)>,
@@ -1470,6 +1473,7 @@ impl Server {
             ici: Default::default(),
             par_groupe: false,
             bourgs: Default::default(),
+            trains: Default::default(),
             airs: Vec::new(),
             portes: Vec::new(),
             conteurs: HashMap::new(),
@@ -4555,6 +4559,8 @@ impl Server {
     fn broadcast_near(&self, msg: ServerMsg, pos: [f64; 3]) {
         let key = (pos[0].floor() as i32 >> 4, pos[2].floor() as i32 >> 4);
         let ou = self.piece_du_message(&msg);
+        // Le vehicule qui nous porte, on le suit toujours : un train va parfois plus vite que le terrain n'arrive.
+        let porteur = if let ServerMsg::MobPos { id, .. } = &msg { Some(*id) } else { None };
         // Ce lieu, lu dans la grille de chacun : une fois par grille, pas une fois par joueur.
         let mut lus: Vec<(coutures::Piece, (i32, i32))> = Vec::new();
         let gens: Vec<&Client> = self
@@ -4562,6 +4568,9 @@ impl Server {
             .values()
             .filter(|c| c.ready && c.dim == self.dim)
             .filter(|c| {
+                if porteur.is_some() && c.riding == porteur {
+                    return true;
+                }
                 let g = c.sa_grille();
                 if ou.is_none_or(|p| p == g) {
                     return c.sent.contains(&key);
@@ -8074,6 +8083,7 @@ impl Server {
         crate::chrono::mark("tick_mobs");
         self.place_attelages();
         self.tick_horaires();
+        self.tick_trains();
         self.tick_telesieges();
         crate::chrono::mark("tick_horaires");
         self.tick_besaces();
