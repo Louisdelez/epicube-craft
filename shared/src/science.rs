@@ -8,7 +8,7 @@ use crate::signal::{self as sg, add, facing4, facing6, Get, DIRS4, DIRS6, P3};
 pub use ::science::analyse::Analyse;
 pub use ::science::machine::{Bloc, Evenement, Machine, Milieu, Posee, Reprise, Role};
 pub use ::science::plan::Plan;
-pub use ::science::{analyse, chimie, eau, exemples, flotte, fluides, geometrie, machine, matieres, plan, substances, unites};
+pub use ::science::{analyse, chimie, eau, electronique, exemples, flotte, fluides, geometrie, machine, matieres, plan, substances, unites};
 
 /// Une piece libre : un bloc d'un metre dont chaque case de 6,25 cm a sa matiere. Sa parure est la cle de son plan et son
 /// orientation (cinq bits) ; sa meta, la lumiere qu'elle donne (quatre bits), et `FINE` si l'on passe au travers.
@@ -166,6 +166,10 @@ fn tenant_lieu(mot: &str) -> Option<(Id, f64)> {
         // Un kilo de soufre brule fait neuf kilos d'acide a accumulateur ; un kilo de cuivre dissous, douze de bain bleu.
         "acide" => Some((items::IO, crate::pesee::fiche(items::IO)?.kg * 8.7)),
         "sulfate_cuivre" => Some((items::COPPER_INGOT, crate::pesee::fiche(items::COPPER_INGOT)?.kg * 12.5)),
+        "mica" => pese(ap::MICA),
+        "germanium_n" | "germanium_p" => pese(crate::planete::elements::objet(32)),
+        // Un kilo de barytine, cuit avec de l'oxyde de titane, donne a tres peu pres un kilo de titanate.
+        "titanate" => pese(ap::BARYTINE),
         _ => None,
     }
 }
@@ -206,7 +210,8 @@ pub fn volumes(p: &Plan) -> Vec<(u8, f64)> {
 
 /// Ce que coutent `n` pieces de ce plan : chaque matiere, et ses kilos.
 pub fn cout(p: &Plan, n: u32) -> Vec<(u8, f64)> {
-    volumes(p).into_iter().map(|(m, x)| (m, x * n as f64 * matieres::matiere(m).densite)).filter(|x| x.1 > crate::lots::GRAIN).collect()
+    // Une lame d'air ne coute rien.
+    volumes(p).into_iter().filter(|x| matieres::matiere(x.0).mot != "lame_d_air").map(|(m, x)| (m, x * n as f64 * matieres::matiere(m).densite)).filter(|x| x.1 > crate::lots::GRAIN).collect()
 }
 
 /// Cet objet convient-il ? Une famille (les planches) prend les siens.
@@ -255,6 +260,38 @@ pub fn payer(inv: &mut [Option<items::Stack>], p: &Plan, n: u32) -> Result<Vec<i
     }
 }
 
+/// Une grandeur et son unite, a trois chiffres : 0,000 000 35 F s'ecrit 350 nF.
+pub fn grandeur(x: f64, unite: &str) -> String {
+    let a = x.abs() * 1.0005;
+    if a < 1e-15 || !a.is_finite() {
+        return format!("0 {unite}");
+    }
+    let k = ((a.log10() / 3.0).floor() as i32).clamp(-5, 4);
+    let y = x / 1000f64.powi(k);
+    let prefixe = ["f", "p", "n", "µ", "m", "", "k", "M", "G", "T"][(k + 5) as usize];
+    let a = y.abs() * 1.0005;
+    let t = if a >= 100.0 { format!("{y:.0}") } else if a >= 10.0 { format!("{y:.1}") } else { format!("{y:.2}") };
+    let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').replace('.', ",") } else { t };
+    format!("{t} {prefixe}{unite}")
+}
+
+/// Ce que des appareils de mesure diraient d'une piece : son gain, sa capacite, le son de sa membrane...
+pub fn mesures(a: &Analyse) -> Vec<String> {
+    use electronique::composants::Trait::*;
+    let dit = crate::usa::dits::dit;
+    a.composants.traits(a).into_iter().map(|t| match t {
+        Condensateur { farads, volts } => dit("Condensateur : {}, tient {}", &[&grandeur(farads, "F"), &grandeur(volts, "V")]),
+        Bobinage { henrys, tours } => dit("Bobinage : {}, {} tours", &[&grandeur(henrys, "H"), &format!("{tours:.0}")]),
+        Redresseur { seuil, claque } => dit("Redresseur : passe à {}, cède à {}", &[&grandeur(seuil, "V"), &grandeur(claque, "V")]),
+        Transistor { npn, gain } => dit("Transistor {} : gain {}", &[if npn { "NPN" } else { "PNP" }, &format!("{gain:.0}")]),
+        Grille { n, seuil } => dit("Transistor à grille {} : s'ouvre à {}", &[if n { "N" } else { "P" }, &grandeur(seuil, "V")]),
+        Lampe { electrodes } => dit("Lampe à vide : {} électrodes autour du filament", &[&electrodes.to_string()]),
+        Eclateur { volts } => dit("Étincelle à {}", &[&grandeur(volts, "V")]),
+        Membrane { db } => dit("Membrane : {} dB à un mètre pour 10 mA", &[&format!("{db:.0}")]),
+        Grains => dit("Grains de charbon : la voix change leur résistance", &[]),
+    }).collect()
+}
+
 /// Les plans tout faits, avec leur cle.
 pub fn modeles() -> &'static Vec<(u64, Plan)> {
     static T: std::sync::OnceLock<Vec<(u64, Plan)>> = std::sync::OnceLock::new();
@@ -283,7 +320,9 @@ mod tests {
                 "nichrome" => &[("nickel", 0.8), ("chrome", 0.2)],
                 "alnico" => &[("fer", 0.53), ("aluminium", 0.08), ("nickel", 0.14), ("cobalt", 0.25)],
                 "neodyme" => &[("fer", 0.7), ("neodyme", 0.3)],
-                "silicium_n" | "silicium_p" => &[("silicium", 1.0)],
+                "silicium_n" | "silicium_p" | "silicium_n_leger" | "silicium_p_leger" | "silicium_n_moyen" | "silicium_p_moyen" => &[("silicium", 1.0)],
+                "ferrite_douce" => &[("hematite", 0.7), ("oxyde_manganese", 0.15), ("oxyde_zinc", 0.15)],
+                "lame_d_air" => return true,
                 "magnesium" => &[("magnesium", 1.0)],
                 _ => return false,
             };
@@ -321,6 +360,13 @@ mod tests {
         let manque = payer(&mut inv, &p, 1).unwrap_err();
         assert!(manque.len() == 1 && matieres::matiere(manque[0].0).mot == "plomb" && (manque[0].1 - (veut - 15.0)).abs() < 0.1, "{manque:?}");
         assert_eq!(inv, avant);
+    }
+
+    #[test]
+    fn les_grandeurs_se_lisent() {
+        for (x, u, t) in [(3.5e-7, "F", "350 nF"), (627_340.0, "Hz", "627 kHz"), (3.5e-5, "W", "35 µW"), (0.0, "V", "0 V"), (-0.46, "V", "-460 mV"), (12.0, "V", "12 V"), (999.8, "m", "1 km"), (5.2e-10, "F", "520 pF")] {
+            assert_eq!(grandeur(x, u), t);
+        }
     }
 
     #[test]

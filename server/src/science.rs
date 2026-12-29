@@ -19,6 +19,8 @@ const ETATS: &str = "science.bin";
 /// Ce que tiennent leurs creux, et ou en sont leurs coulisseaux (a part : `science.bin` garde sa forme). Avant la chimie, il n'y
 /// avait que de l'air et de l'eau.
 const CREUX: &str = "creux.bin";
+/// Les tensions de leurs prises : la memoire des bascules et des condensateurs.
+const TENSIONS: &str = "tensions.bin";
 const CREUX_VIEUX: &str = "fluides.bin";
 /// Les compositions des lots, a cote du monde.
 const LOTS: &str = "lots.bin";
@@ -91,7 +93,7 @@ fn rendre_creux((p, contenus, glisses, depots): Creux) -> (P3, sc::Reprise) {
         g.into_iter().for_each(|(k, x)| if let Some(v) = gaz.get_mut(k as usize) { *v = x });
         Contenu { case, gaz, eau, u, charge: tas.map(TasGarde::rendre) }
     }).collect();
-    (p, sc::Reprise { contenus, glisses, depots: depots.into_iter().map(|(m, c)| (m, c.rendre())).collect() })
+    (p, sc::Reprise { contenus, glisses, depots: depots.into_iter().map(|(m, c)| (m, c.rendre())).collect(), tensions: Vec::new() })
 }
 
 pub struct Chantier {
@@ -105,7 +107,7 @@ pub struct Chantier {
     dernier: u64,
     /// Combien de fois plus vite que le monde va son horloge, et ce que lui coute une de ses secondes (ms).
     pub vite: f64,
-    cout: f64,
+    pub(crate) cout: f64,
 }
 
 pub struct Science {
@@ -125,12 +127,13 @@ pub struct Science {
     coulees: HashMap<P3, (Charge, u64)>,
     /// Le temps de calcul des fours a chaque battement (ms).
     pub budget: f64,
+    pub(crate) radio: super::radio::Radio,
     lu: bool,
 }
 
 impl Default for Science {
     fn default() -> Science {
-        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, lu: false }
+        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, radio: Default::default(), lu: false }
     }
 }
 
@@ -167,6 +170,9 @@ impl sc::machine::Dehors for Autour<'_> {
     }
     fn solide(&self, p: P3) -> bool {
         self.srv.world.get(p).is_some_and(|(b, m)| b != ap::PIECE && blocks::solid(b, m))
+    }
+    fn terre(&self, p: P3) -> Option<f64> {
+        super::radio::sol(self.srv.world.get(p)?.0)
     }
 }
 
@@ -460,12 +466,18 @@ impl Server {
             let creux: Vec<(P3, sc::Reprise)> = match lire(CREUX) {
                 Some(b) => bincode::deserialize::<Vec<Creux>>(&b).unwrap_or_default().into_iter().map(rendre_creux).collect(),
                 None => lire(CREUX_VIEUX).and_then(|b| bincode::deserialize::<Vec<CreuxVieux>>(&b).ok()).unwrap_or_default().into_iter().map(|(p, l, glisses)| {
-                    (p, sc::Reprise { contenus: l.into_iter().map(|(case, air, eau, u)| Contenu { case, gaz: substances::air(air), eau, u, charge: None }).collect(), glisses, depots: Vec::new() })
+                    (p, sc::Reprise { contenus: l.into_iter().map(|(case, air, eau, u)| Contenu { case, gaz: substances::air(air), eau, u, charge: None }).collect(), glisses, depots: Vec::new(), tensions: Vec::new() })
                 }).collect(),
             };
             for (p, r) in creux {
                 if let Some(e) = self.world.science.etats.get_mut(&p) {
                     e.reprise = Some(r);
+                }
+            }
+            let tensions: Vec<(P3, Vec<f32>)> = lire(TENSIONS).and_then(|b| bincode::deserialize(&b).ok()).unwrap_or_default();
+            for (p, v) in tensions {
+                if let Some(r) = self.world.science.etats.get_mut(&p).and_then(|e| e.reprise.as_mut()) {
+                    r.tensions = v;
                 }
             }
         }
@@ -644,7 +656,9 @@ impl Server {
     }
 
     fn monter(&mut self, l: Vec<P3>, pieces: &mut HashMap<P3, (u64, sc::Posee, (f32, f32))>, blocs: &mut HashMap<P3, Bloc>, rotors: &[sc::machine::Rotor]) {
-        let mut ch = Chantier { m: Machine::default(), roles: BTreeMap::new(), arts: BTreeMap::new(), milieux: HashMap::new(), pression: sc::eau::ATM, dernier: self.world.rt, vite: 1.0, cout: 0.0 };
+        let mut m = Machine::default();
+        m.a_part = true;
+        let mut ch = Chantier { m, roles: BTreeMap::new(), arts: BTreeMap::new(), milieux: HashMap::new(), pression: sc::eau::ATM, dernier: self.world.rt, vite: 1.0, cout: 0.0 };
         let mut elans: Vec<(P3, f32, f32)> = Vec::new();
         for p in &l {
             let (b, _) = self.world.get(*p).unwrap_or((AIR, 0));
@@ -871,6 +885,8 @@ impl Server {
         let mut lents = self.world.science.chantiers.values().filter(|c| !c.m.calme && c.m.procede()).count();
         // Chacun a sa part du temps de calcul ; ce qu'il n'en prend pas va aux suivants.
         let mut budget = self.world.science.budget;
+        // Un circuit qui bat tres vite vit au ralenti plutot que de retenir le monde : ceux qui coutent se partagent trente millisecondes.
+        let ms_vifs = (30.0 / self.world.science.chantiers.values().filter(|c| !c.m.calme && c.cout > 20.0).count().max(1) as f64).clamp(4.0, 20.0);
         for k in l {
             let tour = (rt + k as u64) % 10 == 0;
             if self.world.science.chantiers[&k].m.calme && !tour {
@@ -901,6 +917,11 @@ impl Server {
             ch.m.avancer(dt, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
             let ms = debut.elapsed().as_secs_f64() * 1e3;
             ch.cout += 0.2 * (ms / dt - ch.cout);
+            if ms > ms_vifs {
+                ch.m.effort = ((ch.m.effort_max() as f64 * (ms_vifs / ms).max(0.3)) as usize).max(200);
+            } else if ms < 0.5 * ms_vifs && ch.m.effort != 0 {
+                ch.m.effort = ch.m.effort_max() * 3 / 2;
+            }
             if lent {
                 (lents, budget) = (lents.saturating_sub(1), (budget - ms).max(0.0));
             }
@@ -1037,6 +1058,14 @@ impl Server {
                     self.dire_pieces(k, true);
                 }
             }
+            Evenement::Perce { ou, .. } => {
+                // L'etincelle qui perce un isolant : un claquement, un filet de fumee.
+                self.sound(ou, s::BLOC, s::BLOC_HITODAMA_ETEINTE);
+                self.puffs("fumee", au(ou), [0.1, 0.1, 0.1], 0.01, 4);
+                if let Some(k) = self.world.science.de.get(&ou).copied() {
+                    self.dire_pieces(k, true);
+                }
+            }
             Evenement::FilFond { ou } => {
                 self.sound(ou, s::BLOC, s::BLOC_HITODAMA_ETEINTE);
                 self.puffs("fumee", au(ou), [0.3, 0.1, 0.3], 0.02, 10);
@@ -1097,6 +1126,10 @@ impl Server {
             let (lignes, trace) = self.analyser(pos);
             return c.send(ServerMsg::Mesures { pos, lignes, trace });
         }
+        if c.held() == Some(ap::OSCILLOSCOPE) {
+            let (lignes, periode, points) = self.osciller(pos);
+            return c.send(ServerMsg::Courbe { pos, lignes, periode, points });
+        }
         let dit = shared::usa::dits::dit;
         let mut l: Vec<String> = Vec::new();
         let mut trace = [0.0f32; 2];
@@ -1113,6 +1146,10 @@ impl Server {
                 if x.lumens() > 0.1 {
                     l.push(format!("{} lm", nb(x.lumens())));
                 }
+                if let Some(c) = ch.m.courbe(pos, None).filter(|c| c.periode > 0.0) {
+                    l.push(dit("Alternatif : {} efficaces, {}", &[&sc::grandeur(c.moyenne().1, "V"), &sc::grandeur(1.0 / c.periode, "Hz")]));
+                }
+                l.extend(sc::mesures(&x.analyse).into_iter().take(2));
                 if let Some(r) = ch.m.rotor(pos) {
                     match r.bloque {
                         Some(_) => l.push(dit("Bloqué : quelque chose le touche", &[])),
@@ -1165,6 +1202,42 @@ impl Server {
             l.push(dit("Aucun courant ici", &[]));
         }
         c.send(ServerMsg::Mesures { pos, lignes: l, trace });
+    }
+
+    /// L'oscilloscope : la tension de la piece visee, instant par instant, ce qui s'y repete, et les ondes de sa machine.
+    pub(crate) fn osciller(&self, pos: P3) -> (Vec<String>, f32, Vec<[f32; 2]>) {
+        let dit = shared::usa::dits::dit;
+        let g = sc::grandeur;
+        let Some(ch) = self.world.science.de.get(&pos).and_then(|k| self.world.science.chantiers.get(k)) else { return (vec![dit("Aucun courant ici", &[])], 0.0, Vec::new()) };
+        let mut l = vec![ch.m.pieces.get(&pos).map_or_else(|| self.world.get(pos).map_or(String::new(), |x| items::name(x.0 as items::Id)), |x| x.analyse.plan.nom.clone())];
+        let (siennes, recues) = self.ondes_ici(pos);
+        let c = ch.m.courbe(pos, None).filter(|c| !c.points.is_empty()).unwrap_or_default();
+        let mut points: Vec<[f32; 2]> = c.points.iter().map(|p| [(p.0 - c.points[0].0) as f32, p.1 as f32]).collect();
+        if c.periode > 0.0 {
+            let ((bas, haut), (moyenne, efficace)) = (c.bornes(), c.moyenne());
+            l.push(dit("{} de crête à crête, {}", &[&g(haut - bas, "V"), &g(1.0 / c.periode, "Hz")]));
+            l.push(dit("Moyenne : {}, efficace : {}", &[&g(moyenne, "V"), &g(efficace, "V")]));
+            // Cent vingt instants suffisent a l'ecran.
+            let n = 120;
+            points = (0..=n).map(|k| {
+                let t = c.points[0].0 + c.periode * k as f64 / n as f64;
+                let j = c.points.partition_point(|p| p.0 < t).clamp(1, c.points.len() - 1);
+                let (a, b) = (c.points[j - 1], c.points[j]);
+                let v = a.1 + (b.1 - a.1) * ((t - a.0) / (b.0 - a.0).max(1e-30)).clamp(0.0, 1.0);
+                [(t - c.points[0].0) as f32, v as f32]
+            }).collect();
+        } else if let Some(p) = c.points.last() {
+            // Sous le microvolt, ce n'est que le grain du calcul.
+            let u = if p.1.abs() < 1e-6 { 0.0 } else { p.1 };
+            l.push(dit("Continu : {}", &[&g(u, "V")]));
+            points = vec![[0.0, u as f32]];
+        }
+        if c.du_moins {
+            l.push(dit("Compté depuis le moins de la pile", &[]));
+        }
+        l.extend(siennes.iter().take(2).map(|o| dit("Lance une onde : {}, {}", &[&g(o.f, "Hz"), &g(o.puissance, "W")])));
+        l.extend(recues.iter().take(3).map(|(o, e)| dit("Dans l'air : {}, {}", &[&g(o.f, "Hz"), &g(*e, "V/m")])));
+        (l, c.periode as f32, points)
     }
 
     /// L'analyseur : ce que tiennent les creux de la piece visee, gaz par gaz et substance par substance ; ce qui s'y fait ; et la
@@ -1256,6 +1329,10 @@ impl Server {
         if let Ok(b) = bincode::serialize(&l) {
             disque::ecrire_en_gardant_plus_tard(dir.join(ETATS), b);
         }
+        let tensions: Vec<(P3, &Vec<f32>)> = l.iter().filter_map(|(p, e)| Some((*p, &e.reprise.as_ref()?.tensions))).filter(|x| x.1.iter().any(|v| *v != 0.0)).collect();
+        if let Ok(b) = bincode::serialize(&tensions) {
+            disque::ecrire_en_gardant_plus_tard(dir.join(TENSIONS), b);
+        }
         let creux: Vec<Creux> = l.into_iter().filter_map(|(p, e)| Some(garder_creux(p, e.reprise?))).collect();
         if let Ok(b) = bincode::serialize(&creux) {
             disque::ecrire_en_gardant_plus_tard(dir.join(CREUX), b);
@@ -1275,7 +1352,8 @@ impl Server {
 impl Server {
     /// Aide au developpement : EPICUBE_VITRINE=<secondes> batit, tant de secondes apres le lancement, une vitrine devant le premier
     /// joueur : une lampe sur sa batterie, un rechaud rouge, une ampoule de 120 volts, un moteur, une helice, un atelier. Avec
-    /// EPICUBE_VITRINE_EAU, celle de l'eau et de la vapeur ; avec EPICUBE_VITRINE_CHIMIE, celle des fours et des bacs.
+    /// EPICUBE_VITRINE_EAU, celle de l'eau et de la vapeur ; avec EPICUBE_VITRINE_CHIMIE, celle des fours et des bacs ; avec
+    /// EPICUBE_VITRINE_ELEC, celle de l'electronique et de la radio.
     fn vitrine_science(&mut self, rt: u64) {
         static QUAND: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
         let Some(q) = QUAND.get_or_init(|| std::env::var("EPICUBE_VITRINE").ok()?.parse().ok()) else { return };
@@ -1288,6 +1366,8 @@ impl Server {
             self.batir_vitrine_eau(o);
         } else if std::env::var_os("EPICUBE_VITRINE_CHIMIE").is_some() {
             self.batir_vitrine_chimie(o);
+        } else if std::env::var_os("EPICUBE_VITRINE_ELEC").is_some() {
+            self.batir_vitrine_elec(o);
         } else {
             self.batir_vitrine(o);
         }
@@ -1297,9 +1377,64 @@ impl Server {
     fn poser_montage(&mut self, o: P3, l: sc::exemples::Montage) {
         for (q, plan, tour) in l {
             let p = add(o, q);
+            self.connaitre(&plan);
             self.world.set(p, ap::PIECE, sc::meta(&plan));
             self.world.set_art(p, sc::parure(sc::cle(&plan), tour));
         }
+    }
+
+    /// Un plan que le monde ne connait pas encore y entre.
+    fn connaitre(&mut self, plan: &Plan) {
+        if let std::collections::btree_map::Entry::Vacant(e) = self.plans.entry(sc::cle(plan)) {
+            if let Ok(a) = Analyse::de(plan) {
+                e.insert(Arc::new(a));
+            }
+        }
+    }
+
+    /// Pose tout un appareil a partir de `o`, ses piles, ses mats et ses cables.
+    pub(crate) fn poser_cablage(&mut self, o: P3, c: &sc::exemples::Cablage) {
+        for p in &c.metal {
+            // Un mat se dresse en paratonnerres ; ce qui s'enterre ou porte une lampe est un bloc de fer.
+            let mat = p[1] > 3;
+            self.world.set(add(o, *p), if mat { blocks::LIGHTNING_ROD } else { blocks::IRON_BLOCK }, 0);
+        }
+        for (p, plus, _) in &c.piles {
+            self.world.set(add(o, *p), blocks::VOLT_BLOCK, *plus as u8);
+        }
+        self.poser_montage(o, c.montage());
+        for (l, b) in [(&c.lampes, blocks::SIGTORCH), (&c.boutons, blocks::BUTTON), (&c.leviers, blocks::LEVER)] {
+            for p in l {
+                self.world.set(add(o, *p), b, 0);
+            }
+        }
+    }
+
+    /// Un emetteur et son mat, deux postes qui l'ecoutent (un cristal seul, un cristal et deux transistors), un micro et son
+    /// haut-parleur, une sirene et son levier, un clignotant, une memoire d'un bit et ses deux boutons. Les cercles d'herbe sont la
+    /// terre ou plongent les mats.
+    pub(crate) fn batir_vitrine_elec(&mut self, o: P3) {
+        use sc::exemples as ex;
+        for z in -3..=34 {
+            for x in -16..=16 {
+                let p = add(o, [x, 0, z]);
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                let herbe = z > 16;
+                self.world.set(add(p, [0, -2, 0]), blocks::DIRT, 0);
+                self.world.set(add(p, [0, -1, 0]), if herbe { blocks::GRASS } else { blocks::STONE }, 0);
+                for y in 0..8 {
+                    self.world.set(add(p, [0, y, 0]), AIR, 0);
+                }
+            }
+        }
+        for (p, c) in [
+            ([-13, 2, 2], ex::clignotant()), ([3, 2, 2], ex::sirene()), ([-13, 2, 10], ex::bascule()), ([14, 2, 10], ex::sono()),
+            ([-8, 2, 31], ex::emetteur_court(20, true)), ([12, 2, 20], ex::poste_amplifie(20)), ([-8, 2, 20], ex::poste_court(20)),
+        ] {
+            self.poser_cablage(add(o, p), &c);
+        }
+        self.world.set(add(o, [0, 0, 0]), ap::ATELIER, 1);
+        self.relier_circuits();
     }
 
     /// Une machine a vapeur sous pression, que son volant attend ; une pompe dans un bassin, tournee par un moulin ; une cuve, un
@@ -1521,7 +1656,7 @@ impl Server {
 
 /// Un instrument de mesure ?
 fn instrument(id: items::Id) -> bool {
-    matches!(id, ap::MULTIMETRE | ap::ANALYSEUR)
+    matches!(id, ap::MULTIMETRE | ap::ANALYSEUR | ap::OSCILLOSCOPE)
 }
 
 fn etat_de(art: u64, x: &sc::Posee, (angle, vitesse): (f32, f32)) -> Etat {

@@ -247,6 +247,10 @@ pub fn multimetre() -> Art {
 pub fn analyseur() -> Art {
     image(&["............kk", "...........kwk", "..kkkkkkkkkwk", ".kbbbbbbbbbk", ".kbssssssbbk", ".kbsrsssgsbk", ".kbsrsysgsbk", ".kbsrsysgsbk", ".kbsssssssbk", ".kbbbbbbbbbk", ".kbkkbkkbrbk", ".kbkkbkkbbbk", ".kbbbbbbbbbk", "..kkkkkkkkk"], &[('k', 0x22262E), ('b', 0x3A78C8), ('s', 0x122018), ('r', 0xF05048), ('y', 0xF8D850), ('g', 0x58E078), ('w', 0xD8E0E8)])
 }
+/// L'oscilloscope : un boitier gris, un ecran vert ou ondule une trace, deux boutons, sa sonde.
+pub fn oscilloscope() -> Art {
+    image(&["....kkkkkk", "...k......k", ".kkkkkkkkkkkkk", ".kgggggggggggk", ".kgssssssssgnk", ".kgsllssssllgk", ".kgslslsslslnk", ".kglsslssslsgk", ".kgsssslslssgk", ".kgsssslllssnk", ".kgssssssssgrk", ".kgggggggggggk", ".kkkkkkkkkkkkk", "..kk......kkr", ".............r"], &[('k', 0x22262E), ('g', 0xB8BEC6), ('s', 0x0E3020), ('l', 0x7CFF9A), ('n', 0x3A3E46), ('r', 0xD03A2C)])
+}
 /// Un lot de matiere, en gris clair : l'icone le teinte de sa couleur. Une loupe de metal, ou un tas de morceaux.
 pub fn lot(loupe: bool) -> Art {
     if loupe {

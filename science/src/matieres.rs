@@ -14,6 +14,27 @@ pub enum Nature {
     Vide,
 }
 
+/// Un semi-conducteur dope : ce qui fait ses jonctions (valeurs a 300 K).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Semi {
+    /// Dope N (des electrons libres) ou P (des trous).
+    pub n: bool,
+    /// Les atomes dopants (1/m3).
+    pub dopage: f64,
+    /// Les porteurs minoritaires : leur diffusion (m2/s) et leur vie (s).
+    pub diffusion: f64,
+    pub vie: f64,
+    /// La bande interdite (eV), les porteurs du materiau pur (1/m3) et ce que le dopage fort y ajoute (leur carre).
+    pub bande: f64,
+    pub ni: f64,
+    pub serre: f64,
+    pub epsilon: f64,
+    /// La barriere d'un metal quelconque pose dessus, quand il est peu dope (eV).
+    pub barriere: f64,
+    /// La mobilite des electrons (N) ou des trous (P) sous une grille (m2/V/s).
+    pub sous_grille: f64,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Matiere {
     pub mot: &'static str,
@@ -51,6 +72,12 @@ pub struct Matiere {
     /// Au-dela, l'air la ronge vite (K).
     pub oxydation: f64,
     pub transparente: bool,
+    /// La permittivite relative d'un isolant, et le champ qui le perce (V/m).
+    pub epsilon: f64,
+    pub claquage: f64,
+    /// Ce qu'il faut a un electron pour quitter ce metal (eV).
+    pub sortie: f64,
+    pub semi: Option<Semi>,
     pub couleur: [u8; 3],
 }
 
@@ -59,7 +86,7 @@ const JAMAIS: f64 = f64::INFINITY;
 const BASE: Matiere = Matiere {
     mot: "", nom: "", nature: Nature::Isolant, densite: 0.0, resistivite: 1e14, alpha: 0.0, beta: 0.0, conduction: 0.0, chaleur: 1000.0, fusion: JAMAIS,
     traction: 0.0, emissivite: 0.9, mu: 1.0, saturation: 0.0, remanence: 0.0, curie: JAMAIS, potentiel: None, electrons: 0.0, molaire: 0.0,
-    combustion: 0.0, ignition: JAMAIS, oxydation: JAMAIS, transparente: false, couleur: [128; 3],
+    combustion: 0.0, ignition: JAMAIS, oxydation: JAMAIS, transparente: false, epsilon: 4.0, claquage: 1e7, sortie: 4.5, semi: None, couleur: [128; 3],
 };
 
 /// densite, resistivite, alpha, conduction, chaleur, fusion, traction (MPa), couleur
@@ -87,6 +114,29 @@ const fn isolant(mot: &'static str, nom: &'static str, densite: f64, conduction:
     Matiere { mot, nom, densite, conduction, chaleur, fusion, traction: traction * 1e6, couleur, ..BASE }
 }
 
+/// permittivite relative, champ de claquage (MV/m)
+const fn dielectrique(m: Matiere, epsilon: f64, claquage: f64) -> Matiere {
+    Matiere { epsilon, claquage: claquage * 1e6, ..m }
+}
+
+/// travail de sortie (eV)
+const fn sortie(m: Matiere, sortie: f64) -> Matiere {
+    Matiere { sortie, ..m }
+}
+
+/// Du silicium ou du germanium dope : dopage (1/m3), diffusion et vie des minoritaires, ce que le dopage fort serre.
+#[allow(clippy::too_many_arguments)]
+const fn dope(mot: &'static str, nom: &'static str, silicium: bool, n: bool, resistivite: f64, alpha: f64, dopage: f64, diffusion: f64, vie: f64, serre: f64, couleur: [u8; 3]) -> Matiere {
+    let nature = if n { Nature::SemiN } else { Nature::SemiP };
+    let base = if silicium { metal(mot, nom, 2329.0, resistivite, alpha, 148.0, 705.0, 1687.0, 60.0, couleur) } else { metal(mot, nom, 5323.0, resistivite, alpha, 60.0, 320.0, 1211.4, 60.0, couleur) };
+    let semi = if silicium {
+        Semi { n, dopage, diffusion, vie, bande: 1.12, ni: 1.0e16, serre, epsilon: 11.7, barriere: if n { 0.65 } else { 0.5 }, sous_grille: if n { 0.022 } else { 0.06 } }
+    } else {
+        Semi { n, dopage, diffusion, vie, bande: 0.66, ni: 2.4e19, serre, epsilon: 16.0, barriere: if n { 0.5 } else { 0.15 }, sous_grille: 0.05 }
+    };
+    Matiere { nature, semi: Some(semi), ..base }
+}
+
 /// pouvoir calorifique (MJ/kg), ignition (K)
 const fn brule(m: Matiere, combustion: f64, ignition: f64) -> Matiere {
     Matiere { combustion: combustion * 1e6, ignition, ..m }
@@ -99,58 +149,78 @@ const fn bain(mot: &'static str, nom: &'static str, densite: f64, resistivite: f
 
 pub static MATIERES: &[Matiere] = &[
     // 0 : l'air, la case vide.
-    Matiere { mot: "air", nom: "Air", densite: 1.2, conduction: 0.026, chaleur: 1005.0, transparente: true, ..BASE },
-    Matiere { mot: "vide", nom: "Vide", nature: Nature::Vide, resistivite: 1e16, transparente: true, couleur: [40, 44, 60], ..BASE },
+    Matiere { mot: "air", nom: "Air", epsilon: 1.0, claquage: 3e6, densite: 1.2, conduction: 0.026, chaleur: 1005.0, transparente: true, ..BASE },
+    Matiere { mot: "vide", nom: "Vide", nature: Nature::Vide, epsilon: 1.0, claquage: 3e7, resistivite: 1e16, transparente: true, couleur: [40, 44, 60], ..BASE },
     // Les metaux.
     fer(chimie(metal("fer", "Fer", 7874.0, 9.71e-8, 0.0056, 80.4, 449.0, 1811.0, 210.0, [198, 196, 192]), -0.447, 2.0, 55.845), 5000.0, 2.15),
     fer(chimie(metal("acier", "Acier", 7850.0, 1.6e-7, 0.004, 50.0, 490.0, 1700.0, 500.0, [150, 156, 164]), -0.44, 2.0, 55.845), 1000.0, 2.0),
-    Matiere { emissivite: 0.2, ..chimie(metal("cuivre", "Cuivre", 8960.0, 1.68e-8, 0.00393, 401.0, 385.0, 1357.8, 210.0, [206, 116, 74]), 0.342, 2.0, 63.546) },
+    sortie(Matiere { emissivite: 0.2, ..chimie(metal("cuivre", "Cuivre", 8960.0, 1.68e-8, 0.00393, 401.0, 385.0, 1357.8, 210.0, [206, 116, 74]), 0.342, 2.0, 63.546) }, 4.65),
     metal("bronze", "Bronze", 8800.0, 1.5e-7, 0.0008, 60.0, 380.0, 1223.0, 300.0, [176, 128, 66]),
     metal("laiton", "Laiton", 8500.0, 6.4e-8, 0.0016, 115.0, 380.0, 1203.0, 340.0, [214, 180, 84]),
-    chimie(metal("or", "Or", 19_300.0, 2.21e-8, 0.0034, 318.0, 129.0, 1337.3, 120.0, [250, 206, 70]), 1.498, 3.0, 196.967),
-    chimie(metal("argent", "Argent", 10_490.0, 1.59e-8, 0.0038, 429.0, 235.0, 1234.9, 170.0, [224, 226, 232]), 0.7996, 1.0, 107.868),
+    sortie(chimie(metal("or", "Or", 19_300.0, 2.21e-8, 0.0034, 318.0, 129.0, 1337.3, 120.0, [250, 206, 70]), 1.498, 3.0, 196.967), 5.1),
+    sortie(chimie(metal("argent", "Argent", 10_490.0, 1.59e-8, 0.0038, 429.0, 235.0, 1234.9, 170.0, [224, 226, 232]), 0.7996, 1.0, 107.868), 4.26),
     // L'aluminium se couvre d'oxyde : dans un bain, il se tient plus haut que son potentiel standard (-1,66 V).
-    chimie(metal("aluminium", "Aluminium", 2700.0, 2.65e-8, 0.00429, 237.0, 897.0, 933.5, 90.0, [208, 212, 218]), -0.75, 3.0, 26.982),
-    chimie(metal("zinc", "Zinc", 7140.0, 5.90e-8, 0.0037, 116.0, 388.0, 692.7, 110.0, [170, 180, 190]), -0.7618, 2.0, 65.38),
-    fer(chimie(metal("nickel", "Nickel", 8908.0, 6.93e-8, 0.006, 90.9, 444.0, 1728.0, 320.0, [196, 192, 176]), -0.257, 2.0, 58.693), 300.0, 0.6),
-    chimie(metal("plomb", "Plomb", 11_340.0, 2.08e-7, 0.0039, 35.3, 129.0, 600.6, 15.0, [98, 102, 118]), -0.1262, 2.0, 207.2),
-    chimie(metal("etain", "Étain", 7287.0, 1.09e-7, 0.0045, 66.8, 228.0, 505.1, 14.0, [212, 214, 208]), -0.1375, 2.0, 118.71),
-    Matiere { beta: 4.6e-7, oxydation: 900.0, emissivite: 0.33, ..metal("tungstene", "Tungstène", 19_300.0, 5.4e-8, 0.0045, 173.0, 132.0, 3695.0, 980.0, [116, 120, 126]) },
-    chimie(metal("titane", "Titane", 4506.0, 4.2e-7, 0.0038, 21.9, 523.0, 1941.0, 434.0, [160, 158, 156]), -0.1, 2.0, 47.867),
-    chimie(metal("platine", "Platine", 21_450.0, 1.05e-7, 0.00392, 71.6, 133.0, 2041.4, 165.0, [232, 232, 226]), 1.188, 2.0, 195.084),
-    brule(chimie(metal("magnesium", "Magnésium", 1738.0, 4.39e-8, 0.0039, 156.0, 1023.0, 923.0, 165.0, [200, 206, 204]), -2.372, 2.0, 24.305), 24.7, 746.0),
+    sortie(chimie(metal("aluminium", "Aluminium", 2700.0, 2.65e-8, 0.00429, 237.0, 897.0, 933.5, 90.0, [208, 212, 218]), -0.75, 3.0, 26.982), 4.08),
+    sortie(chimie(metal("zinc", "Zinc", 7140.0, 5.90e-8, 0.0037, 116.0, 388.0, 692.7, 110.0, [170, 180, 190]), -0.7618, 2.0, 65.38), 4.33),
+    sortie(fer(chimie(metal("nickel", "Nickel", 8908.0, 6.93e-8, 0.006, 90.9, 444.0, 1728.0, 320.0, [196, 192, 176]), -0.257, 2.0, 58.693), 300.0, 0.6), 5.15),
+    sortie(chimie(metal("plomb", "Plomb", 11_340.0, 2.08e-7, 0.0039, 35.3, 129.0, 600.6, 15.0, [98, 102, 118]), -0.1262, 2.0, 207.2), 4.25),
+    sortie(chimie(metal("etain", "Étain", 7287.0, 1.09e-7, 0.0045, 66.8, 228.0, 505.1, 14.0, [212, 214, 208]), -0.1375, 2.0, 118.71), 4.42),
+    sortie(Matiere { beta: 4.6e-7, oxydation: 900.0, emissivite: 0.33, ..metal("tungstene", "Tungstène", 19_300.0, 5.4e-8, 0.0045, 173.0, 132.0, 3695.0, 980.0, [116, 120, 126]) }, 4.55),
+    sortie(chimie(metal("titane", "Titane", 4506.0, 4.2e-7, 0.0038, 21.9, 523.0, 1941.0, 434.0, [160, 158, 156]), -0.1, 2.0, 47.867), 4.33),
+    sortie(chimie(metal("platine", "Platine", 21_450.0, 1.05e-7, 0.00392, 71.6, 133.0, 2041.4, 165.0, [232, 232, 226]), 1.188, 2.0, 195.084), 5.65),
+    sortie(brule(chimie(metal("magnesium", "Magnésium", 1738.0, 4.39e-8, 0.0039, 156.0, 1023.0, 923.0, 165.0, [200, 206, 204]), -2.372, 2.0, 24.305), 24.7, 746.0), 3.66),
     Matiere { emissivite: 0.7, ..metal("nichrome", "Nichrome", 8400.0, 1.10e-6, 0.00017, 11.3, 450.0, 1673.0, 700.0, [170, 160, 150]) },
     // Le graphite conduit sans se ronger dans les bains : il y prend le potentiel de ce qui s'y reduit.
-    brule(Matiere { emissivite: 0.8, ..chimie(metal("graphite", "Graphite", 2200.0, 1.0e-5, -0.0005, 120.0, 709.0, 3900.0, 20.0, [58, 58, 64]), 1.6, 4.0, 12.011) }, 32.8, 973.0),
+    sortie(brule(Matiere { emissivite: 0.8, ..chimie(metal("graphite", "Graphite", 2200.0, 1.0e-5, -0.0005, 120.0, 709.0, 3900.0, 20.0, [58, 58, 64]), 1.6, 4.0, 12.011) }, 32.8, 973.0), 4.6),
     // Les aimants.
     aimant(Matiere { resistivite: 1e4, nature: Nature::Isolant, ..metal("ferrite", "Aimant de ferrite", 4900.0, 1e4, 0.0, 4.0, 700.0, 1700.0, 30.0, [70, 66, 72]) }, 0.4, 723.0),
     aimant(metal("alnico", "Aimant alnico", 7300.0, 5e-7, 0.001, 13.0, 460.0, 1573.0, 80.0, [140, 134, 128]), 1.2, 1083.0),
     aimant(metal("neodyme", "Aimant néodyme", 7500.0, 1.4e-6, 0.0, 9.0, 440.0, 1290.0, 80.0, [186, 190, 200]), 1.25, 583.0),
     // Ce qui ne conduit pas.
-    brule(isolant("chene", "Chêne", 700.0, 0.17, 2000.0, JAMAIS, 90.0, [168, 130, 78]), 16.0, 573.0),
-    brule(isolant("pin", "Pin", 500.0, 0.12, 2000.0, JAMAIS, 80.0, [212, 176, 116]), 16.0, 553.0),
-    Matiere { transparente: true, ..isolant("verre", "Verre", 2500.0, 1.0, 840.0, 1000.0, 33.0, [200, 226, 232]) },
-    isolant("porcelaine", "Porcelaine", 2400.0, 1.5, 1000.0, 2000.0, 40.0, [240, 238, 230]),
-    isolant("brique", "Brique", 1900.0, 0.72, 840.0, 1900.0, 2.8, [164, 84, 64]),
-    isolant("granite", "Granite", 2650.0, 2.8, 790.0, 1500.0, 8.0, [150, 140, 136]),
-    brule(isolant("caoutchouc", "Caoutchouc", 930.0, 0.16, 1900.0, 453.0, 20.0, [44, 42, 44]), 40.0, 620.0),
-    brule(isolant("coton", "Toile de coton", 500.0, 0.04, 1300.0, JAMAIS, 60.0, [236, 230, 214]), 17.0, 680.0),
-    brule(isolant("papier", "Papier", 800.0, 0.05, 1400.0, JAMAIS, 40.0, [238, 234, 220]), 16.0, 506.0),
-    brule(isolant("cuir", "Cuir", 860.0, 0.14, 1500.0, JAMAIS, 25.0, [132, 84, 52]), 18.0, 600.0),
+    dielectrique(brule(isolant("chene", "Chêne", 700.0, 0.17, 2000.0, JAMAIS, 90.0, [168, 130, 78]), 16.0, 573.0), 3.0, 3.0),
+    dielectrique(brule(isolant("pin", "Pin", 500.0, 0.12, 2000.0, JAMAIS, 80.0, [212, 176, 116]), 16.0, 553.0), 2.5, 3.0),
+    dielectrique(Matiere { transparente: true, ..isolant("verre", "Verre", 2500.0, 1.0, 840.0, 1000.0, 33.0, [200, 226, 232]) }, 7.0, 30.0),
+    dielectrique(isolant("porcelaine", "Porcelaine", 2400.0, 1.5, 1000.0, 2000.0, 40.0, [240, 238, 230]), 6.0, 12.0),
+    dielectrique(isolant("brique", "Brique", 1900.0, 0.72, 840.0, 1900.0, 2.8, [164, 84, 64]), 4.5, 3.0),
+    dielectrique(isolant("granite", "Granite", 2650.0, 2.8, 790.0, 1500.0, 8.0, [150, 140, 136]), 6.0, 5.0),
+    dielectrique(brule(isolant("caoutchouc", "Caoutchouc", 930.0, 0.16, 1900.0, 453.0, 20.0, [44, 42, 44]), 40.0, 620.0), 3.0, 20.0),
+    dielectrique(brule(isolant("coton", "Toile de coton", 500.0, 0.04, 1300.0, JAMAIS, 60.0, [236, 230, 214]), 17.0, 680.0), 2.0, 3.0),
+    dielectrique(brule(isolant("papier", "Papier", 800.0, 0.05, 1400.0, JAMAIS, 40.0, [238, 234, 220]), 16.0, 506.0), 3.0, 16.0),
+    dielectrique(brule(isolant("cuir", "Cuir", 860.0, 0.14, 1500.0, JAMAIS, 25.0, [132, 84, 52]), 18.0, 600.0), 3.0, 3.0),
     brule(isolant("charbon", "Charbon", 1350.0, 0.25, 1300.0, JAMAIS, 2.0, [34, 32, 34]), 27.0, 700.0),
     brule(isolant("charbon_bois", "Charbon de bois", 400.0, 0.1, 1000.0, JAMAIS, 1.0, [50, 46, 44]), 30.0, 620.0),
-    brule(isolant("cire", "Cire", 900.0, 0.25, 2200.0, 335.0, 1.0, [240, 214, 140]), 42.0, 500.0),
-    Matiere { transparente: true, ..isolant("glace", "Glace", 917.0, 2.2, 2100.0, 273.15, 1.0, [172, 206, 244]) },
+    dielectrique(brule(isolant("cire", "Cire", 900.0, 0.25, 2200.0, 335.0, 1.0, [240, 214, 140]), 42.0, 500.0), 2.3, 10.0),
+    dielectrique(Matiere { transparente: true, ..isolant("glace", "Glace", 917.0, 2.2, 2100.0, 273.15, 1.0, [172, 206, 244]) }, 3.2, 3.0),
     // Les bains. L'eau salee reduit l'oxygene dissous : au vrai, un couple zinc-cuivre y donne trois quarts de volt.
     bain("eau", "Eau douce", 998.0, 20.0, 4184.0, 0.0, 5.0, [70, 120, 210]),
     bain("eau_salee", "Eau salée", 1025.0, 0.21, 3990.0, 0.0, 60.0, [64, 140, 190]),
     bain("acide", "Acide sulfurique dilué", 1220.0, 0.014, 3000.0, 0.0, 3000.0, [214, 220, 130]),
     bain("sulfate_cuivre", "Sulfate de cuivre", 1150.0, 0.22, 3600.0, 0.342, 1000.0, [40, 110, 220]),
     // Le silicium dope.
-    Matiere { nature: Nature::SemiN, ..metal("silicium_n", "Silicium dopé N", 2329.0, 1e-4, 0.0, 148.0, 705.0, 1687.0, 60.0, [92, 98, 128]) },
-    Matiere { nature: Nature::SemiP, ..metal("silicium_p", "Silicium dopé P", 2329.0, 1e-4, 0.0, 148.0, 705.0, 1687.0, 60.0, [128, 92, 108]) },
+    dope("silicium_n", "Silicium dopé N", true, true, 1e-4, 0.0, 5e24, 2.6e-4, 1e-7, 8.0, [92, 98, 128]),
+    dope("silicium_p", "Silicium dopé P", true, false, 1e-4, 0.0, 8e24, 5e-4, 1e-7, 10.0, [128, 92, 108]),
     // La fonte : du fer et quatre pour cent de carbone. Elle fond trois cents degres plus tot que lui, et casse net.
     fer(chimie(metal("fonte", "Fonte", 7200.0, 1.0e-6, 0.001, 52.0, 460.0, 1427.0, 200.0, [104, 106, 112]), -0.44, 2.0, 55.845), 500.0, 1.5),
+    // Le silicium qui fait les jonctions fines : un dopant pour cinquante millions d'atomes, ou cent fois plus.
+    dope("silicium_n_leger", "Silicium N léger", true, true, 0.046, 0.007, 1e21, 1.2e-3, 1e-5, 1.0, [104, 112, 150]),
+    dope("silicium_p_leger", "Silicium P léger", true, false, 0.136, 0.007, 1e21, 3.5e-3, 1e-5, 1.0, [150, 104, 124]),
+    dope("silicium_n_moyen", "Silicium N moyen", true, true, 7.8e-4, 0.004, 1e23, 8e-4, 2e-6, 1.5, [98, 104, 140]),
+    dope("silicium_p_moyen", "Silicium P moyen", true, false, 1.9e-3, 0.004, 1e23, 2e-3, 2e-6, 1.5, [140, 98, 116]),
+    // Le germanium des premiers transistors : une base N legere, et du P fort allie a l'indium.
+    dope("germanium_n", "Germanium N léger", false, true, 0.016, 0.006, 1e21, 4.7e-3, 5e-5, 1.0, [150, 156, 148]),
+    dope("germanium_p", "Germanium dopé P", false, false, 3.1e-5, 0.0, 1e25, 1e-3, 1e-8, 5.0, [162, 144, 140]),
+    // La galene : du sulfure de plomb, un semi-conducteur tel qu'on le ramasse. Un fil fin pose dessus redresse.
+    Matiere { nature: Nature::SemiN, semi: Some(Semi { n: true, dopage: 1e23, diffusion: 1e-3, vie: 1e-8, bande: 0.41, ni: 3e21, serre: 1.0, epsilon: 170.0, barriere: 0.5, sous_grille: 0.02 }), ..metal("galene", "Galène", 7600.0, 1.25e-3, 0.0, 2.3, 208.0, 1391.0, 20.0, [104, 108, 122]) },
+    // Ce qui garde les charges.
+    Matiere { transparente: true, ..dielectrique(isolant("silice", "Verre de silice", 2200.0, 1.4, 740.0, 1996.0, 48.0, [214, 230, 240]), 3.9, 500.0) },
+    dielectrique(isolant("mica", "Mica", 2850.0, 0.5, 880.0, 1573.0, 170.0, [186, 176, 150]), 6.0, 118.0),
+    dielectrique(isolant("titanate", "Titanate de baryum", 6020.0, 2.6, 430.0, 1898.0, 40.0, [226, 218, 198]), 1500.0, 5.0),
+    // Une lame d'air entre deux conducteurs, d'une epaisseur choisie : l'etincelle y saute.
+    Matiere { transparente: true, resistivite: 1e16, ..dielectrique(isolant("lame_d_air", "Lame d'air", 1.2, 0.026, 1005.0, JAMAIS, 0.0, [206, 226, 244]), 1.0, 3.0) },
+    // Une ferrite de manganese et de zinc : elle porte le flux comme le fer, sans conduire. Le noyau des bobines de radio.
+    Matiere { nature: Nature::Isolant, ..fer(metal("ferrite_douce", "Ferrite douce", 4800.0, 1e4, 0.0, 4.0, 700.0, 1700.0, 30.0, [58, 56, 62]), 800.0, 0.35) },
+    // Des grains d'anthracite, serres sans l'etre trop : ils se touchent mieux quand on les presse. Le micro de 1880.
+    brule(metal("charbon_grains", "Charbon en grains", 900.0, 5.0, 0.0, 0.3, 709.0, 3900.0, 0.01, [38, 37, 40]), 32.8, 973.0),
 ];
 
 pub fn matiere(k: u8) -> &'static Matiere {

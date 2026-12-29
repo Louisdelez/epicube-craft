@@ -50,6 +50,7 @@ mod kinchaku;
 mod nafuda;
 mod toro;
 mod sasayaki;
+mod radio;
 mod science;
 mod celeste;
 mod hagoromo;

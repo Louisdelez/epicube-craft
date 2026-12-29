@@ -954,6 +954,7 @@ const WHOLE: &[(&str, &str, &str)] = &[
     ("pièce", "Part", "部品"),
     ("multimètre", "Multimeter", "マルチメーター"),
     ("analyseur", "Analyzer", "分析計"),
+    ("oscilloscope", "Oscilloscope", "オシロスコープ"),
     ("lot de matière", "Batch of Matter", "材料の山"),
     // Les betes du reste du monde (lot J1 du plan de la Terre).
     ("lion", "Lion", "ライオン"),

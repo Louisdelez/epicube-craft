@@ -8,11 +8,13 @@
 //! - `eau` : l'eau, sa vapeur et l'air, d'apres les vraies tables ;
 //! - `substances` : les vraies substances, leur formule et leur thermochimie ;
 //! - `chimie` : les reactions qui s'en deduisent, et les tas qui chauffent, fondent et reagissent ;
+//! - `electronique` : jonctions, transistors, lampes, condensateurs, et les ondes ;
 //! - `fluides` : ce qui remplit les creux des pieces et y coule, et ce que sa pression pousse ;
 //! - `exemples` : des plans tout faits, que rien ne distingue de ceux d'un joueur.
 pub mod analyse;
 pub mod chimie;
 pub mod eau;
+pub mod electronique;
 pub mod exemples;
 pub mod flotte;
 pub mod fluides;

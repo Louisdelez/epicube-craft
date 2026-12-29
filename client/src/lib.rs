@@ -300,6 +300,17 @@ pub struct Mesure {
     pub quand: f32,
 }
 
+/// Ce que voit l'oscilloscope : la piece visee, ses lignes, la duree d'un tour et sa trace (s, V) ; pour ce qui ne se repete pas, la
+/// tension des trente dernieres secondes.
+pub struct Oscillo {
+    pub pos: [i32; 3],
+    pub lignes: Vec<String>,
+    pub periode: f32,
+    pub points: Vec<[f32; 2]>,
+    pub histoire: std::collections::VecDeque<f32>,
+    pub quand: f32,
+}
+
 /// Une phrase du serveur, redite dans la langue du joueur quand les gens d'Amerique la disent (`usa::dits`).
 fn redire(texte: String) -> String {
     let l = langue::get();
@@ -2811,6 +2822,10 @@ pub struct App {
     pieces: HashMap<[i32; 3], (shared::proto::PieceVue, f32)>,
     /// Ce que lit le multimetre : sa case, ses lignes, sa courbe, et quand on l'a su ; puis l'heure de la prochaine question.
     mesure: Option<Mesure>,
+    oscillo: Option<Oscillo>,
+    /// Les membranes qui chantent : leurs notes (Hz, dB), et quand on l'a su ; les voix qu'elles rendent : ou, de combien plus fort.
+    chants: HashMap<[i32; 3], ([f64; 3], Vec<[f32; 2]>, f32)>,
+    voix_relais: HashMap<u32, ([f64; 3], f32, f32)>,
     mesure_dans: f32,
     /// L'ecran d'un kensa ou d'un shiken ouvert.
     kensa: Option<kensa::KensaScreen>,
@@ -3233,6 +3248,9 @@ impl App {
             atelier: None,
             pieces: HashMap::new(),
             mesure: None,
+            oscillo: None,
+            chants: HashMap::new(),
+            voix_relais: HashMap::new(),
             mesure_dans: 0.0,
             kensa: None,
             shiken: None,
@@ -3761,6 +3779,36 @@ impl App {
                         m.courbe.pop_front();
                     }
                     self.mesure = Some(m);
+                }
+                ServerMsg::Courbe { pos, lignes, periode, points } => {
+                    let mut histoire = self.oscillo.take().filter(|m| m.pos == pos).map_or(Default::default(), |m| m.histoire);
+                    if let Some(p) = points.first().filter(|_| periode <= 0.0) {
+                        histoire.push_back(p[1]);
+                    }
+                    while histoire.len() > 120 {
+                        histoire.pop_front();
+                    }
+                    self.oscillo = Some(Oscillo { pos, lignes, periode, points, histoire, quand: self.clock });
+                }
+                ServerMsg::Sons { pos, list } => {
+                    let k = pos.map(|v| v.floor() as i32);
+                    // Un coup sec ne se joue qu'une fois.
+                    for s in list.iter().filter(|s| s[0] < 0.0) {
+                        let d = self.oreille(pos);
+                        audio::coup(self.loc(pos), audio::niveau(s[1], d));
+                    }
+                    let l: Vec<[f32; 2]> = list.into_iter().filter(|s| s[0] >= 0.0).collect();
+                    if l.is_empty() { self.chants.remove(&k); } else { self.chants.insert(k, (pos, l, self.clock)); }
+                }
+                ServerMsg::VoixRelais { id, pos, gain, data } => {
+                    let hidden = self.others.get(&id).is_some_and(|r| self.hidden.contains(&r.name));
+                    if data.len() <= shared::voice::MAX_PACKET && !hidden {
+                        let p = pos.map(|v| v.floor() as i32);
+                        // Une voix par joueur et par membrane, loin des numeros des joueurs.
+                        let k = 0x8000_0000 | (id.wrapping_mul(0x9E37_79B9) ^ (p[0] as u32).wrapping_mul(73_856_093) ^ (p[1] as u32).wrapping_mul(19_349_663) ^ (p[2] as u32).wrapping_mul(83_492_791)) >> 1;
+                        audio::voice_feed(k, &shared::voice::decode(&data));
+                        self.voix_relais.insert(k, (pos, gain, self.clock));
+                    }
                 }
                 ServerMsg::HanabiDesigns { list } => {
                     for (k, v) in list {
@@ -5557,6 +5605,36 @@ impl App {
         std::array::from_fn(|k| v.get(k).map_or([0.0; 4], |p| [p.x, p.y, p.z, 1.0]))
     }
 
+    /// Combien il y a de l'oreille a cette piece (m) ; accroupi devant elle, on y colle l'oreille.
+    fn oreille(&self, pos: [f64; 3]) -> f32 {
+        let d = (self.loc(pos) - self.pos - Vec3::Y * self.eye_h()).length();
+        let visee = self.target.is_some_and(|(p, _)| self.abs_cell(p.to_array()) == pos.map(|v| v.floor() as i32));
+        if self.sneaking && visee && d < 3.0 { 0.05 } else { d.max(0.3) }
+    }
+
+    /// Les haut-parleurs et les ecouteurs du monde : leurs notes et les voix qu'ils rendent.
+    fn membranes(&mut self) {
+        let t = self.clock;
+        self.chants.retain(|_, c| t - c.2 < 1.5);
+        let mut notes = Vec::new();
+        for (k, (pos, l, _)) in &self.chants {
+            let (d, ou) = (self.oreille(*pos), self.loc(*pos));
+            for (n, s) in l.iter().enumerate() {
+                notes.push(((*k, if s[0] == 0.0 { 255 } else { n as u8 }), s[0], ou, audio::niveau(s[1], d)));
+            }
+        }
+        audio::chanter(&notes);
+        for (k, (pos, gain, quand)) in &self.voix_relais {
+            if t - quand > 3.0 {
+                audio::voice_drop(*k);
+            } else {
+                // Une voix ordinaire, a un metre, fait 68 decibels.
+                audio::voice_gain(*k, self.loc(*pos), audio::niveau(68.0 + gain, self.oreille(*pos)) / audio::niveau(68.0, 1.0));
+            }
+        }
+        self.voix_relais.retain(|_, v| t - v.2 <= 3.0);
+    }
+
     fn grade_target(&self, eye: Vec3, day: f32, dusk: f32) -> [f32; 5] {
         let mut tint = [1.0f32; 3];
         let (mut sat, mut con) = (1.0f32, 1.0f32);
@@ -5675,6 +5753,7 @@ impl App {
             r.talk = (r.talk - dt).max(0.0);
             audio::voice_place(*id, Some(r.shown + Vec3::Y * 1.6));
         }
+        self.membranes();
         // Creatures : chacune pousse son cri de temps en temps.
         for (id, m) in self.mobs.iter_mut().filter(|(_, m)| !shared::kazari::is(m.kind)) {
             // L'eau ne compte qu'a portee d'oreille (pas a 16 blocs, cris a 20) : le monde n'est pas lu pour les
@@ -8518,7 +8597,7 @@ impl App {
         }
         // Le multimetre tenu interroge le bloc vise, quatre fois par seconde.
         self.mesure_dans -= dt;
-        if self.mesure_dans <= 0.0 && active && self.inv.get(self.sel).copied().flatten().is_some_and(|s| matches!(s.id, shared::apport::MULTIMETRE | shared::apport::ANALYSEUR)) {
+        if self.mesure_dans <= 0.0 && active && self.inv.get(self.sel).copied().flatten().is_some_and(|s| matches!(s.id, shared::apport::MULTIMETRE | shared::apport::ANALYSEUR | shared::apport::OSCILLOSCOPE)) {
             if let Some((p, _)) = self.target {
                 self.mesure_dans = 0.25;
                 self.net.send(ClientMsg::Mesure { pos: self.abs_cell(p.to_array()) });
@@ -8526,6 +8605,9 @@ impl App {
         }
         if self.mesure.as_ref().is_some_and(|m| self.clock - m.quand > 0.8) {
             self.mesure = None;
+        }
+        if self.oscillo.as_ref().is_some_and(|m| self.clock - m.quand > 0.8) {
+            self.oscillo = None;
         }
         if let Some(sc) = &self.kumiki {
             if self.dead() || self.world.block(sc.pos[0], sc.pos[1], sc.pos[2]).0 != shared::kumiki::KUMIKI {

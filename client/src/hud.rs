@@ -2582,6 +2582,8 @@ impl App {
             sc.draw(ui, s, self.clock, inp.mouse);
         } else if let Some(m) = &self.mesure {
             crate::atelier::multimetre(ui, s, m);
+        } else if let Some(m) = &self.oscillo {
+            crate::atelier::oscilloscope(ui, s, m);
         }
         if let Some(sc) = &self.kensa {
             sc.draw(ui, s, self.clock, inp.mouse);

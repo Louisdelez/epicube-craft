@@ -28,9 +28,11 @@ pub enum Forme {
     Coulisse,
     /// Un bloc perce d'un trou rond de ce diametre, le long de `axe`.
     Perce,
+    /// Une couche deposee a chaud ou sous vide : comme une feuille, mais sa mesure est en nanometres.
+    Film,
 }
 
-pub const FORMES: [(Forme, &str); 7] = [(Forme::Massif, "Massif"), (Forme::Fil, "Fil"), (Forme::Feuille, "Feuille"), (Forme::Bobine, "Bobine"), (Forme::Aimant, "Aimant"), (Forme::Coulisse, "Glisse"), (Forme::Perce, "Percé")];
+pub const FORMES: [(Forme, &str); 8] = [(Forme::Massif, "Massif"), (Forme::Fil, "Fil"), (Forme::Feuille, "Feuille"), (Forme::Bobine, "Bobine"), (Forme::Aimant, "Aimant"), (Forme::Coulisse, "Glisse"), (Forme::Perce, "Percé"), (Forme::Film, "Film")];
 
 /// De quoi est faite une case : sa matiere, sa forme, l'epaisseur ou le diametre en micrometres, et son sens.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -48,8 +50,17 @@ impl Corps {
     pub fn m(&self) -> &'static Matiere {
         matiere(self.matiere)
     }
-    fn d(&self) -> f64 {
-        (self.mesure.max(1) as f64 * 1e-6).min(H)
+    /// Son epaisseur ou son diametre (m).
+    pub fn d(&self) -> f64 {
+        (self.mesure.max(1) as f64 * if self.forme == Forme::Film { 1e-9 } else { 1e-6 }).min(H)
+    }
+    /// Une couche mince, qui touche des deux cotes ce qui la borde.
+    pub fn mince(&self) -> bool {
+        matches!(self.forme, Forme::Feuille | Forme::Film)
+    }
+    /// L'aire qu'elle offre de face (m2) : une couche mince s'y montre en entier, un fil seulement son bout.
+    pub fn de_face(&self) -> f64 {
+        H * H * if self.mince() { 1.0 } else { self.section() }
     }
     /// La part de la case que la matiere traverse, vue d'une face.
     pub fn section(&self) -> f64 {
@@ -57,7 +68,7 @@ impl Corps {
             Forme::Massif | Forme::Aimant | Forme::Coulisse => 1.0,
             Forme::Perce => 1.0 - (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(0.8),
             Forme::Fil => (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(1.0),
-            Forme::Feuille => (self.d() / H).min(1.0),
+            Forme::Feuille | Forme::Film => (self.d() / H).min(1.0),
             Forme::Bobine => REMPLI,
         }
     }
@@ -69,7 +80,7 @@ impl Corps {
     pub fn aire(&self, faces: usize) -> f64 {
         match self.forme {
             Forme::Fil => std::f64::consts::PI * self.d() * H * if faces == 0 { 0.0 } else { 1.0 },
-            Forme::Feuille => 2.0 * H * H * if faces == 0 { 0.0 } else { 1.0 },
+            Forme::Feuille | Forme::Film => 2.0 * H * H * if faces == 0 { 0.0 } else { 1.0 },
             _ => faces as f64 * H * H,
         }
     }

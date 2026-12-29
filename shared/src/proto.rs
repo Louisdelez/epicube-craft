@@ -20,7 +20,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 66 : lot V1, les milieux de la Terre dans `ServerMsg::Toit`, et des tuiles d'horizon qui disent leur sol.
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
-pub const PROTOCOL_VERSION: u32 = 70;
+pub const PROTOCOL_VERSION: u32 = 71;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -1059,6 +1059,14 @@ pub enum ServerMsg {
     Mesures { pos: [i32; 3], lignes: Vec<String>, trace: [f32; 2] },
     /// Les compositions de lots que ce client ne connait pas : leur cle, et la part de chaque substance (`lots`).
     Lots { list: Vec<(u64, Vec<(u8, f64)>)> },
+    /// Ce que voit l'oscilloscope : des lignes toutes faites, la duree d'un tour (s ; zero : rien ne se repete), et la tension a
+    /// chaque instant (s, V).
+    Courbe { pos: [i32; 3], lignes: Vec<String>, periode: f32, points: Vec<[f32; 2]> },
+    /// Ce que chante une membrane, tant qu'elle chante (redit deux fois par seconde ; vide : elle s'est tue) : la hauteur (Hz ; 0,
+    /// un souffle ; -1, un coup sec) et le niveau a un metre (dB).
+    Sons { pos: [f64; 3], list: Vec<[f32; 2]> },
+    /// La voix d'un joueur, rendue par une membrane : de combien de decibels plus fort qu'a un metre de sa bouche.
+    VoixRelais { id: u32, pos: [f64; 3], gain: f32, data: Vec<u8> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).
@@ -1075,7 +1083,7 @@ impl ServerMsg {
         Some(match self {
             PlayerPos { pos, yaw, .. } | MobSpawn { pos, yaw, .. } | MobPos { pos, yaw, .. } => (pos, None, Some(yaw)),
             DropSpawn { pos, vel, .. } | OrbSpawn { pos, vel, .. } | OrbMove { pos, vel, .. } | ProjSpawn { pos, vel, .. } => (pos, Some(vel), None),
-            CloudSpawn { pos, .. } | FallingSpawn { pos, .. } | Lightning { pos } | Hanabi { pos, .. } | Particles { pos, .. } | ParticlesWith { pos, .. } | PlaySound { pos, .. } | Omen { pos, .. } => (pos, None, None),
+            CloudSpawn { pos, .. } | FallingSpawn { pos, .. } | Lightning { pos } | Hanabi { pos, .. } | Particles { pos, .. } | ParticlesWith { pos, .. } | PlaySound { pos, .. } | Omen { pos, .. } | Sons { pos, .. } | VoixRelais { pos, .. } => (pos, None, None),
             Play { pos: Some(pos), .. } | Hook { pos: Some(pos), .. } => (pos, None, None),
             _ => return None,
         })

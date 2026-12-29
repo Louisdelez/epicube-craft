@@ -5,6 +5,7 @@
 //!   morceau vient de l'equation de Laplace, resolue case par case ;
 //! - les bobinages : leurs spires, leur fil, leur inductance (formule de Neumann), leur noyau ;
 //! - les aimants : des dipoles ; la prise au vent : des bouts de surface et leur normale.
+use crate::electronique::composants::{self, Composants};
 use crate::geometrie::*;
 use crate::matieres::{polarisation, Matiere, Nature, MATIERES};
 use crate::plan::*;
@@ -32,6 +33,8 @@ pub struct Morceau {
     pub y: Vec<f64>,
     /// Pour un liquide : les cotes par ou rien ne le retient (un bit par face).
     pub fuit: u8,
+    /// D'une couche mince et plate : l'axe qui la traverse.
+    pub normale: Option<u8>,
 }
 
 impl Morceau {
@@ -40,6 +43,22 @@ impl Morceau {
     }
     pub fn bobine(&self) -> bool {
         self.corps.forme == Forme::Bobine
+    }
+    /// L'aire que chacune de ses cases offre a une voisine, le long de cet axe (m2). Une couche mince se montre en entier de face,
+    /// et par sa seule tranche de cote.
+    pub fn montre(&self, axe: usize) -> f64 {
+        match self.normale {
+            Some(n) if n as usize == axe => H * H,
+            _ => H * H * self.corps.section(),
+        }
+    }
+    /// De son milieu a ce bord, le long de cet axe (m).
+    pub fn demi(&self, axe: usize) -> f64 {
+        0.5 * if self.normale == Some(axe as u8) { self.corps.d() } else { H }
+    }
+    /// La chaleur qui passe d'une de ses cases a une case voisine de `b`, le long de cet axe (W/K).
+    pub fn chaleur_vers(&self, axe: usize, b: &Morceau, axe_b: usize) -> f64 {
+        self.montre(axe).min(b.montre(axe_b)) / (self.demi(axe) / self.corps.m().conduction.max(1e-3) + b.demi(axe_b) / b.corps.m().conduction.max(1e-3))
     }
 }
 
@@ -66,6 +85,8 @@ pub enum Jonction {
     Bain { tension: f64, resistance: f64 },
     /// Du silicium P (`a`) contre du N (`b`) ; l'aire (m2).
     Diode { aire: f64 },
+    /// Un metal contre un semi-conducteur peu dope : le courant passe de `a` vers `b`.
+    Barriere { aire: f64 },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -157,6 +178,8 @@ pub struct Analyse {
     /// La plus faible resistance a la traction de ce qui la tient (Pa).
     pub traction: f64,
     pub transparente: bool,
+    /// Ce qu'elle a d'electronique : ce qui garde des charges, les transistors, les lampes.
+    pub composants: Composants,
     /// Ce que l'atelier fait remarquer.
     pub avis: Vec<String>,
 }
@@ -237,12 +260,15 @@ impl Analyse {
             }
             let volume = lot.len() as f64 * H.powi(3) * corps.volume();
             let masse = volume * corps.m().densite;
-            morceaux.push(Morceau { corps, cases: lot, volume, masse, capacite: masse * corps.m().chaleur, a_l_air: 0.0, enfermee: 0.0, au_vide: 0.0, au_bord: [0.0; 6], prises: Vec::new(), y: Vec::new(), fuit: 0 });
+            morceaux.push(Morceau { corps, cases: lot, volume, masse, capacite: masse * corps.m().chaleur, a_l_air: 0.0, enfermee: 0.0, au_vide: 0.0, au_bord: [0.0; 6], prises: Vec::new(), y: Vec::new(), fuit: 0, normale: None });
         }
         if morceaux.is_empty() {
             return Err("La pièce est vide.".into());
         }
         let eau: Vec<u16> = (0..CASES).filter(|i| est_eau(*i)).map(|i| i as u16).collect();
+        for n in 0..morceaux.len() {
+            morceaux[n].normale = normale_de(n, &morceaux, &cases);
+        }
 
         // Ce que chaque case touche.
         let mut chaleurs: std::collections::BTreeMap<(usize, usize), f64> = Default::default();
@@ -265,9 +291,7 @@ impl Analyse {
                             let m = cases[j] as usize - 1;
                             touches.entry((n, m)).or_default().push((i, f));
                             if n < m {
-                                let c = morceaux[m].corps;
-                                let g = H * H * corps.section().min(c.section()) / (H / 2.0 / corps.m().conduction.max(1e-3) + H / 2.0 / c.m().conduction.max(1e-3));
-                                *chaleurs.entry((n, m)).or_default() += g;
+                                *chaleurs.entry((n, m)).or_default() += morceaux[n].chaleur_vers(f / 2, &morceaux[m], f / 2);
                             }
                         }
                         _ => {}
@@ -299,9 +323,10 @@ impl Analyse {
             if !morceaux[n].conduit() {
                 continue;
             }
-            let mut surfaces: Vec<(Ou, Vec<usize>)> = Vec::new();
+            // De chaque prise : ses cases, et l'axe par ou elle y entre.
+            let mut surfaces: Vec<(Ou, Vec<(usize, usize)>)> = Vec::new();
             for f in 0..6 {
-                let l: Vec<usize> = morceaux[n].cases.iter().map(|c| *c as usize).filter(|i| voisine(*i, f).is_none()).collect();
+                let l: Vec<(usize, usize)> = morceaux[n].cases.iter().map(|c| (*c as usize, f / 2)).filter(|i| voisine(i.0, f).is_none()).collect();
                 if !l.is_empty() {
                     surfaces.push((Ou::Face(f as u8), l));
                 }
@@ -309,15 +334,15 @@ impl Analyse {
             for ((a, b), l) in touches.range((n, 0)..(n + 1, 0)) {
                 debug_assert_eq!(*a, n);
                 if morceaux[*b].conduit() {
-                    surfaces.push((Ou::Contre(*b as u16), l.iter().map(|x| x.0).collect()));
+                    surfaces.push((Ou::Contre(*b as u16), l.iter().map(|x| (x.0, x.1 / 2)).collect()));
                 }
             }
             if surfaces.is_empty() {
-                surfaces.push((Ou::Dedans, vec![morceaux[n].cases[0] as usize]));
+                surfaces.push((Ou::Dedans, vec![(morceaux[n].cases[0] as usize, 0)]));
             }
             let debut = prises.len();
             for (ou, l) in &surfaces {
-                let c = l.iter().fold([0.0; 3], |a, i| plus(a, milieu(*i)));
+                let c = l.iter().fold([0.0; 3], |a, i| plus(a, milieu(i.0)));
                 if let Ou::Contre(b) = ou {
                     contre.insert((n, *b as usize), prises.len());
                 }
@@ -325,14 +350,14 @@ impl Analyse {
             }
             morceaux[n].prises = (debut..prises.len()).collect();
             if !morceaux[n].bobine() {
-                let l: Vec<Vec<usize>> = surfaces.into_iter().map(|s| s.1).collect();
+                let l: Vec<Vec<(usize, usize)>> = surfaces.into_iter().map(|s| s.1).collect();
                 morceaux[n].y = laplace(&morceaux[n], &l);
             }
         }
         let mut contacts = Vec::new();
         for ((a, b), l) in &touches {
             let (Some(&pa), Some(&pb)) = (contre.get(&(*a, *b)), contre.get(&(*b, *a))) else { continue };
-            let aire = l.len() as f64 * H * H * morceaux[*a].corps.section().min(morceaux[*b].corps.section());
+            let aire = l.iter().map(|x| morceaux[*a].montre(x.1 / 2).min(morceaux[*b].montre(x.1 / 2))).sum();
             // Le vernis d'un bobinage l'isole de son noyau.
             let verni = |x: usize, y: usize| morceaux[x].bobine() && morceaux[y].corps.m().mu > 1.5;
             if a < b && !verni(*a, *b) && !verni(*b, *a) {
@@ -384,10 +409,13 @@ impl Analyse {
         }
         let transparente = (0..CASES).any(|i| plan.corps_de(i).is_some_and(|c| c.m().transparente));
         let surfaces = surfaces(&plan, &cases, &libre);
-        Ok(Analyse {
+        let mut a = Analyse {
+            composants: Composants::default(),
             cle: plan.cle(), cases, prises, contacts, chaleurs: chaleurs.into_iter().map(|((a, b), g)| (a, b, g)).collect(), bobines, dipoles, surfaces, coulisses, eau, pompe: (0..CASES).filter(|i| pompe(*i)).map(|i| i as u16).collect(), masse,
             centre: fois(centre, 1.0 / masse.max(1e-12)), inertie, rayon, traction, transparente, avis, morceaux, plan,
-        })
+        };
+        a.composants = composants::lire(&a);
+        Ok(a)
     }
 
     pub fn pompe(&self, i: usize) -> bool {
@@ -419,8 +447,27 @@ pub fn jonction(a: usize, ma: &Matiere, b: usize, mb: &Matiere, aire: f64) -> Op
         (Nature::Electrolyte, _) if !bain(mb) => return jonction(b, mb, a, ma, aire),
         (Nature::SemiP, Nature::SemiN) => Contact { a, b, genre: Jonction::Diode { aire } },
         (Nature::SemiN, Nature::SemiP) => return jonction(b, mb, a, ma, aire),
+        // L'aluminium s'allie au silicium P, l'etain au N : leur contact ne redresse pas.
+        (Nature::Metal, Nature::SemiN | Nature::SemiP) if mb.semi.is_some_and(|s| !s.fort()) => match (mb.nature, ma.mot) {
+            (Nature::SemiP, "aluminium") | (Nature::SemiN, "etain" | "soudure") if mb.mot != "galene" => Contact { a, b, genre: Jonction::Franche },
+            (Nature::SemiN, _) => Contact { a, b, genre: Jonction::Barriere { aire } },
+            _ => Contact { a: b, b: a, genre: Jonction::Barriere { aire } },
+        },
+        (Nature::SemiN | Nature::SemiP, Nature::Metal) => return jonction(b, mb, a, ma, aire),
         _ => Contact { a, b, genre: Jonction::Franche },
     })
+}
+
+/// L'axe qui traverse une couche mince et plate : celui ou elle n'a jamais deux cases de suite, et ou elle touche le plus de choses.
+fn normale_de(n: usize, morceaux: &[Morceau], cases: &[u16]) -> Option<u8> {
+    let m = &morceaux[n];
+    if !m.corps.mince() {
+        return None;
+    }
+    let en = |c: &u16, f: usize| voisine(*c as usize, f).map_or(0, |j| cases[j] as usize);
+    let plate = |axe: usize| m.cases.iter().all(|c| en(c, 2 * axe) != n + 1);
+    let touche = |axe: usize| m.cases.iter().flat_map(|c| [en(c, 2 * axe), en(c, 2 * axe + 1)]).filter(|x| *x != 0).count();
+    (0..3).filter(|a| plate(*a)).max_by_key(|a| (touche(*a), 3 - a)).map(|a| a as u8)
 }
 
 /// Les morceaux qui coulissent ensemble.
@@ -484,7 +531,33 @@ fn grouper(cases: &[u16], k: usize) -> Vec<(V3, f64)> {
 
 /// La matrice des conductances entre les prises d'un morceau, a 20 degres : chaque case est un noeud, une prise est tenue
 /// a un volt et les autres a zero, et le courant qui en sort se lit.
-fn laplace(m: &Morceau, prises: &[Vec<usize>]) -> Vec<f64> {
+fn laplace(m: &Morceau, prises: &[Vec<(usize, usize)>]) -> Vec<f64> {
+    laplace_vu(m, prises, &mut |_| ())
+}
+/// Le chemin d'un ampere qui entre par la premiere de deux prises et sort par la seconde : ce qui passe dans chaque case (A).
+pub fn filets(a: &Analyse, morceau: usize) -> Vec<V3> {
+    let m = &a.morceaux[morceau];
+    let l: Vec<Vec<(usize, usize)>> = m.prises.iter().map(|p| {
+        let contre = |i: usize, f: usize| match a.prises[*p].ou {
+            Ou::Face(g) => g as usize == f && voisine(i, f).is_none(),
+            Ou::Contre(b) => voisine(i, f).is_some_and(|j| a.cases[j] == b + 1),
+            Ou::Dedans => false,
+        };
+        m.cases.iter().flat_map(|c| (0..6).map(move |f| (*c as usize, f))).filter(|x| contre(x.0, x.1)).map(|x| (x.0, x.1 / 2)).collect()
+    }).collect();
+    let g = m.corps.section() * H / m.corps.m().resistivite;
+    let mut v = Vec::new();
+    let y = laplace_vu(m, &l, &mut |x| v = x.to_vec());
+    let place_de: std::collections::BTreeMap<u16, usize> = m.cases.iter().enumerate().map(|(k, c)| (*c, k)).collect();
+    m.cases.iter().enumerate().map(|(k, c)| {
+        std::array::from_fn(|axe| {
+            // Ce qui entre d'un cote et sort de l'autre, en moyenne.
+            let vers = |f: usize| voisine(*c as usize, f).and_then(|j| place_de.get(&(j as u16))).map_or(0.0, |j| g * (v[k] - v[*j]));
+            0.5 * (vers(2 * axe) - vers(2 * axe + 1)) / y[0].max(1e-30)
+        })
+    }).collect()
+}
+fn laplace_vu(m: &Morceau, prises: &[Vec<(usize, usize)>], vu: &mut dyn FnMut(&[f64])) -> Vec<f64> {
     let p = prises.len();
     let mut y = vec![0.0; p * p];
     if p < 2 {
@@ -497,8 +570,9 @@ fn laplace(m: &Morceau, prises: &[Vec<usize>]) -> Vec<f64> {
     let n = m.cases.len();
     let g = m.corps.section() * H / m.corps.m().resistivite;
     let voisins: Vec<[u16; 6]> = m.cases.iter().map(|c| std::array::from_fn(|f| voisine(*c as usize, f).map_or(RIEN, |j| place_de[j]))).collect();
-    // Une prise touche le milieu d'une case par une demi-case.
-    let bords: Vec<Vec<(usize, f64)>> = prises.iter().map(|l| l.iter().map(|c| (place_de[*c] as usize, 2.0 * g)).collect()).collect();
+    // Une prise touche le milieu d'une case par une demi-case, ou par la moitie d'une couche mince prise de face.
+    let entre = |axe: usize| m.montre(axe) / (m.demi(axe) * m.corps.m().resistivite);
+    let bords: Vec<Vec<(usize, f64)>> = prises.iter().map(|l| l.iter().map(|(c, axe)| (place_de[*c] as usize, entre(*axe))).collect()).collect();
     let mut diag = vec![0.0; n];
     for (k, v) in voisins.iter().enumerate() {
         diag[k] = v.iter().filter(|j| **j != RIEN).count() as f64 * g;
@@ -547,6 +621,7 @@ fn laplace(m: &Morceau, prises: &[Vec<usize>]) -> Vec<f64> {
                 d[k] = z[k] + beta * d[k];
             }
         }
+        vu(&x);
         for c in 0..p {
             // Le courant qui entre par la prise c.
             y[c * p + a] = bords[c].iter().map(|(k, gb)| gb * (if c == a { 1.0 } else { 0.0 } - x[*k])).sum();
@@ -606,9 +681,10 @@ pub fn champ(bouts: &[Bout], p: V3) -> V3 {
     fois(b, MU0 / (4.0 * std::f64::consts::PI))
 }
 
-/// Les bouts d'un bobinage : les conducteurs qu'il touche dans la piece, sauf le fer ; a defaut, les faces de la piece.
+/// Les bouts d'un bobinage : les conducteurs qu'il touche dans la piece, sauf son noyau, de fer ou d'aimant (le fil est verni) ;
+/// a defaut, les faces de la piece.
 fn bouts_du_fil(_n: usize, m: &Morceau, prises: &[Prise], morceaux: &[Morceau]) -> Vec<usize> {
-    let dedans: Vec<usize> = m.prises.iter().copied().filter(|p| matches!(prises[*p].ou, Ou::Contre(x) if morceaux[x as usize].corps.m().mu < 1.5)).collect();
+    let dedans: Vec<usize> = m.prises.iter().copied().filter(|p| matches!(prises[*p].ou, Ou::Contre(x) if morceaux[x as usize].corps.m().mu < 1.5 && morceaux[x as usize].corps.forme != Forme::Aimant)).collect();
     if dedans.len() >= 2 {
         return dedans;
     }

@@ -22,6 +22,8 @@ const L: f32 = 408.0;
 const HAUT: f32 = 232.0;
 /// Les diametres et les epaisseurs que l'on choisit (micrometres).
 const MESURES: [u16; 17] = [20, 50, 100, 200, 300, 500, 800, 1000, 1500, 2000, 3000, 5000, 8000, 10000, 20000, 40000, 62500];
+/// Celles d'un film, en nanometres : de l'oxyde d'une grille a la base d'un transistor.
+const FILMS: [u16; 14] = [10, 20, 50, 100, 200, 300, 500, 800, 1000, 2000, 5000, 10000, 20000, 50000];
 const TENSIONS: [f64; 9] = [0.0, 1.5, 4.5, 12.0, 24.0, 48.0, 120.0, 240.0, 1000.0];
 pub const FACES: [&str; 6] = ["Est", "Ouest", "Haut", "Bas", "Sud", "Nord"];
 const RANGS: usize = 9;
@@ -452,13 +454,15 @@ impl Screen {
                     // Le jeu d'un piston bien ajuste ; un trou d'un centimetre.
                     Forme::Coulisse => 50,
                     Forme::Perce => 10_000,
+                    Forme::Film => 1000,
                     _ => 0,
                 };
                 self.corps.axe = if matches!(self.corps.forme, Forme::Coulisse | Forme::Perce) { 2 } else { 0 };
             }
             Btn::Mesure(d) => {
-                let k = MESURES.iter().position(|m| *m >= self.corps.mesure).unwrap_or(0);
-                self.corps.mesure = MESURES[pas(k, d, 0, MESURES.len() - 1)];
+                let l: &[u16] = if self.corps.forme == Forme::Film { &FILMS } else { &MESURES };
+                let k = l.iter().position(|m| *m >= self.corps.mesure).unwrap_or(0);
+                self.corps.mesure = l[pas(k, d, 0, l.len() - 1)];
             }
             Btn::Axe => self.corps.axe = (self.corps.axe + if self.corps.forme == Forme::Aimant { 1 } else { 2 }) % 6,
             Btn::Liaison(f) => {
@@ -698,9 +702,16 @@ impl Screen {
                     let e = match q.forme {
                         Forme::Fil => 2.5 * s,
                         Forme::Feuille => s,
+                        Forme::Film => 0.5 * s,
                         _ => 0.0,
                     };
                     ui.rect(x + e, y + e, c - 2.0 * e, c - 2.0 * e, [r, g, b, 1.0]);
+                    if q.forme == Forme::Film {
+                        // Trop mince pour se voir : des hachures.
+                        for k in 0..4 {
+                            ui.rect(x + (0.5 + 2.0 * k as f32) * s, y + (6.5 - 2.0 * k as f32) * s, s, s, [r * 0.55, g * 0.55, b * 0.55, 1.0]);
+                        }
+                    }
                     if q.forme == Forme::Perce {
                         ui.rect(x + 2.5 * s, y + 2.5 * s, 3.0 * s, 3.0 * s, [0.06, 0.06, 0.08, 1.0]);
                     }
@@ -740,7 +751,7 @@ impl Screen {
         centre(ui, 224.0, 266.0, 160.0, &format!("×{}", self.epaisseur), blanc);
         // La matiere choisie, en deux lignes.
         if self.corps.forme != Forme::Massif && self.corps.forme != Forme::Aimant {
-            centre(ui, 294.0, 336.0, 155.0, &mesure(self.corps.mesure), blanc);
+            centre(ui, 294.0, 336.0, 155.0, &mesure(&self.corps), blanc);
         }
         let m = self.corps.m();
         let l1 = format!("{} g/cm³", nombre(m.densite / 1000.0));
@@ -769,11 +780,16 @@ impl Screen {
         for a in &self.avis {
             ligne(ui, &crate::redire(a.clone()), [1.0, 0.62, 0.45, 1.0]);
         }
+        // Ce que des appareils y mesureraient.
+        let mesures = self.analyse.as_ref().map_or(Vec::new(), |a| sc::mesures(a));
+        for l in mesures.iter().take(2) {
+            ligne(ui, &crate::redire(l.clone()), [0.62, 0.9, 0.68, 1.0]);
+        }
         if self.analyse.is_some() {
             let c: Vec<String> = sc::cout(&self.plan, 1).iter().map(|(m, kg)| format!("{} {}", shared::lots::kilos(*kg), t(sc::matieres::matiere(*m).nom))).collect();
             ligne(ui, &c.join(", "), gris);
         }
-        if let Some(f) = &self.flotte {
+        if let Some(f) = self.flotte.as_ref().filter(|_| mesures.is_empty()) {
             let l = match f.tirant {
                 None => dit("Dans l'eau, elle coule.", &[]),
                 Some(_) if f.metacentre < 0.0 => dit("Dans l'eau, elle flotte, mais se couche.", &[]),
@@ -952,8 +968,63 @@ fn exposant(x: f64) -> String {
     format!("{}e{e}", nombre(x / 10f64.powi(e)))
 }
 
-fn mesure(um: u16) -> String {
-    if um < 1000 { format!("{um} µm") } else { format!("{} mm", nombre(um as f64 / 1000.0)) }
+fn mesure(c: &Corps) -> String {
+    match (c.forme, c.mesure) {
+        (Forme::Film, n) if n < 1000 => format!("{n} nm"),
+        (Forme::Film, n) => format!("{} µm", nombre(n as f64 / 1000.0)),
+        (_, um) if um < 1000 => format!("{um} µm"),
+        (_, um) => format!("{} mm", nombre(um as f64 / 1000.0)),
+    }
+}
+
+/// L'ecran de l'oscilloscope, a droite du viseur : deux tours de ce qui se repete, sur dix carreaux ; ou, sinon, la tension des
+/// trente dernieres secondes, comme sur un papier qui defile.
+pub fn oscilloscope(ui: &mut Ui, s: f32, m: &crate::Oscillo) {
+    let mut lignes: Vec<String> = m.lignes.iter().map(|l| crate::redire(l.clone())).collect();
+    let trace: Vec<[f32; 2]> = if m.periode > 0.0 {
+        m.points.iter().map(|p| *p).chain(m.points.iter().map(|p| [p[0] + m.periode, p[1]])).map(|p| [p[0] / (2.0 * m.periode), p[1]]).collect()
+    } else {
+        m.histoire.iter().enumerate().map(|(k, v)| [k as f32 / 119.0, *v]).collect()
+    };
+    let (bas, haut) = trace.iter().fold((0.0f32, 0.0f32), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
+    // Un nombre rond de volts par carreau, pour que tout tienne dans six.
+    let carreau = [1.0f32, 2.0, 5.0].iter().flat_map(|x| (-5..7).map(move |e| x * 10f32.powi(e))).filter(|c| (haut / c).ceil() - (bas / c).floor() <= 6.0).fold(1e7, f32::min);
+    let milieu = 0.5 * ((haut / carreau).ceil() + (bas / carreau).floor()) * carreau;
+    let temps = if m.periode > 0.0 { 0.2 * m.periode as f64 } else { 3.0 };
+    if !trace.is_empty() {
+        lignes.push(crate::redire(dit("Un carreau : {}, {}", &[&sc::grandeur(carreau as f64, "V"), &sc::grandeur(temps, "s")])));
+    }
+    let large = lignes.iter().map(|l| Ui::text_width(l, s)).fold(150.0 * s, f32::max) + 8.0 * s;
+    let gh = 72.0 * s;
+    let haute = lignes.len() as f32 * 10.0 * s + gh + 10.0 * s;
+    let (x, y) = ((ui.w / 2.0 + 24.0 * s).min(ui.w - large - 4.0 * s).max(0.0).floor(), (ui.h / 2.0 - 50.0 * s).max(4.0 * s).floor());
+    ui.rect(x, y, large, haute, [0.05, 0.06, 0.08, 0.9]);
+    ui.rect(x, y, s, haute, [0.35, 0.95, 0.5, 1.0]);
+    let (gx, gy, gl) = (x + 5.0 * s, y + 4.0 * s, large - 9.0 * s);
+    ui.rect(gx, gy, gl, gh, [0.03, 0.12, 0.08, 1.0]);
+    for k in 1..10 {
+        ui.rect(gx + gl * k as f32 / 10.0, gy, s * 0.5, gh, [0.12, 0.3, 0.2, 1.0]);
+    }
+    for k in 1..6 {
+        ui.rect(gx, gy + gh * k as f32 / 6.0, gl, s * 0.5, [0.12, 0.3, 0.2, 1.0]);
+    }
+    let vers = |v: f32| gy + gh * (0.5 - (v - milieu) / (6.0 * carreau)).clamp(0.0, 1.0);
+    // Le zero.
+    ui.rect(gx, vers(0.0), gl, s * 0.5, [0.3, 0.6, 0.42, 1.0]);
+    let blanc = [Ui::white(); 4];
+    for w in trace.windows(2) {
+        let (a, b) = ([gx + gl * w[0][0], vers(w[0][1])], [gx + gl * w[1][0], vers(w[1][1])]);
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-3);
+        let e = [-d[1] / l * 0.6 * s, d[0] / l * 0.6 * s];
+        ui.quad4([[a[0] - e[0], a[1] - e[1]], [b[0] - e[0], b[1] - e[1]], [b[0] + e[0], b[1] + e[1]], [a[0] + e[0], a[1] + e[1]]], blanc, [[0.5, 1.0, 0.62, 1.0]; 4]);
+    }
+    if let (true, Some(p)) = (trace.len() == 1, trace.first()) {
+        ui.rect(gx, vers(p[1]), gl, s, [0.5, 1.0, 0.62, 1.0]);
+    }
+    for (k, l) in lignes.iter().enumerate() {
+        ui.text(x + 5.0 * s, gy + gh + (3.0 + 10.0 * k as f32) * s, s, l, if k == 0 { [0.62, 1.0, 0.72, 1.0] } else { [0.92, 0.94, 0.96, 1.0] });
+    }
 }
 
 /// L'ecran du multimetre, a droite du viseur : ce que mesure le bloc vise, et la courbe des trente dernieres secondes (la

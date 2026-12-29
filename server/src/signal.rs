@@ -110,6 +110,7 @@ impl Server {
             self.tick_hoppers();
         }
         self.tick_science(rt);
+        self.tick_radio(rt);
         self.signal_pass(rt);
     }
 

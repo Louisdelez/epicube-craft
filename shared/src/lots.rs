@@ -149,9 +149,14 @@ pub fn convient(c: &Compo, m: u8) -> bool {
     let part = |mots: &[&str]| c.iter().filter(|x| mots.contains(&SUBSTANCES[x.0 as usize].mot)).map(|x| x.1).sum::<f64>();
     matiere(c) == Some(m)
         || match matieres::matiere(m).mot {
-            "silicium_n" | "silicium_p" => part(&["silicium"]) > 0.985,
+            "silicium_n" | "silicium_p" | "silicium_n_moyen" | "silicium_p_moyen" | "silicium_n_leger" | "silicium_p_leger" => part(&["silicium"]) > 0.985,
+            // La silice fondue des isolants, un cristal de galene.
+            "silice" => part(&["silice"]) > 0.97,
+            "galene" => part(&["galene"]) > 0.9,
+            // La ferrite des antennes : du manganese, du nickel ou du zinc avec le fer.
+            "ferrite_douce" => part(&["magnetite", "hematite", "oxyde_manganese", "oxyde_nickel", "oxyde_zinc"]) > 0.85 && part(&["oxyde_manganese", "oxyde_nickel", "oxyde_zinc"]) > 0.12,
             "ferrite" => part(&["magnetite", "hematite", "oxyde_manganese", "oxyde_nickel", "oxyde_zinc"]) > 0.85,
-            "charbon" => part(&["carbone"]) > 0.8,
+            "charbon" | "charbon_grains" => part(&["carbone"]) > 0.8,
             "graphite" => part(&["carbone"]) > 0.985,
             _ => false,
         }

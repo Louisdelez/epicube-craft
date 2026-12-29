@@ -3,7 +3,9 @@ use crate::geometrie::{tour, tourne_i, FACES, P3};
 use crate::matieres::rang as mat;
 use crate::plan::*;
 
+mod electronique;
 mod fours;
+pub use electronique::*;
 pub use fours::*;
 
 fn m(mot: &str) -> u8 {
@@ -209,7 +211,9 @@ pub fn diode() -> Plan {
     p.remplir(massif("porcelaine"), |q| dans(q[1], 5, 11) && dans(q[2], 5, 11) && dans(q[0], 2, 14));
     p.remplir(massif("cuivre"), |q| dans(q[1], 7, 9) && dans(q[2], 7, 9));
     p.remplir(massif("silicium_p"), |q| dans(q[1], 7, 9) && dans(q[2], 7, 9) && dans(q[0], 6, 8));
-    p.remplir(massif("silicium_n"), |q| dans(q[1], 7, 9) && dans(q[2], 7, 9) && dans(q[0], 8, 10));
+    // Le cote peu dope tient la tension a l'envers, trois cents volts.
+    p.remplir(massif("silicium_n_leger"), |q| dans(q[1], 7, 9) && dans(q[2], 7, 9) && q[0] == 8);
+    p.remplir(massif("silicium_n"), |q| dans(q[1], 7, 9) && dans(q[2], 7, 9) && q[0] == 9);
     p
 }
 
@@ -395,6 +399,7 @@ pub fn tous() -> Vec<Plan> {
         foyer(), chaudiere(), cylindre(), tiroir(), came(), volant(), arbre(), palier(), moyeu(), voile(), turbine(),
     ];
     l.extend(fours());
+    l.extend(electronique());
     l
 }
 

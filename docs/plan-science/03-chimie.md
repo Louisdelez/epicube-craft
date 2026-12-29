@@ -95,4 +95,4 @@ d'électrolyse, un bac d'affinage et un creuset de bronze au-dessus de son moule
 ## Ce qui manque encore
 
 Une pièce coulée à la forme de son moule ; la trempe et le recuit de l'acier ; les acides et les engrais en grand ; le pétrole
-distillé ; les plastiques. Les semi-conducteurs purs viennent avec l'étape S5.
+distillé ; les plastiques ; la fusion de zone, qui purifie le silicium des [transistors](05-electronique.md).

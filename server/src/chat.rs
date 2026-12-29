@@ -102,6 +102,7 @@ impl Server {
                 o.send(ServerMsg::Voice { id, data: data.clone() });
             }
         }
+        self.voix_relayee(id, &data);
     }
 
     /// G111 : une ligne du chat signee de la cle de session (ServerGamePacketListenerImpl.handleChat) : une signature

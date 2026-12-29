@@ -401,7 +401,90 @@ impl Source for VoiceOut {
     }
 }
 
+/// Une note qu'une membrane tient : sa hauteur (Hz ; 0, un souffle ; -1, un coup sec), et ses gains, qui glissent sans claquer.
+struct Note {
+    cle: ([i32; 3], u8),
+    hz: f32,
+    vise: (f32, f32),
+    gain: (f32, f32),
+    phase: f32,
+    grave: f32,
+}
+
+/// Toutes les membranes du monde, melees en une source : stereo, 44,1 kHz, silencieuse quand rien ne chante.
+struct Membranes {
+    notes: Arc<Mutex<Vec<Note>>>,
+    /// Les echantillons deja faits, a l'envers.
+    prets: Vec<f32>,
+    alea: u32,
+}
+const MEMBRANES_HZ: u32 = 44_100;
+
+impl Iterator for Membranes {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<f32> {
+        if self.prets.is_empty() {
+            const N: usize = 256;
+            let mut s = [0.0f32; 2 * N];
+            if let Ok(mut l) = self.notes.lock() {
+                for n in l.iter_mut() {
+                    let pas = n.hz.max(0.0) / MEMBRANES_HZ as f32;
+                    for x in s.chunks_mut(2) {
+                        let y = if n.hz > 0.0 {
+                            n.phase = (n.phase + pas).fract();
+                            let w = n.phase * std::f32::consts::TAU;
+                            // Un son un peu riche, comme en donne une tole, tant que ses harmoniques s'entendent.
+                            w.sin() + if n.hz < 4000.0 { 0.3 * (3.0 * w).sin() + 0.12 * (5.0 * w).sin() } else { 0.0 }
+                        } else {
+                            self.alea ^= self.alea << 13;
+                            self.alea ^= self.alea >> 17;
+                            self.alea ^= self.alea << 5;
+                            let b = self.alea as f32 / u32::MAX as f32 * 2.0 - 1.0;
+                            n.grave += 0.35 * (b - n.grave);
+                            n.grave * 1.4
+                        };
+                        // Un coup s'eteint en quelques milliemes de seconde ; le reste glisse.
+                        let k = if n.hz < 0.0 { 0.004 } else { 0.002 };
+                        n.gain.0 += (n.vise.0 - n.gain.0) * k;
+                        n.gain.1 += (n.vise.1 - n.gain.1) * k;
+                        x[0] += y * n.gain.0;
+                        x[1] += y * n.gain.1;
+                    }
+                }
+                l.retain(|n| n.vise.0 + n.vise.1 > 0.0 || n.gain.0 + n.gain.1 > 1e-5);
+            }
+            self.prets.extend(s.iter().rev().map(|x| x.clamp(-1.0, 1.0)));
+        }
+        self.prets.pop()
+    }
+}
+
+impl Source for Membranes {
+    fn current_frame_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> u16 {
+        2
+    }
+    fn sample_rate(&self) -> u32 {
+        MEMBRANES_HZ
+    }
+    fn total_duration(&self) -> Option<std::time::Duration> {
+        None
+    }
+}
+
+/// Le gain d'un son de ce niveau a un metre (dB), entendu a cette distance (m). L'ordinateur ne va pas du murmure au cri comme
+/// l'oreille : l'ecart des decibels y est divise par deux ; sous zero decibel, rien.
+pub fn niveau(db: f32, d: f32) -> f32 {
+    let l = db - 20.0 * d.max(0.05).log10();
+    if l <= 0.0 { 0.0 } else { (10f32.powf((l - 90.0) / 40.0) * (l / 6.0).min(1.0)).min(1.0) }
+}
+
 struct Audio {
+    /// Les notes des membranes, une fois que l'une d'elles a chante.
+    membranes: Option<Arc<Mutex<Vec<Note>>>>,
     /// G12 : les bruits en cours (nom, categorie, fin prevue, signal d'arret), pour `/arreter_son`.
     live: Vec<(String, Cat, Instant, Arc<std::sync::atomic::AtomicBool>)>,
     voices: HashMap<u32, Arc<Mutex<VoiceState>>>,
@@ -593,6 +676,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
     let seed = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(7, |d| d.subsec_nanos()) | 1;
     AUDIO.with(|a| {
         *a.borrow_mut() = Some(Audio {
+            membranes: None,
             live: Vec::new(),
             voices: HashMap::new(),
             _stream: stream,
@@ -737,6 +821,18 @@ impl Audio {
         self.recent.insert(name.to_string(), now);
         if let Some(text) = sub.or_else(|| caption(name).map(str::to_string)) {
             self.subtitle(text, at);
+        }
+    }
+
+    /// Les notes des membranes ; la source se lance a la premiere.
+    fn notes(&mut self, f: impl FnOnce(&mut Vec<Note>)) {
+        let notes = self.membranes.get_or_insert_with(|| {
+            let notes = Arc::new(Mutex::new(Vec::new()));
+            let _ = self.handle.play_raw(Membranes { notes: notes.clone(), prets: Vec::new(), alea: 0x9E37_79B9 });
+            notes
+        });
+        if let Ok(mut l) = notes.lock() {
+            f(&mut l);
         }
     }
 
@@ -1015,6 +1111,51 @@ pub fn voice_place(id: u32, at: Option<Vec3>) {
         if let Some(Ok(mut s)) = a.voices.get(&id).map(|s| s.lock()) {
             s.gain = (l * k, r * k);
         }
+    });
+}
+
+/// Place une voix que rend une membrane, a ce gain.
+pub fn voice_gain(id: u32, at: Vec3, gain: f32) {
+    with(|a| {
+        let (l, r) = spatial(a.ear, a.right, at, 1e6);
+        let k = a.vol.master * a.vol.voice * gain;
+        if let Some(Ok(mut s)) = a.voices.get(&id).map(|s| s.lock()) {
+            s.gain = (l * k, r * k);
+        }
+    });
+}
+
+/// Les notes que tiennent les membranes du monde en cet instant : (cle, Hz, ou, gain). Ce qui n'y est plus se tait.
+pub fn chanter(l: &[(([i32; 3], u8), f32, Vec3, f32)]) {
+    with(|a| {
+        if a.membranes.is_none() && l.is_empty() {
+            return;
+        }
+        let (ear, right, k) = (a.ear, a.right, a.vol.master * a.vol.of(Cat::Blocks));
+        a.notes(|notes| {
+            for n in notes.iter_mut().filter(|n| n.hz >= 0.0) {
+                n.vise = (0.0, 0.0);
+            }
+            let place = notes.len() < 48;
+            for (cle, hz, at, gain) in l {
+                let (g, d) = spatial(ear, right, *at, 1e6);
+                let vise = (g * k * gain, d * k * gain);
+                match notes.iter_mut().find(|n| n.cle == *cle && n.hz >= 0.0) {
+                    Some(n) => (n.hz, n.vise) = (*hz, vise),
+                    None if place => notes.push(Note { cle: *cle, hz: *hz, vise, gain: (0.0, 0.0), phase: 0.0, grave: 0.0 }),
+                    None => {}
+                }
+            }
+        });
+    });
+}
+
+/// Un coup sec de membrane : une onde qui nait ou se tait.
+pub fn coup(at: Vec3, gain: f32) {
+    with(|a| {
+        let (ear, right, k) = (a.ear, a.right, a.vol.master * a.vol.of(Cat::Blocks));
+        let (g, d) = spatial(ear, right, at, 1e6);
+        a.notes(|notes| notes.push(Note { cle: ([0; 3], 0), hz: -1.0, vise: (0.0, 0.0), gain: (g * k * gain, d * k * gain), phase: 0.0, grave: 0.0 }));
     });
 }
 
