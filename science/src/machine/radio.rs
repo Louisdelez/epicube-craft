@@ -26,6 +26,8 @@ pub struct Son {
 
 /// Ce qu'une oreille distingue encore (dB).
 const OREILLE: f64 = 0.0;
+/// Combien d'harmoniques d'un creneau comptent.
+const HARMONIQUES: usize = 9;
 /// Ce qu'un recepteur laisse passer de part et d'autre d'une porteuse (Hz) : les aigus d'une voix.
 const VOIX: f64 = 3000.0;
 
@@ -189,6 +191,9 @@ impl Machine {
     pub fn empreinte(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
+        for (s, _) in self.topo.iter().filter_map(|t| t.logique.as_ref()).flat_map(|l| l.notes()) {
+            (s.noeud, (s.note.ln() * 400.0) as i64, (s.part * 50.0) as i64).hash(&mut h);
+        }
         for i in self.topo.iter().flat_map(|t| &t.ilots) {
             let Some(c) = &i.vif else { continue };
             (i.noeuds.len(), i.antennes.len(), c.calme()).hash(&mut h);
@@ -208,6 +213,32 @@ impl Machine {
             let (Some(c), toles) = (&i.vif, self.toles(t, i)) else { continue };
             if toles.is_empty() {
                 continue;
+            }
+            // Une puce qui pousse et tire son fil : un creneau, ses harmoniques, et ce que chaque membrane en recoit.
+            for (s, volts) in t.logique.iter().flat_map(|l| l.notes()) {
+                let Ok(noeud) = i.noeuds.binary_search(&s.noeud) else { continue };
+                let mut forts = vec![0.0; toles.len()];
+                for k in 1..=HARMONIQUES {
+                    let (f, tour) = (k as f64 * s.note, std::f64::consts::PI * k as f64);
+                    let amper = s.g * 2.0 * volts / tour * (tour * s.part).sin() / std::f64::consts::SQRT_2;
+                    if f > 16e3 || amper.abs() < 1e-12 {
+                        continue;
+                    }
+                    let mut exc = vec![(noeud, Cx(amper, 0.0))];
+                    if let Ok(m) = i.noeuds.binary_search(&s.moins) {
+                        exc.push((m, Cx(-amper, 0.0)));
+                    }
+                    let Some(u) = c.petit(f, &exc, &self.pertes(t, i, f)) else { continue };
+                    for (p, m) in forts.iter_mut().zip(&toles) {
+                        *p += 10f64.powf(m.m.son(m.lit_cx(&u), f) / 10.0);
+                    }
+                }
+                for (p, m) in forts.iter().zip(&toles) {
+                    let db = 10.0 * p.max(1e-9).log10();
+                    if db > OREILLE {
+                        sons.push(Son { ou: m.ou, quoi: Quoi::Ton(s.note), db });
+                    }
+                }
             }
             if let Some(regime) = c.chante() {
                 // Le circuit chante de lui-meme.

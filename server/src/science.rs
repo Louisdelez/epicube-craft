@@ -21,6 +21,8 @@ const ETATS: &str = "science.bin";
 const CREUX: &str = "creux.bin";
 /// Les tensions de leurs prises : la memoire des bascules et des condensateurs.
 const TENSIONS: &str = "tensions.bin";
+/// Ce que savent leurs puces : registres et memoires.
+const PUCES: &str = "puces.bin";
 const CREUX_VIEUX: &str = "fluides.bin";
 /// Les compositions des lots, a cote du monde.
 const LOTS: &str = "lots.bin";
@@ -93,7 +95,29 @@ fn rendre_creux((p, contenus, glisses, depots): Creux) -> (P3, sc::Reprise) {
         g.into_iter().for_each(|(k, x)| if let Some(v) = gaz.get_mut(k as usize) { *v = x });
         Contenu { case, gaz, eau, u, charge: tas.map(TasGarde::rendre) }
     }).collect();
-    (p, sc::Reprise { contenus, glisses, depots: depots.into_iter().map(|(m, c)| (m, c.rendre())).collect(), tensions: Vec::new() })
+    (p, sc::Reprise { contenus, glisses, depots: depots.into_iter().map(|(m, c)| (m, c.rendre())).collect(), tensions: Vec::new(), puces: Vec::new() })
+}
+
+/// Une ligne de `puces.bin` : la piece ; de chacune de ses puces, les registres, et chaque memoire, serree, avec son nombre de mots.
+type PucesGardees = (P3, Vec<(Vec<u64>, Vec<(u32, Vec<u8>)>)>);
+type Souvenir = sc::informatique::moteur::Souvenir;
+
+fn garder_puces(p: P3, l: &[Souvenir]) -> PucesGardees {
+    let serre = |m: &Vec<u64>| (m.len() as u32, sc::informatique::paquet::serrer(&m.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()));
+    (p, l.iter().map(|s| (s.registres.clone(), s.memoires.iter().map(serre).collect())).collect())
+}
+fn rendre_puces((p, l): PucesGardees) -> (P3, Vec<Souvenir>) {
+    let mots = |(n, o): (u32, Vec<u8>)| {
+        // Une memoire abimee se perd, comme une vraie.
+        let b = sc::informatique::paquet::deplier(&o, (n as usize).min(1 << 20) * 8).unwrap_or_default();
+        b.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect()
+    };
+    (p, l.into_iter().map(|(registres, m)| Souvenir { registres, memoires: m.into_iter().map(mots).collect() }).collect())
+}
+
+/// La peau d'un ecran : un nombre qui change avec lui. Vide, il est eteint.
+fn peau(mots: &[u64]) -> u64 {
+    mots.iter().fold(0xCBF2_9CE4_8422_2325, |h, x| (h ^ x).wrapping_mul(0x100_0000_01B3).rotate_left(29))
 }
 
 pub struct Chantier {
@@ -128,12 +152,15 @@ pub struct Science {
     /// Le temps de calcul des fours a chaque battement (ms).
     pub budget: f64,
     pub(crate) radio: super::radio::Radio,
+    /// Ce que chaque joueur voit de chaque ecran (sa `peau`), et qui a les mains sur quel clavier.
+    ecrans: HashMap<(u32, P3), u64>,
+    mains: HashMap<u32, P3>,
     lu: bool,
 }
 
 impl Default for Science {
     fn default() -> Science {
-        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, radio: Default::default(), lu: false }
+        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, radio: Default::default(), ecrans: HashMap::new(), mains: HashMap::new(), lu: false }
     }
 }
 
@@ -222,7 +249,18 @@ impl Server {
         let modeles: HashSet<u64> = sc::modeles().iter().map(|m| m.0).collect();
         let plans = &self.plans;
         for c in self.clients.values_mut().filter(|c| c.ready && c.plans_connus.len() + modeles.len() != plans.len()) {
-            let neufs: Vec<Vec<u8>> = plans.iter().filter(|(k, _)| !modeles.contains(k) && c.plans_connus.insert(**k)).take(64).map(|(_, a)| a.plan.ecrire()).collect();
+            // Une puce porte son texte, jusqu'a soixante-dix kilo-octets : le message reste loin de sa taille permise.
+            let (mut neufs, mut cles, mut octets) = (Vec::new(), Vec::new(), 0);
+            for (k, a) in plans.iter().filter(|(k, _)| !modeles.contains(k) && !c.plans_connus.contains(k)).take(64) {
+                cles.push(*k);
+                let o = a.plan.ecrire();
+                octets += o.len();
+                neufs.push(o);
+                if octets > 1 << 20 {
+                    break;
+                }
+            }
+            c.plans_connus.extend(cles);
             if !neufs.is_empty() {
                 c.send(ServerMsg::Plans { list: neufs });
             }
@@ -322,6 +360,11 @@ impl Server {
                 self.dire_pieces(k, true);
                 return true;
             }
+        }
+        // Une carte ne tourne que si on le veut : un clic de trop couperait tout l'ordinateur.
+        if !accroupi && self.plans.get(&sc::cle_de(self.world.art(pos))).is_some_and(|a| !a.puces.is_empty()) {
+            self.info(id, &shared::usa::dits::dit("Une carte ne tourne qu'accroupi.", &[]));
+            return true;
         }
         let axe = normal.iter().position(|x| *x != 0).unwrap_or(1);
         let art = self.world.art(pos);
@@ -466,7 +509,7 @@ impl Server {
             let creux: Vec<(P3, sc::Reprise)> = match lire(CREUX) {
                 Some(b) => bincode::deserialize::<Vec<Creux>>(&b).unwrap_or_default().into_iter().map(rendre_creux).collect(),
                 None => lire(CREUX_VIEUX).and_then(|b| bincode::deserialize::<Vec<CreuxVieux>>(&b).ok()).unwrap_or_default().into_iter().map(|(p, l, glisses)| {
-                    (p, sc::Reprise { contenus: l.into_iter().map(|(case, air, eau, u)| Contenu { case, gaz: substances::air(air), eau, u, charge: None }).collect(), glisses, depots: Vec::new(), tensions: Vec::new() })
+                    (p, sc::Reprise { contenus: l.into_iter().map(|(case, air, eau, u)| Contenu { case, gaz: substances::air(air), eau, u, charge: None }).collect(), glisses, depots: Vec::new(), tensions: Vec::new(), puces: Vec::new() })
                 }).collect(),
             };
             for (p, r) in creux {
@@ -478,6 +521,12 @@ impl Server {
             for (p, v) in tensions {
                 if let Some(r) = self.world.science.etats.get_mut(&p).and_then(|e| e.reprise.as_mut()) {
                     r.tensions = v;
+                }
+            }
+            let puces: Vec<PucesGardees> = lire(PUCES).and_then(|b| bincode::deserialize(&b).ok()).unwrap_or_default();
+            for (p, v) in puces.into_iter().map(rendre_puces) {
+                if let Some(r) = self.world.science.etats.get_mut(&p).and_then(|e| e.reprise.as_mut()) {
+                    r.puces = v;
                 }
             }
         }
@@ -553,14 +602,13 @@ impl Server {
             return;
         }
         // Ce que les anciens chantiers savaient, et d'ou repartir.
-        let mut graines: BTreeSet<P3> = sales.into_iter().collect();
+        // (Une case redite telle quelle reste a son chantier : la reprendre en ferait deux au meme endroit.)
+        let mut graines: BTreeSet<P3> = sales.into_iter().filter(|p| self.world.science.de.get(p).is_none_or(|k| touches.contains(k))).collect();
         let (mut pieces, mut blocs, mut rotors) = (HashMap::new(), HashMap::new(), Vec::new());
-        for k in touches {
-            let Some(ch) = self.world.science.chantiers.remove(&k) else { continue };
-            for p in ch.roles.keys().chain(ch.arts.keys()) {
-                self.world.science.de.remove(p);
-                graines.insert(*p);
-            }
+        let demonter = |srv: &mut Self, k: u32, graines: &mut BTreeSet<P3>, pieces: &mut HashMap<P3, (u64, sc::Posee, (f32, f32))>, blocs: &mut HashMap<P3, Bloc>, rotors: &mut Vec<sc::machine::Rotor>| {
+            let Some(mut ch) = srv.world.science.chantiers.remove(&k) else { return };
+            srv.world.science.de.retain(|_, v| *v != k);
+            graines.extend(ch.roles.keys().chain(ch.arts.keys()));
             let reprises = ch.m.reprises();
             for ((p, mut x), r) in ch.m.pieces.into_iter().zip(reprises) {
                 if x.pleine {
@@ -571,17 +619,29 @@ impl Server {
             }
             blocs.extend(ch.m.blocs);
             rotors.extend(ch.m.rotors);
+        };
+        for k in touches {
+            demonter(self, k, &mut graines, &mut pieces, &mut blocs, &mut rotors);
         }
         let mut faits: HashSet<P3> = HashSet::new();
         let mut eteints: Vec<P3> = Vec::new();
-        for g in graines {
+        while let Some(g) = graines.pop_first() {
             if faits.contains(&g) {
                 continue;
             }
-            let (l, vivant) = self.etendue(g);
+            let (mut l, vivant) = self.etendue(g);
+            // Ce qu'il rejoint n'a qu'un chantier : l'autre se fond dans celui-ci. Trop grand pour tenir en un, il s'arrete a sa porte.
+            let autres: BTreeSet<u32> = l.iter().filter_map(|q| self.world.science.de.get(q)).copied().collect();
+            if l.len() >= TAILLE_MAX {
+                l.retain(|q| !self.world.science.de.contains_key(q));
+            } else {
+                for k in autres {
+                    demonter(self, k, &mut graines, &mut pieces, &mut blocs, &mut rotors);
+                }
+            }
             faits.extend(l.iter().copied());
             eteints.extend(l.iter().copied().filter(|_| !vivant));
-            if vivant {
+            if vivant && !l.is_empty() {
                 self.monter(l, &mut pieces, &mut blocs, &rotors);
             } else {
                 eteints.push(g);
@@ -980,7 +1040,9 @@ impl Server {
             if tour || bouge {
                 self.dire_pieces(k, false);
             }
+            self.dire_ecrans(k);
         }
+        self.lever_les_mains();
     }
 
     /// Ce que les pieces ont laisse couler dans un bloc d'air : des eclaboussures, un nuage, et au bout d'un metre cube, de
@@ -1116,6 +1178,49 @@ impl Server {
         }
     }
 
+    /// Montre a chacun les ecrans qu'il n'a pas vus tels qu'ils sont.
+    fn dire_ecrans(&mut self, k: u32) {
+        let Some(ch) = self.world.science.chantiers.get(&k) else { return };
+        for v in ch.m.puces().filter(|v| v.dessin.puce.ecran().is_some()) {
+            let (peau, mut serre) = (peau(v.ecran), None);
+            for (id, c) in self.clients.iter().filter(|(_, c)| c.ready && c.dim == self.dim) {
+                let loin = (0..3).any(|k| (c.pos[k] - v.ou[k] as f64).abs() > 64.0);
+                let vu = self.world.science.ecrans.get(&(*id, v.ou)).copied();
+                if loin {
+                    self.world.science.ecrans.remove(&(*id, v.ou));
+                } else if vu != Some(peau) && (vu.is_some() || !v.ecran.is_empty()) {
+                    let mots = serre.get_or_insert_with(|| v.dessin.puce.serrer_ecran(v.ecran));
+                    c.send(ServerMsg::Ecran { pos: v.ou, mots: mots.clone() });
+                    self.world.science.ecrans.insert((*id, v.ou), peau);
+                }
+            }
+        }
+    }
+
+    /// Les doigts d'un joueur sur le clavier d'une piece.
+    pub(crate) fn toucher_clavier(&mut self, id: u32, pos: P3, bits: u64, fini: bool) {
+        let Some(c) = self.clients.get(&id) else { return };
+        let bits = if (0..3).any(|k| (c.pos[k] - pos[k] as f64).abs() > 8.0) || fini { 0 } else { bits };
+        let s = &mut self.world.science;
+        if let Some(ch) = s.de.get(&pos).and_then(|k| s.chantiers.get_mut(k)) {
+            ch.m.toucher(pos, bits);
+        }
+        if fini { s.mains.remove(&id) } else { s.mains.insert(id, pos) };
+    }
+    /// Qui s'en va retire ses mains du clavier.
+    fn lever_les_mains(&mut self) {
+        let partis: Vec<(u32, P3)> = self.world.science.mains.iter().filter(|(id, p)| self.clients.get(id).is_none_or(|c| c.dim != self.dim || (0..3).any(|k| (c.pos[k] - p[k] as f64).abs() > 8.0))).map(|(id, p)| (*id, *p)).collect();
+        for (id, p) in partis {
+            self.toucher_clavier(id, p, 0, true);
+            // (Un joueur parti n'est plus dans la liste.)
+            let s = &mut self.world.science;
+            s.mains.remove(&id);
+            if let Some(ch) = s.de.get(&p).and_then(|k| s.chantiers.get_mut(k)) {
+                ch.m.toucher(p, 0);
+            }
+        }
+    }
+
     /// L'instrument tenu : ce que mesure le bloc vise.
     pub(crate) fn mesurer(&self, id: u32, pos: P3) {
         let Some(c) = self.clients.get(&id).filter(|c| c.held().is_some_and(instrument)) else { return };
@@ -1148,6 +1253,20 @@ impl Server {
                 }
                 if let Some(c) = ch.m.courbe(pos, None).filter(|c| c.periode > 0.0) {
                     l.push(dit("Alternatif : {} efficaces, {}", &[&sc::grandeur(c.moyenne().1, "V"), &sc::grandeur(1.0 / c.periode, "Hz")]));
+                }
+                for v in ch.m.puces().filter(|v| v.ou == pos) {
+                    let g = sc::grandeur;
+                    l.push(dit("{} : {} sous {}", &[&v.dessin.puce.nom, &g(v.watts, "W"), &g(v.volts, "V")]));
+                    if v.volts > 0.1 && v.volts < v.dessin.procede.depart() {
+                        l.push(dit("Trop peu de tension : elle démarre à {}", &[&g(v.dessin.procede.depart(), "V")]));
+                    }
+                    if let (Some(h), Some((sur, long, _))) = (v.hertz.filter(|h| *h > 0.0), v.sur) {
+                        l.push(dit("Horloge : {}", &[&g(h, "Hz")]));
+                        l.push(dit(if sur { "Le signal le plus lent met {} : il arrive à temps" } else { "Le signal le plus lent met {} : trop tard, elle se trompe" }, &[&g(long, "s")]));
+                    }
+                    if v.suit < 0.9 {
+                        l.push(dit("Le calcul suit à {} %", &[&nb(100.0 * v.suit)]));
+                    }
                 }
                 l.extend(sc::mesures(&x.analyse).into_iter().take(2));
                 if let Some(r) = ch.m.rotor(pos) {
@@ -1315,9 +1434,10 @@ impl Server {
             return;
         }
         let mut l: Vec<(P3, Etat)> = self.world.science.etats.iter().map(|(p, e)| (*p, e.clone())).collect();
-        for ch in self.world.science.chantiers.values() {
+        for ch in self.world.science.chantiers.values_mut() {
             l.retain(|x| !ch.arts.contains_key(&x.0));
-            l.extend(ch.m.pieces.iter().zip(ch.m.reprises()).map(|((p, x), r)| {
+            let reprises = ch.m.reprises();
+            l.extend(ch.m.pieces.iter().zip(reprises).map(|((p, x), r)| {
                 let mut e = etat_de(ch.arts[p], x, ch.m.rotor(*p).map_or((0.0, 0.0), |r| (r.angle as f32, r.vitesse as f32)));
                 e.reprise = x.pleine.then_some(r);
                 (*p, e)
@@ -1332,6 +1452,12 @@ impl Server {
         let tensions: Vec<(P3, &Vec<f32>)> = l.iter().filter_map(|(p, e)| Some((*p, &e.reprise.as_ref()?.tensions))).filter(|x| x.1.iter().any(|v| *v != 0.0)).collect();
         if let Ok(b) = bincode::serialize(&tensions) {
             disque::ecrire_en_gardant_plus_tard(dir.join(TENSIONS), b);
+        }
+        let puces: Vec<PucesGardees> = l.iter().filter_map(|(p, e)| Some((*p, &e.reprise.as_ref()?.puces))).filter(|x| !x.1.is_empty()).map(|(p, s)| garder_puces(p, s)).collect();
+        if !puces.is_empty() || dir.join(PUCES).exists() {
+            if let Ok(b) = bincode::serialize(&puces) {
+                disque::ecrire_en_gardant_plus_tard(dir.join(PUCES), b);
+            }
         }
         let creux: Vec<Creux> = l.into_iter().filter_map(|(p, e)| Some(garder_creux(p, e.reprise?))).collect();
         if let Ok(b) = bincode::serialize(&creux) {
@@ -1368,6 +1494,8 @@ impl Server {
             self.batir_vitrine_chimie(o);
         } else if std::env::var_os("EPICUBE_VITRINE_ELEC").is_some() {
             self.batir_vitrine_elec(o);
+        } else if std::env::var_os("EPICUBE_VITRINE_INFO").is_some() {
+            self.batir_vitrine_info(o);
         } else {
             self.batir_vitrine(o);
         }
@@ -1434,6 +1562,29 @@ impl Server {
             self.poser_cablage(add(o, p), &c);
         }
         self.world.set(add(o, [0, 0, 0]), ap::ATELIER, 1);
+        self.relier_circuits();
+    }
+
+    /// Un ordinateur en huit cartes sur son etabli, son haut-parleur et sa lampe ; une puce de six lignes qui fait clignoter une ampoule.
+    pub(crate) fn batir_vitrine_info(&mut self, o: P3) {
+        use sc::exemples as ex;
+        for z in -4..=14 {
+            for x in -8..=8 {
+                let p = add(o, [x, 0, z]);
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(add(p, [0, -2, 0]), blocks::DIRT, 0);
+                self.world.set(add(p, [0, -1, 0]), blocks::STONE, 0);
+                for y in 0..8 {
+                    self.world.set(add(p, [0, y, 0]), AIR, 0);
+                }
+            }
+        }
+        for z in 0..8 {
+            self.world.set(add(o, [2, 0, z]), blocks::PLANKS, 0);
+        }
+        self.poser_cablage(add(o, [2, 1, 0]), &ex::bureau());
+        self.poser_cablage(add(o, [-6, 1, 0]), &ex::clignotant_grave());
+        self.world.set(add(o, [0, 0, 12]), ap::ATELIER, 1);
         self.relier_circuits();
     }
 
@@ -1884,9 +2035,10 @@ mod tests {
         main(&mut srv, None, bas, true);
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Info { text } if text.contains("fondu"))));
         let k = srv.world.science.de[&bas];
-        let ch = &srv.world.science.chantiers[&k];
+        let ch = srv.world.science.chantiers.get_mut(&k).unwrap();
         let avant = ch.m.fluides.inventaire();
-        for (p, r) in ch.m.pieces.keys().zip(ch.m.reprises()) {
+        let reprises = ch.m.reprises();
+        for (p, r) in ch.m.pieces.keys().zip(reprises) {
             let b = bincode::serialize(&garder_creux(*p, r.clone())).unwrap();
             let (q, relu) = rendre_creux(bincode::deserialize(&b).unwrap());
             assert_eq!((*p, r.contenus.len(), r.glisses), (q, relu.contenus.len(), relu.glisses));
@@ -2251,5 +2403,117 @@ mod tests {
         assert!(lingots >= 5, "{lingots} lingots de fer, {:?}", etat(&srv));
         let (f, b) = (items::IRON_INGOT, items::STICK);
         assert_eq!(grille(&[f, f, f, 0, b, 0, 0, b, 0]), Some((items::tool_id(items::PICK, 2), 1)));
+    }
+
+    /// Le bureau entier dans un vrai monde : l'ecran arrive chez le joueur, ses doigts ecrivent, la lampe s'allume quand le programme
+    /// le dit, l'instrument le raconte ; le monde se ferme et se rouvre, et l'ordinateur reprend sa phrase.
+    #[test]
+    fn un_joueur_tape_sur_son_ordinateur() {
+        use sc::informatique::exemples as ie;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../target/essai-ordinateur-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Le moteur des puces va a l'heure du monde : ici, on l'attend.
+        fn vivre(srv: &mut Server, n: usize) {
+            for _ in 0..n {
+                srv.tick_signal();
+                srv.world.science.chantiers.values_mut().for_each(|c| c.m.attendre_les_puces());
+            }
+        }
+        let c = [8, 200, 8];
+        let entrer = |srv: &mut Server| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let mut j = Client::new(tx, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 3.5]);
+            (j.ready, j.dim, j.name, j.account, j.mode) = (true, srv.dim, "Ada".into(), [1; 16], shared::rules::CREATIVE);
+            j.sent.extend((-3..=3).flat_map(|x| (-3..=3).map(move |z| (x, z))));
+            srv.clients.insert(1, j);
+            rx
+        };
+        let puce = sc::exemples::ordinateur().into_iter().map(|p| Analyse::de(&p).unwrap()).find(|a| a.puces.iter().any(|x| x.dessin.puce.ecran().is_some())).unwrap();
+        let ecran = |rx: &std::sync::mpsc::Receiver<ServerMsg>, garde: &mut Vec<String>| {
+            let mut n = 0;
+            for m in rx.try_iter() {
+                if let ServerMsg::Ecran { mots, .. } = m {
+                    assert!(mots.len() < 8000, "{}", mots.len());
+                    *garde = ie::lire(&puce.puces[0].dessin.puce.deplier_ecran(&mots));
+                    n += 1;
+                }
+            }
+            n
+        };
+        let mut srv = Server::new(7, Some(dir.clone()));
+        srv.world.ensure((0, 0));
+        let rx = entrer(&mut srv);
+        srv.batir_vitrine_info(add(c, [0, 0, -4]));
+        let o = add(c, [2, 1, -4]);
+        let (clavier, lampe) = (add(o, [0, 0, 6]), add(o, [1, 1, 7]));
+        vivre(&mut srv, 12);
+        let mut vu = Vec::new();
+        assert!(ecran(&rx, &mut vu) > 0);
+        println!("{}", vu.join("\n").trim_end());
+        assert!(vu.iter().any(|l| l.contains("PRET")), "{vu:?}");
+        vivre(&mut srv, 10);
+        assert!(ecran(&rx, &mut vu) < 12);
+        // Les memes blocs reposes au meme endroit, et une pile neuve plus loin : aucune case n'a deux machines, et l'ecran attend sans
+        // un mot de plus.
+        srv.batir_vitrine_info(add(c, [0, 0, -4]));
+        srv.world.set(add(c, [-3, 3, 5]), blocks::VOLT_BLOCK, 0);
+        srv.relier_circuits();
+        let mut vues = HashSet::new();
+        assert!(srv.world.science.chantiers.values().flat_map(|c| c.arts.keys().chain(c.roles.keys())).all(|p| vues.insert(*p)));
+        vivre(&mut srv, 6);
+        ecran(&rx, &mut vu);
+        vivre(&mut srv, 6);
+        assert_eq!(ecran(&rx, &mut vu), 0);
+        assert!(vu.iter().any(|l| l.contains("PRET")), "{vu:?}");
+        let noms = Analyse::de(&sc::exemples::ordinateur()[6]).unwrap().puces[0].dessin.puce.touches[0].noms.clone();
+        let mut tape = |srv: &mut Server, t: &str| {
+            for x in t.chars() {
+                let n = match x { '\n' => "Ent".to_string(), ' ' => "Esp".into(), x => x.to_string() };
+                srv.toucher_clavier(1, clavier, 1 << noms.iter().position(|q| *q == n).unwrap(), false);
+                srv.toucher_clavier(1, clavier, 0, false);
+                vivre(srv, 1);
+            }
+            vivre(srv, 4);
+        };
+        tape(&mut srv, "SORTIE 1\nAFFICHE 6*7\n");
+        vivre(&mut srv, 5);
+        ecran(&rx, &mut vu);
+        println!("{}", vu.join("\n").trim_end());
+        assert!(vu.iter().any(|l| l == "42"), "{vu:?}");
+        assert!(meta(&srv, lampe) & 15 > 0, "la lampe est eteinte");
+        // Un instrument sur le processeur.
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(ap::MULTIMETRE, 1));
+        srv.mesurer(1, add(o, [0, 0, 1]));
+        let lignes = rx.try_iter().find_map(|m| if let ServerMsg::Mesures { lignes, .. } = m { Some(lignes) } else { None }).unwrap();
+        println!("{lignes:#?}");
+        // Une phrase laissee en plan ; il s'en va ; le monde se ferme.
+        tape(&mut srv, "AFFICHE 1+");
+        srv.toucher_clavier(1, clavier, 1, false);
+        srv.clients.remove(&1);
+        vivre(&mut srv, 2);
+        assert!(srv.world.science.mains.is_empty());
+        srv.save_realm();
+        crate::disque::attendre();
+        println!("{} octets de puces", std::fs::metadata(dir.join(PUCES)).map_or(0, |m| m.len()));
+        drop(srv);
+        let mut srv = Server::new(7, Some(dir.clone()));
+        srv.world.ensure((0, 0));
+        let rx = entrer(&mut srv);
+        for p in [clavier, lampe, o] {
+            srv.world.science.sales.push(p);
+        }
+        vivre(&mut srv, 12);
+        vu.clear();
+        ecran(&rx, &mut vu);
+        assert!(vu.iter().any(|l| l == "42"), "{vu:?}");
+        tape(&mut srv, "1\n");
+        vivre(&mut srv, 5);
+        ecran(&rx, &mut vu);
+        println!("{}", vu.join("\n").trim_end());
+        // Le doigt qu'il avait sur le 1 en partant a compte.
+        assert!(vu.iter().any(|l| l == "12"), "{vu:?}");
+        drop(srv);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

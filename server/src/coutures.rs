@@ -319,7 +319,7 @@ impl Server {
         let c = self.clients.get(&id).filter(|c| c.ready && shared::terre::globe(c.dim))?;
         let ici = globe::piece(Vec3::from(c.pos));
         let (p, place) = match msg {
-            ClientMsg::Dig { pos } | ClientMsg::Atelier { pos, .. } | ClientMsg::Mesure { pos } | ClientMsg::SignText { pos, .. } | ClientMsg::Hinagata { pos, .. } | ClientMsg::Kumiki { pos, .. } | ClientMsg::Kensa { pos, .. } | ClientMsg::Shiken { pos, .. } => (pos, None),
+            ClientMsg::Dig { pos } | ClientMsg::Atelier { pos, .. } | ClientMsg::Mesure { pos } | ClientMsg::Touches { pos, .. } | ClientMsg::SignText { pos, .. } | ClientMsg::Hinagata { pos, .. } | ClientMsg::Kumiki { pos, .. } | ClientMsg::Kensa { pos, .. } | ClientMsg::Shiken { pos, .. } => (pos, None),
             ClientMsg::Meirei { pos: Some(pos), .. } => (pos, None),
             ClientMsg::Use { target: Some((pos, place)), .. } => (pos, Some(place)),
             _ => return None,

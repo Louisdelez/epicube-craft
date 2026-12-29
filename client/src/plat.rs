@@ -193,15 +193,35 @@ pub fn copy(text: &str) -> bool {
             &[("wl-copy", &[]), ("xclip", &["-selection", "clipboard"]), ("xsel", &["--clipboard", "--input"])]
         };
         for (cmd, args) in tries {
-            if let Ok(mut child) = std::process::Command::new(cmd).args(*args).stdin(std::process::Stdio::piped()).spawn() {
+            // Les accents : sans cela, le Mac et Windows les lisent dans un alphabet d'avant.
+            if let Ok(mut child) = std::process::Command::new(cmd).args(*args).env("LC_CTYPE", "UTF-8").stdin(std::process::Stdio::piped()).spawn() {
                 if let Some(mut pipe) = child.stdin.take() {
-                    let _ = pipe.write_all(text.as_bytes());
+                    let _ = if cfg!(target_os = "windows") {
+                        pipe.write_all(&std::iter::once(0xFEFFu16).chain(text.encode_utf16()).flat_map(|c| c.to_le_bytes()).collect::<Vec<u8>>())
+                    } else {
+                        pipe.write_all(text.as_bytes())
+                    };
                 }
                 return child.wait().is_ok_and(|s| s.success());
             }
         }
         false
     }
+}
+
+/// Le texte du presse-papiers. Rien, s'il n'y en a pas.
+pub fn paste() -> Option<String> {
+    let tries: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
+        &[("pbpaste", &[])]
+    } else if cfg!(target_os = "windows") {
+        &[("powershell", &["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard -Raw"])]
+    } else {
+        &[("wl-paste", &["--no-newline"]), ("xclip", &["-selection", "clipboard", "-o"]), ("xsel", &["--clipboard", "--output"])]
+    };
+    tries.iter().find_map(|(cmd, args)| {
+        let o = std::process::Command::new(cmd).args(*args).env("LC_CTYPE", "UTF-8").output().ok().filter(|o| o.status.success())?;
+        String::from_utf8(o.stdout).ok()
+    })
 }
 
 /// Lit un fichier du joueur (reglages, skin). Dans un navigateur : la memoire du site.

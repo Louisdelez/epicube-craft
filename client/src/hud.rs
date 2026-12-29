@@ -2580,6 +2580,11 @@ impl App {
         }
         if let Some(sc) = &self.atelier {
             sc.draw(ui, s, self.clock, inp.mouse);
+        } else if self.mains.is_some() {
+            let l = crate::redire(shared::usa::dits::dit("Tape sur ton clavier. Tab : Esc de l'ordinateur. Échap : lâcher.", &[]));
+            let (lw, y) = (crate::ui::Ui::text_width(&l, s), (h - 48.0 * s).floor());
+            ui.rect((w - lw) / 2.0 - 4.0 * s, y - 3.0 * s, lw + 8.0 * s, 14.0 * s, [0.05, 0.05, 0.07, 0.75]);
+            ui.text(((w - lw) / 2.0).floor(), y, s, &l, [1.0, 0.78, 0.4, 1.0]);
         } else if let Some(m) = &self.mesure {
             crate::atelier::multimetre(ui, s, m);
         } else if let Some(m) = &self.oscillo {

@@ -1,0 +1,10 @@
+puce Clignotant
+// Un battement lent, un bit qui se retourne, une broche : la lampe s'allume une fois par seconde.
+plus @ 1
+moins @ 2
+sortie lampe @ 3 10 ohms
+
+oscillateur h 2 Hz
+registre bit à h
+bit <- ~bit
+lampe = bit

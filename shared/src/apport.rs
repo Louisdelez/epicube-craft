@@ -49,6 +49,10 @@ pub const S_SOLAIRE_BORD: Tile = 76;
 pub const S_FIL: Tile = 77;
 /// Une loupe de metal, en gris clair : l'icone la teinte (`lots`).
 pub const S_LOUPE: Tile = 78;
+/// Une plaquette gravee, une vitre gravee, une carte et ses pistes.
+pub const S_PUCE: Tile = 79;
+pub const S_VITRE: Tile = 80;
+pub const S_CARTE: Tile = 81;
 /// L'icone de chaque plan de piece connu, dans l'ordre ou le client les a appris.
 pub const T_PLANS: Tile = PAYS + 0x90_0000;
 

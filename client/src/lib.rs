@@ -51,6 +51,8 @@ mod browser;
 mod demarrage;
 mod carte;
 mod atelier;
+mod ecrans;
+mod editeur;
 mod pieces;
 mod pixel_science;
 mod carte_ciel;
@@ -2820,6 +2822,9 @@ pub struct App {
     atelier: Option<Box<atelier::Screen>>,
     /// Ce que font les pieces des alentours (sa case sur le serveur), et quand on l'a su.
     pieces: HashMap<[i32; 3], (shared::proto::PieceVue, f32)>,
+    ecrans: HashMap<[i32; 3], ecrans::Ecran>,
+    /// Les mains du joueur sur le clavier d'une piece.
+    mains: Option<ecrans::Mains>,
     /// Ce que lit le multimetre : sa case, ses lignes, sa courbe, et quand on l'a su ; puis l'heure de la prochaine question.
     mesure: Option<Mesure>,
     oscillo: Option<Oscillo>,
@@ -3247,6 +3252,8 @@ impl App {
             kumiki: None,
             atelier: None,
             pieces: HashMap::new(),
+            ecrans: HashMap::new(),
+            mains: None,
             mesure: None,
             oscillo: None,
             chants: HashMap::new(),
@@ -3323,7 +3330,7 @@ impl App {
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
     fn typing(&self) -> bool {
-        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.meirei.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some() || self.atelier.is_some()
+        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.meirei.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some() || self.atelier.is_some() || self.mains.is_some()
     }
 
     /// Ce que demande l'ecran du livre : le fermer, envoyer les pages ou la signature.
@@ -3368,6 +3375,30 @@ impl App {
                     self.net.send(ClientMsg::Meirei { pos, cart: sc.cart, mode: sc.mode, cond: sc.cond, auto: d.auto, track: d.track, command: d.command });
                 }
             }
+        }
+    }
+
+    /// Le clavier de l'ordinateur que l'on regarde : celui de la piece touchee, ou, si c'est un ecran, le plus proche.
+    fn prendre_le_clavier(&mut self) -> bool {
+        let Some((p, _)) = self.target else { return false };
+        let piece = |q: IVec3| {
+            let c = self.world.chunks.get(&(q.x >> 4, q.z >> 4)).filter(|_| (0..H as i32).contains(&q.y))?;
+            let (x, y, z) = ((q.x & 15) as usize, q.y as usize, (q.z & 15) as usize);
+            (c.b[idx(x, y, z)] == shared::apport::PIECE).then(|| pieces::vue(c.art_at(x, y, z))).flatten()
+        };
+        let Some(v) = piece(p) else { return false };
+        let mut mains = ecrans::Mains::sur(self.abs_cell(p.to_array()), &v);
+        if mains.is_none() && v.analyse().is_some_and(|a| a.puces.iter().any(|x| x.dessin.puce.ecran().is_some())) {
+            let mut l: Vec<IVec3> = (0..343).map(|k| p + IVec3::new(k % 7, k / 7 % 7, k / 49) - IVec3::splat(3)).collect();
+            l.sort_by_key(|q| (*q - p).length_squared());
+            mains = l.into_iter().find_map(|q| ecrans::Mains::sur(self.abs_cell(q.to_array()), &*piece(q)?));
+        }
+        self.mains = mains;
+        self.mains.is_some()
+    }
+    fn lacher_le_clavier(&mut self) {
+        if let Some(m) = self.mains.take() {
+            self.net.send(ClientMsg::Touches { pos: m.pos, bits: 0, fini: true });
         }
     }
 
@@ -3770,6 +3801,7 @@ impl App {
                         self.chat.open = false;
                     }
                 }
+                ServerMsg::Ecran { pos, mots } => self.ecrans.entry(pos).or_default().recevoir(mots),
                 ServerMsg::Mesures { pos, lignes, trace } => {
                     let mut m = self.mesure.take().filter(|m| m.pos == pos).unwrap_or(Mesure { pos, lignes: Vec::new(), courbe: Default::default(), quand: 0.0 });
                     m.lignes = lignes;
@@ -4468,6 +4500,8 @@ impl App {
                     self.kumiki = None;
                     self.atelier = None;
                     self.pieces.clear();
+                    self.ecrans.clear();
+                    self.mains = None;
                     self.mesure = None;
                     self.kensa = None;
                     self.shiken = None;
@@ -5116,6 +5150,7 @@ impl App {
 
     fn block_change(&mut self, pos: [i32; 3], b: B, m: u8) {
         if b != shared::apport::PIECE {
+            // (Son ecran reste : le serveur le dit quand il change, et ce bloc-ci peut arriver apres lui.)
             self.pieces.remove(&self.abs_cell(pos));
         }
         // Ce qui arrive dans la case d'un bloc qui y glissait le remplace.
@@ -6465,6 +6500,14 @@ impl App {
             self.atelier_outcome(out);
             return false;
         }
+        if let Some(m) = self.mains.as_mut() {
+            let (pos, envois) = (m.pos, m.clavier(inp));
+            match envois {
+                Some(l) => l.into_iter().for_each(|bits| self.net.send(ClientMsg::Touches { pos, bits, fini: false })),
+                None => self.lacher_le_clavier(),
+            }
+            return false;
+        }
         if let Some(sc) = self.kumiki.as_mut() {
             let out = sc.keys(inp);
             self.kumiki_outcome(out);
@@ -7143,6 +7186,10 @@ impl App {
                 return;
             }
             self.swing = SWING;
+            // Debout devant un ordinateur : ses mains vont au clavier.
+            if inp.rmb_click && !self.sneaking && self.prendre_le_clavier() {
+                return;
+            }
             // Le serveur parle en coordonnees du monde.
             let target = self.target.map(|(p, prev)| (self.abs_cell(p.to_array()), self.abs_cell(prev.to_array())));
             self.net.send(ClientMsg::Use { target, hit: self.hit });
@@ -8593,6 +8640,14 @@ impl App {
         if let Some(sc) = &self.atelier {
             if self.dead() || self.world.block(sc.pos[0], sc.pos[1], sc.pos[2]).0 != shared::apport::ATELIER {
                 self.atelier = None;
+            }
+        }
+        // Trop loin de son clavier, ou il n'est plus la : on le lache.
+        if let Some(m) = &self.mains {
+            let q = IVec3::from(self.loc_cell(m.pos));
+            let loin = (self.pos + Vec3::Y * self.eye_h()).distance(q.as_vec3() + Vec3::splat(0.5)) > 7.0;
+            if self.dead() || loin || self.window != WindowKind::None || self.world.block(q.x, q.y, q.z).0 != shared::apport::PIECE {
+                self.lacher_le_clavier();
             }
         }
         // Le multimetre tenu interroge le bloc vise, quatre fois par seconde.
@@ -10129,10 +10184,18 @@ impl App {
                             pieces::pousser_tas(&mut ents, &v, corner, tour, e, l);
                         }
                     } else {
+                        // L'ecran et le clavier d'une piece, sur sa vitre.
+                        let ici = self.abs_cell(*p);
+                        let a_vitre = v.analyse().is_some_and(|a| a.puces.iter().any(|p| p.vitre.is_some()));
+                        let touches = self.mains.as_ref().filter(|m| m.pos == ici).map_or(0, |m| m.bits);
+                        let vitre = a_vitre.then(|| (self.ecrans.get(&ici).map_or(0, |e| e.version), touches, (loin.sqrt() / 2.0) as u8));
                         let places: Vec<u32> = glisses.iter().map(|g| g.1.element_sum().to_bits()).collect();
                         let amas: Vec<(u16, i32, i32, u16, u8, u8, bool)> = tas.map_or(Vec::new(), |e| e.tas.iter().map(|t| (t.case, (t.morceaux * 64.0) as i32, (t.bain * 64.0) as i32, t.t / 20, t.solide, t.fondu, t.feu)).collect());
-                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&(art, chaud, places, amas, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l)), &mut ents, |out| {
+                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&(art, chaud, places, amas, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l, vitre)), &mut ents, |out| {
                             pieces::pousser(out, &v, m, o, (chaud, &glisses), l, false);
+                            if a_vitre {
+                                ecrans::pousser(out, &v, m, o, self.ecrans.get_mut(&ici), touches, loin, l);
+                            }
                             if let Some(e) = tas {
                                 pieces::pousser_tas(out, &v, corner, tour, e, l);
                             }

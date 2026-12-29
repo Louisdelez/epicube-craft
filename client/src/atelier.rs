@@ -5,6 +5,7 @@
 //!   se pipette du milieu ; la molette change de couche, ou fait defiler la liste ;
 //! - « Garder » range le plan dans le dossier `plans/`, un fichier par plan, qu'on peut donner a un ami ; ouvrir l'atelier
 //!   une piece a la main reprend son plan.
+use crate::editeur::{self, Editeur};
 use crate::pieces::{self, Vue};
 use crate::ui::{Ui, INK};
 use crate::Input;
@@ -26,7 +27,10 @@ const MESURES: [u16; 17] = [20, 50, 100, 200, 300, 500, 800, 1000, 1500, 2000, 3
 const FILMS: [u16; 14] = [10, 20, 50, 100, 200, 300, 500, 800, 1000, 2000, 5000, 10000, 20000, 50000];
 const TENSIONS: [f64; 9] = [0.0, 1.5, 4.5, 12.0, 24.0, 48.0, 120.0, 240.0, 1000.0];
 pub const FACES: [&str; 6] = ["Est", "Ouest", "Haut", "Bas", "Sud", "Nord"];
-const RANGS: usize = 9;
+/// Les traits qu'on grave (nm), et l'epaisseur du cuivre d'une carte (um).
+const TRAITS: [u16; 11] = [1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10_000, 20_000, 40_000];
+const CUIVRES: [u16; 4] = [18, 35, 70, 105];
+const RANGS: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Outil {
@@ -50,6 +54,7 @@ pub enum Btn {
     Forme(usize),
     Mesure(i8),
     Axe,
+    Circuit,
     Liaison(usize),
     Tension,
     Bornes,
@@ -163,16 +168,20 @@ pub struct Screen {
     ecrit: bool,
     plans: Option<Vec<Plan>>,
     defile: usize,
+    /// Ce qu'on vient de taper pour trouver un plan, et quand.
+    cherche: (String, std::time::Instant),
     volts: usize,
     bornes: usize,
     pub essai: Option<Banc>,
     message: String,
+    /// Le circuit de sa puce, quand on l'ecrit.
+    pub circuit: Option<Box<Editeur>>,
 }
 
 /// Les plans gardes dans le dossier du jeu.
 fn gardes() -> Vec<Plan> {
     let Ok(d) = std::fs::read_dir(DOSSIER) else { return Vec::new() };
-    let mut l: Vec<Plan> = d.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == EXTENSION)).filter(|p| p.metadata().is_ok_and(|m| m.len() < 64 << 10)).filter_map(|p| Plan::lire(&std::fs::read(p).ok()?)).collect();
+    let mut l: Vec<Plan> = d.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == EXTENSION)).filter(|p| p.metadata().is_ok_and(|m| m.len() < 512 << 10)).filter_map(|p| Plan::lire(&std::fs::read(p).ok()?)).collect();
     l.sort_by(|a, b| a.nom.cmp(&b.nom));
     l
 }
@@ -209,10 +218,12 @@ impl Screen {
             ecrit: false,
             plans: None,
             defile: 0,
+            cherche: (String::new(), std::time::Instant::now()),
             volts: 3,
             bornes: 0,
             essai: None,
             message: String::new(),
+            circuit: None,
         };
         s.charger(plan.unwrap_or_default());
         s
@@ -311,12 +322,28 @@ impl Screen {
         }
     }
 
+    /// Le circuit est ecrit : il entre dans le plan.
+    fn ecrire(&mut self, s: editeur::Suite) {
+        let editeur::Suite::Finir(g) = s else { return };
+        self.circuit = None;
+        if self.plan.gravure.as_ref() != Some(&g) {
+            self.retenir();
+            self.plan.gravure = Some(g);
+            self.change();
+        }
+    }
+
     pub fn keys(&mut self, inp: &Input) -> Outcome {
+        if let Some(e) = &mut self.circuit {
+            let s = e.clavier(inp);
+            self.ecrire(s);
+            return Outcome::Stay;
+        }
         for k in &inp.pressed {
             match k {
                 KeyCode::Escape => return Outcome::Close,
                 KeyCode::Enter | KeyCode::NumpadEnter => self.ecrit = false,
-                _ if self.ecrit => {}
+                _ if self.ecrit || self.plans.is_some() && !matches!(k, KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::PageUp | KeyCode::PageDown) => {}
                 KeyCode::ArrowUp | KeyCode::PageUp => self.couche = (self.couche + 1).min(15),
                 KeyCode::ArrowDown | KeyCode::PageDown => self.couche = self.couche.saturating_sub(1),
                 KeyCode::KeyZ => self.faire(Btn::Annuler),
@@ -333,8 +360,26 @@ impl Screen {
                     self.plan.nom.push(c);
                 }
             }
+        } else if self.plans.is_some() {
+            self.chercher(&inp.text);
         }
         Outcome::Stay
+    }
+
+    /// Quelques lettres au clavier, et la liste des plans va au premier qui commence ainsi, ou qui les contient.
+    fn chercher(&mut self, lettres: &str) {
+        let nu = shared::science::informatique::masque::nu;
+        let neuves: String = lettres.chars().filter(|c| !c.is_control()).collect();
+        let Some(l) = self.plans.as_ref().filter(|_| !neuves.is_empty()) else { return };
+        if self.cherche.1.elapsed().as_secs_f32() > 1.2 {
+            self.cherche.0.clear();
+        }
+        self.cherche = (self.cherche.0.clone() + &nu(&neuves), std::time::Instant::now());
+        let noms: Vec<String> = l.iter().map(|p| nu(&crate::redire(dit(&p.nom, &[])))).collect();
+        let t = &self.cherche.0;
+        if let Some(k) = noms.iter().position(|n| n.starts_with(t)).or_else(|| noms.iter().position(|n| n.contains(t))) {
+            self.defile = k.min(noms.len().saturating_sub(RANGS));
+        }
     }
 
     fn echelle(w: f32, h: f32, s: f32) -> f32 {
@@ -390,8 +435,9 @@ impl Screen {
         }
         for k in 0..FORMES.len() {
             let (c, l) = (k % 3, k / 3);
-            v.push((Btn::Forme(k), r(284.0 + 41.5 * c as f32, 119.5 + 11.5 * l as f32, 40.5, 10.0)));
+            v.push((Btn::Forme(k), r(284.0 + 41.5 * c as f32, 109.0 + 11.2 * l as f32, 40.5, 10.0)));
         }
+        v.push((Btn::Circuit, r(325.5, 142.6, 82.0, 10.0)));
         if self.corps.forme != Forme::Massif && self.corps.forme != Forme::Aimant {
             v.push((Btn::Mesure(-1), r(284.0, 154.0, 10.0, 10.0)));
             v.push((Btn::Mesure(1), r(336.0, 154.0, 10.0, 10.0)));
@@ -434,6 +480,7 @@ impl Screen {
                 let mut l = gardes();
                 l.extend(sc::modeles().iter().map(|m| m.1.clone()));
                 (self.plans, self.defile) = (Some(l), 0);
+                self.message = dit("Tapez un nom : la liste y va.", &[]);
             }
             Btn::Rang(k) => {
                 let k = k + self.defile;
@@ -455,16 +502,36 @@ impl Screen {
                     Forme::Coulisse => 50,
                     Forme::Perce => 10_000,
                     Forme::Film => 1000,
+                    Forme::Grave => 4000,
+                    Forme::Imprime => 35,
                     _ => 0,
                 };
                 self.corps.axe = if matches!(self.corps.forme, Forme::Coulisse | Forme::Perce) { 2 } else { 0 };
+                // On ne grave que du silicium ou du verre, on n'imprime que sur un isolant : la matiere suit.
+                let m = self.corps.m();
+                let autre = match self.corps.forme {
+                    Forme::Grave if m.mot != "verre" && !m.mot.starts_with("silicium") => "silicium_p_leger",
+                    Forme::Imprime if m.conduit() => "porcelaine",
+                    _ => "",
+                };
+                if let Some(k) = matieres::rang(autre) {
+                    self.corps.matiere = k;
+                }
             }
             Btn::Mesure(d) => {
-                let l: &[u16] = if self.corps.forme == Forme::Film { &FILMS } else { &MESURES };
+                let l: &[u16] = match self.corps.forme { Forme::Film => &FILMS, Forme::Grave => &TRAITS, Forme::Imprime => &CUIVRES, _ => &MESURES };
                 let k = l.iter().position(|m| *m >= self.corps.mesure).unwrap_or(0);
                 self.corps.mesure = l[pas(k, d, 0, l.len() - 1)];
             }
             Btn::Axe => self.corps.axe = (self.corps.axe + if self.corps.forme == Forme::Aimant { 1 } else { 2 }) % 6,
+            Btn::Circuit => {
+                // La plaquette dessinee, ou celle que l'on tient.
+                let grave = self.plan.corps.iter().enumerate().find(|c| c.1.forme == Forme::Grave);
+                let c = grave.map(|c| *c.1).or(Some(self.corps).filter(|c| c.forme == Forme::Grave)).unwrap_or(Corps { mesure: 4000, ..Corps::massif(matieres::rang("silicium_p_leger").unwrap_or(2)) });
+                let cases = grave.map_or(1, |g| self.plan.cases.iter().filter(|c| **c as usize == g.0 + 1).count()).max(1);
+                let p = sc::informatique::procede::Procede { trait_: c.mesure as f64 * 1e-9, verre: c.m().mot == "verre" };
+                self.circuit = Some(Box::new(Editeur::neuf(self.plan.gravure.clone(), p, cases as f64 / 256.0)));
+            }
             Btn::Liaison(f) => {
                 self.retenir();
                 let k = LIAISONS.iter().position(|l| l.0 == self.plan.liaisons[f]).unwrap_or(0);
@@ -510,6 +577,11 @@ impl Screen {
     /// La souris, a chaque image.
     pub fn souris(&mut self, inp: &Input, w: f32, h: f32, s: f32) -> Outcome {
         let s = Self::echelle(w, h, s);
+        if let Some(e) = &mut self.circuit {
+            let x = e.souris(inp, editeur::Cadre::dans(w, h, s), s);
+            self.ecrire(x);
+            return Outcome::Stay;
+        }
         let m = inp.mouse;
         let (g, d3) = (Self::grille(w, h, s), Self::relief(w, h, s));
         let en_case = |m: (f32, f32)| [((m.0 - g[0]) / (8.0 * s)).clamp(0.0, 15.0) as usize, ((m.1 - g[1]) / (8.0 * s)).clamp(0.0, 15.0) as usize];
@@ -680,6 +752,9 @@ impl Screen {
         ui.rect(0.0, 0.0, w, h, [0.02, 0.03, 0.06, 0.9]);
         let (x0, y0) = Self::coin(w, h, s);
         let (or, gris, blanc) = ([1.0, 0.86, 0.5, 1.0], [0.7, 0.72, 0.8, 1.0], [0.92, 0.93, 0.96, 1.0]);
+        if let Some(e) = &self.circuit {
+            return e.dessiner(ui, editeur::Cadre::dans(w, h, s), s, clock, mouse);
+        }
         ui.text(x0, y0 + 2.0 * s, s, &t("Atelier de montage"), or);
         // La piece en relief.
         let d3 = Self::relief(w, h, s);
@@ -710,6 +785,19 @@ impl Screen {
                         // Trop mince pour se voir : des hachures.
                         for k in 0..4 {
                             ui.rect(x + (0.5 + 2.0 * k as f32) * s, y + (6.5 - 2.0 * k as f32) * s, s, s, [r * 0.55, g * 0.55, b * 0.55, 1.0]);
+                        }
+                    }
+                    if q.forme == Forme::Grave {
+                        // Une puce : son carre, et ses fils tout autour.
+                        ui.rect(x + 1.5 * s, y + 1.5 * s, 5.0 * s, 5.0 * s, [0.16, 0.18, 0.26, 1.0]);
+                        for (a, b) in [(2.5, 2.5), (4.5, 2.5), (2.5, 4.5), (4.5, 4.5)] {
+                            ui.rect(x + a * s, y + b * s, s, s, [0.85, 0.7, 0.35, 1.0]);
+                        }
+                    }
+                    if q.forme == Forme::Imprime {
+                        // Des pistes de cuivre.
+                        for (a, b, l, h) in [(1.0, 0.0, 1.0, 5.0), (1.0, 4.0, 5.0, 1.0), (5.0, 4.0, 1.0, 4.0), (4.0, 1.0, 4.0, 1.0)] {
+                            ui.rect(x + a * s, y + b * s, l * s, h * s, [0.78, 0.45, 0.22, 1.0]);
                         }
                     }
                     if q.forme == Forme::Perce {
@@ -778,7 +866,7 @@ impl Screen {
             ligne(ui, &crate::redire(dit("{} kg, {} morceaux", &[&nombre(a.masse), &a.morceaux.len().to_string()])), blanc);
         }
         for a in &self.avis {
-            ligne(ui, &crate::redire(a.clone()), [1.0, 0.62, 0.45, 1.0]);
+            ligne(ui, &editeur::redite(a), [1.0, 0.62, 0.45, 1.0]);
         }
         // Ce que des appareils y mesureraient.
         let mesures = self.analyse.as_ref().map_or(Vec::new(), |a| sc::mesures(a));
@@ -878,6 +966,10 @@ impl Screen {
                 t(FORMES[k].1)
             }
             Btn::Axe => t(FACES[self.corps.axe as usize % 6]),
+            Btn::Circuit => {
+                choisi = self.plan.gravure.is_some();
+                t("Écrire le circuit")
+            }
             Btn::Liaison(f) => {
                 let l = LIAISONS.iter().find(|l| l.0 == self.plan.liaisons[f]).map_or("", |l| l.1);
                 choisi = self.plan.liaisons[f] != Liaison::Soudee;
@@ -971,7 +1063,7 @@ fn exposant(x: f64) -> String {
 fn mesure(c: &Corps) -> String {
     match (c.forme, c.mesure) {
         (Forme::Film, n) if n < 1000 => format!("{n} nm"),
-        (Forme::Film, n) => format!("{} µm", nombre(n as f64 / 1000.0)),
+        (Forme::Film | Forme::Grave, n) => format!("{} µm", nombre(n as f64 / 1000.0)),
         (_, um) if um < 1000 => format!("{um} µm"),
         (_, um) => format!("{} mm", nombre(um as f64 / 1000.0)),
     }
@@ -1065,6 +1157,22 @@ pub fn multimetre(ui: &mut Ui, s: f32, m: &crate::Mesure) {
 mod tests {
     use super::*;
     use shared::science::exemples;
+
+    /// Quelques lettres, meme sans accents : la liste des plans y va, et le dessin n'en sait rien.
+    #[test]
+    fn un_plan_se_trouve_a_son_nom() {
+        let mut sc = Screen::open([0; 3], None);
+        sc.faire(Btn::Plans);
+        for (t, nom) in [("memoire mo", "Mémoire morte"), ("cart", "Cartouche"), ("d'ambre", "Écran d'ambre")] {
+            sc.cherche.0.clear();
+            for c in t.chars() {
+                sc.keys(&Input { text: c.to_string(), ..Default::default() });
+            }
+            let l = sc.plans.as_ref().unwrap();
+            assert!((sc.defile..sc.defile + RANGS).any(|k| l[k].nom == nom), "{t}");
+        }
+        assert!(sc.plan.vide() && sc.plan.nom.is_empty());
+    }
 
     fn souris(sc: &mut Screen, m: (f32, f32), clic: bool, tient: bool) -> Outcome {
         sc.souris(&Input { mouse: m, lmb_click: clic, lmb: tient, ..Default::default() }, 1280.0, 720.0, 2.0)

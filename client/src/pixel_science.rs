@@ -32,6 +32,13 @@ pub fn art(tile: Tile) -> Option<Art> {
         S_SOLAIRE_BORD => shape(N, 9076, false, |_, y| pxh(if y < 22.0 { 0xAEB6BE } else if y < 26.0 { 0xC8CED4 } else { 0x7C848C }, G::Metal, 0.5, 0.5)),
         S_FIL => image(&["", "....oooooo", "..oocccccboo", ".occoooooobbo", ".ocobbbbbbobo", ".occoooooobbo", ".obccccccbbbo", ".occoooooobbo", ".obccccccbbbo", ".occoooooobbo", ".obbbbbbbbbbo", "..oobbbbbboo.cc", "....oooooocccoo", "..........ooo"], &[('o', 0x6E3418), ('b', 0xB8623A), ('c', 0xF0A070)]),
         S_LOUPE => lot(true),
+        S_PUCE => puce(),
+        S_VITRE => shape(N, 9080, false, |x, y| {
+            let (i, j) = (x as i32 / 2, y as i32 / 2);
+            // Une vitre noire, un reflet en biais.
+            pxh(match (i + j).rem_euclid(16) { 3 | 4 => 0x2A2D36, 9 => 0x24272F, _ => 0x1C1E25 }, G::Flat, 0.5, 0.8)
+        }),
+        S_CARTE => carte(),
         71..=74 => relais(k >= 73, k % 2 == 0),
         _ => return None,
     })
@@ -74,6 +81,32 @@ fn texture(m: &Matiere, k: Tile) -> Art {
             }
             _ if matches!(m.nature, Nature::Electrolyte) || mot.starts_with("eau") => p(if (i + (j / 2) * 3) % 9 < 2 && j % 2 == 0 { 1.2 } else { 1.0 }, G::Glow, 0.7),
             _ => p(if n > 0.85 { 1.06 } else if n < 0.14 { 0.94 } else { 1.0 }, G::Fine, 0.1),
+        }
+    })
+}
+
+/// Une plaquette gravee : des carres de portes, des rues de metal entre eux.
+fn puce() -> Art {
+    shape(N, 9079, false, |x, y| {
+        let (i, j) = (x as i32, y as i32);
+        let n = rnd(i / 2, j / 2, 9079);
+        let c = if i % 8 == 0 || j % 8 == 0 { 0xB08A3C } else if (i % 8 == 4 && j % 2 == 0) || (j % 8 == 5 && i % 2 == 1) { 0x8E96B8 } else if n > 0.6 { 0x4A5074 } else { 0x343852 };
+        pxh(c, G::Metal, 0.5, 0.7)
+    })
+}
+
+/// Une carte : une plaque claire, des pistes de cuivre qui tournent a angle droit, et leurs pastilles.
+fn carte() -> Art {
+    shape(N, 9081, false, |x, y| {
+        let (i, j) = (x as i32 / 2, y as i32 / 2);
+        const PISTES: [&str; 16] = [
+            "...#....o..#....", "...#.......#....", "o..####....#..##", "#.....#....#..#.", "#.....#..###..#.", "####..#..#....#.", "...#..o..#..o.#.", "...#.....#..#.#.",
+            "o..#######..#.##", "#...........#...", "####..o..####...", "...#..#..#......", "...#..#..#..####", ".###..####..#...", ".#..........#..o", ".#..o.......#..#",
+        ];
+        match PISTES[j as usize % 16].as_bytes()[i as usize % 16] {
+            b'#' => pxh(0xC4783C, G::Metal, 0.5, 0.6),
+            b'o' => pxh(0xE8B070, G::Metal, 0.5, 0.7),
+            _ => pxh(if rnd(i, j, 9081) > 0.8 { 0xDDD9CC } else { 0xE6E2D6 }, G::Fine, 0.5, 0.2),
         }
     })
 }
@@ -272,7 +305,7 @@ mod tests {
             let a = art(T_SCIENCE + k).unwrap();
             assert!(vus.insert(a.px.clone()), "{}", matiere(k as u8).mot);
         }
-        for k in S_SPIRES..=S_LOUPE {
+        for k in S_SPIRES..=S_CARTE {
             assert!(art(T_SCIENCE + k).is_some(), "{k}");
         }
         for (k, _) in shared::science::modeles() {

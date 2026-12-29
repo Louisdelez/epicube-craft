@@ -1,0 +1,17 @@
+plume
+// Sur l'ordinateur en cartes, à la place du système : la lampe du bout clignote.
+const PORTE = 0xFF10
+const COMPTE = 0xFF12       // des millisecondes, qui descendent toutes seules
+
+fonction attends(ms) {
+  mem[COMPTE] = ms
+  tant que mem[COMPTE] { }
+}
+fonction debut() {
+  boucle {
+    mem[PORTE] = 1
+    attends(500)
+    mem[PORTE] = 0
+    attends(500)
+  }
+}

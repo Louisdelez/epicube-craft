@@ -87,5 +87,5 @@ tringlerie de fer.
 
 ## Ce qui manque encore
 
-Les étapes S6 à S8 de [`../plan-science.md`](../plan-science.md) : ordinateur, véhicules libres, vivant et société. L'alambic, les bateaux et les trains suivent encore les règles
+Les étapes S7 et S8 de [`../plan-science.md`](../plan-science.md) : véhicules libres, vivant et société. L'alambic, les bateaux et les trains suivent encore les règles
 du jeu, pas ce noyau.

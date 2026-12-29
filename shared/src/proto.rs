@@ -20,7 +20,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 66 : lot V1, les milieux de la Terre dans `ServerMsg::Toit`, et des tuiles d'horizon qui disent leur sol.
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
-pub const PROTOCOL_VERSION: u32 = 71;
+pub const PROTOCOL_VERSION: u32 = 72;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -687,6 +687,8 @@ pub enum ClientMsg {
     Atelier { pos: [i32; 3], plan: Vec<u8>, n: u8 },
     /// Le multimetre tenu vise ce bloc : quatre fois par seconde.
     Mesure { pos: [i32; 3] },
+    /// Les touches que ce joueur tient enfoncees sur le clavier d'une piece, une par bit ; `fini` : il en retire les mains.
+    Touches { pos: [i32; 3], bits: u64, fini: bool },
 }
 
 /// Ce que fait une piece posee (voir `science`).
@@ -1065,6 +1067,8 @@ pub enum ServerMsg {
     /// Ce que chante une membrane, tant qu'elle chante (redit deux fois par seconde ; vide : elle s'est tue) : la hauteur (Hz ; 0,
     /// un souffle ; -1, un coup sec) et le niveau a un metre (dB).
     Sons { pos: [f64; 3], list: Vec<[f32; 2]> },
+    /// Ce que montre l'ecran d'une piece : ses mots, serres (`science::informatique::paquet`) ; vide, il est eteint.
+    Ecran { pos: [i32; 3], mots: Vec<u8> },
     /// La voix d'un joueur, rendue par une membrane : de combien de decibels plus fort qu'a un metre de sa bouche.
     VoixRelais { id: u32, pos: [f64; 3], gain: f32, data: Vec<u8> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre

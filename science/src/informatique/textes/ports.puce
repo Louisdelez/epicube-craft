@@ -1,0 +1,36 @@
+puce Portes du dehors
+// 0xFF10 : ce qui sort. 0xFF11 : ce qui entre. 0xFF12 : un compte à rebours, en millisecondes.
+// Le bit 15 sort par le dessus : le programme y met les sons. Les bits 0 et 1 sortent par l'arrière et par devant.
+// Entrent le bout du bus (bit 0) et le dessous (bit 1).
+plus @ 1, 2
+moins @ 3, 4
+entrée h @ 5, raz @ 6
+entrée ecrit @ 7
+entrée adr[16] @ 8
+bus don[16] @ 24
+entrée vise @ 40
+sortie son @ 52 10 ohms
+sortie s0 @ 54 10 ohms, s1 @ 50 10 ohms
+entrée e0 @ 51, e1 @ 53
+
+registre tient[16], reste[16], pas[9], vu[2] à h
+fil ici = vise & adr[15..2] == 0x3FC4[13..0]
+fil ecrire = ici & ecrit
+tient <- don si ecrire & adr[1..0] == 0
+tient <- 0 si raz
+fil plein = pas == 499
+pas <- plein ? 0 : pas + 1 si reste != 0
+pas <- 0 si raz
+reste <- reste - 1 si plein & reste != 0
+reste <- don si ecrire & adr[1..0] == 2
+reste <- 0 si raz
+vu <- {e1, e0}
+son = tient[15]
+s0 = tient[0]
+s1 = tient[1]
+don = selon adr[1..0] {
+  0 : tient
+  1 : {0b00000000000000, vu}
+  2 : reste
+  3 : 0x0000
+} si ici & ~ecrit

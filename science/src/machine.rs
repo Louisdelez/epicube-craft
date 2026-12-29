@@ -23,6 +23,7 @@ use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
 mod ailleurs;
+pub mod logique;
 pub mod radio;
 
 /// En combien d'angles se tabulent les flux et les frottements d'un tour.
@@ -94,6 +95,8 @@ pub struct Reprise {
     pub depots: Vec<(u16, Charge)>,
     /// La tension de chacune de ses prises (V) : la memoire de ses bascules et de ses condensateurs.
     pub tensions: Vec<f32>,
+    /// Ce que savait chacune de ses puces, dans l'ordre de `Analyse::puces`.
+    pub puces: Vec<crate::informatique::moteur::Souvenir>,
 }
 
 #[derive(Clone, Debug)]
@@ -112,12 +115,14 @@ pub struct Posee {
     /// L'eau de son dessin y a-t-elle deja ete versee ? Et ce qu'elle retrouve en revenant d'un monde sauve.
     pub pleine: bool,
     pub reprise: Reprise,
+    /// La lumiere de ses ecrans (lm).
+    pub lueur: f64,
 }
 
 impl Posee {
     pub fn neuve(analyse: Arc<Analyse>, tour: u8, temperature: f64) -> Posee {
         let n = analyse.morceaux.len();
-        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n], depots: BTreeMap::new(), pleine: false, reprise: Reprise::default() }
+        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n], depots: BTreeMap::new(), pleine: false, reprise: Reprise::default(), lueur: 0.0 }
     }
     /// Les lumens qu'elle jette dehors.
     pub fn lumens(&self) -> f64 {
@@ -125,7 +130,7 @@ impl Posee {
             let t = self.temperature[k];
             let vue = m.a_l_air + m.au_bord.iter().sum::<f64>() + if self.analyse.transparente { m.enfermee + m.au_vide } else { 0.0 };
             m.corps.m().emissivite * SIGMA * vue * t.powi(4) * lumens_par_watt(t)
-        }).sum()
+        }).sum::<f64>() + self.lueur
     }
     pub fn plus_chaud(&self) -> f64 {
         self.temperature.iter().zip(&self.casse).filter(|x| !x.1).map(|x| *x.0).fold(0.0, f64::max)
@@ -288,6 +293,9 @@ enum Element {
     Trempe { a: usize, b: usize, cuve: usize, qui: usize },
     /// Le bain, d'un noeud a l'autre : son rang dans `Topologie::canaux`.
     Canal { a: usize, b: usize, k: usize },
+    /// Ce qu'une puce tire de son alimentation, et une broche qui touche autre chose qu'une puce : leur rang dans `Topologie::logique`.
+    Puce { k: usize, plus: usize, moins: usize },
+    Broche { k: usize, a: usize, plus: usize, moins: usize },
 }
 
 /// Un trajet dans un bain : de la peau d'une electrode a son milieu, ou d'une cuve a sa voisine. Sa conductance (S).
@@ -374,6 +382,7 @@ struct Topologie {
     enferme: Vec<Vec<f64>>,
     enveloppe: Vec<Option<usize>>,
     roulements: Vec<(usize, usize, f64, f64, f64)>,
+    logique: Option<logique::Logique>,
 }
 
 #[derive(Default)]
@@ -858,7 +867,7 @@ impl Machine {
                     f(a);
                     f(b);
                 }
-                Element::Bobine(_) | Element::Antenne { .. } => {}
+                Element::Bobine(_) | Element::Antenne { .. } | Element::Puce { .. } | Element::Broche { .. } => {}
                 Element::Frotte { table, .. } => {
                     for t in table {
                         t.iter_mut().for_each(|(a, b)| {
@@ -875,6 +884,7 @@ impl Machine {
             f(&mut b.a);
             f(&mut b.b);
         }
+        let trace = logique::Trace::suivre(&vue, &debut, &numero, n, &mut elements, &bobines);
 
         // Le magnetisme.
         let mut mutuelles = BTreeMap::new();
@@ -1018,6 +1028,11 @@ impl Machine {
                     Element::Etoile { centre, bouts, .. } => bouts.iter().for_each(|b| tout.unir(*centre, *b)),
                     Element::Jonction { a, b, .. } | Element::Garde { a, b, .. } | Element::Bain { a, b, .. } | Element::Source { plus: a, moins: b, .. } => tout.unir(*a, *b),
                     Element::Bobine(k) => tout.unir(bobines[*k].a, bobines[*k].b),
+                    Element::Broche { a, plus, moins, .. } => {
+                        tout.unir(*a, *plus);
+                        tout.unir(*a, *moins);
+                    }
+                    Element::Puce { plus, moins, .. } => tout.unir(*plus, *moins),
                     _ => {}
                 }
             }
@@ -1051,6 +1066,8 @@ impl Machine {
                 let hauteurs: Vec<f64> = l.iter().map(|p| p[1] as f64 + 0.5).collect();
                 let fouet = Fouet::de(&hauteurs, sol, chemin as f64 + 1.0, rayon);
                 prend.push(Element::Antenne { a: noeud, milieu: n + 1 + antennes.len(), terre, k: antennes.len() });
+                // Rien n'isole tout a fait : un milliard d'ohms, sans quoi ce qui ne touche pas la terre mettrait des heures a s'y faire.
+                prend.push(Element::Ohm { a: noeud, b: terre, g: 1e-9, fils: [None; 2] });
                 antennes.push(Antenne { r: fouet.rayonne(fouet.resonance()), fouet, courant: 0.0 });
             }
             if !prend.is_empty() {
@@ -1075,6 +1092,11 @@ impl Machine {
                     circuit.unir(bobine[0], bobine[1]);
                 }
                 Element::Bobine(k) => circuit.unir(bobines[*k].a, bobines[*k].b),
+                Element::Puce { plus, moins, .. } => circuit.unir(*plus, *moins),
+                Element::Broche { a, plus, moins, .. } => {
+                    circuit.unir(*a, *plus);
+                    circuit.unir(*a, *moins);
+                }
                 Element::Frotte { table, .. } => table.iter().flatten().for_each(|(a, b)| circuit.unir(*a, *b)),
             }
         }
@@ -1094,7 +1116,7 @@ impl Machine {
                 }
                 Element::Bain { a, .. } | Element::Jonction { a, .. } | Element::Garde { a, .. } | Element::Ohm { a, .. } | Element::Trempe { a, .. } | Element::Canal { a, .. } | Element::Source { plus: a, .. } => *a,
                 Element::Bobine(k) => bobines[*k].a,
-                Element::Antenne { a, .. } => *a,
+                Element::Antenne { a, .. } | Element::Broche { a, .. } | Element::Puce { plus: a, .. } => *a,
                 Element::Frotte { table, .. } => table.iter().flatten().next().unwrap().0,
             };
             // Un frottement sert plusieurs circuits : il les reunit.
@@ -1190,6 +1212,9 @@ impl Machine {
             }
         }
         let tension: Vec<f64> = tension.into_iter().map(|(v, n): (f64, f64)| v / n.max(1.0)).collect();
+        let vieille = self.topo.as_mut().or(self.vieux.as_mut()).and_then(|v| v.logique.take());
+        let pieces_ = &self.pieces;
+        let logique = trace.map(|x| x.demarrer(vieille, &tension, |p, k| pieces_.get(&p)?.reprise.puces.get(k).cloned()));
         self.vieux = None;
         for p in self.pieces.values_mut() {
             p.pleine = true;
@@ -1198,7 +1223,7 @@ impl Machine {
         }
         self.fluides = fluides;
         self.rotors = rotors;
-        self.topo = Some(Topologie { tension, noeud, coeurs: coeurs.iter().map(|(p, c)| (*p, c[0])).collect(), ilots: ilots.into_values().collect(), rotor_de, bobines, mutuelles, couplages, chaleurs, cuves, canaux, antennes, bains, dehors: dehors_, enferme, enveloppe, roulements, ordre });
+        self.topo = Some(Topologie { logique, tension, noeud, coeurs: coeurs.iter().map(|(p, c)| (*p, c[0])).collect(), ilots: ilots.into_values().collect(), rotor_de, bobines, mutuelles, couplages, chaleurs, cuves, canaux, antennes, bains, dehors: dehors_, enferme, enveloppe, roulements, ordre });
     }
 
     /// Les pas que l'electronique peut faire a chaque appel.
@@ -1220,6 +1245,9 @@ impl Machine {
         let mut pieces: Vec<Posee> = std::mem::take(&mut self.pieces).into_values().collect();
         let milieux: Vec<Milieu> = t.ordre.iter().map(|p| dehors.milieu(*p)).collect();
         self.fluides.dehors(dehors);
+        if let Some(l) = &mut t.logique {
+            self.calme &= l.recolter(&mut t.tension);
+        }
         for (k, r) in self.rotors.iter_mut().enumerate() {
             r.souffle = souffle(r, k, &t, &pieces, &milieux, None);
         }
@@ -1273,6 +1301,9 @@ impl Machine {
             }
             elan(&mut self.rotors, &t, &pieces, pas, &mut self.evenements);
             passe += pas;
+        }
+        if let Some(l) = &mut t.logique {
+            self.calme &= l.partir(dt, &t.tension, &mut pieces, &t.ordre, &mut self.evenements, self.a_part);
         }
         self.pieces = t.ordre.iter().copied().zip(pieces).collect();
         self.topo = Some(t);
@@ -1331,8 +1362,9 @@ impl Machine {
         true
     }
     /// Ce qu'il faut garder de chaque piece, dans leur ordre, pour que ses creux et ses coulisseaux se retrouvent.
-    pub fn reprises(&self) -> Vec<Reprise> {
-        let mut l: Vec<Reprise> = self.pieces.keys().map(|p| Reprise { tensions: self.tensions(*p).iter().map(|x| *x as f32).collect(), contenus: self.fluides.contenus(*p), glisses: Vec::new(), depots: self.pieces[p].depots.iter().map(|(k, c)| (*k as u16, c.clone())).collect() }).collect();
+    pub fn reprises(&mut self) -> Vec<Reprise> {
+        let mut puces = self.topo.as_mut().or(self.vieux.as_mut()).and_then(|t| t.logique.as_mut()).map_or(Vec::new(), |l| l.gardes());
+        let mut l: Vec<Reprise> = self.pieces.keys().map(|p| Reprise { puces: puces.iter_mut().filter(|x| x.0 == *p).map(|x| std::mem::take(&mut x.1)).collect(), tensions: self.tensions(*p).iter().map(|x| *x as f32).collect(), contenus: self.fluides.contenus(*p), glisses: Vec::new(), depots: self.pieces[p].depots.iter().map(|(k, c)| (*k as u16, c.clone())).collect() }).collect();
         for c in &self.fluides.coulisseaux {
             for (k, m) in &c.membres {
                 if let Some(r) = l.get_mut(*k) {
@@ -1638,6 +1670,8 @@ fn liens(i: &Ilot, bobines: &[Bob], mutuelles: &BTreeMap<(usize, usize), f64>, c
             Element::Bain { a, b, .. } | Element::Jonction { a, b, .. } | Element::Garde { a, b, .. } | Element::Ohm { a, b, .. } | Element::Trempe { a, b, .. } | Element::Canal { a, b, .. } | Element::Source { plus: a, moins: b, .. } => l.push((place(a), place(b))),
             Element::Bobine(k) => l.extend([bobines[*k].a, bobines[*k].b].map(|x| (place_b(k).unwrap(), place(&x)))),
             Element::Antenne { .. } => {}
+            Element::Puce { plus, moins, .. } => l.push((place(plus), place(moins))),
+            Element::Broche { a, plus, moins, .. } => l.extend([(place(a), place(plus)), (place(a), place(moins)), (place(plus), place(moins))]),
             Element::Frotte { table, .. } => l.extend(table.iter().flatten().map(|(a, b)| (place(a), place(b)))),
         }
     }
@@ -1740,6 +1774,17 @@ fn droites(t: &Topologie, n: usize, pieces: &[Posee], blocs: &BTreeMap<P3, Bloc>
                         l.b[y] -= g * v;
                     }
                 }
+            }
+            Element::Puce { k, plus, moins } => {
+                if plus != moins {
+                    ohm(&mut l, place(*plus), place(*moins), t.logique.as_ref().map_or(0.0, |x| x.puces[*k].g));
+                }
+            }
+            // Une sortie qui bat : sa moyenne, prise sur le plus et sur le moins dans la meme proportion, derriere sa resistance.
+            Element::Broche { k, a, plus, moins } => {
+                let (g, part) = t.logique.as_ref().map_or((0.0, 0.0), |x| (x.sorties[*k].g, x.sorties[*k].part));
+                let w = [(place(*a), 1.0), (place(*plus), -part), (place(*moins), part - 1.0)];
+                l.a.extend(w.iter().flat_map(|(i, x)| w.iter().map(move |(j, y)| (*i, *j, g * x * y))));
             }
             Element::Relais { ou: p, contact, bobine } => {
                 for (c, g) in [(contact, branche(&blocs[p])), (bobine, 1.0 / BOBINE_RELAIS)] {
@@ -2247,6 +2292,19 @@ fn repartir(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
                     // Elle se vide de ce qu'elle donne ; un courant qui entre par le plus la recharge.
                     bl.energie = (bl.energie - tension * i * dt).max(0.0);
                     (bl.tension, bl.courant, bl.puissance) = (u, i, u * i);
+                }
+            }
+            Element::Puce { k, plus, moins } => {
+                if let Some(x) = t.logique.as_ref().map(|x| &x.puces[*k]) {
+                    let w = lu.carre(place(*plus), place(*moins)) * x.g;
+                    effets.push(((x.piece, x.morceau), w, (w * x.g).sqrt()));
+                }
+            }
+            Element::Broche { k, a, plus, moins } => {
+                if let Some((x, l)) = t.logique.as_ref().map(|x| (&x.sorties[*k], x)) {
+                    let q = &l.puces[x.puce()];
+                    let u = lu.entre(place(*a), place(*moins)) - x.part * lu.entre(place(*plus), place(*moins));
+                    effets.push(((q.piece, q.morceau), u * u * x.g, u.abs() * x.g));
                 }
             }
             Element::Relais { ou: p, bobine, .. } => {

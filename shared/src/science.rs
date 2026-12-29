@@ -8,7 +8,7 @@ use crate::signal::{self as sg, add, facing4, facing6, Get, DIRS4, DIRS6, P3};
 pub use ::science::analyse::Analyse;
 pub use ::science::machine::{Bloc, Evenement, Machine, Milieu, Posee, Reprise, Role};
 pub use ::science::plan::Plan;
-pub use ::science::{analyse, chimie, eau, electronique, exemples, flotte, fluides, geometrie, machine, matieres, plan, substances, unites};
+pub use ::science::{analyse, chimie, eau, electronique, exemples, flotte, fluides, geometrie, informatique, machine, matieres, plan, substances, unites};
 
 /// Une piece libre : un bloc d'un metre dont chaque case de 6,25 cm a sa matiere. Sa parure est la cle de son plan et son
 /// orientation (cinq bits) ; sa meta, la lumiere qu'elle donne (quatre bits), et `FINE` si l'on passe au travers.
@@ -279,7 +279,15 @@ pub fn grandeur(x: f64, unite: &str) -> String {
 pub fn mesures(a: &Analyse) -> Vec<String> {
     use electronique::composants::Trait::*;
     let dit = crate::usa::dits::dit;
-    a.composants.traits(a).into_iter().map(|t| match t {
+    let puces = a.puces.iter().map(|p| {
+        let b = &p.dessin.bilan;
+        if let Some(v) = &p.vitre {
+            let cm = |n: u8| format!("{:.0}", n as f64 * 6.25);
+            return dit("Panneau « {} » : {} transistors, {} cm sur {}", &[&p.dessin.puce.nom, &b.transistors.to_string(), &cm(v.large), &cm(v.hautes)]);
+        }
+        dit("Puce « {} » : {} transistors sur {} mm²", &[&p.dessin.puce.nom, &b.transistors.to_string(), &if b.aire < 1e-6 { format!("{:.2}", b.aire * 1e6) } else { format!("{:.1}", b.aire * 1e6) }.replace('.', ",")])
+    });
+    puces.chain(a.composants.traits(a).into_iter().map(|t| match t {
         Condensateur { farads, volts } => dit("Condensateur : {}, tient {}", &[&grandeur(farads, "F"), &grandeur(volts, "V")]),
         Bobinage { henrys, tours } => dit("Bobinage : {}, {} tours", &[&grandeur(henrys, "H"), &format!("{tours:.0}")]),
         Redresseur { seuil, claque } => dit("Redresseur : passe à {}, cède à {}", &[&grandeur(seuil, "V"), &grandeur(claque, "V")]),
@@ -289,7 +297,7 @@ pub fn mesures(a: &Analyse) -> Vec<String> {
         Eclateur { volts } => dit("Étincelle à {}", &[&grandeur(volts, "V")]),
         Membrane { db } => dit("Membrane : {} dB à un mètre pour 10 mA", &[&format!("{db:.0}")]),
         Grains => dit("Grains de charbon : la voix change leur résistance", &[]),
-    }).collect()
+    })).collect()
 }
 
 /// Les plans tout faits, avec leur cle.

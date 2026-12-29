@@ -1,0 +1,15 @@
+puce Mémoire durable 8K
+// 8192 mots qui restent sans courant, à partir de l'adresse 0x4000. Écrire prend cinq millisecondes : tant que ce n'est pas
+// fait, le bit de tête se lit à l'envers.
+plus @ 1, 2
+moins @ 3, 4
+entrée h @ 5
+entrée ecrit @ 7
+entrée adr[16] @ 8
+bus don[16] @ 24
+entrée vise @ 40
+
+durable m[8192] de 16 à h
+fil ici = vise & adr[15..13] == 2
+m[adr] <- don si ici & ecrit
+don = m[adr] si ici & ~ecrit

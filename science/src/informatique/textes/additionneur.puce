@@ -1,0 +1,9 @@
+puce Additionneur
+// Deux nombres de quatre bits ; leur somme en a cinq.
+plus @ 1
+moins @ 2
+entrée a[4] @ 3
+entrée b[4] @ 7
+sortie s[5] @ 11
+
+s = {0b0, a} + {0b0, b}

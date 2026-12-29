@@ -1,0 +1,11 @@
+puce Guirlande
+// Elle montre un à un les mots de son programme, quatre lampes à la fois.
+plus @ 1
+moins @ 2
+sortie lampes[4] @ 3 10 ohms
+
+oscillateur h 4 Hz
+rom suite[16] de 4 = programme
+registre pas[4] à h
+pas <- pas + 1
+lampes = suite[pas]

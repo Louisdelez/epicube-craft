@@ -1,5 +1,6 @@
 //! Le plan d'une piece : seize cases de cote, chacune d'une vraie matiere (ou d'air). Un bloc fait un metre, une case
 //! 6,25 cm. Une case peut aussi ne tenir qu'un fil, une tole, un bobinage ou un aimant oriente.
+use crate::informatique::paquet;
 use crate::matieres::{matiere, Matiere, MATIERES};
 
 pub const N: usize = 16;
@@ -11,6 +12,12 @@ pub const CORPS_MAX: usize = 32;
 pub const NOM_MAX: usize = 40;
 /// La part de cuivre dans un bobinage serre (le reste : le vernis et les jours).
 pub const REMPLI: f64 = 0.6;
+/// L'epaisseur d'une plaquette de silicium, et d'une carte (m).
+pub const PLAQUETTE: f64 = 5e-4;
+pub const CARTE: f64 = 1.6e-3;
+/// Le plus long circuit, et le plus long programme (octets).
+pub const CIRCUIT_MAX: usize = 24_000;
+pub const PROGRAMME_MAX: usize = 48_000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Forme {
@@ -30,9 +37,15 @@ pub enum Forme {
     Perce,
     /// Une couche deposee a chaud ou sous vide : comme une feuille, mais sa mesure est en nanometres.
     Film,
+    /// Une plaquette de silicium, ou une plaque de verre, ou l'on a grave le circuit du plan. Sa mesure : la largeur du trait, en
+    /// nanometres.
+    Grave,
+    /// Une carte : une plaque isolante, et dessus des pistes de cuivre trop fines pour etre dessinees. Elle mene a la puce qui la
+    /// touche tous les conducteurs qu'elle touche. Sa mesure : l'epaisseur du cuivre.
+    Imprime,
 }
 
-pub const FORMES: [(Forme, &str); 8] = [(Forme::Massif, "Massif"), (Forme::Fil, "Fil"), (Forme::Feuille, "Feuille"), (Forme::Bobine, "Bobine"), (Forme::Aimant, "Aimant"), (Forme::Coulisse, "Glisse"), (Forme::Perce, "Percé"), (Forme::Film, "Film")];
+pub const FORMES: [(Forme, &str); 10] = [(Forme::Massif, "Massif"), (Forme::Fil, "Fil"), (Forme::Feuille, "Feuille"), (Forme::Bobine, "Bobine"), (Forme::Aimant, "Aimant"), (Forme::Coulisse, "Glisse"), (Forme::Perce, "Percé"), (Forme::Film, "Film"), (Forme::Grave, "Gravé"), (Forme::Imprime, "Imprimé")];
 
 /// De quoi est faite une case : sa matiere, sa forme, l'epaisseur ou le diametre en micrometres, et son sens.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -52,15 +65,24 @@ impl Corps {
     }
     /// Son epaisseur ou son diametre (m).
     pub fn d(&self) -> f64 {
-        (self.mesure.max(1) as f64 * if self.forme == Forme::Film { 1e-9 } else { 1e-6 }).min(H)
+        match self.forme {
+            Forme::Grave => PLAQUETTE,
+            Forme::Imprime => CARTE,
+            Forme::Film => self.mesure.max(1) as f64 * 1e-9,
+            _ => (self.mesure.max(1) as f64 * 1e-6).min(H),
+        }
     }
     /// Une couche mince, qui touche des deux cotes ce qui la borde.
     pub fn mince(&self) -> bool {
         matches!(self.forme, Forme::Feuille | Forme::Film)
     }
+    /// Plus mince que sa case dans un seul sens.
+    pub fn plate(&self) -> bool {
+        self.mince() || matches!(self.forme, Forme::Grave | Forme::Imprime)
+    }
     /// L'aire qu'elle offre de face (m2) : une couche mince s'y montre en entier, un fil seulement son bout.
     pub fn de_face(&self) -> f64 {
-        H * H * if self.mince() { 1.0 } else { self.section() }
+        H * H * if self.plate() { 1.0 } else { self.section() }
     }
     /// La part de la case que la matiere traverse, vue d'une face.
     pub fn section(&self) -> f64 {
@@ -68,7 +90,7 @@ impl Corps {
             Forme::Massif | Forme::Aimant | Forme::Coulisse => 1.0,
             Forme::Perce => 1.0 - (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(0.8),
             Forme::Fil => (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(1.0),
-            Forme::Feuille | Forme::Film => (self.d() / H).min(1.0),
+            Forme::Feuille | Forme::Film | Forme::Grave | Forme::Imprime => (self.d() / H).min(1.0),
             Forme::Bobine => REMPLI,
         }
     }
@@ -80,7 +102,7 @@ impl Corps {
     pub fn aire(&self, faces: usize) -> f64 {
         match self.forme {
             Forme::Fil => std::f64::consts::PI * self.d() * H * if faces == 0 { 0.0 } else { 1.0 },
-            Forme::Feuille | Forme::Film => 2.0 * H * H * if faces == 0 { 0.0 } else { 1.0 },
+            Forme::Feuille | Forme::Film | Forme::Grave | Forme::Imprime => 2.0 * H * H * if faces == 0 { 0.0 } else { 1.0 },
             _ => faces as f64 * H * H,
         }
     }
@@ -103,6 +125,14 @@ pub enum Liaison {
 
 pub const LIAISONS: [(Liaison, &str); 3] = [(Liaison::Soudee, "Fixe"), (Liaison::Pivot, "Pivot"), (Liaison::Libre, "Libre")];
 
+/// Ce qui se grave dans les plaquettes d'un plan : le texte de son circuit (`informatique::masque`), et celui du programme que retiennent
+/// ses memoires mortes.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Gravure {
+    pub circuit: String,
+    pub programme: String,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Plan {
     pub nom: String,
@@ -110,11 +140,12 @@ pub struct Plan {
     /// 0 : l'air ; sinon le rang du corps, plus un.
     pub cases: Vec<u8>,
     pub liaisons: [Liaison; 6],
+    pub gravure: Option<Gravure>,
 }
 
 impl Default for Plan {
     fn default() -> Plan {
-        Plan { nom: String::new(), corps: Vec::new(), cases: vec![0; CASES], liaisons: [Liaison::Soudee; 6] }
+        Plan { nom: String::new(), corps: Vec::new(), cases: vec![0; CASES], liaisons: [Liaison::Soudee; 6], gravure: None }
     }
 }
 
@@ -204,7 +235,7 @@ impl Plan {
     }
 
     pub fn ecrire(&self) -> Vec<u8> {
-        let mut v = vec![1u8];
+        let mut v = vec![1 + self.gravure.is_some() as u8];
         let nom: String = self.nom.chars().take(NOM_MAX).collect();
         v.push(nom.len() as u8);
         v.extend(nom.as_bytes());
@@ -222,15 +253,25 @@ impl Plan {
             v.extend([n as u8, self.cases[i]]);
             i += n;
         }
+        if let Some(g) = &self.gravure {
+            for t in [&g.circuit, &g.programme] {
+                let s = paquet::serrer(t.as_bytes());
+                v.extend((t.len() as u16).to_le_bytes());
+                v.extend((s.len() as u16).to_le_bytes());
+                v.extend(s);
+            }
+        }
         v
     }
 
     /// Relit un plan ; None s'il est abime. Un plan vient aussi des joueurs : tout y est verifie.
     pub fn lire(o: &[u8]) -> Option<Plan> {
         let mut it = o.iter().copied();
-        if it.next()? != 1 {
-            return None;
-        }
+        let grave = match it.next()? {
+            1 => false,
+            2 => true,
+            _ => return None,
+        };
         let n = it.next()? as usize;
         let nom = String::from_utf8((0..n).map(|_| it.next()).collect::<Option<Vec<u8>>>()?).ok()?;
         if nom.chars().count() > NOM_MAX || nom.chars().any(|c| c.is_control()) {
@@ -263,7 +304,14 @@ impl Plan {
             }
             cases.resize(cases.len() + n, c);
         }
-        it.next().is_none().then_some(Plan { nom, corps, cases, liaisons })
+        let mut texte = |max: usize| -> Option<String> {
+            let [n, l] = [0; 2].map(|_: usize| it.next().zip(it.next()).map(|(a, b)| u16::from_le_bytes([a, b]) as usize));
+            let s: Vec<u8> = (0..l?).map(|_| it.next()).collect::<Option<_>>()?;
+            let t = String::from_utf8(paquet::deplier(&s, n.filter(|n| *n <= max)?)?).ok()?;
+            t.chars().all(|c| c == '\n' || !c.is_control()).then_some(t)
+        };
+        let gravure = if grave { Some(Gravure { circuit: texte(CIRCUIT_MAX)?, programme: texte(PROGRAMME_MAX)? }) } else { None };
+        it.next().is_none().then_some(Plan { nom, corps, cases, liaisons, gravure })
     }
 
     /// La cle du plan : deux plans pareils ont la meme. Jamais nulle.
@@ -294,7 +342,7 @@ mod tests {
             let o = p.ecrire();
             let q = Plan::lire(&o).expect("il se relit");
             assert_eq!((q.cle(), &q), (p.cle(), &p));
-            assert!(o.len() < 9_000, "{} : {} octets", p.nom, o.len());
+            assert!(o.len() < if p.gravure.is_some() { 24_000 } else { 9_000 }, "{} : {} octets", p.nom, o.len());
             assert!(Plan::lire(&o[..o.len() - 1]).is_none());
             let mut x = o.clone();
             x.push(0);

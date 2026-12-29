@@ -3093,6 +3093,7 @@ impl Server {
                 | ClientMsg::SignText { .. }
                 | ClientMsg::Hinagata { .. }
                 | ClientMsg::Atelier { .. }
+                | ClientMsg::Touches { .. }
                 | ClientMsg::Kumiki { .. }
                 | ClientMsg::Kensa { .. }
                 | ClientMsg::Shiken { .. }
@@ -3286,6 +3287,7 @@ impl Server {
             ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
             ClientMsg::Atelier { pos, plan, n } => self.atelier_msg(id, pos, &plan, n),
             ClientMsg::Mesure { pos } => self.mesurer(id, pos),
+            ClientMsg::Touches { pos, bits, fini } => self.toucher_clavier(id, pos, bits, fini),
             ClientMsg::Hinagata { pos, mode, data, action } => self.hinagata_msg(id, pos, mode, &data, action),
             ClientMsg::Kumiki { pos, data, generate } => self.kumiki_msg(id, pos, &data, generate),
             ClientMsg::Kensa { pos, mode, message } => self.kensa_msg(id, pos, mode, &message),

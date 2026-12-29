@@ -7,6 +7,8 @@ use crate::matieres::{matiere, Matiere, Nature};
 use crate::plan::{milieu, place, rang, voisine, Forme, CASES, H, N};
 use std::collections::BTreeMap;
 
+/// Ce qui passe sur la peau d'un isolant, dans l'air de tous les jours (S) : dix milliards d'ohms.
+const SURFACE: f64 = 1e-10;
 /// Une charge que garde la piece entre deux de ses prises.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Garde {
@@ -201,8 +203,8 @@ fn condensateurs(a: &Analyse, c: &mut Composants) {
             let f = 2 * axe;
             let (mut j, mut epais, mut fuite, mut claque, mut vu, mut lame) = (voisine(i, f), 0.0, 0.0, 0.0, None, None);
             while let Some(k) = j {
-                // Un bain ou un bobinage arrete le champ, et ne se compte pas.
-                if en(a, k).is_some_and(|m| a.morceaux[m].conduit()) {
+                // Un bain ou un bobinage arrete le champ, et ne se compte pas ; une plaquette gravee ne passe que par ses broches.
+                if en(a, k).is_some_and(|m| a.morceaux[m].conduit() || a.morceaux[m].corps.forme == Forme::Grave) {
                     break;
                 }
                 let x: &Matiere = a.plan.corps_de(k).map_or(matiere(0), |c| c.m());
@@ -246,7 +248,7 @@ fn condensateurs(a: &Analyse, c: &mut Composants) {
     }
     for ((m, n), (farads, fuite, claque, isolant)) in l {
         if let (Some(x), Some(y)) = (a.prise(m, None), a.prise(n, None)) {
-            c.gardes.push(Garde { a: x, b: y, farads, fuite, claque, isolant });
+            c.gardes.push(Garde { a: x, b: y, farads, fuite: fuite + SURFACE, claque, isolant });
         }
     }
     for ((m, n, q), (d, aire)) in lames {

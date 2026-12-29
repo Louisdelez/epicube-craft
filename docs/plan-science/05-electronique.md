@@ -93,4 +93,4 @@ régime, coûte une dizaine de millisecondes par battement de cent.
 ## Ce qui manque encore
 
 Le silicium de vraie pureté et les circuits intégrés ; la modulation de fréquence ; les antennes dirigées, le radar ; la
-télévision ; l'accord par un condensateur variable. Un processeur construit de ces portes est l'étape S6.
+télévision ; l'accord par un condensateur variable. Le processeur est à l'étape S6 ([fiche 06](06-informatique.md)).

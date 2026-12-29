@@ -1,0 +1,14 @@
+puce Écran 256 x 192
+// Seize mots par ligne, seize points par mot, le premier point dans le bit de tête, à partir de l'adresse 0x8000.
+plus @ 1, 2
+moins @ 3, 4
+entrée h @ 5
+entrée ecrit @ 7
+entrée adr[16] @ 8
+bus don[16] @ 24
+entrée vise @ 40
+
+écran e[3072] de 16 par 16 à h
+fil ici = vise & adr[15..12] == 8
+e[adr[11..0]] <- don si ici & ecrit
+don = e[adr[11..0]] si ici & ~ecrit

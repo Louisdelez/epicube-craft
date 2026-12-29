@@ -1,0 +1,12 @@
+puce Compteur
+// Il compte les coups que reçoit la broche 3, et s'en souvient tant qu'il a du courant.
+plus @ 1
+moins @ 2
+entrée coup @ 3
+sortie n[4] @ 4
+
+oscillateur h 1 kHz
+registre avant, c[4] à h
+avant <- coup
+c <- c + 1 si coup & ~avant
+n = c

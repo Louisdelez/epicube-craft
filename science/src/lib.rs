@@ -9,6 +9,7 @@
 //! - `substances` : les vraies substances, leur formule et leur thermochimie ;
 //! - `chimie` : les reactions qui s'en deduisent, et les tas qui chauffent, fondent et reagissent ;
 //! - `electronique` : jonctions, transistors, lampes, condensateurs, et les ondes ;
+//! - `informatique` : des puces gravees, leurs portes, leurs memoires et leurs programmes ;
 //! - `fluides` : ce qui remplit les creux des pieces et y coule, et ce que sa pression pousse ;
 //! - `exemples` : des plans tout faits, que rien ne distingue de ceux d'un joueur.
 pub mod analyse;
@@ -19,6 +20,7 @@ pub mod exemples;
 pub mod flotte;
 pub mod fluides;
 pub mod geometrie;
+pub mod informatique;
 pub mod machine;
 pub mod matieres;
 pub mod plan;

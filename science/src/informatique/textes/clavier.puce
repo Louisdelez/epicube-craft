@@ -1,0 +1,16 @@
+puce Clavier
+// Soixante-quatre touches, seize par mot, aux adresses 0xFF00 à 0xFF03 : un bit à un, c'est une touche enfoncée.
+plus @ 1, 2
+moins @ 3, 4
+entrée ecrit @ 7
+entrée adr[16] @ 8
+sortie don[16] @ 24
+entrée vise @ 40
+
+touches k[64] par 16 "1 2 3 4 5 6 7 8 9 0 - = ( ) Eff Esc A Z E R T Y U I O P + * / < > Ent Q S D F G H J K L M : ; , . ' ? W X C V B N \" % ! & ^ _ Esp Haut Gch Drt"
+don = selon adr[1..0] {
+  0 : k[15..0]
+  1 : k[31..16]
+  2 : k[47..32]
+  3 : k[63..48]
+} si vise & ~ecrit & adr[15..2] == 0x3FC0[13..0]

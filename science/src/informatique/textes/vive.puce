@@ -1,0 +1,15 @@
+puce Mémoire vive 8K
+// 8192 mots de seize bits, à partir de l'adresse 0x2000. Tout s'oublie sans courant. Les 128 derniers se voient aussi tout en
+// haut, à partir de 0xFF80 : une instruction courte y arrive.
+plus @ 1, 2
+moins @ 3, 4
+entrée h @ 5
+entrée ecrit @ 7
+entrée adr[16] @ 8
+bus don[16] @ 24
+entrée vise @ 40
+
+mémoire m[8192] de 16 à h
+fil ici = vise & (adr[15..13] == 1 | tous(adr[15..7]))
+m[adr] <- don si ici & ecrit
+don = m[adr] si ici & ~ecrit

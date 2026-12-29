@@ -1,0 +1,10 @@
+puce Horloge
+// Elle bat la mesure de tout le bus, et tient la remise à zéro tant que le courant arrive.
+plus @ 1, 2
+moins @ 3, 4
+sortie h @ 5, raz @ 6
+
+oscillateur bat 500 kHz
+éveil r
+h = bat
+raz = r

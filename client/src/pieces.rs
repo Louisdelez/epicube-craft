@@ -184,18 +184,46 @@ fn carres(plan: &Plan, a: Option<&Analyse>) -> Vec<Carre> {
             }
         }
     }
-    // Les fils : une tige fine, un bras vers ce qu'elle touche.
+    // Les fils : une tige fine, un bras vers ce qu'elle touche ; ce qui va tout droit n'est qu'une seule tige.
     for i in 0..CASES {
         let Some(x) = plan.corps_de(i).filter(|x| x.forme == Forme::Fil) else { continue };
         let r = (x.mesure as f32 * 1e-6 * 0.5).clamp(0.007, 0.03);
         let m = (Vec3::from(place(i).map(|k| k as f32)) + 0.5) / 16.0;
-        let bras: Vec<usize> = (0..6).filter(|f| voisine(i, *f).map_or(true, |q| plan.cases[q] != 0)).collect();
+        let pareil = |q: Option<usize>| q.filter(|q| plan.cases[*q] == plan.cases[i] && morceau(*q) == morceau(i));
+        let touche = |i: usize, f: usize| voisine(i, f).map_or(true, |q| plan.cases[q] != 0);
+        let mut droit = false;
+        for a in 0..3 {
+            let (av, ar) = (2 * a, 2 * a + 1);
+            if pareil(voisine(i, av)).is_none() && pareil(voisine(i, ar)).is_none() {
+                continue;
+            }
+            droit = true;
+            // La tige part de son premier bout, et va jusqu'ou elle change ; elle rejoint ce qui la touche a chacun.
+            if pareil(voisine(i, ar)).is_some() {
+                continue;
+            }
+            let mut fin = i;
+            while let Some(q) = pareil(voisine(fin, av)) {
+                fin = q;
+            }
+            let bout = |j: usize, f: usize| if touche(j, f) { 1.0 / 32.0 } else { r };
+            let d = [Vec3::X, Vec3::Y, Vec3::Z][a];
+            let n = (Vec3::from(place(fin).map(|k| k as f32)) + 0.5) / 16.0;
+            let cote = (Vec3::ONE - d) * r;
+            let (mn, mx) = (m - cote - d * bout(i, ar), n + cote + d * bout(fin, av));
+            for f in 0..6 {
+                out.push(carre(f, mn, mx, x, morceau(i), FACES[f].0));
+            }
+        }
+        let bras: Vec<usize> = (0..6).filter(|f| touche(i, *f) && !(droit && (pareil(voisine(i, *f)).is_some() || pareil(voisine(i, *f ^ 1)).is_some()))).collect();
         let mut boite = |mn: Vec3, mx: Vec3, sauf: Option<usize>| {
             for f in (0..6).filter(|f| Some(*f) != sauf) {
                 out.push(carre(f, mn, mx, x, morceau(i), FACES[f].0));
             }
         };
-        boite(m - r, m + r, None);
+        if !droit {
+            boite(m - r, m + r, None);
+        }
         for f in bras {
             let d = Vec3::from(FACES[f].0.map(|v| v as f32));
             let (a, b) = (m + d * r, m + d / 32.0);
@@ -241,6 +269,8 @@ fn carre(f: usize, mn: Vec3, mx: Vec3, x: &Corps, morceau: u16, _n: [i32; 3]) ->
         // Le nord d'un aimant est rouge, son sud bleu.
         Forme::Aimant if x.axe as usize == f => (shared::apport::T_SCIENCE + shared::apport::S_POLE, [226, 66, 52]),
         Forme::Aimant if x.axe as usize ^ 1 == f => (shared::apport::T_SCIENCE + shared::apport::S_POLE, [58, 104, 214]),
+        Forme::Grave => (shared::apport::T_SCIENCE + if x.m().transparente { shared::apport::S_VITRE } else { shared::apport::S_PUCE }, [255; 3]),
+        Forme::Imprime => (shared::apport::T_SCIENCE + shared::apport::S_CARTE, [255; 3]),
         _ => (shared::apport::T_SCIENCE + x.matiere as Tile, [255; 3]),
     };
     Carre { p, face: f, tuile, uv, couleur, morceau, verre: x.m().transparente && x.forme == Forme::Massif, eau: eau(x), verre_couleur: rgb }
@@ -534,10 +564,17 @@ pub fn dessin(plan: &Plan) -> Vec<u32> {
                         Forme::Bobine if (c.x + c.y + c.z) as i32 % 2 == 0 => q.m().couleur.map(|v| (v as f32 * 0.72) as u8),
                         _ => q.m().couleur,
                     };
+                    let base = match q.forme {
+                        Forme::Grave if q.m().transparente => [30, 32, 40],
+                        Forme::Grave => [58, 62, 84],
+                        Forme::Imprime if (c.x + 2.0 * c.y + c.z) as i32 % 5 < 2 => [206, 132, 72],
+                        _ => base,
+                    };
                     let rgb = base.map(|v| v as f32 * s);
-                    if q.m().transparente && verre.is_none() {
+                    let clair = q.m().transparente && q.forme != Forme::Grave;
+                    if clair && verre.is_none() {
                         verre = Some(rgb);
-                    } else if !q.m().transparente {
+                    } else if !clair {
                         let c = verre.map_or(rgb, |g| [0, 1, 2].map(|k| rgb[k] * 0.72 + g[k] * 0.28));
                         img[y * 32 + x] = hexa(c);
                         break;

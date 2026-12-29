@@ -1,0 +1,9 @@
+puce Quatre portes NON-ET
+// Avec cette seule porte, on peut faire toutes les autres.
+plus @ 1
+moins @ 2
+entrée a[4] @ 3
+entrée b[4] @ 7
+sortie s[4] @ 11
+
+s = ~(a & b)

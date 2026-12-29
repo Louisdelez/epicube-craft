@@ -5,8 +5,10 @@ use crate::plan::*;
 
 mod electronique;
 mod fours;
+mod informatique;
 pub use electronique::*;
 pub use fours::*;
+pub use informatique::*;
 
 fn m(mot: &str) -> u8 {
     mat(mot).unwrap_or_else(|| panic!("matiere inconnue : {mot}"))
@@ -400,6 +402,8 @@ pub fn tous() -> Vec<Plan> {
     ];
     l.extend(fours());
     l.extend(electronique());
+    l.push(puce_a_clignoter());
+    l.extend(ordinateur());
     l
 }
 

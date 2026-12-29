@@ -1,0 +1,10 @@
+puce Mémoire morte 8K
+// 8192 mots gravés pour toujours, à partir de l'adresse 0 : c'est là que le processeur commence.
+plus @ 1, 2
+moins @ 3, 4
+entrée adr[16] @ 8
+sortie don[16] @ 24
+entrée vise @ 40
+
+rom m[8192] de 16 = programme
+don = m[adr] si vise & adr[15..13] == 0

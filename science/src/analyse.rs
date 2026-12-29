@@ -7,6 +7,7 @@
 //! - les aimants : des dipoles ; la prise au vent : des bouts de surface et leur normale.
 use crate::electronique::composants::{self, Composants};
 use crate::geometrie::*;
+use crate::informatique::montage::{self, Puce};
 use crate::matieres::{polarisation, Matiere, Nature, MATIERES};
 use crate::plan::*;
 use crate::unites::MU0;
@@ -39,7 +40,8 @@ pub struct Morceau {
 
 impl Morceau {
     pub fn conduit(&self) -> bool {
-        self.corps.m().conduit()
+        // Une plaquette gravee est couverte de son isolant : on ne la touche que par ses broches.
+        self.corps.m().conduit() && self.corps.forme != Forme::Grave
     }
     pub fn bobine(&self) -> bool {
         self.corps.forme == Forme::Bobine
@@ -180,6 +182,7 @@ pub struct Analyse {
     pub transparente: bool,
     /// Ce qu'elle a d'electronique : ce qui garde des charges, les transistors, les lampes.
     pub composants: Composants,
+    pub puces: Vec<Puce>,
     /// Ce que l'atelier fait remarquer.
     pub avis: Vec<String>,
 }
@@ -314,6 +317,7 @@ impl Analyse {
             }
         }
         tient(&morceaux, &touches)?;
+        let puces = montage::lire(&plan, &morceaux, &touches)?;
         let coulisses = coulisses(&morceaux, &touches);
 
         // Les prises, et la resistance entre elles.
@@ -411,10 +415,15 @@ impl Analyse {
         let surfaces = surfaces(&plan, &cases, &libre);
         let mut a = Analyse {
             composants: Composants::default(),
+            puces: Vec::new(),
             cle: plan.cle(), cases, prises, contacts, chaleurs: chaleurs.into_iter().map(|((a, b), g)| (a, b, g)).collect(), bobines, dipoles, surfaces, coulisses, eau, pompe: (0..CASES).filter(|i| pompe(*i)).map(|i| i as u16).collect(), masse,
             centre: fois(centre, 1.0 / masse.max(1e-12)), inertie, rayon, traction, transparente, avis, morceaux, plan,
         };
         a.composants = composants::lire(&a);
+        a.puces = puces.into_iter().map(|(morceau, dessin, broches, rendement)| {
+            let vitre = Some(&dessin.puce).filter(|p| p.ecran().is_some() || !p.touches.is_empty()).and_then(|_| montage::vitre(&a, morceau));
+            Puce { morceau, broches: broches.iter().map(|m| a.morceaux[*m].prises[0]).collect(), dessin, rendement, vitre }
+        }).collect();
         Ok(a)
     }
 
@@ -461,7 +470,7 @@ pub fn jonction(a: usize, ma: &Matiere, b: usize, mb: &Matiere, aire: f64) -> Op
 /// L'axe qui traverse une couche mince et plate : celui ou elle n'a jamais deux cases de suite, et ou elle touche le plus de choses.
 fn normale_de(n: usize, morceaux: &[Morceau], cases: &[u16]) -> Option<u8> {
     let m = &morceaux[n];
-    if !m.corps.mince() {
+    if !m.corps.plate() {
         return None;
     }
     let en = |c: &u16, f: usize| voisine(*c as usize, f).map_or(0, |j| cases[j] as usize);

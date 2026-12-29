@@ -1,0 +1,88 @@
+puce Processeur 16 bits
+// Huit registres de seize bits, soixante-quatre mille mots de mémoire. Une instruction prend deux battements ; trois si
+// elle touche la mémoire.
+//
+//   0  op   rd, ra, rb     4  charge  rd, n9      8 9    saute n13
+//   1  ajoute rd, ra, n6   5  haut    rd, n8      10 11  appelle n13   (r7 retient le retour)
+//   2  lis  rd, [ra + n6]  6  si_nul  rd, saut    12     saute ra ; appelle ra
+//   3  mets rd, [ra + n6]  7  si_non  rd, saut
+plus @ 1, 2
+moins @ 3, 4
+entrée h @ 5, raz @ 6
+sortie ecrit @ 7
+sortie adr[16] @ 8
+bus don[16] @ 24
+sortie vise @ 40
+
+registre etat[2], pc[16], ir[16], ad[16] à h
+mémoire r[8] de 16 à h
+
+fil cherche = etat == 0
+fil fait = etat == 1
+fil acces = etat == 2
+
+fil op[4] = ir[15..12]
+fil op_calcul = op == 0
+fil op_ajoute = op == 1
+fil op_lis = op == 2
+fil op_mets = op == 3
+fil op_nul = op == 6
+fil op_non = op == 7
+fil op_loin = op[3..2] == 0b10            // saute et appelle, avec leur adresse
+fil op_ra = op == 12
+
+fil rd[3] = ir[11..9]
+fil f[3] = ir[2..0]
+fil par_rd = op_mets | op_nul | op_non | op == 5
+fil a[16] = r[ir[8..6]]
+fil b[16] = r[par_rd ? rd : ir[5..3]]
+
+// Un seul additionneur, pour tout : pc + 1, a + b, a - b, l'adresse d'un mot, un petit saut.
+fil saut = op_nul | op_non
+fil retire = op_calcul & (f == 1 | f[2..1] == 0b11)
+fil n6[16] = signe(16, {op_ajoute & ir[5], ir[5..0]})
+fil x[16] = cherche | saut ? pc : a
+fil y[16] = cherche ? 0 : saut ? signe(16, ir[8..0]) : op_calcul ? (retire ? ~b : b) : n6
+fil s[17] = somme(x, y, cherche | retire)
+fil somme_[16] = s[15..0]
+fil sous = ~s[16]                          // a < b, sans signe
+fil sous_s = a[15] ^ b[15] ? a[15] : sous  // a < b, avec leur signe
+
+fil decale[16] = selon ir[4..3] {
+  0 : {0b0, a[15..1]}
+  1 : {a[15], a[15..1]}
+  2 : {0x0, a[15..4]}
+  3 : {a[7..0], a[15..8]}
+}
+fil calcul[16] = selon f {
+  2 : a & b
+  3 : a | b
+  4 : a ^ b
+  5 : decale
+  6 : {0b000000000000000, sous_s}
+  7 : {0b000000000000000, sous}
+  sinon : somme_
+}
+fil resultat[16] = selon op {
+  0 : calcul
+  1 : somme_
+  2 : don
+  4 : signe(16, ir[8..0])
+  5 : {ir[7..0], b[7..0]}
+  sinon : pc
+}
+
+r[op_loin ? 0b111 : rd] <- resultat si fait & (op_calcul | op_ajoute | op == 4 | op == 5 | op_loin & op[1] | op_ra & ir[0]) | acces & op_lis
+
+etat <- raz ? 0 : cherche ? 1 : fait & (op_lis | op_mets) ? 2 : 0
+ir <- don si cherche
+ad <- somme_ si fait
+pc <- somme_ si cherche | fait & (op_nul & b == 0 | op_non & b != 0)
+pc <- {pc[15..13], ir[12..0]} si fait & op_loin
+pc <- a si fait & op_ra
+pc <- 0 si raz
+
+adr = acces ? ad : pc
+ecrit = acces & op_mets & ~raz
+vise = ~fait
+don = b si acces & op_mets & ~raz

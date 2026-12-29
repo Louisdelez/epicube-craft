@@ -1,0 +1,770 @@
+plume
+// Le système de l'ordinateur : un écran de texte, un clavier, et un BASIC que l'on tape. Il tient dans la mémoire morte.
+
+const ECRAN = 0x8000        // 256 x 192 points, seize par mot
+const CLAVIER = 0xFF00      // quatre mots, une touche par bit
+const PORTE = 0xFF10        // seize sorties ; à côté, seize entrées
+const COMPTE = 0xFF12       // des millisecondes, qui descendent toutes seules
+const DURABLE = 0x4000      // la cartouche qui se souvient
+const LARGE = 32
+const HAUTE = 24
+const PLACE = 4600
+
+var colonne = 0, rangee = 0
+var p = 0                   // où l'on lit le programme
+var ici = 0                 // la ligne qui tourne ; zéro quand on tape en direct
+var rate = 0                // ce qui ne va pas
+var saute = 0, fini = 0     // ce que la dernière phrase a décidé
+var fin_prog = 0
+var boucles = 0, retours = 0
+var derniere = 0            // la dernière touche, pour TOUCHE
+var graine = 12345
+var trouve = 0              // la longueur du mot trouvé
+var sorties = 0
+
+var avant[4]
+var vars[26]
+var ligne[100]
+var vieille[100]
+var jetons[100]
+var pile_b[50]              // cinq mots par boucle
+var pile_r[32]              // deux par appel
+var tab[512]
+var prog[4600]
+
+table codes = "1234567890-=()", 8, 27, "AZERTYUIOP+*/<>", 10, "QSDFGHJKLM:;,.'?", "WXCVBN\"%!&^_ ", 1, 2, 3
+
+const M = 200
+const AFFICHE = 200
+const SI = 201
+const ALORS = 202
+const VA = 203
+const APPELLE = 204
+const RETOUR = 205
+const POUR = 206
+const JUSQUE = 207
+const PAS = 208
+const SUIVANT = 209
+const DEMANDE = 210
+const POINT = 211
+const LIGNE = 212
+const LIEU = 213
+const SORTIE = 214
+const ATTENDS = 215
+const SON = 216
+const FIN = 217
+const METS = 218
+const LANCE = 219
+const LISTE = 220
+const NEUF = 221
+const SAUVE = 222
+const CHARGE = 223
+const EFFACE = 224
+const AIDE = 225
+const MEM = 226
+const HASARD = 227
+const TOUCHE = 228
+const ENTREE = 229
+const TAB = 230
+const ABS = 231
+const LETTRE = 232
+const REM = 233
+const ET = 234
+const OU = 235
+table mots_ = "AFFICHE", 0, "SI", 0, "ALORS", 0, "VA", 0, "APPELLE", 0, "RETOUR", 0, "POUR", 0, "JUSQUE", 0, "PAS", 0,
+  "SUIVANT", 0, "DEMANDE", 0, "POINT", 0, "LIGNE", 0, "LIEU", 0, "SORTIE", 0, "ATTENDS", 0, "SON", 0, "FIN", 0, "METS", 0,
+  "LANCE", 0, "LISTE", 0, "NEUF", 0, "SAUVE", 0, "CHARGE", 0, "EFFACE", 0, "AIDE", 0, "MEM", 0, "HASARD", 0, "TOUCHE", 0,
+  "ENTREE", 0, "TAB", 0, "ABS", 0, "LETTRE", 0, "REM", 0, "ET", 0, "OU", 0, 0
+table dix = 10000, 1000, 100, 10, 1
+
+// ---- L'écran ----
+
+fonction efface() {
+  var a = ECRAN
+  tant que a != ECRAN + 3072 {
+    mem[a] = 0 ; mem[a + 1] = 0 ; mem[a + 2] = 0 ; mem[a + 3] = 0
+    a += 4
+  }
+  colonne = 0
+  rangee = 0
+}
+fonction monte() {
+  // Tout remonte de huit lignes de points, huit mots à la fois.
+  var a = ECRAN, b = ECRAN + 128
+  tant que b != ECRAN + 3072 {
+    mem[a] = mem[b] ; mem[a + 1] = mem[b + 1] ; mem[a + 2] = mem[b + 2] ; mem[a + 3] = mem[b + 3]
+    mem[a + 4] = mem[b + 4] ; mem[a + 5] = mem[b + 5] ; mem[a + 6] = mem[b + 6] ; mem[a + 7] = mem[b + 7]
+    a += 8
+    b += 8
+  }
+  tant que a != ECRAN + 3072 { mem[a] = 0 ; a += 1 }
+}
+fonction dessine(c, x, y) {
+  var a = ECRAN + (y << 7) + (x >> 1)
+  var g = police + ((c - 32) << 2)
+  pour i de 0 à 3 {
+    var m = mem[g + i]
+    si x & 1 {
+      mem[a] = (mem[a] & 0xFF00) | (m >> 8)
+      mem[a + 16] = (mem[a + 16] & 0xFF00) | (m & 0xFF)
+    } sinon {
+      mem[a] = (mem[a] & 0xFF) | (m & 0xFF00)
+      mem[a + 16] = (mem[a + 16] & 0xFF) | (m << 8)
+    }
+    a += 32
+  }
+}
+fonction ecris(c) {
+  si c == 10 {
+    colonne = 0
+    rangee += 1
+  } sinon {
+    dessine(c, colonne, rangee)
+    colonne += 1
+    si colonne == LARGE { colonne = 0 ; rangee += 1 }
+  }
+  si rangee == HAUTE { monte() ; rangee = HAUTE - 1 }
+}
+fonction dis(t) {
+  tant que mem[t] != 0 { ecris(mem[t]) ; t += 1 }
+}
+fonction nombre(n) {
+  si n < 0 { ecris('-') ; n = 0 - n }
+  var vu = 0
+  pour i de 0 à 4 {
+    var d = dix[i], k = '0'
+    tant que !dessous(n, d) { n = n - d ; k += 1 }
+    si k != '0' || vu || i == 4 { ecris(k) ; vu = 1 }
+  }
+}
+fonction point(x, y, c) {
+  si dessous(255, x) || dessous(191, y) { retourne }
+  var a = ECRAN + (y << 4) + (x >> 4)
+  var m = 0x8000 >> (x & 15)
+  si c { mem[a] = mem[a] | m } sinon { mem[a] = mem[a] & ~m }
+}
+fonction absolu(x) { si x < 0 { retourne 0 - x } retourne x }
+fonction trait(x, y, u, v) {
+  var dx = absolu(u - x), dy = 0 - absolu(v - y)
+  var px = 1, py = 1
+  si u < x { px = -1 }
+  si v < y { py = -1 }
+  var e = dx + dy
+  boucle {
+    point(x, y, 1)
+    si x == u && y == v { retourne }
+    var d = e + e
+    si d >= dy { e += dy ; x += px }
+    si d <= dx { e += dx ; y += py }
+  }
+}
+
+// ---- Le clavier ----
+
+fonction lit_touche() {
+  pour i de 0 à 3 {
+    var k = mem[CLAVIER + i]
+    var neufs = k & ~avant[i]
+    avant[i] = k
+    si neufs != 0 {
+      var b = i << 4
+      tant que (neufs & 1) == 0 { neufs = neufs >> 1 ; b += 1 }
+      retourne codes[b]
+    }
+  }
+  retourne 0
+}
+fonction attend_touche() {
+  var c = 0
+  tant que c == 0 { c = lit_touche() ; graine += 1 ; si c == 0 { graine -= 1 } }
+  graine = graine * 5 + c
+  retourne c
+}
+// Une ligne tapée, dans `ligne`. Échap l'oublie ; la flèche du haut rappelle la précédente.
+fonction lis_ligne() {
+  var n = 0
+  boucle {
+    dessine('_', colonne, rangee)
+    var c = attend_touche()
+    dessine(' ', colonne, rangee)
+    si c == 10 { sors }
+    si c == 1 && n == 0 {
+      tant que vieille[n] != 0 { ligne[n] = vieille[n] ; ecris(ligne[n]) ; n += 1 }
+    } sinon si c == 27 {
+      ecris(10)
+      n = 0
+    } sinon si c == 8 {
+      si n > 0 {
+        n -= 1
+        si colonne == 0 { colonne = LARGE ; rangee -= 1 }
+        colonne -= 1
+        dessine(' ', colonne, rangee)
+      }
+    } sinon si c >= 32 && n < 95 {
+      ligne[n] = c
+      n += 1
+      ecris(c)
+    }
+  }
+  ligne[n] = 0
+  si n { pour i de 0 à n { vieille[i] = ligne[i] } }
+  ecris(10)
+}
+
+// ---- Du texte aux jetons ----
+
+fonction lettre(c) { retourne c >= 'A' && c <= 'Z' }
+fonction chiffre(c) { retourne c >= '0' && c <= '9' }
+// Le mot du langage qui commence là, ou zéro. Sa longueur va dans `trouve`.
+fonction cherche_mot(t) {
+  var m = mots_, k = M
+  tant que mem[m] != 0 {
+    var i = 0
+    tant que mem[m + i] != 0 && mem[m + i] == mem[t + i] { i += 1 }
+    si mem[m + i] == 0 { trouve = i ; retourne k }
+    tant que mem[m + i] != 0 { i += 1 }
+    m += i + 1
+    k += 1
+  }
+  retourne 0
+}
+fonction coupe() {
+  var i = 0, n = 0
+  tant que ligne[i] != 0 {
+    var c = ligne[i]
+    si c == ' ' { i += 1 ; continue }
+    si c == '"' {
+      jetons[n] = c ; n += 1 ; i += 1
+      tant que ligne[i] != 0 && ligne[i] != '"' { jetons[n] = ligne[i] ; n += 1 ; i += 1 }
+      jetons[n] = '"' ; n += 1
+      si ligne[i] != 0 { i += 1 }
+      continue
+    }
+    si chiffre(c) {
+      var v = 0
+      tant que chiffre(ligne[i]) { v = v * 10 + ligne[i] - '0' ; i += 1 }
+      jetons[n] = 1 ; jetons[n + 1] = v ; n += 2
+      continue
+    }
+    si lettre(c) && lettre(ligne[i + 1]) {
+      var k = cherche_mot(ligne + i)
+      si k == 0 { retourne 0 }
+      jetons[n] = k ; n += 1 ; i += trouve
+      si k == REM {
+        tant que ligne[i] != 0 { jetons[n] = ligne[i] ; n += 1 ; i += 1 }
+      }
+      continue
+    }
+    jetons[n] = c ; n += 1 ; i += 1
+  }
+  jetons[n] = 0
+  retourne 1
+}
+
+// ---- Le programme, rangé par numéros : le numéro, la longueur, les jetons, zéro ----
+
+fonction cherche_ligne(n) {
+  var a = prog
+  tant que mem[a] != 0 && dessous(mem[a], n) { a += mem[a + 1] }
+  retourne a
+}
+fonction range_ligne(n, t) {
+  var a = cherche_ligne(n)
+  si mem[a] == n {
+    var b = a + mem[a + 1], c = a
+    tant que !dessous(fin_prog, b) { mem[c] = mem[b] ; c += 1 ; b += 1 }
+    fin_prog = c - 1
+  }
+  si mem[t] == 0 { retourne }
+  var k = 3
+  tant que mem[t + k - 3] != 0 { k += 1 }
+  si dessous(prog + PLACE - 2, fin_prog + k) { rate = 6 ; retourne }
+  var z = fin_prog
+  tant que !dessous(z, a) { mem[z + k] = mem[z] ; z -= 1 }
+  fin_prog += k
+  mem[a] = n
+  mem[a + 1] = k
+  pour i de 0 à k - 3 { mem[a + 2 + i] = mem[t + i] }
+}
+fonction montre_jetons(t) {
+  var texte = 0, debut_ = t
+  tant que mem[t] != 0 {
+    var c = mem[t]
+    si c == '"' { texte = !texte }
+    si texte || (c >= ' ' && c < M) { ecris(c) } sinon si c == 1 { t += 1 ; nombre(mem[t]) } sinon {
+      var m = mots_
+      tant que c != M { tant que mem[m] != 0 { m += 1 } m += 1 ; c -= 1 }
+      si t != debut_ { ecris(' ') }
+      dis(m)
+      ecris(' ')
+    }
+    t += 1
+  }
+}
+fonction liste() {
+  var a = prog
+  tant que mem[a] != 0 {
+    nombre(mem[a])
+    ecris(' ')
+    montre_jetons(a + 2)
+    ecris(10)
+    a += mem[a + 1]
+    si lit_touche() == 27 { retourne }
+  }
+}
+// La cartouche met cinq millisecondes à prendre un mot : on relit jusqu'à ce qu'il y soit.
+fonction pique(a, v) {
+  si mem[a] == v { retourne }
+  mem[a] = v
+  pour i de 0 à 3000 { si mem[a] == v { retourne } }
+  rate = 7
+}
+fonction sauve() {
+  var n = fin_prog - prog
+  pique(DURABLE + 1, n)
+  pour i de 0 à n {
+    pique(DURABLE + 2 + i, prog[i])
+    si rate { retourne }
+  }
+  pique(DURABLE, 0x5A17)
+}
+fonction charge_() {
+  si mem[DURABLE] != 0x5A17 || dessous(PLACE, mem[DURABLE + 1]) { rate = 7 ; retourne }
+  var n = mem[DURABLE + 1]
+  pour i de 0 à n { prog[i] = mem[DURABLE + 2 + i] }
+  fin_prog = prog + n
+}
+
+// ---- Les calculs ----
+
+fonction mange(c) {
+  si mem[p] == c { p += 1 ; retourne 1 }
+  retourne 0
+}
+fonction veut(c) { si !mange(c) { rate = 1 } }
+fonction entre() {
+  // Une valeur entre parenthèses.
+  veut('(')
+  var v = calcul()
+  veut(')')
+  retourne v
+}
+fonction facteur() {
+  var c = mem[p]
+  p += 1
+  si c == 1 { p += 1 ; retourne mem[p - 1] }
+  si lettre(c) { retourne vars[c - 'A'] }
+  si c == '(' { p -= 1 ; retourne entre() }
+  si c == '-' { retourne 0 - facteur() }
+  si c == TAB { retourne tab[entre() & 511] }
+  si c == MEM { retourne mem[entre()] }
+  si c == ABS { retourne absolu(entre()) }
+  si c == TOUCHE { c = derniere ; derniere = 0 ; retourne c }
+  si c == ENTREE { retourne mem[PORTE + 1] }
+  si c == HASARD {
+    graine ^= graine << 7
+    graine ^= graine >> 9
+    graine ^= graine << 8
+    var n = entre()
+    si n <= 0 { rate = 4 ; retourne 0 }
+    retourne (graine & 0x7FFF) % n
+  }
+  p -= 1
+  rate = 1
+  retourne 0
+}
+fonction produit() {
+  var v = facteur()
+  boucle {
+    si mange('*') { v = v * facteur() } sinon si mem[p] == '/' || mem[p] == '%' {
+      var c = mem[p]
+      p += 1
+      var d = facteur()
+      si d == 0 { rate = 3 ; retourne 0 }
+      si c == '/' { v = v / d } sinon { v = v % d }
+    } sinon { retourne v }
+  }
+}
+fonction somme() {
+  var v = produit()
+  boucle {
+    si mange('+') { v = v + produit() } sinon si mange('-') { v = v - produit() } sinon { retourne v }
+  }
+}
+fonction compare() {
+  var a = somme()
+  var c = mem[p]
+  si c == '=' { p += 1 ; retourne a == somme() }
+  si c == '<' {
+    p += 1
+    si mange('=') { retourne a <= somme() }
+    si mange('>') { retourne a != somme() }
+    retourne a < somme()
+  }
+  si c == '>' {
+    p += 1
+    si mange('=') { retourne a >= somme() }
+    retourne a > somme()
+  }
+  retourne a
+}
+fonction calcul() {
+  var a = compare()
+  boucle {
+    si mange(ET) { var b = compare() ; a = a && b } sinon si mange(OU) { var b = compare() ; a = a || b } sinon { retourne a }
+  }
+}
+
+// ---- Les phrases ----
+
+fonction fin_de_phrase() { retourne mem[p] == 0 || mem[p] == ':' }
+fonction affiche() {
+  var suite = 0
+  tant que !fin_de_phrase() && !rate {
+    suite = 0
+    si mange('"') {
+      tant que mem[p] != '"' && mem[p] != 0 { ecris(mem[p]) ; p += 1 }
+      mange('"')
+    } sinon si mange(LETTRE) {
+      var c = entre()
+      si c >= 32 && c < 152 || c == 10 { ecris(c) }
+    } sinon {
+      nombre(calcul())
+    }
+    si mange(',') { ecris(' ') ; suite = 1 } sinon si mange(';') { suite = 1 }
+  }
+  si !suite { ecris(10) }
+}
+fonction va_a(n) {
+  var a = cherche_ligne(n)
+  si mem[a] != n { rate = 2 ; retourne }
+  ici = a
+  p = a + 2
+  saute = 1
+}
+fonction variable() {
+  var c = mem[p]
+  si !lettre(c) { rate = 1 ; retourne vars }
+  p += 1
+  retourne vars + c - 'A'
+}
+fonction pour_() {
+  var v = variable()
+  veut('=')
+  mem[v] = calcul()
+  veut(JUSQUE)
+  var b = calcul(), pas_ = 1
+  si mange(PAS) { pas_ = calcul() }
+  // La même variable : la boucle d'avant s'oublie.
+  var i = 0
+  tant que i < boucles && pile_b[i] != v { i += 5 }
+  boucles = i
+  si boucles == 50 { rate = 5 ; retourne }
+  pile_b[boucles] = v
+  pile_b[boucles + 1] = b
+  pile_b[boucles + 2] = pas_
+  pile_b[boucles + 3] = p
+  pile_b[boucles + 4] = ici
+  boucles += 5
+}
+fonction suivant() {
+  var v = 0
+  si !fin_de_phrase() { v = variable() }
+  tant que boucles > 0 && v != 0 && pile_b[boucles - 5] != v { boucles -= 5 }
+  si boucles == 0 { rate = 5 ; retourne }
+  var b = pile_b + boucles - 5
+  v = b[0]
+  mem[v] = mem[v] + b[2]
+  var encore = mem[v] <= b[1]
+  si b[2] < 0 { encore = mem[v] >= b[1] }
+  si encore { p = b[3] ; ici = b[4] } sinon { boucles -= 5 }
+}
+fonction demande() {
+  var v = variable()
+  dis("? ")
+  lis_ligne()
+  var i = 0, n = 0, moins = 0
+  si ligne[0] == '-' { moins = 1 ; i = 1 }
+  tant que chiffre(ligne[i]) { n = n * 10 + ligne[i] - '0' ; i += 1 }
+  si moins { n = 0 - n }
+  mem[v] = n
+}
+fonction virgule() { veut(',') ; retourne calcul() }
+fonction patiente(n) { tant que n != 0 { n -= 1 } }
+fonction attends(ms) {
+  si ms <= 0 { retourne }
+  mem[COMPTE] = ms
+  si mem[COMPTE] > ms {
+    // Personne ne compte là-bas : on compte soi-même.
+    tant que ms > 0 { patiente(122) ; ms -= 1 }
+    retourne
+  }
+  tant que mem[COMPTE] != 0 { si lit_touche() == 27 { rate = 8 ; retourne } }
+}
+fonction son(f, ms) {
+  si f < 20 | f > 4000 { rate = 4 ; retourne }
+  // Un demi-tour dure 250 000 / f battements, quatre par tour de l'attente.
+  var demi = 31250 / f * 2 + 31250 % f * 2 / f - 14
+  // Deux demi-tours par battement du son : f * ms / 500, sans jamais dépasser seize bits.
+  var q = f / 5, n = ms / 100 * q + ms % 100 / 4 * q / 25
+  tant que n > 0 {
+    sorties ^= 0x8000
+    mem[PORTE] = sorties
+    patiente(demi)
+    n -= 1
+  }
+  sorties &= 0x7FFF
+  mem[PORTE] = sorties
+}
+fonction tout_neuf() { prog[0] = 0 ; fin_prog = prog }
+fonction aide() {
+  var m = mots_
+  tant que mem[m] != 0 {
+    si colonne > 22 { ecris(10) }
+    dis(m)
+    ecris(' ')
+    tant que mem[m] != 0 { m += 1 }
+    m += 1
+  }
+  ecris(10)
+}
+fonction phrase() {
+  var c = mem[p], a = 0
+  si fin_de_phrase() { retourne }
+  si lettre(c) { a = variable() ; veut('=') ; mem[a] = calcul() ; retourne }
+  p += 1
+  si c == AFFICHE || c == '?' { affiche() ; retourne }
+  si c == SI {
+    a = calcul()
+    veut(ALORS)
+    si a {
+      si mem[p] == 1 { va_a(mem[p + 1]) ; retourne }
+      phrase()
+    } sinon {
+      tant que mem[p] != 0 { si mem[p] == 1 { p += 1 } p += 1 }
+    }
+    retourne
+  }
+  si c == VA { va_a(calcul()) ; retourne }
+  si c == APPELLE {
+    a = calcul()
+    si retours == 32 { rate = 5 ; retourne }
+    pile_r[retours] = p
+    pile_r[retours + 1] = ici
+    retours += 2
+    va_a(a)
+    retourne
+  }
+  si c == RETOUR {
+    si retours == 0 { rate = 5 ; retourne }
+    retours -= 2
+    p = pile_r[retours]
+    ici = pile_r[retours + 1]
+    retourne
+  }
+  si c == POUR { pour_() ; retourne }
+  si c == SUIVANT { suivant() ; retourne }
+  si c == TAB { a = entre() & 511 ; veut('=') ; tab[a] = calcul() ; retourne }
+  si c == DEMANDE { demande() ; retourne }
+  si c == POINT { a = calcul() ; var b = virgule() ; point(a, b, virgule()) ; retourne }
+  si c == LIGNE { a = calcul() ; var b = virgule() ; var d = virgule() ; trait(a, b, d, virgule()) ; retourne }
+  si c == LIEU { a = calcul() ; colonne = a & 31 ; a = virgule() ; rangee = (a & 0x7FFF) % HAUTE ; retourne }
+  si c == SORTIE { sorties = calcul() ; mem[PORTE] = sorties ; retourne }
+  si c == ATTENDS { attends(calcul()) ; retourne }
+  si c == SON { a = calcul() ; son(a, virgule()) ; retourne }
+  si c == METS { a = calcul() ; mem[a] = virgule() ; retourne }
+  si c == EFFACE { efface() ; retourne }
+  si c == FIN { fini = 1 ; retourne }
+  si c == REM { tant que mem[p] != 0 { p += 1 } retourne }
+  si c == LANCE {
+    pour i de 0 à 25 { vars[i] = 0 }
+    boucles = 0
+    retours = 0
+    ici = prog
+    p = prog + 2
+    si mem[prog] == 0 { fini = 1 }
+    saute = 1
+    retourne
+  }
+  si c == LISTE { liste() ; retourne }
+  si c == NEUF { tout_neuf() ; fini = 1 ; retourne }
+  si c == SAUVE { sauve() ; retourne }
+  si c == CHARGE { charge_() ; fini = 1 ; retourne }
+  si c == AIDE { aide() ; retourne }
+  rate = 1
+}
+fonction execute() {
+  fini = 0
+  boucle {
+    saute = 0
+    phrase()
+    var t = lit_touche()
+    si t { derniere = t ; si t == 27 { rate = 8 } }
+    si rate || fini { retourne }
+    si saute { continue }
+    si mange(':') { continue }
+    si mem[p] != 0 { rate = 1 ; retourne }
+    si ici == 0 { retourne }
+    ici += mem[ici + 1]
+    si mem[ici] == 0 { retourne }
+    p = ici + 2
+  }
+}
+fonction plainte() {
+  si rate == 1 { dis("JE NE COMPRENDS PAS") }
+  si rate == 2 { dis("CETTE LIGNE N'EXISTE PAS") }
+  si rate == 3 { dis("DIVISION PAR ZERO") }
+  si rate == 4 { dis("NOMBRE IMPOSSIBLE") }
+  si rate == 5 { dis("BOUCLE OU RETOUR SANS DEPART") }
+  si rate == 6 { dis("PLUS DE PLACE") }
+  si rate == 7 { dis("RIEN DANS LA CARTOUCHE") }
+  si rate == 8 { dis("ARRET") }
+  si ici { dis(" LIGNE ") ; nombre(mem[ici]) }
+  ecris(10)
+}
+fonction debut() {
+  efface()
+  pour i de 0 à 3 { avant[i] = 0xFFFF }
+  vieille[0] = 0
+  tout_neuf()
+  dis("CUBE BASIC\n")
+  nombre(PLACE)
+  dis(" MOTS LIBRES. TAPEZ AIDE.\n\n")
+  boucle {
+    dis("PRET\n")
+    boucle {
+      lis_ligne()
+      ici = 0
+      rate = 0
+      si !coupe() { rate = 1 }
+      si !rate && jetons[0] == 1 && jetons[1] != 0 { range_ligne(jetons[1], jetons + 2) ; si !rate { continue } }
+      si !rate && jetons[0] == 0 { continue }
+      si !rate { p = jetons ; execute() }
+      si rate { plainte() }
+      si colonne { ecris(10) }
+      sors
+    }
+  }
+}
+
+table police =
+  0x0000, 0x0000, 0x0000, 0x0000,
+  0x0808, 0x0808, 0x0800, 0x0800,
+  0x1414, 0x0000, 0x0000, 0x0000,
+  0x1414, 0x3E14, 0x3E14, 0x1400,
+  0x081E, 0x281C, 0x0A3C, 0x0800,
+  0x3232, 0x0408, 0x1026, 0x2600,
+  0x1824, 0x2810, 0x2A24, 0x1A00,
+  0x0808, 0x0000, 0x0000, 0x0000,
+  0x0810, 0x1010, 0x1010, 0x0800,
+  0x1008, 0x0808, 0x0808, 0x1000,
+  0x0014, 0x0814, 0x0000, 0x0000,
+  0x0008, 0x083E, 0x0808, 0x0000,
+  0x0000, 0x0000, 0x0000, 0x0810,
+  0x0000, 0x003C, 0x0000, 0x0000,
+  0x0000, 0x0000, 0x0000, 0x0800,
+  0x0204, 0x0408, 0x1010, 0x2000,
+  0x1C22, 0x262A, 0x3222, 0x1C00,
+  0x0818, 0x0808, 0x0808, 0x1C00,
+  0x1C22, 0x0204, 0x0810, 0x3E00,
+  0x1C22, 0x020C, 0x0222, 0x1C00,
+  0x040C, 0x1424, 0x3E04, 0x0400,
+  0x3E20, 0x3C02, 0x0222, 0x1C00,
+  0x0C10, 0x203C, 0x2222, 0x1C00,
+  0x3E02, 0x0408, 0x1010, 0x1000,
+  0x1C22, 0x221C, 0x2222, 0x1C00,
+  0x1C22, 0x221E, 0x0204, 0x1800,
+  0x0000, 0x0800, 0x0008, 0x0000,
+  0x0000, 0x0800, 0x0008, 0x0810,
+  0x0408, 0x1020, 0x1008, 0x0400,
+  0x0000, 0x3C00, 0x3C00, 0x0000,
+  0x2010, 0x0804, 0x0810, 0x2000,
+  0x1C22, 0x0204, 0x0800, 0x0800,
+  0x1C22, 0x2E2A, 0x2E20, 0x1E00,
+  0x1C22, 0x223E, 0x2222, 0x2200,
+  0x3C22, 0x223C, 0x2222, 0x3C00,
+  0x1C22, 0x2020, 0x2022, 0x1C00,
+  0x3C22, 0x2222, 0x2222, 0x3C00,
+  0x3E20, 0x203C, 0x2020, 0x3E00,
+  0x3E20, 0x203C, 0x2020, 0x2000,
+  0x1C22, 0x202E, 0x2222, 0x1C00,
+  0x2222, 0x223E, 0x2222, 0x2200,
+  0x1C08, 0x0808, 0x0808, 0x1C00,
+  0x0202, 0x0202, 0x0222, 0x1C00,
+  0x2224, 0x2830, 0x2824, 0x2200,
+  0x2020, 0x2020, 0x2020, 0x3E00,
+  0x2236, 0x2A2A, 0x2222, 0x2200,
+  0x2232, 0x2A26, 0x2222, 0x2200,
+  0x1C22, 0x2222, 0x2222, 0x1C00,
+  0x3C22, 0x223C, 0x2020, 0x2000,
+  0x1C22, 0x2222, 0x2A24, 0x1A00,
+  0x3C22, 0x223C, 0x2824, 0x2200,
+  0x1E20, 0x201C, 0x0202, 0x3C00,
+  0x3E08, 0x0808, 0x0808, 0x0800,
+  0x2222, 0x2222, 0x2222, 0x1C00,
+  0x2222, 0x2222, 0x2214, 0x0800,
+  0x2222, 0x222A, 0x2A36, 0x2200,
+  0x2222, 0x1408, 0x1422, 0x2200,
+  0x2222, 0x1408, 0x0808, 0x0800,
+  0x3E02, 0x0408, 0x1020, 0x3E00,
+  0x1810, 0x1010, 0x1010, 0x1800,
+  0x2010, 0x1008, 0x0404, 0x0200,
+  0x1808, 0x0808, 0x0808, 0x1800,
+  0x0814, 0x2200, 0x0000, 0x0000,
+  0x0000, 0x0000, 0x0000, 0x003E,
+  0x1008, 0x0000, 0x0000, 0x0000,
+  0x0000, 0x1C02, 0x1E22, 0x1E00,
+  0x2020, 0x3C22, 0x2222, 0x3C00,
+  0x0000, 0x1C22, 0x2022, 0x1C00,
+  0x0202, 0x1E22, 0x2222, 0x1E00,
+  0x0000, 0x1C22, 0x3E20, 0x1E00,
+  0x0C10, 0x3C10, 0x1010, 0x1000,
+  0x0000, 0x1E22, 0x221E, 0x021C,
+  0x2020, 0x3C22, 0x2222, 0x2200,
+  0x0800, 0x0808, 0x0808, 0x0800,
+  0x0400, 0x0404, 0x0404, 0x0418,
+  0x2020, 0x2428, 0x3028, 0x2400,
+  0x1010, 0x1010, 0x1010, 0x0800,
+  0x0000, 0x342A, 0x2A22, 0x2200,
+  0x0000, 0x3C22, 0x2222, 0x2200,
+  0x0000, 0x1C22, 0x2222, 0x1C00,
+  0x0000, 0x3C22, 0x223C, 0x2020,
+  0x0000, 0x1E22, 0x221E, 0x0202,
+  0x0000, 0x2C30, 0x2020, 0x2000,
+  0x0000, 0x1E20, 0x1C02, 0x3C00,
+  0x1010, 0x3810, 0x1010, 0x0C00,
+  0x0000, 0x2222, 0x2222, 0x1E00,
+  0x0000, 0x2222, 0x2214, 0x0800,
+  0x0000, 0x2222, 0x2A2A, 0x1400,
+  0x0000, 0x2214, 0x0814, 0x2200,
+  0x0000, 0x2222, 0x221E, 0x021C,
+  0x0000, 0x3E04, 0x0810, 0x3E00,
+  0x0408, 0x0810, 0x0808, 0x0400,
+  0x0808, 0x0808, 0x0808, 0x0808,
+  0x1008, 0x0804, 0x0808, 0x1000,
+  0x0000, 0x102A, 0x0400, 0x0000,
+  0x0000, 0x0000, 0x0000, 0x0000,
+  0x1008, 0x1C02, 0x1E22, 0x1E00,
+  0x0814, 0x1C02, 0x1E22, 0x1E00,
+  0x0000, 0x1C22, 0x2022, 0x1C08,
+  0x0408, 0x1C22, 0x3E20, 0x1E00,
+  0x1008, 0x1C22, 0x3E20, 0x1E00,
+  0x0814, 0x1C22, 0x3E20, 0x1E00,
+  0x1400, 0x1C22, 0x3E20, 0x1E00,
+  0x0814, 0x0808, 0x0808, 0x0800,
+  0x1400, 0x0808, 0x0808, 0x0800,
+  0x0814, 0x1C22, 0x2222, 0x1C00,
+  0x1008, 0x2222, 0x2222, 0x1E00,
+  0x0814, 0x2222, 0x2222, 0x1E00,
+  0x1400, 0x2222, 0x2222, 0x1E00,
+  0x0814, 0x0800, 0x0000, 0x0000,
+  0x0000, 0x0A14, 0x2814, 0x0A00,
+  0x0000, 0x2814, 0x0A14, 0x2800,
+  0x0000, 0x0014, 0x0814, 0x0000,
+  0x0008, 0x003E, 0x0008, 0x0000,
+  0x0008, 0x103E, 0x1008, 0x0000,
+  0x0008, 0x043E, 0x0408, 0x0000,
+  0x081C, 0x2A08, 0x0808, 0x0000,
+  0x0808, 0x082A, 0x1C08, 0x0000,
+  0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+  0xAA55, 0xAA55, 0xAA55, 0xAA55
