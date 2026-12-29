@@ -481,7 +481,7 @@ impl App {
             // L'artisan montre ce que sa grille donnerait (ses verrous comptent pour du vide).
             SlotRef::CraftOut if self.window == WindowKind::Crafter => {
                 let grid: Vec<Slot> = (0..9).map(|i| self.cont.get(i).copied().flatten().filter(|s| s.id != items::LOCKED_SLOT)).collect();
-                craft::result(&grid)
+                craft::result_at(&grid, false, None)
             }
             SlotRef::CraftOut => self.craft_out,
             SlotRef::Cont(i) => self.cont.get(i as usize).copied().flatten(),

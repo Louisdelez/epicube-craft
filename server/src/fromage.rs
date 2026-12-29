@@ -56,7 +56,7 @@ pub(crate) fn ecrire(dir: &Path, dim: shared::terre::Terre, caves: &Caves) {
 fn chaud(b: B, m: u8) -> bool {
     match b {
         blocks::LAVA | blocks::FIRE => true,
-        blocks::FURNACE | blocks::SMOKER | blocks::TATARA | blocks::IRORI => m & 1 == 1,
+        blocks::FURNACE | blocks::SMOKER | blocks::IRORI => m & 1 == 1,
         _ => ap::machine_de(b) && !shared::usa::machines::sans_feu(b) && m & 1 == 1,
     }
 }

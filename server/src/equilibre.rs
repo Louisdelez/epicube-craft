@@ -97,6 +97,27 @@ fn ce_que_donne(pays: Terre, sortes_: &'static [shared::villages::Sorte], tables
         }
         let cuits: Vec<Id> = tout.iter().filter_map(|id| shared::craft::smelt(*id)).collect();
         tout.extend(cuits);
+        // Le vrai four : le metal de chaque minerai qu'on a, l'acier du fer, le verre du sable, de la soude et de la chaux.
+        if tout.contains(&(shared::apport::ATELIER as Id)) && tout.contains(&(shared::blocks::BRICK as Id)) && tout.contains(&items::CHARCOAL) {
+            use shared::science::substances as su;
+            let mut elements: HashSet<usize> = HashSet::new();
+            let mut corps: HashSet<&str> = HashSet::new();
+            for (_, c) in tout.iter().filter(|id| shared::apport::pays_de(**id).is_some() || **id < shared::registre::PAYS).filter_map(|id| shared::lots::brut(*id)) {
+                for (k, x) in c.iter().filter(|x| x.1 > 0.04) {
+                    corps.insert(su::SUBSTANCES[*k as usize].mot);
+                    if *x > 0.3 {
+                        elements.extend(su::fiches()[*k as usize].atomes.iter().map(|a| a.0));
+                    }
+                }
+            }
+            tout.extend(shared::pesee::METAUX.iter().filter(|m| elements.contains(&su::fiches()[su::de(m.2)].atomes[0].0)).map(|m| m.0));
+            if tout.contains(&items::IRON_INGOT) {
+                tout.insert(items::TAMA_SHARD);
+            }
+            if corps.contains("silice") && corps.contains("natron") && corps.contains("calcaire") {
+                tout.insert(shared::blocks::GLASS as Id);
+            }
+        }
         if tout.contains(&items::BUCKET) {
             tout.extend([items::WATER_BUCKET, items::LAVA_BUCKET, items::MILK_BUCKET]);
         }

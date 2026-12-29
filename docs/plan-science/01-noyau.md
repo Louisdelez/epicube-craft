@@ -54,7 +54,7 @@ Aucun nom n'intervient : le noyau ne sait pas ce qu'est un moteur, une ampoule o
    - à droite la pièce en volume, sa masse, sa résistance, ses avertissements ; « Essayer » y fait passer du courant pendant six
      secondes et dit les ampères, la température, la lumière et ce qui a cédé ;
    - « Plans » donne les plans tout faits et ceux du dossier `plans/`. Un plan est un petit fichier : on le copie, on le partage.
-2. **Fabriquer** coûte la matière exacte : un lingot fait un neuvième de mètre cube.
+2. **Fabriquer** coûte la matière exacte : il se paie au kilo, en lots ou en lingots d'un kilo ([la pesée](04-audit.md)).
 3. **Multimètre** (deux fils, un verre, trois lingots de fer) : tenu en main, il lit le bloc visé.
 
 ## Remplacer la redstone

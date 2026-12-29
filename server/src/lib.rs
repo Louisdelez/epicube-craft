@@ -5459,7 +5459,11 @@ impl Server {
                     self.open_window(id, Win::Brewing(pos));
                     return true;
                 }
-                _ if matches!(b, FURNACE | blocks::TATARA) || shared::apport::machine_de(b) => {
+                blocks::TATARA => {
+                    self.refaire_tatara(id, pos);
+                    return true;
+                }
+                _ if b == FURNACE || shared::apport::machine_de(b) => {
                     self.open_oven(id, pos);
                     return true;
                 }
@@ -6921,6 +6925,7 @@ impl Server {
             }
             // Clic simple : une fabrication. Maj : autant que possible, vers l'inventaire.
             let mut made = false;
+            let mut chutes = Vec::new();
             loop {
                 let Some(out) = craft::result_at(&c.craft, self.world.graine().deep(), c.poste).filter(|_| !blocked) else { break };
                 // Le fabricant signe sa montre (voir `horlogerie`).
@@ -6947,18 +6952,25 @@ impl Server {
                 }
                 // La banniere a motifs que l'on copie reste dans sa case.
                 let kept = craft::kept(&c.craft);
+                // Le lot qu'on forge laisse sa chute, a sa place si elle est libre.
+                let mut chute = craft::chute(&c.craft);
                 for (k, s) in c.craft.iter_mut().enumerate() {
                     if let Some(st) = s.as_mut().filter(|_| kept != Some(k)) {
+                        let rend = craft::remainder(st.id).map(|r| Stack::new(r, 1));
                         st.n -= 1;
                         if st.n == 0 {
-                            *s = None;
+                            *s = chute.take().or(rend);
+                        } else {
+                            chutes.extend(rend);
                         }
                     }
                 }
+                chutes.extend(chute);
                 if !shift {
                     break;
                 }
             }
+            chutes.into_iter().for_each(|s| self.give(id, s));
             if let (true, Some(i)) = (made, made_from) {
                 self.recueil_learn(id, vec![i], Vec::new(), true);
             }
@@ -7280,14 +7292,24 @@ impl Server {
 
     fn tick_furnaces(&mut self) {
         let mut lit_changes = Vec::new();
-        // Le gril shichirin ne cuit que la cuisine, le tatara que les minerais et les metaux, mais deux fois plus vite
-        // (et brulent d'autant) ; voir `shared::ro`.
+        // Le gril shichirin ne cuit que la cuisine, mais deux fois plus vite (et brule d'autant) ; voir `shared::ro`.
         let kinds: HashMap<[i32; 3], blocks::B> = self.world.furnaces.keys().map(|p| (*p, self.world.get(*p).map(|(b, _)| b).unwrap_or(FURNACE))).collect();
         // Les derricks qui ont du petrole sous eux : on ne cherche qu'une fois par seconde, le reste du temps on s'en souvient.
         let pompes: HashSet<[i32; 3]> = kinds.iter().filter(|(p, b)| **b == shared::apport::DERRICK && self.suintement_sous(**p)).map(|(p, _)| *p).collect();
+        // Une manivelle tourne si quelqu'un la tient, ou si du vrai courant arrive a son moteur ; un sechoir seche s'il ne pleut pas
+        // dessus, moitie moins la nuit.
+        use shared::usa::machines as ma;
+        let bras: HashSet<[i32; 3]> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim).filter_map(|c| if let Win::Furnace(p) = c.window { Some(p) } else { None }).collect();
+        let jour = self.is_day();
+        let efforts: HashMap<[i32; 3], f64> = kinds.iter().filter(|(_, b)| shared::apport::machine_de(**b) && ma::sans_feu(**b)).map(|(p, b)| (*p, if ma::a_bras(*b) {
+            (self.world.science.watts(*p) * ma::MOTEUR / ma::BRAS).min(8.0).max(bras.contains(p) as u8 as f64)
+        } else if self.precip_at([p[0], p[1] + 1, p[2]]) != meteo::Precip::None {
+            0.0
+        } else if jour { 1.0 } else { 0.5 })).collect();
         for (pos, f) in self.world.furnaces.iter_mut() {
             let kind = kinds.get(pos).copied().unwrap_or(FURNACE);
-            let dt = DT * shared::ro::speed(kind);
+            let effort = efforts.get(pos).copied().unwrap_or(1.0);
+            let dt = DT * shared::ro::speed(kind) * effort;
             let was_lit = f.burn > 0.0;
             let machine = shared::apport::machine_de(kind);
             let result = if kind == shared::apport::DERRICK { pompes.contains(pos).then_some((shared::apport::PETROLE, 1, shared::usa::machines::POMPE_TEMPS)) } else { f.input.and_then(|s| shared::ro::donne(kind, s.id)) };
@@ -7296,8 +7318,8 @@ impl Server {
                 Some(o) => o.id == r && o.n + n <= items::max_stack(r),
             });
             // Une machine qu'on tourne a la main, ou que le soleil travaille, n'a pas besoin de feu.
-            if machine && shared::usa::machines::sans_feu(kind) {
-                (f.burn, f.burn_max) = if can_cook { (1.0, 1.0) } else { (0.0, 1.0) };
+            if machine && ma::sans_feu(kind) {
+                (f.burn, f.burn_max) = if can_cook && effort > 0.0 { (1.0, 1.0) } else { (0.0, 1.0) };
             }
             if f.burn > 0.0 {
                 f.burn -= dt;
@@ -7339,7 +7361,7 @@ impl Server {
                         sort(&mut f.output, r, n);
                     }
                 }
-            } else {
+            } else if !can_cook || effort > 0.0 {
                 f.cook = 0.0;
             }
             let lit = f.burn > 0.0;

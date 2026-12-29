@@ -1,10 +1,10 @@
 //! Les fours (le ro, « foyer ») de Minecraft 26.3 : FurnaceBlock, SmokerBlock, BlastFurnaceBlock :
 //! - le **kamado** (le four) cuit tout ce qui se cuit ;
 //! - le **shichirin** (le fumoir) ne cuit que la cuisine, deux fois plus vite, et brule d'autant ;
-//! - le **tatara** (le haut fourneau, le four a fer japonais) ne fond que les minerais, les metaux bruts et les
-//!   outils, armes et armures de metal, deux fois plus vite, et brule d'autant ;
-//! - tous trois regardent qui les pose ; allumes, ils eclairent (13).
-use crate::blocks::{B, FURNACE, SMOKER, TATARA};
+//! - tous deux regardent qui les pose ; allumes, ils eclairent (13).
+//!
+//! Aucun ne fond le metal ni le verre : c'est l'affaire des vrais fours, faits de pieces (docs/plan-science/03-chimie.md).
+use crate::blocks::{B, FURNACE, SMOKER};
 use crate::items::Id;
 
 /// Meta : bit 0, allume ; bits 1-2, le sens (l'indice de `signal::DIRS4` vers lequel il regarde), compte a partir
@@ -12,7 +12,7 @@ use crate::items::Id;
 pub const LIT: u8 = 1;
 
 pub fn is_oven(b: B) -> bool {
-    matches!(b, FURNACE | SMOKER | TATARA) || crate::apport::machine_de(b)
+    matches!(b, FURNACE | SMOKER) || crate::apport::machine_de(b)
 }
 
 /// Ce que le four ou la machine `b` fait de `id` : l'objet, combien, et en combien de secondes (avant `speed`).
@@ -39,15 +39,6 @@ pub fn front(m: u8) -> usize {
     [0, 1, 4, 5][facing(m)]
 }
 
-/// Ce que le tatara fond (les recettes `blasting` de Minecraft) : les minerais et les metaux bruts, les debris de
-/// satetsu, et les outils, armes et armures de fer, d'or et d'akagane.
-pub fn blasts(id: Id) -> bool {
-    use crate::blocks::{COAL_ORE, COPPER_ORE, DIAMOND_ORE, GOLD_ORE, GUNJO_ORE, IRON_ORE, SATETSU, VOLT_ORE};
-    use crate::items::{RAW_COPPER, RAW_GOLD, RAW_IRON};
-    let ores = [IRON_ORE, GOLD_ORE, COPPER_ORE, COAL_ORE, DIAMOND_ORE, VOLT_ORE, GUNJO_ORE, SATETSU, crate::maizokin::MAIZOKIN];
-    ores.iter().any(|o| *o as Id == id) || matches!(id, RAW_IRON | RAW_GOLD | RAW_COPPER) || crate::craft::nugget_of(id).is_some()
-}
-
 /// Ce qu'un clic rapide y range : les fours prennent tout ce qui se cuit, une machine ce qu'elle travaille.
 pub fn accepte(b: B, id: Id) -> bool {
     if crate::apport::machine_de(b) { cooks(b, id) } else { crate::craft::smelt(id).is_some() }
@@ -69,12 +60,11 @@ pub fn cooks(b: B, id: Id) -> bool {
     crate::craft::smelt(id).is_some()
         && match b {
             SMOKER => crate::craft::grills(id),
-            TATARA => blasts(id),
             _ => true,
         }
 }
 
-/// Sa vitesse : le shichirin et le tatara cuisent (et brulent) deux fois plus vite.
+/// Sa vitesse : le shichirin cuit (et brule) deux fois plus vite.
 pub fn speed(b: B) -> f64 {
     if b == FURNACE || crate::apport::machine_de(b) {
         1.0
@@ -100,12 +90,12 @@ mod tests {
         }
         assert_eq!(front(meta(0, false)), 0);
         assert_eq!(front(meta(3, true)), 5);
-        // Le tatara fond le fer brut et les outils de fer, pas la viande ; le shichirin, l'inverse ; le kamado, tout.
-        assert!(cooks(TATARA, RAW_IRON) && cooks(TATARA, crate::blocks::IRON_ORE as Id) && !cooks(TATARA, items::RAW_MEAT));
-        assert!(cooks(TATARA, items::TOOL_BASE + items::PICK as Id * 4 + 2));
-        assert!(!cooks(TATARA, crate::blocks::SAND as Id) && cooks(FURNACE, crate::blocks::SAND as Id));
-        assert!(cooks(SMOKER, items::RAW_MEAT) && !cooks(SMOKER, RAW_IRON));
-        assert!(cooks(FURNACE, items::RAW_MEAT) && cooks(FURNACE, RAW_IRON));
-        assert_eq!((speed(FURNACE), speed(SMOKER), speed(TATARA)), (1.0, 2.0, 2.0));
+        // Le kamado cuit la viande et l'argile, le shichirin la viande seule ; ni l'un ni l'autre ne fond le fer ou le sable.
+        assert!(cooks(FURNACE, items::RAW_MEAT) && cooks(FURNACE, items::NENDO_BALL));
+        assert!(cooks(SMOKER, items::RAW_MEAT) && !cooks(SMOKER, items::NENDO_BALL));
+        for id in [RAW_IRON, crate::blocks::IRON_ORE as Id, crate::blocks::SAND as Id, items::TOOL_BASE + items::PICK as Id * 4 + 2] {
+            assert!(!cooks(FURNACE, id) && !cooks(SMOKER, id), "{}", items::name(id));
+        }
+        assert_eq!((speed(FURNACE), speed(SMOKER)), (1.0, 2.0));
     }
 }

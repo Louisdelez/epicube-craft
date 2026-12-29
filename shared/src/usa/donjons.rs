@@ -281,7 +281,8 @@ fn ruine(q: &Rc<Maquette>, g: u32) -> Rc<Maquette> {
                     GLASS if t < 70 => (AIR, 0),
                     CHEST if t < 55 => (AIR, 0),
                     CHEST => (CHEST, COFFRE),
-                    c if profession_of_site(c).is_some() => (AIR, 0),
+                    // L'enclume, trop lourde, y est restee.
+                    c if c != ANVIL && profession_of_site(c).is_some() => (AIR, 0),
                     // Rien ne manque au sol ni aux murs du bas : on n'y tombe pas, rien ne flotte.
                     c if y >= 3 && t < 7 && q.case([x, y + 1, z]).is_none_or(|c| c.0 == AIR) && c != CHEST => (AIR, 0),
                     _ => (c, m),

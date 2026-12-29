@@ -200,3 +200,33 @@ fn l_aluminium() {
     // Une vraie usine y met treize a quinze kilowattheures par kilo ; les premieres petites cuves, plus de vingt.
     assert!((13.0..30.0).contains(&(joules / 3.6e6 / al)));
 }
+
+/// Le lithium et le neodyme : l'un sort de son chlorure fondu, l'autre de son oxyde dissous dans des fluorures.
+#[test]
+fn le_lithium_et_le_neodyme() {
+    for (bain, t, volts, metal, par_electron) in [(vec![("chlorure_lithium", 90.0)], 1000.0, 6.0, "lithium", 0.00694), (vec![("cryolithe", 130.0), ("oxyde_neodyme", 5.0)], 1420.0, 7.0, "neodyme", 0.144242 / 3.0)] {
+        let mut p = Plan::nouveau("cuve");
+        p.remplir(ex::massif("brique"), |_| true);
+        p.vider(|q| (2..14).contains(&q[0]) && (4..16).contains(&q[1]) && (2..14).contains(&q[2]));
+        p.remplir(ex::massif("graphite"), |q| (2..14).contains(&q[0]) && (2..4).contains(&q[1]) && (2..14).contains(&q[2]) || q[0] < 2 && (2..4).contains(&q[1]) && (6..10).contains(&q[2]));
+        p.remplir(ex::massif("graphite"), |q| (3..13).contains(&q[0]) && (5..12).contains(&q[1]) && (3..13).contains(&q[2]) || q[0] > 12 && (10..12).contains(&q[1]) && (6..10).contains(&q[2]));
+        let mut m = monter(&p, volts);
+        let l: Vec<(usize, f64)> = bain.iter().map(|x| (de(x.0), x.1)).collect();
+        assert!(m.charger([0, 0, 0], Charge::de(&l, t), &Calme).masse() < 1e-9);
+        for p in m.pieces.values_mut() {
+            p.temperature.fill(t);
+        }
+        m.avancer(0.1, &Calme);
+        let avant = atomes(&m);
+        let mut charge = 0.0;
+        for _ in 0..600 {
+            m.avancer(0.1, &Calme);
+            charge += 0.1 * amperes(&m);
+        }
+        let c = tas(&m);
+        let kilos = kg(&c, metal);
+        println!("{metal} : {kilos:.3} kg, {:.0} A, {:.0} K", amperes(&m), c.t);
+        meme(&avant, &atomes(&m), &["C"]);
+        assert!(kilos > 0.01 && (kilos / (charge / FARADAY * par_electron) - 1.0).abs() < 0.06, "{metal} : {kilos} pour {:.3} promis", charge / FARADAY * par_electron);
+    }
+}

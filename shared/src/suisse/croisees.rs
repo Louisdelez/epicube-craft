@@ -39,13 +39,13 @@ pub fn liste_croisee() -> [(Id, De, Id, Id); 12] {
 pub fn recettes(v: &mut Vec<Recipe>) {
     let (arole, hinoki) = (woods::log(woods::AROLE) as Id, woods::planks(woods::HINOKI) as Id);
     let urushi = crate::blocks::URUSHI_KAI as Id;
-    add_any(v, &[urushi, MOUVEMENT, items::GOLD_INGOT], MONTRE_LAQUEE, 1);
+    add_any(v, &[urushi, MOUVEMENT, items::GOLD_NUGGET], MONTRE_LAQUEE, 1);
     add(v, &["TTT", " A ", " A "], &[('T', TAMAHAGANE), ('A', arole)], PIOLET_ARETE, 1);
     add(v, &[" C ", "CPC"], &[('C', CRISTAL_ROCHE), ('P', PEARL)], CLOCHETTE_CIMES, 1);
     add(v, &["WWW", "WCW", "WWW"], &[('W', WASHI), ('C', CRISTAL_ROCHE)], LANTERNE_NEIGE as Id, 2);
     add(v, &["HHH", "HMH", "HHH"], &[('H', hinoki), ('M', MOUVEMENT)], BOITE_SECRET as Id, 1);
     add_any(v, &[COOKED_RICE, ALPAGE_JEUNE, crate::items::BOWL], RIZ_GRATINE, 1);
-    add_any(v, &[CUIR_BISON, MOUVEMENT, items::IRON_INGOT], MONTRE_CHEMINOT, 1);
+    add_any(v, &[CUIR_BISON, MOUVEMENT, items::IRON_NUGGET], MONTRE_CHEMINOT, 1);
     add(v, &["GBG", "GMG", "GBG"], &[('G', crate::blocks::GLASS as Id), ('B', BORAX), ('M', MOUVEMENT)], HORLOGE_GARE as Id, 1);
     add(v, &["CLC", "C C", "CCC"], &[('C', CUIR_BISON), ('L', LAINE_NEZ_NOIR)], SAC_GUIDE, 1);
     add(v, &["K K", "TST"], &[('K', CRISTAL_ROCHE), ('T', TURQUOISE), ('S', STRING)], LUNETTES_NEIGE, 1);
@@ -88,7 +88,7 @@ pub fn trois_pays() -> [(Id, Id, Id, Id); 6] {
 
 fn recettes_secondes(v: &mut Vec<Recipe>) {
     let p = |e| woods::planks(e) as Id;
-    let (fer, or, hickory, frene) = (items::IRON_INGOT, items::GOLD_INGOT, p(woods::HICKORY), p(woods::FRENE));
+    let (fer, laiton, hickory, frene) = (items::IRON_INGOT, items::COPPER_INGOT, p(woods::HICKORY), p(woods::FRENE));
     add(v, &[" B ", "BMB", "R R"], &[('B', blocks::BAMBOO as Id), ('M', MOUVEMENT), ('R', ROUAGE)], SERVANTE_THE, 1);
     add(v, &["FUF", "F F", "F F"], &[('F', frene), ('U', blocks::URUSHI_KAI as Id)], SKIS_LAQUES, 1);
     add(v, &["GGG", "LPL"], &[('G', blocks::GOZA as Id), ('L', LAINE_NEZ_NOIR), ('P', POELE as Id)], TABLE_CAQUELON as Id, 1);
@@ -102,7 +102,7 @@ fn recettes_secondes(v: &mut Vec<Recipe>) {
     add_any(v, &[NOIX_PECAN, NOIX_PECAN, CHOCOLAT_LAIT], TABLETTE_PACANES, 2);
     add_any(v, &[SIROP_ERABLE, CHOCOLAT_LAIT, items::BOWL], CHOCOLAT_ERABLE, 1);
     // Les six luxes.
-    add(v, &["TET", "OMO", "NNN"], &[('T', TURQUOISE), ('E', PEARL), ('O', or), ('M', MOUVEMENT), ('N', p(woods::NOYER))], PLANETAIRE as Id, 1);
+    add(v, &["TET", "OMO", "NNN"], &[('T', TURQUOISE), ('E', PEARL), ('O', laiton), ('M', MOUVEMENT), ('N', p(woods::NOYER))], PLANETAIRE as Id, 1);
     add(v, &["WWW", "CPC", "NNN"], &[('W', WASHI), ('C', CUIR_BISON), ('P', COR_POSTILLON), ('N', p(woods::NOYER))], POSTE_MONDES as Id, 1);
     add(v, &["TPT", "RKR"], &[('T', TAMAHAGANE), ('P', PETROLE), ('R', ROUAGE), ('K', items::FURNACE_CART)], EXPRESS_CIMES, 1);
     add(v, &["SBS", "BCB", "SBS"], &[('S', crate::yomi::SEKIEI), ('B', BORAX), ('C', CRISTAL_ROCHE)], VITRAIL_HEURES as Id, 4);

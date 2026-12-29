@@ -104,7 +104,8 @@ pub fn sonne_a(m: u8, h: u32, minute: u32) -> bool {
 
 /// Les recettes de l'horlogerie. L'etabli se fait partout ; le reste, sur l'etabli d'horloger.
 pub fn recettes(v: &mut Vec<Recipe>) {
-    use items::{GOLD_NUGGET as O, IRON_NUGGET as N};
+    // Les rouages sont de laiton, les boitiers d'un cuivre dore a la feuille ; l'or fin ne fait que la lune.
+    use items::{COPPER_NUGGET as O, IRON_NUGGET as N};
     add(v, &["GN", "PP"], &[('G', crate::blocks::GLASS as Id), ('N', N), ('P', ANY_PLANKS)], ETABLI_HORLOGER as Id, 1);
     // Les pieces.
     add(v, &[" N ", "N N", " N "], &[('N', N)], RESSORT, 2);
@@ -117,8 +118,8 @@ pub fn recettes(v: &mut Vec<Recipe>) {
     add(v, &["E", "R", "S"], &[('E', ECHAPPEMENT), ('R', ROUAGE), ('S', RESSORT)], MOUVEMENT, 1);
     // Les montres : le verre et le cadran sur le mouvement et le boitier, et ce qui fait chacune.
     add(v, &["VC", "MB"], &[('V', VERRE_CRISTAL), ('C', CADRAN), ('M', MOUVEMENT), ('B', BOITIER)], MONTRE_POCHE, 1);
-    add(v, &["VC", "MB", "RO"], &[('V', VERRE_CRISTAL), ('C', CADRAN), ('M', MOUVEMENT), ('B', BOITIER), ('R', ROUAGE), ('O', O)], MONTRE_LUNE, 1);
-    add(v, &["VC", "MB", "SU"], &[('V', VERRE_CRISTAL), ('C', CADRAN), ('M', MOUVEMENT), ('B', BOITIER), ('S', RESSORT), ('U', items::COPPER_INGOT)], MONTRE_REPETITION, 1);
+    add(v, &["VC", "MB", "RO"], &[('V', VERRE_CRISTAL), ('C', CADRAN), ('M', MOUVEMENT), ('B', BOITIER), ('R', ROUAGE), ('O', items::GOLD_NUGGET)], MONTRE_LUNE, 1);
+    add(v, &["VC", "MB", "SU"], &[('V', VERRE_CRISTAL), ('C', CADRAN), ('M', MOUVEMENT), ('B', BOITIER), ('S', RESSORT), ('U', items::GOLD_NUGGET)], MONTRE_REPETITION, 1);
     // L'horloge de clocher et l'automate.
     add(v, &["SCS", "SMS", "SSS"], &[('S', ANY_STONE), ('C', CADRAN), ('M', MOUVEMENT)], HORLOGE_CLOCHER as Id, 1);
     add(v, &[" P ", "RMR", " P "], &[('P', ANY_PLANKS), ('R', ROUAGE), ('M', MOUVEMENT)], AUTOMATE_FIGURE as Id, 1);

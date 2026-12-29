@@ -50,8 +50,17 @@ pub fn matiere_lines(st: &Stack) -> Vec<String> {
     if st.id == shared::apport::LOT {
         return shared::lots::compo(st.art).map_or(Vec::new(), |c| lignes(&c));
     }
-    // Un bloc de bois ou de sable, un lingot : tout le monde sait ce que c'est. Un minerai se lit.
-    shared::lots::brut(st.id).filter(|(_, c)| c.len() > 1).map_or(Vec::new(), |(_, c)| lignes(&c))
+    // Les choses des contes ne se pesent pas.
+    if shared::fictif::chose(st.id) {
+        return Vec::new();
+    }
+    let Some(f) = shared::pesee::fiche(st.id) else { return Vec::new() };
+    let mut l = vec![format!("  {}{}", shared::lots::kilos(f.kg), if st.n > 1 { format!(" (× {} : {})", st.n, shared::lots::kilos(f.kg * st.n as f64)) } else { String::new() })];
+    // Un pan de roche, un bloc de bois : tout le monde sait ce que c'est. Un minerai, un outil se lisent.
+    if let Some((_, c)) = shared::lots::brut(st.id).filter(|(_, c)| c.len() > 1 && shared::lots::au_four(st.id, true)) {
+        l.extend(lignes(&c));
+    }
+    l
 }
 
 /// G49 : le texte de profil d'une tete de joueur, s'il est venu.

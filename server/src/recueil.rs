@@ -305,18 +305,18 @@ mod tests {
         srv.fill_grid(1, stick, false);
         assert!(srv.clients[&1].craft.iter().all(|s| s.is_none()));
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.id), Some(blocks::COBBLE as shared::items::Id));
-        // Le recueil du four : le fer brut tenu s'apprend, un clic en met un dans le four, Maj le reste.
+        // Le recueil du four : l'argile tenue s'apprend, un clic en met un dans le four, Maj le reste.
         srv.world.ensure((0, 0));
         srv.world.set([1, 300, 1], FURNACE, 0);
         srv.world.furnaces.insert([1, 300, 1], Default::default());
-        srv.clients.get_mut(&1).unwrap().inv[5] = Some(Stack::new(items::RAW_IRON, 10));
+        srv.clients.get_mut(&1).unwrap().inv[5] = Some(Stack::new(items::NENDO_BALL, 10));
         srv.clients.get_mut(&1).unwrap().inv_dirty = true;
         srv.flush();
-        assert!(srv.clients[&1].recueil.contains(&shared::recueil::smelt_key(items::RAW_IRON)));
+        assert!(srv.clients[&1].recueil.contains(&shared::recueil::smelt_key(items::NENDO_BALL)));
         srv.clients.get_mut(&1).unwrap().window = Win::Furnace([1, 300, 1]);
-        srv.fill_furnace(1, items::RAW_IRON, false);
+        srv.fill_furnace(1, items::NENDO_BALL, false);
         assert_eq!(srv.world.furnaces[&[1, 300, 1]].input.map(|s| s.n), Some(1));
-        srv.fill_furnace(1, items::RAW_IRON, true);
+        srv.fill_furnace(1, items::NENDO_BALL, true);
         assert_eq!(srv.world.furnaces[&[1, 300, 1]].input.map(|s| s.n), Some(10));
         assert!(srv.clients[&1].inv[5].is_none());
     }

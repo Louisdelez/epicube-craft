@@ -491,8 +491,16 @@ fn chaque_machine_tourne_entre_deux_tremies() {
             feu.fuel = Some(Stack::new(items::COAL, 4));
         }
         srv.world.furnaces.insert(p, feu);
+        // Une machine a manivelle veut un bras : quelqu'un devant sa fenetre.
+        if mc::a_bras(m) {
+            let (tx, _) = std::sync::mpsc::channel();
+            let mut cl = Client::new(tx, [p[0] as f64 + 0.5, 300.0, p[2] as f64 - 1.5]);
+            (cl.ready, cl.window) = (true, Win::Furnace(p));
+            srv.clients.insert(1, cl);
+        }
         let mut fini = false;
-        for _ in 0..(q.temps * 20.0) as usize + 400 {
+        // Le sechoir va moitie moins vite la nuit.
+        for _ in 0..(q.temps * 40.0) as usize + 400 {
             srv.tick += 1;
             srv.tick_furnaces();
             srv.tick_hoppers();

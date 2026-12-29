@@ -333,17 +333,19 @@ mod tests {
         srv.world.furnaces.entry(f).or_default();
         {
             let fu = srv.world.furnaces.get_mut(&f).unwrap();
-            fu.input = Some(Stack::new(shared::blocks::GOLD_ORE as shared::items::Id, 3));
+            fu.input = Some(Stack::new(items::NENDO_BALL, 20));
             fu.fuel = Some(Stack::new(items::COAL, 1));
         }
-        for _ in 0..(3.0 * craft::COOK_TIME / DT) as usize + 20 {
+        for _ in 0..(20.0 * craft::COOK_TIME / DT) as usize + 40 {
             srv.tick_furnaces();
         }
-        assert_eq!(srv.world.furnaces[&f].output.map(|s| s.n), Some(3));
-        assert!((srv.world.furnace_xp[&f] - 3.0).abs() < 1e-9, "1 point par lingot d'or");
+        assert_eq!(srv.world.furnaces[&f].output.map(|s| s.n), Some(20));
+        let xp = 20.0 * craft::smelt_xp(items::NENDO_BALL);
+        assert!((srv.world.furnace_xp[&f] - xp).abs() < 1e-6);
         srv.open_window(1, Win::Furnace(f));
         srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Cont(2), right: false, shift: false });
-        assert_eq!(srv.world.orbs.iter().map(|o| o.value * o.count).sum::<u32>(), 3, "les 3 points sortent en orbes");
+        let sortis = srv.world.orbs.iter().map(|o| o.value * o.count).sum::<u32>() as f64;
+        assert!((sortis - xp).abs() <= 1.0, "{xp} points sortent en orbes : {sortis}");
         assert!(srv.world.furnace_xp.get(&f).is_none());
     }
 }

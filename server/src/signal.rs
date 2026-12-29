@@ -720,7 +720,8 @@ impl Server {
                     PISTON | STICKY_PISTON => {
                         let want = self.piston_powered(p, m);
                         if free && want != (m & 8 != 0) {
-                            plan.push(Pending { due: rt + 1, pos: p, kind: K_PISTON, val: want as u8 });
+                            let long = if want { self.effort_du_poussoir(p, m) } else { 1 };
+                            plan.push(Pending { due: rt + long, pos: p, kind: K_PISTON, val: want as u8 + (long > 1) as u8 });
                         }
                     }
                     DROPPER | DISPENSER | ARTISAN => {
@@ -820,7 +821,8 @@ impl Server {
                         }
                     }
                     POWERED_RAIL | ACTIVATOR_RAIL => {
-                        if self.joue(p) {
+                        // Un levier ne pousse pas un chariot : le rail electrique veut du vrai courant.
+                        if if b == POWERED_RAIL { self.world.science.sous_tension.contains(&p) } else { self.joue(p) } {
                             fed.push(p);
                         }
                         rails.push((p, b, m));
@@ -943,7 +945,12 @@ impl Server {
             (K_BUTTON_OFF, _) if shared::copper::is_rod(b) => {
                 self.world.set(e.pos, b, m & !1);
             }
-            (K_PISTON, PISTON | STICKY_PISTON) => self.move_piston(e.pos, b, m, e.val == 1),
+            (K_PISTON, PISTON | STICKY_PISTON) => {
+                // Une longue poussee s'arrete avec le courant.
+                if e.val < 2 || self.piston_powered(e.pos, m) {
+                    self.move_piston(e.pos, b, m, e.val >= 1)
+                }
+            }
             (K_EJECT, DROPPER) => self.eject(e.pos, m),
             (K_EJECT, DISPENSER) => self.dispense(e.pos, m),
             (K_EJECT, ARTISAN) => self.artisan_craft(e.pos, m),
@@ -965,6 +972,22 @@ impl Server {
         }
         // Un composant deplace ou casse entre-temps : on relit simplement le circuit.
         self.world.signal_dirty = true;
+    }
+
+    /// Combien de battements il faut a ce poussoir pour avancer sa file d'un metre : son poids frotte (six dixiemes, pierre sur
+    /// pierre) ou se souleve, et son moteur n'a que ses watts. Une tringle lache un contrepoids d'un kilowatt.
+    fn effort_du_poussoir(&self, p: [i32; 3], m: u8) -> u64 {
+        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+        let d = sg::facing6(m);
+        let Some(mv) = sg::resolve(&get, p, add(p, d), d, true) else { return 1 };
+        let kg: f64 = mv.push.iter().map(|q| shared::pesee::du_bloc(get(*q).0)).sum();
+        let joules = kg * 9.81 * match d[1] {
+            1 => 1.0,
+            -1 => 0.0,
+            _ => 0.6,
+        };
+        let watts = (self.world.science.watts(p) * shared::usa::machines::MOTEUR).max(if self.world.science.sous_tension.contains(&p) { 1.0 } else { 1000.0 });
+        ((joules / watts * 10.0).ceil() as u64).clamp(1, 36_000)
     }
 
     /// Sort ou rentre la tete d'un poussoir karakuri.
@@ -1262,6 +1285,14 @@ mod tests {
         assert_eq!(meta(&srv, far) & 1, 1, "l'autre n'est pas relue");
     }
 
+    /// Laisse au poussoir le temps de sa peine : dix battements par seconde, et un kilowatt.
+    fn pousse(srv: &mut Server, piston: [i32; 3]) -> usize {
+        (1..=40_000).find(|_| {
+            beats(srv, 1);
+            meta(srv, piston) & 8 != 0
+        }).unwrap_or(0)
+    }
+
     /// La tringlerie des vieux temples : un levier la tire d'un bout, elle ouvre a l'autre ; un fil, lui, ne pousse rien.
     #[test]
     fn old_linkage_pulls_what_it_touches() {
@@ -1293,7 +1324,9 @@ mod tests {
             srv.world.set(up(n), STONE, 0);
         }
         srv.world.set(lever, LEVER, 1);
-        beats(&mut srv, 3);
+        // Trente-deux tonnes d'un metre, a un kilowatt : cinq minutes.
+        let n = pousse(&mut srv, piston);
+        assert!((2400..4200).contains(&n), "{n} battements");
         assert_eq!(srv.world.get(up(1)), Some((PISTON_HEAD, 2)));
         assert_eq!(srv.world.get(up(13)), Some((STONE, 0)), "douze blocs pousses");
         assert_eq!(meta(&srv, piston) & 8, 8);
@@ -1327,7 +1360,7 @@ mod tests {
         srv.world.set(piston, STICKY_PISTON, 2);
         srv.world.set(up(1), PLANKS, 0);
         srv.world.set(lever, LEVER, 1);
-        beats(&mut srv, 3);
+        assert!((10..20).contains(&pousse(&mut srv, piston)), "cent cinquante kilos : une seconde et demie");
         assert_eq!(srv.world.get(up(1)), Some((PISTON_HEAD, 2 | 8)));
         assert_eq!(srv.world.get(up(2)), Some((PLANKS, 0)));
         srv.world.set(lever, LEVER, 0);
@@ -1337,7 +1370,7 @@ mod tests {
 
         // Casser la tete emporte le corps.
         srv.world.set(lever, LEVER, 1);
-        beats(&mut srv, 3);
+        pousse(&mut srv, piston);
         srv.break_block(up(1), true);
         assert_eq!(srv.world.get(piston), Some((AIR, 0)));
     }
@@ -1496,7 +1529,7 @@ mod tests {
         srv.world.set(piston, STICKY_PISTON, 0);
         srv.world.set(at(c, 1, 0), tile, 2);
         srv.world.set(at(c, -1, 0), LEVER, 1);
-        beats(&mut srv, 3);
+        pousse(&mut srv, piston);
         assert_eq!(srv.world.get(at(c, 2, 0)), Some((tile, 2)), "pousse, le motif garde son sens");
         srv.world.set(at(c, -1, 0), LEVER, 0);
         beats(&mut srv, 3);
@@ -1506,7 +1539,7 @@ mod tests {
         srv.world.set(at(c, 2, 0), AIR, 0);
         srv.world.set(at(c, 1, 0), STONE, 0);
         srv.world.set(at(c, -1, 0), LEVER, 1);
-        beats(&mut srv, 3);
+        pousse(&mut srv, piston);
         srv.world.set(at(c, -1, 0), LEVER, 0);
         beats(&mut srv, 3);
         assert_eq!(srv.world.get(at(c, 1, 0)).map(|x| x.0), Some(STONE));
@@ -1517,7 +1550,7 @@ mod tests {
         srv.world.set(at(c, 1, 1), tile, 0);
         srv.world.set(at(c, 1, -1), STONE, 0);
         srv.world.set(at(c, -1, 0), LEVER, 1);
-        beats(&mut srv, 3);
+        pousse(&mut srv, at(c, 0, 0));
         assert_eq!(srv.world.get(at(c, 2, 0)).map(|x| x.0), Some(MOCHI_BLOCK));
         assert_eq!(srv.world.get(at(c, 2, -1)).map(|x| x.0), Some(STONE), "la pierre suit le mochi");
         assert_eq!((srv.world.get(at(c, 1, 1)).map(|x| x.0), srv.world.get(at(c, 2, 1)).map(|x| x.0)), (Some(tile), Some(AIR)), "le carreau reste");
@@ -1542,7 +1575,7 @@ mod tests {
         srv.world.set([c[0] + 1, c[1] + 1, c[2]], PLANKS, 0);
         srv.world.set(at(c, 1, -1), MIZUAME_BLOCK, 0);
         srv.world.set(at(c, -1, 0), LEVER, 1);
-        beats(&mut srv, 3);
+        pousse(&mut srv, piston);
         assert_eq!(srv.world.get(at(c, 2, 0)).map(|x| x.0), Some(MOCHI_BLOCK));
         assert_eq!(srv.world.get(at(c, 2, 1)).map(|x| x.0), Some(STONE), "le voisin colle suit");
         assert_eq!(srv.world.get([c[0] + 2, c[1] + 1, c[2]]).map(|x| x.0), Some(PLANKS));
@@ -1554,7 +1587,7 @@ mod tests {
         srv.world.set(at(c, 1, 0), MOCHI_BLOCK, 0);
         srv.world.set(at(c, 1, 1), STONE, 0);
         srv.world.set(at(c, -1, 0), LEVER, 1);
-        beats(&mut srv, 3);
+        pousse(&mut srv, piston);
         srv.world.set(at(c, -1, 0), LEVER, 0);
         beats(&mut srv, 3);
         assert_eq!(srv.world.get(at(c, 1, 0)).map(|x| x.0), Some(MOCHI_BLOCK));
@@ -1584,15 +1617,16 @@ mod tests {
         let (piston, lever) = (at(c, 0, 0), at(c, 1, 0));
         let up = |n: i32| [c[0], c[1] + n, c[2]];
         srv.world.set(piston, STICKY_PISTON, 2);
-        srv.world.set(up(1), PLANKS, 0);
+        // Un ballot de laine : assez leger pour partir d'un coup.
+        srv.world.set(up(1), WOOL, 0);
         srv.world.set(lever, LEVER, 1);
         beats(&mut srv, 1);
         srv.world.set(lever, LEVER, 0);
         beats(&mut srv, 3);
         assert_eq!(meta(&srv, piston) & 8, 0, "rentre");
         assert_eq!(srv.world.get(up(1)), Some((AIR, 0)));
-        assert_eq!(srv.world.get(up(2)), Some((PLANKS, 0)), "le bloc crache reste pousse");
-        assert!(srv.world.slides.contains(&(up(2), [0, 1, 0], PLANKS, 0)), "il a glisse");
+        assert_eq!(srv.world.get(up(2)), Some((WOOL, 0)), "le bloc crache reste pousse");
+        assert!(srv.world.slides.contains(&(up(2), [0, 1, 0], WOOL, 0)), "il a glisse");
         // G18 : sa case est « en mouvement » deux ticks (moving_piston).
         assert!(srv.world.moving.get(&up(2)).is_some_and(|t| *t >= srv.tick && *t <= srv.tick + shared::kaseki::MOVING_TICKS + 4));
 

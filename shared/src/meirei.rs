@@ -31,7 +31,7 @@ pub const ITEMS_END: Id = GURUMA + 1;
 pub const CONDITIONAL: u8 = 8;
 pub const POWERED: u8 = 16;
 
-/// Les trois modes, dans l'ordre du bouton de l'écran (Redstone, Sequence, Auto).
+/// Les trois modes, dans l'ordre du bouton de l'écran (Impulsion, Chaine, Repetition).
 pub const IMPULSE: u8 = 0;
 pub const CHAIN: u8 = 1;
 pub const REPEAT: u8 = 2;

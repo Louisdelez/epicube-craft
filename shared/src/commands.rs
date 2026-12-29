@@ -408,6 +408,9 @@ fn plain_items() -> impl Iterator<Item = Id> {
 }
 
 /// Ce que le jeu lui-meme donne a tenir, sans les mods : ses blocs posables, puis ses objets.
+pub(crate) fn du_jeu() -> impl Iterator<Item = Id> {
+    game_items()
+}
 fn game_items() -> impl Iterator<Item = Id> {
     crate::blocks::base_ids().filter(|id| items::place_block(*id) == Some(*id)).chain(plain_items())
 }

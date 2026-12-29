@@ -185,9 +185,10 @@ mod tests {
         // Les recettes ; le cristal de roche rend ses eclats de suishō.
         use crate::items::{self as it, Stack};
         let grid = |cells: [crate::items::Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (i, r) = (it::IRON_INGOT, it::VOLT_DUST);
-        assert_eq!(crate::craft::result(&grid([0, i, 0, i, r, i, 0, i, 0])).map(|s| s.id), Some(HOIBAN));
-        let g = it::GOLD_INGOT;
+        let (i, r) = (it::IRON_INGOT, it::IRON_NUGGET);
+        // Une aiguille aimantee sur son pivot, sous un verre ; une horloge de laiton et son ressort.
+        assert_eq!(crate::craft::result(&grid([crate::blocks::GLASS as it::Id, 0, 0, r, 0, 0, it::COPPER_NUGGET, 0, 0])).map(|s| s.id), Some(HOIBAN));
+        let g = it::COPPER_INGOT;
         assert_eq!(crate::craft::result(&grid([0, g, 0, g, r, g, 0, g, 0])).map(|s| s.id), Some(WADOKEI));
         let (e, c) = (it::HIBIKI, HOIBAN);
         assert_eq!(crate::craft::result(&grid([e, e, e, e, c, e, e, e, e])).map(|s| s.id), Some(TAMASHII_HOIBAN));

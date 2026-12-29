@@ -7,9 +7,9 @@ use crate::items::{self, Id, Stack};
 use crate::usa::dits::dit;
 use ::science::chimie::{self, Charge};
 use ::science::matieres;
-use ::science::substances::{self as su, fiches, molaire, Groupe, SUBSTANCES};
+use ::science::substances::{self as su, fiches, Groupe, SUBSTANCES};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, RwLock};
 
 /// La plus petite masse qu'un lot compte (kg).
 pub const GRAIN: f64 = 0.01;
@@ -143,6 +143,19 @@ pub fn matiere(c: &Compo) -> Option<u8> {
     let mot = if verre(c) { "verre" } else if part("carbone") > 0.9 { "charbon_bois" } else if part("sulfate_cuivre") > 0.9 { "sulfate_cuivre" } else if part("silice") + part("alumine") > 0.97 && part("alumine") > 0.2 { "porcelaine" } else { return None };
     matieres::rang(mot)
 }
+/// Ce lot est-il de cette matiere de l'atelier ? Le silicium se dope ensuite, dans un sens ou dans l'autre ; une ferrite est faite
+/// d'oxydes de fer.
+pub fn convient(c: &Compo, m: u8) -> bool {
+    let part = |mots: &[&str]| c.iter().filter(|x| mots.contains(&SUBSTANCES[x.0 as usize].mot)).map(|x| x.1).sum::<f64>();
+    matiere(c) == Some(m)
+        || match matieres::matiere(m).mot {
+            "silicium_n" | "silicium_p" => part(&["silicium"]) > 0.985,
+            "ferrite" => part(&["magnetite", "hematite", "oxyde_manganese", "oxyde_nickel", "oxyde_zinc"]) > 0.85,
+            "charbon" => part(&["carbone"]) > 0.8,
+            "graphite" => part(&["carbone"]) > 0.985,
+            _ => false,
+        }
+}
 fn verre(c: &Compo) -> bool {
     let part = |mots: &[&str]| c.iter().filter(|x| mots.contains(&SUBSTANCES[x.0 as usize].mot)).map(|x| x.1).sum::<f64>();
     part(&["silicate_soude"]) > 0.1 && part(&["silice"]) > 0.2 && part(&["silice", "silicate_soude", "wollastonite", "alumine", "chaux", "magnesie"]) > 0.95
@@ -186,7 +199,7 @@ pub fn couleur(c: &Compo) -> [u8; 3] {
 
 /// Une masse a lire.
 pub fn kilos(kg: f64) -> String {
-    let s = if kg >= 1000.0 { format!("{:.2} t", kg / 1000.0) } else if kg >= 100.0 { format!("{kg:.0} kg") } else if kg >= 10.0 { format!("{kg:.1} kg") } else { format!("{kg:.2} kg") };
+    let s = if kg >= 1000.0 { format!("{:.2} t", kg / 1000.0) } else if kg >= 100.0 { format!("{kg:.0} kg") } else if kg >= 10.0 { format!("{kg:.1} kg") } else if kg >= 1.0 { format!("{kg:.2} kg") } else { format!("{:.0} g", kg * 1000.0) };
     s.replace('.', ",")
 }
 fn pour_cent(x: f64) -> String {
@@ -205,85 +218,88 @@ pub fn de_metal(c: &Compo) -> bool {
     c.iter().filter(|x| metal(x.0)).map(|x| x.1).sum::<f64>() > 0.5
 }
 
-/// Un neuvieme de metre cube : un lingot.
-const LINGOT: f64 = 1.0 / 9.0;
-
-/// Les kilos d'un objet du jeu et de quoi il est fait, si le four sait qu'en faire. Un minerai brut contient de quoi faire un
-/// lingot, avec sa gangue de quartz.
+/// Les kilos d'un objet du jeu et de quoi il est fait, si l'on connait sa matiere (voir `pesee`). Ce qui n'en est qu'un peu (le
+/// cuir d'une poignee) compte pour du bois.
 pub fn brut(id: Id) -> Option<(f64, Arc<Compo>)> {
-    static T: OnceLock<HashMap<Id, (f64, Arc<Compo>)>> = OnceLock::new();
-    let t = T.get_or_init(tous_les_bruts);
-    if let Some(x) = t.get(&id) {
-        return Some(x.clone());
+    let f = crate::pesee::fiche(id)?;
+    let connu: f64 = f.de.iter().map(|x| x.1).sum();
+    if connu < 0.9 * f.kg || f.kg <= 0.0 {
+        return None;
     }
-    let b = bl::is_block_item(id).then_some(id as bl::B)?;
-    let kg = if crate::woods::is_log(b) { 600.0 } else if crate::woods::is_planks(b) { 150.0 } else { return None };
-    Some((kg, composition(su::de("bois") as u64 + 1)?))
+    let bois = su::de("bois") as u8;
+    let mut c: Compo = f.de.iter().map(|(k, x)| (*k, x / f.kg)).collect();
+    let reste = 1.0 - connu / f.kg;
+    if reste > 1e-6 {
+        match c.iter_mut().find(|x| x.0 == bois) {
+            Some(x) => x.1 += reste,
+            None => c.push((bois, reste)),
+        }
+        c.sort_by_key(|x| x.0);
+    }
+    Some((f.kg, Arc::new(c)))
+}
+/// Se jette-t-il au four d'un simple clic ? Une matiere premiere, oui ; un objet fini, un pan de roche, seulement si l'on
+/// insiste (accroupi), et la roche jamais.
+pub fn au_four(id: Id, insiste: bool) -> bool {
+    let premiere = !crate::craft::du_jeu().iter().any(|r| r.out == id) || crate::pesee::METAUX.iter().any(|m| m.0 == id || m.1 as Id == id) || bl::is_block_item(id) && crate::woods::is_planks(id as bl::B);
+    let roche = bl::is_block_item(id) && brut(id).is_some_and(|(_, c)| {
+        let part = |mot: &str| c.iter().filter(|x| SUBSTANCES[x.0 as usize].mot == mot).map(|x| x.1).sum::<f64>();
+        part("silice") > 0.4 && part("alumine") > 0.1 && part("silice") + part("alumine") > 0.55
+    });
+    !roche && (premiere || insiste)
 }
 
-fn tous_les_bruts() -> HashMap<Id, (f64, Arc<Compo>)> {
-    let mut t = HashMap::new();
-    let mut met = |id: Id, kg: f64, l: &[(&str, f64)]| {
-        let k = apprendre(l.iter().map(|(m, x)| (su::de(m) as u8, *x)).collect());
-        t.insert(id, (kg, composition(k).unwrap()));
-    };
-    for (id, mot) in [
-        (items::IRON_INGOT, "fer"), (items::COPPER_INGOT, "cuivre"), (items::GOLD_INGOT, "or"), (ap::LINGOT_ARGENT, "argent"), (ap::LINGOT_ETAIN, "etain"), (ap::LINGOT_PLOMB, "plomb"),
-        (ap::LINGOT_ZINC, "zinc"), (ap::LINGOT_NICKEL, "nickel"), (ap::LINGOT_COBALT, "cobalt"), (ap::LINGOT_CHROME, "chrome"), (ap::LINGOT_PLATINE, "platine"), (ap::LINGOT_TITANE, "titane"),
-        (ap::LINGOT_ALUMINIUM, "aluminium"), (ap::LINGOT_TUNGSTENE, "tungstene"), (ap::LINGOT_MANGANESE, "manganese"),
-    ] {
-        met(id, su::substance(su::de(mot)).densite * LINGOT, &[(mot, 1.0)]);
-    }
-    // Un minerai : ses substances utiles, le metal qu'on en tire, et sa gangue.
-    let part = |mot: &str, metal: &str| {
-        let e = fiches()[su::de(metal)].atomes[0].0;
-        fiches()[su::de(mot)].atomes.iter().filter(|a| a.0 == e).map(|a| a.1).sum::<f64>() * molaire(su::de(metal)) / molaire(su::de(mot))
-    };
-    for (id, metal, utile, gangue) in [
-        (items::RAW_IRON, "fer", vec![("hematite", 1.0)], vec![("silice", 0.10), ("alumine", 0.03)]),
-        (items::RAW_COPPER, "cuivre", vec![("malachite", 1.0)], vec![("silice", 0.12)]),
-        (items::RAW_GOLD, "or", vec![("or", 1.0)], vec![("silice", 0.30)]),
-        (ap::ARGENT_BRUT, "argent", vec![("argentite", 1.0)], vec![("silice", 0.15)]),
-        (ap::ETAIN_BRUT, "etain", vec![("cassiterite", 1.0)], vec![("silice", 0.12)]),
-        // La galene tient presque toujours un peu d'argent.
-        (ap::PLOMB_BRUT, "plomb", vec![("galene", 0.998), ("argentite", 0.002)], vec![("silice", 0.08)]),
-        (ap::ZINC_BRUT, "zinc", vec![("blende", 1.0)], vec![("silice", 0.10)]),
-        (ap::NICKEL_BRUT, "nickel", vec![("millerite", 1.0)], vec![("silice", 0.15)]),
-        (ap::COBALT_BRUT, "cobalt", vec![("oxyde_cobalt", 1.0)], vec![("silice", 0.15)]),
-        (ap::CHROME_BRUT, "chrome", vec![("oxyde_chrome", 0.68), ("wustite", 0.32)], vec![("magnesie", 0.08)]),
-        (ap::TITANE_BRUT, "titane", vec![("rutile", 1.0)], vec![("silice", 0.08)]),
-        (ap::TUNGSTENE_BRUT, "tungstene", vec![("oxyde_tungstene", 1.0)], vec![("silice", 0.15)]),
-        (ap::MANGANESE_BRUT, "manganese", vec![("pyrolusite", 1.0)], vec![("silice", 0.10)]),
-    ] {
-        let teneur: f64 = utile.iter().map(|(m, x)| x * part(m, metal)).sum();
-        let kg = su::substance(su::de(metal)).densite * LINGOT / teneur;
-        let g: f64 = gangue.iter().map(|x| x.1).sum();
-        let l: Vec<(&str, f64)> = utile.iter().map(|(m, x)| (*m, x * (1.0 - g))).chain(gangue.iter().copied()).collect();
-        met(id, kg / (1.0 - g), &l);
-    }
-    met(items::CHARCOAL, 400.0 * LINGOT, &[("carbone", 0.95), ("chaux", 0.02), ("silice", 0.03)]);
-    met(items::COAL, 1350.0 * LINGOT, &[("carbone", 0.85), ("silice", 0.08), ("alumine", 0.05), ("pyrite", 0.02)]);
-    met(ap::GRAPHITE, 2200.0 * LINGOT, &[("carbone", 1.0)]);
-    met(ap::MAGNESITE, 3010.0 * LINGOT, &[("magnesite", 1.0)]);
-    met(ap::CINABRE, 8100.0 * LINGOT, &[("cinabre", 1.0)]);
-    met(ap::KAOLIN, 2600.0 * LINGOT, &[("silice", 0.54), ("alumine", 0.46)]);
-    met(ap::SEL, 2170.0 * LINGOT, &[("sel", 1.0)]);
-    met(ap::BAUXITE as Id, 2000.0, &[("gibbsite", 0.80), ("goethite", 0.13), ("silice", 0.05), ("rutile", 0.02)]);
-    met(bl::SAND as Id, 1600.0, &[("silice", 1.0)]);
-    met(ap::GYPSE as Id, 2320.0, &[("gypse", 1.0)]);
-    // Les elements et les mineraux du monde : dix litres de chacun, quand une substance a sa formule.
+/// Les objets du tableau des elements et du monde des mineraux dont une substance a la formule.
+pub(crate) fn par_formule() -> Vec<(Id, usize)> {
     let formules: HashMap<Vec<(usize, u32)>, usize> = (0..SUBSTANCES.len()).rev().filter(|k| *k > su::H2O && SUBSTANCES[*k].mot != "carbone_dissous").map(|k| (proportions(fiches()[k].atomes.clone()), k)).collect();
-    let mut sur = |id: Id, f: &str| {
-        let Some(k) = atomes(f).and_then(|a| formules.get(&proportions(a))) else { return };
-        t.entry(id).or_insert_with(|| (SUBSTANCES[*k].densite * 0.01, Arc::new(vec![(*k as u8, 1.0)])));
+    let sur = |f: &str| atomes(f).and_then(|a| formules.get(&proportions(a)).copied());
+    let e = crate::planete::elements::tous().iter().filter_map(|e| Some((crate::planete::elements::objet(e.z), sur(e.symbole)?)));
+    let m = crate::planete::mineraux::tous().iter().enumerate().filter_map(|(k, m)| Some((crate::planete::mineraux::objet(k), sur(m.formule)?)));
+    e.chain(m).collect()
+}
+
+/// Ce que le marteau tire d'un lot (ou d'un metal natif), et ce qui reste : le metal en lingots, sa scorie chassee sous les
+/// coups ; l'acier dur en eclats de tamahagane ; le verre en vitres, le charbon en sacs, le mercure en fioles. La fonte casse,
+/// un alliage n'a pas de lingot : ils vont tels quels a l'atelier.
+pub fn forger(s: &Stack) -> Option<(Stack, Option<Stack>)> {
+    let natif = [items::RAW_GOLD, ap::PLATINE_BRUT, ap::CUIVRE_NATIF as Id, ap::OR_FILON as Id].contains(&s.id);
+    let (kg, c) = if s.id == ap::LOT { (masse(s.art), compo(s.art)?) } else if natif { brut(s.id)? } else { return None };
+    let tire = |id: Id, kg: f64, reste: &Compo| {
+        let un = crate::pesee::fiche(id)?.kg;
+        let n = ((kg + 1e-6) / un).floor().min(items::max_stack(id) as f64);
+        if n < 1.0 {
+            return None;
+        }
+        let garde = kg - n * un;
+        Some((Stack::new(id, n as u8), if garde < GRAIN { None } else { objet(apprendre(reste.clone()), garde) }))
     };
-    for e in crate::planete::elements::tous() {
-        sur(crate::planete::elements::objet(e.z), e.symbole);
+    let part = |mot: &str| c.iter().filter(|x| SUBSTANCES[x.0 as usize].mot == mot).map(|x| x.1).sum::<f64>();
+    if verre(&c) {
+        return tire(bl::GLASS as Id, kg, &c);
     }
-    for (k, m) in crate::planete::mineraux::tous().iter().enumerate() {
-        sur(crate::planete::mineraux::objet(k), m.formule);
+    if part("carbone") > 0.85 {
+        return tire(if part("carbone") > 0.985 { ap::GRAPHITE } else { items::CHARCOAL }, kg, &c);
     }
-    t
+    let m: Compo = c.iter().filter(|x| metal(x.0)).copied().collect();
+    let en_metal: f64 = m.iter().map(|x| x.1).sum();
+    if en_metal < 0.6 {
+        return None;
+    }
+    let m: Compo = m.into_iter().map(|x| (x.0, x.1 / en_metal)).collect();
+    let part = |mot: &str| m.iter().filter(|x| SUBSTANCES[x.0 as usize].mot == mot).map(|x| x.1).sum::<f64>();
+    let (fer, carbone) = (part("fer"), part("carbone_dissous"));
+    if fer + carbone > 0.97 {
+        return match carbone {
+            x if x < 0.005 => tire(items::IRON_INGOT, kg * en_metal, &m),
+            x if x < 0.021 => tire(items::TAMA_SHARD, kg * en_metal, &m),
+            _ => None,
+        };
+    }
+    if part("mercure") > 0.985 {
+        return tire(ap::MERCURE, kg * en_metal, &m);
+    }
+    let (id, _, _) = crate::pesee::METAUX.iter().find(|x| part(x.2) > 0.985)?;
+    tire(*id, kg * en_metal, &m)
 }
 
 /// Les atomes d'une formule de mineralogiste : des indices, des parentheses, « ·5H₂O ». Rien si l'on y lit autre chose.
@@ -369,10 +385,10 @@ mod tests {
     #[test]
     fn chaque_minerai_a_sa_formule() {
         let c = |id: Id| brut(id).unwrap_or_else(|| panic!("{}", items::name(id)));
-        // Un fer brut : de quoi faire un lingot de 875 kilos.
+        // Un fer brut : les trois cents kilos de fer d'un metre cube de riche filon.
         let (kg, l) = c(items::RAW_IRON);
         let fe: f64 = l.iter().filter(|x| SUBSTANCES[x.0 as usize].mot == "hematite").map(|x| x.1 * kg * 0.6994).sum();
-        assert!((fe - 874.9).abs() < 2.0, "{fe}");
+        assert!((fe - 300.0).abs() < 1.0, "{fe}");
         assert_eq!(nommer(&l), "Minerai : Hématite");
         assert_eq!(nommer(&c(items::CHARCOAL).1), "Charbon");
         for (mot, s) in [("malachite", "malachite"), ("cassiterite", "cassiterite"), ("cryolite", "cryolithe"), ("gibbsite", "gibbsite"), ("halite", "sel"), ("sphalerite", "blende"), ("calcite", "calcaire")] {

@@ -504,7 +504,8 @@ impl Server {
             }
         }
         // Ce que laissent les ingredients (les seaux vides) sort avec l'objet (CrafterBlock.dispenseFrom).
-        let mut rests = Vec::new();
+        // Et la chute du lot qu'on forge.
+        let mut rests: Vec<Stack> = shared::craft::chute(&grid).into_iter().collect();
         if let Some(slots) = self.world.chests.get_mut(&pos) {
             for s in slots.iter_mut() {
                 if let Some(x) = s.filter(|x| x.id != items::LOCKED_SLOT) {

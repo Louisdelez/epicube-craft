@@ -421,12 +421,13 @@ mod tests {
             assert_eq!(r[6], Val::Bool(false));
             assert_eq!(r.len(), 7 + 2 * (num(r, 1) * num(r, 2)) as usize);
         }
-        // Le minerai de fer : ses usages comptent sa cuisson.
-        let ore = Stack::new(shared::blocks::IRON_ORE as Id, 1);
+        // La boule d'argile : ses usages comptent sa cuisson.
+        let ore = Stack::new(items::NENDO_BALL, 1);
         let uses = split(&recipes_for(ore, true, &none, &none));
         assert!(uses.iter().any(|r| r[0] == Val::Str("cuisson".into())), "{uses:?}");
-        // Et le lingot se fait en cuisant le minerai.
-        let ingot = split(&recipes_for(Stack::new(items::IRON_INGOT, 1), false, &none, &none));
+        // Et la tuile se fait en la cuisant ; un lingot, lui, ne sort d'aucun kamado.
+        assert!(split(&recipes_for(Stack::new(items::IRON_INGOT, 1), false, &none, &none)).iter().all(|r| r[0] != Val::Str("cuisson".into())));
+        let ingot = split(&recipes_for(Stack::new(items::KAWARA_HEN, 1), false, &none, &none));
         assert!(ingot.iter().any(|r| r[0] == Val::Str("cuisson".into()) && r[7] == Val::Num(ore.id as f64)));
         // Jamais plus que la borne, meme pour un objet qui sert partout.
         let stick = split(&recipes_for(Stack::new(items::STICK, 1), true, &none, &none));

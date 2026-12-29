@@ -59,15 +59,17 @@ struct Rangs {
     acide: usize,
     cryolithe: usize,
     alumine: usize,
+    neodyme: usize,
     carbone: usize,
-    sodium: usize,
+    /// Les chlorures fondus et leur metal : (sel, metal).
+    chlorures: [(usize, usize); 2],
     /// Les metaux qui ont leur sulfate : (metal, sulfate, potentiel).
     sulfates: [(usize, usize, f64); 3],
 }
 fn rangs() -> &'static Rangs {
     static T: OnceLock<Rangs> = OnceLock::new();
     T.get_or_init(|| Rangs {
-        sel: de("sel"), soude: de("soude"), acide: de("acide_sulfurique"), cryolithe: de("cryolithe"), alumine: de("alumine"), carbone: de("carbone"), sodium: de("sodium"),
+        sel: de("sel"), soude: de("soude"), acide: de("acide_sulfurique"), cryolithe: de("cryolithe"), alumine: de("alumine"), neodyme: de("oxyde_neodyme"), carbone: de("carbone"), chlorures: [(de("sel"), de("sodium")), (de("chlorure_lithium"), de("lithium"))],
         sulfates: [(de("cuivre"), de("sulfate_cuivre"), 0.342), (de("fer"), de("sulfate_fer"), -0.447), (de("zinc"), de("sulfate_zinc"), -0.762)],
     })
 }
@@ -105,7 +107,7 @@ impl Volume {
     /// Jusqu'ou montent les metaux tombes au fond de ce bain (m).
     fn lit_de_metal(&self, nature: Bain) -> f64 {
         let Some(c) = self.charge.as_deref() else { return f64::NEG_INFINITY };
-        // (Le sodium flotte sur son sel fondu.)
+        // (Le sodium et le lithium flottent sur leur sel fondu.)
         let lourd = if nature == Bain::Aqueux { 1000.0 } else { 2100.0 };
         let mut place: f64 = c.present().filter(|x| matches!(SUBSTANCES[x.0].groupe, Groupe::Fer | Groupe::Metal) && SUBSTANCES[x.0].densite > lourd).map(|(k, m)| m / SUBSTANCES[k].densite * (1.0 + (1.0 - c.fondu(k)) * VIDES / (1.0 - VIDES))).sum();
         let y0 = self.ou[1] as f64;
@@ -135,7 +137,7 @@ impl Volume {
         }
         let fondu = |g: Groupe| c.fonte.part[g as usize] > 0.6;
         if fondu(Groupe::Sel) {
-            let l = [(r.sel, Bain::Chlorure, 360.0), (r.cryolithe, Bain::Oxyde, 220.0), (r.soude, Bain::Oxyde, 240.0)];
+            let l = [(r.sel, Bain::Chlorure, 360.0), (r.chlorures[1].0, Bain::Chlorure, 580.0), (r.cryolithe, Bain::Oxyde, 220.0), (r.soude, Bain::Oxyde, 240.0)];
             let (k, b, s) = l.into_iter().max_by(|a, b| c.kg[a.0].total_cmp(&c.kg[b.0])).unwrap();
             if c.kg[k] > 0.5 {
                 return Some((b, s));
@@ -324,14 +326,18 @@ impl Fluides {
                     }
                     Bain::Chlorure => {
                         let t = c.t;
-                        voie(-g(&[(r.sel, -1.0), (r.sodium, 1.0), (CL2, 0.5)], t) / FARADAY, offre(c.kg[r.sel], r.sel, 1.0), -1.0, vec![(r.sel, -1.0), (r.sodium, 1.0)], None);
+                        for (sel, metal) in r.chlorures {
+                            voie(-g(&[(sel, -1.0), (metal, 1.0), (CL2, 0.5)], t) / FARADAY, offre(c.kg[sel], sel, 1.0), -1.0, vec![(sel, -1.0), (metal, 1.0)], None);
+                        }
                         voie(0.1, f64::INFINITY, 1.0, vec![(CL2, 0.5)], None);
                     }
                     Bain::Oxyde => {
                         let t = c.t;
                         for (ox, n, m, nm) in oxydes() {
-                            // La cryolithe dissout onze pour cent de son poids d'alumine ; un laitier fondu se mele tout entier.
-                            let la = if *ox == r.alumine && c.kg[r.cryolithe] > 0.0 { c.kg[*ox].min(0.11 * c.kg[r.cryolithe]) } else if c.fonte.part[Groupe::Scorie as usize] > 0.6 { c.kg[*ox] } else { 0.0 };
+                            // La cryolithe dissout onze pour cent de son poids d'alumine, quatre d'oxyde de neodyme ; un laitier fondu
+                            // se mele tout entier.
+                            let prend = if *ox == r.alumine { 0.11 } else if *ox == r.neodyme { 0.04 } else { 0.0 };
+                            let la = if prend > 0.0 && c.kg[r.cryolithe] > 0.0 { c.kg[*ox].min(prend * c.kg[r.cryolithe]) } else if c.fonte.part[Groupe::Scorie as usize] > 0.6 { c.kg[*ox] } else { 0.0 };
                             if la < 1e-4 {
                                 continue;
                             }
@@ -340,7 +346,7 @@ impl Fluides {
                             voie(seuil, offre(la, *ox, *n), -1.0, vec![(*ox, -n), (*m, *nm)], None);
                         }
                         if c.kg[r.soude] > 0.1 {
-                            voie(-g(&[(r.soude, -1.0), (r.sodium, 1.0), (H2O, 0.5), (O2, 0.25)], t) / FARADAY, offre(c.kg[r.soude], r.soude, 1.0), -1.0, vec![(r.soude, -1.0), (r.sodium, 1.0), (H2O, 0.5)], None);
+                            voie(-g(&[(r.soude, -1.0), (r.chlorures[0].1, 1.0), (H2O, 0.5), (O2, 0.25)], t) / FARADAY, offre(c.kg[r.soude], r.soude, 1.0), -1.0, vec![(r.soude, -1.0), (r.chlorures[0].1, 1.0), (H2O, 0.5)], None);
                         }
                         if mo.corps.m().mot == "graphite" {
                             // Le charbon de l'anode prend l'oxygene pour lui : une tension de moins, et une anode qui s'use.

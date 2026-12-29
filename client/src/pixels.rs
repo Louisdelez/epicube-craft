@@ -7716,7 +7716,7 @@ const BONE: Map = [
     "kwkwwk..........",
     "kk.kk...........",
 ];
-/// Seau en bois cercle de fer (oke) ; 'c' est son contenu.
+/// Seau de tole, ses deux cercles ; 'c' est son contenu.
 const PAIL: Map = [
     "................",
     "................",
@@ -8688,9 +8688,9 @@ pub fn paint(img: &mut Img) {
         (items::EMBER_CRYSTAL, &GEM, 0xF08A24, 0xFFD95A, 0xB8320E, 0),
         (items::HONOO_BO, &STICK, 0xE8701E, 0xFFD95A, 0xB8320E, 0),
         (items::HONOO_KONA, &DUST, 0xF0A02A, 0xFFE07A, 0xB8620E, 0),
-        (items::BUCKET, &PAIL, 0xB07A56, 0xD0A070, 0x7A5038, 0x5A3A28),
-        (items::WATER_BUCKET, &PAIL, 0xB07A56, 0xD0A070, 0x7A5038, 0x3F86D6),
-        (items::LAVA_BUCKET, &PAIL, 0xB07A56, 0xD0A070, 0x7A5038, 0xF08A24),
+        (items::BUCKET, &PAIL, 0xA8AEB6, 0xDCE0E4, 0x6E747C, 0x5A3A28),
+        (items::WATER_BUCKET, &PAIL, 0xA8AEB6, 0xDCE0E4, 0x6E747C, 0x3F86D6),
+        (items::LAVA_BUCKET, &PAIL, 0xA8AEB6, 0xDCE0E4, 0x6E747C, 0xF08A24),
         (items::LIGHTER, &STRIKER, 0xC8CED8, 0xF2F4F8, 0x565C67, 0),
         (items::APPLE, &ORB, 0xD8322A, 0xFF9A8A, 0x8A1E1E, 0),
         (items::FLINT, &LUMP, 0x565C67, 0x8A919C, 0x33363E, 0),
@@ -8702,7 +8702,7 @@ pub fn paint(img: &mut Img) {
         Canvas::item(map, &item_pal(x, light, dark, content)).blit(img, items::icon(id), 255);
     }
     // Le seau de konayuki : un seau plein de neige poudreuse.
-    Canvas::item(&PAIL, &item_pal(0xB07A56, 0xD0A070, 0x7A5038, 0xEEF4FA)).blit(img, items::icon(shared::kori::KONAYUKI_BUCKET), 255);
+    Canvas::item(&PAIL, &item_pal(0xA8AEB6, 0xDCE0E4, 0x6E747C, 0xEEF4FA)).blit(img, items::icon(shared::kori::KONAYUKI_BUCKET), 255);
 
     // ---- Cuisine et ferme : (objet, forme, teinte, reflet, ombre, contenu).
     let (wood, wood_l, wood_d) = (0x86583F, 0xB07A56, 0x5A3A28);

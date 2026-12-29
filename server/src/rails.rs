@@ -68,6 +68,9 @@ fn cardinal(v: Vec3) -> Vec3 {
     }
 }
 
+/// Un chariot et ce qu'il porte (kg).
+const CART_KG: f64 = 150.0;
+
 /// Pente d'un rail : la gravite y tire le chariot de 0,0078125 bloc par tick a chaque tick, vers le bas.
 const SLOPE_PULL: f64 = 0.0078125 * 20.0 * 20.0;
 
@@ -141,23 +144,24 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     }
     // Bras du rail vers lequel le passager regarde.
     let want = look.and_then(|l| arms.into_iter().map(|a| (a.dot(l), a)).filter(|(k, _)| *k > 0.3).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1));
-    // Le rail electrique (PoweredRailBlock, OldMinecartBehavior) : alimente, il ajoute 0,06 bloc par tick a chaque
-    // tick au chariot qui roule (plus de 0,01 bloc par tick) ; arrete, il le lance a 0,02 bloc par tick dos au bloc
-    // plein qui borne la voie (l'ouest, sinon l'est ; le nord, sinon le sud). Eteint, il divise la vitesse par deux
-    // a chaque tick, et l'arrete sous 0,03 bloc par tick.
+    // Le rail electrique : le moteur du chariot prend au troisieme rail les watts qui y arrivent vraiment, et les roues ne
+    // tiennent qu'a un quart de leur poids. Arrete, il part dos au bloc plein qui borne la voie (l'ouest, sinon l'est ; le
+    // nord, sinon le sud). Sans courant, le sabot freine : la vitesse tombe de moitie a chaque tick.
     if b == POWERED_RAIL {
         if m & 8 != 0 {
+            let w = world.science.watts(c) * shared::usa::machines::MOTEUR;
+            let pousse = |v: f64| (v * v + 2.0 * w * DT / CART_KG).sqrt().min(v + 0.25 * 9.81 * DT).min(roll.top.max(v));
             if speed > 0.01 / DT {
-                speed = (speed + 0.06 / DT).min(roll.top.max(speed));
+                speed = pousse(speed);
             } else if rise.is_none() {
                 let wall = |a: Vec3| world.get([c[0] + a.x as i32, c[1], c[2] + a.z as i32]).is_some_and(|(nb, _)| sg::conductor(nb));
                 let (first, second) = if arms.iter().any(|a| a.x != 0.0) { (Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)) } else { (Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 1.0)) };
                 if wall(first) {
                     dir = Some(-first);
-                    speed = 0.02 / DT;
+                    speed = pousse(speed);
                 } else if wall(second) {
                     dir = Some(-second);
-                    speed = 0.02 / DT;
+                    speed = pousse(speed);
                 }
             }
         } else if speed < 0.03 / DT {
@@ -408,22 +412,29 @@ mod tests {
         for i in -5..=5 {
             lay(&mut srv, [c[0] + i, c[1], c[2]], if i <= -3 { POWERED_RAIL } else { RAIL });
         }
-        // Rail electrique alimente par un levier : le chariot arrete repart dos au bloc qui borne la voie.
-        let lever = [c[0] - 5, c[1], c[2] + 1];
+        // Un vrai courant dans les trois rails, d'un bout a l'autre : le chariot arrete repart dos au bloc qui borne la voie.
+        let lever = [c[0] - 3, c[1], c[2] + 2];
         srv.world.set([c[0] - 6, c[1], c[2]], STONE, 0);
         srv.world.set([c[0] + 6, c[1], c[2]], STONE, 0);
+        for (x, z) in [(-3, 1), (-3, 3), (-5, 3), (-5, 2), (-5, 1)] {
+            srv.world.set([c[0] + x, c[1], c[2] + z], WIRE, 0);
+        }
+        srv.world.set([c[0] - 4, c[1], c[2] + 3], VOLT_BLOCK, 0);
         srv.world.set(lever, LEVER, 1);
         for _ in 0..4 {
             srv.tick_signal();
         }
         for i in -5..=-3 {
-            assert_eq!(srv.world.get([c[0] + i, c[1], c[2]]).unwrap().1 & 8, 8, "le ki se propage de rail en rail");
+            assert_eq!(srv.world.get([c[0] + i, c[1], c[2]]).unwrap().1 & 8, 8, "le courant passe de rail en rail");
         }
+        println!("{:.0} W pour le chariot", srv.world.science.watts([c[0] - 4, c[1], c[2]]));
         let mut pos = Vec3::new(c[0] as f64 - 4.5, c[1] as f64, c[2] as f64 + 0.5);
         let (mut vel, mut yaw) = (Vec3::ZERO, 0.0);
-        for _ in 0..40 {
+        // Deux cents watts et cent cinquante kilos : il lui faut deux secondes pour quitter les trois rails.
+        for _ in 0..100 {
             cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
         }
+        println!("a {:.1} m, {:.1} m/s", pos.x - c[0] as f64 + 4.5, vel.x);
         assert!(pos.x > c[0] as f64, "lance vers +X : x = {}", pos.x);
         // Au bout de la voie, contre un bloc, il s'arrete sans derailler.
         for _ in 0..200 {

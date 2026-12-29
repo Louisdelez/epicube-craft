@@ -71,7 +71,7 @@ pub fn look(p: Metier) -> u8 {
 /// Le poste de travail d'un metier (le bloc auquel il se lie).
 pub fn job_site(p: Metier) -> Option<B> {
     Some(match p {
-        ARMORER => TATARA,
+        ARMORER => ANVIL,
         BUTCHER => SMOKER,
         CLERIC => YAKUEN,
         FARMER => COMPOSTER,

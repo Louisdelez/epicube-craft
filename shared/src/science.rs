@@ -62,8 +62,11 @@ pub fn recepteur(b: B) -> Option<(f64, f64)> {
     Some(match b {
         LAMP => (2.4, 12.0),
         SIGTORCH => (144.0, 0.2),
-        PISTON | STICKY_PISTON => (1.0, 30.0),
-        POWERED_RAIL | ACTIVATOR_RAIL => (6.0, 5.0),
+        PISTON | STICKY_PISTON => (0.5, 30.0),
+        // Un metre de troisieme rail : le moteur du chariot prend ce que recoit tout le troncon.
+        POWERED_RAIL => (1.5, 5.0),
+        ACTIVATOR_RAIL => (6.0, 5.0),
+        _ if ap::machine_de(b) && crate::usa::machines::a_bras(b) => (1.4, 40.0),
         DROPPER | DISPENSER | ARTISAN | EXPLOSIVE | HOPPER | NOTE | ap::AUTOMATE_FIGURE => (24.0, 1.5),
         _ if crate::copper::is_bulb(b) => (6.0, 5.0),
         _ if matches!(shape(b), Shape::Door | Shape::Trapdoor | Shape::Gate) => (12.0, 3.0),
@@ -146,47 +149,46 @@ pub fn actionne(b: B, m: u8) -> bool {
     DIRS6.iter().any(|d| sg::emit_to(&get, [0; 3], *d) > 0)
 }
 
-/// De quoi est faite chaque matiere : l'objet, et le volume qu'un seul en donne (m3). Neuf lingots font un bloc.
-pub fn fourniture(matiere: u8) -> Option<(Id, f64)> {
-    let lingot = 1.0 / 9.0;
-    let element = |s: &str| crate::planete::elements::du_symbole(s).map(crate::planete::elements::objet);
-    Some(match matieres::matiere(matiere).mot {
-        "air" | "vide" => return None,
-        "fer" | "acier" | "fonte" | "ferrite" => (items::IRON_INGOT, lingot),
-        "alnico" => (ap::LINGOT_COBALT, lingot),
-        "cuivre" => (items::COPPER_INGOT, lingot),
-        "bronze" | "laiton" => (items::COPPER_INGOT, lingot * 1.4),
-        "or" => (items::GOLD_INGOT, lingot),
-        "argent" => (ap::LINGOT_ARGENT, lingot),
-        "aluminium" => (ap::LINGOT_ALUMINIUM, lingot),
-        "zinc" => (ap::LINGOT_ZINC, lingot),
-        "nickel" => (ap::LINGOT_NICKEL, lingot),
-        "nichrome" => (ap::LINGOT_CHROME, lingot),
-        "plomb" => (ap::LINGOT_PLOMB, lingot),
-        "etain" => (ap::LINGOT_ETAIN, lingot),
-        "tungstene" => (ap::LINGOT_TUNGSTENE, lingot),
-        "titane" => (ap::LINGOT_TITANE, lingot),
-        "platine" => (ap::LINGOT_PLATINE, lingot),
-        "neodyme" => (ap::LINGOT_TERRES_RARES, lingot),
-        "magnesium" => (element("Mg")?, lingot),
-        "silicium_n" | "silicium_p" => (element("Si")?, lingot),
-        "graphite" => (ap::GRAPHITE, lingot),
-        "chene" | "pin" => (crate::craft::ANY_PLANKS, 1.0),
-        "verre" => (GLASS as Id, 1.0),
-        "porcelaine" => (ap::KAOLIN, 0.25),
-        "brique" => (BRICK as Id, 1.0),
-        "granite" => (STONE as Id, 1.0),
-        "caoutchouc" => (ap::ASPHALTE, 0.25),
-        "coton" => (WOOL as Id, 1.0),
-        "papier" => (items::WASHI, 0.05),
-        "cuir" => (items::LEATHER, 0.05),
-        "charbon" => (items::COAL, lingot),
-        "charbon_bois" => (items::CHARCOAL, lingot),
-        "cire" => (items::MITSURO, 0.25),
-        "glace" => (ICE as Id, 1.0),
-        "eau" | "eau_salee" | "acide" | "sulfate_cuivre" => (items::WATER_BUCKET, 1.0),
-        _ => return None,
-    })
+/// Ce que l'atelier prend pour une matiere que la chimie ne fait pas : l'objet, et les kilos utiles d'un seul.
+fn tenant_lieu(mot: &str) -> Option<(Id, f64)> {
+    let pese = |id: Id| Some((id, crate::pesee::fiche(id)?.kg));
+    match mot {
+        "chene" | "pin" => Some((crate::craft::ANY_PLANKS, crate::pesee::PLANCHES)),
+        "brique" => pese(BRICK as Id),
+        "granite" => pese(STONE as Id),
+        "caoutchouc" => pese(ap::ASPHALTE),
+        "coton" => pese(WOOL as Id),
+        "papier" => pese(items::WASHI),
+        "cuir" => pese(items::LEATHER),
+        "cire" => pese(items::MITSURO),
+        "glace" => pese(ICE as Id),
+        "eau" | "eau_salee" => Some((items::WATER_BUCKET, 10.0)),
+        // Un kilo de soufre brule fait neuf kilos d'acide a accumulateur ; un kilo de cuivre dissous, douze de bain bleu.
+        "acide" => Some((items::IO, crate::pesee::fiche(items::IO)?.kg * 8.7)),
+        "sulfate_cuivre" => Some((items::COPPER_INGOT, crate::pesee::fiche(items::COPPER_INGOT)?.kg * 12.5)),
+        _ => None,
+    }
+}
+
+/// Les kilos de cette matiere que donne un objet : un lot, un lingot, un bloc, un minerai deja pur ; ou ce qui en tient lieu.
+pub fn vaut(m: u8, s: &items::Stack) -> Option<f64> {
+    if s.id == ap::LOT {
+        return crate::lots::compo(s.art).filter(|c| crate::lots::convient(c, m)).map(|_| crate::lots::masse(s.art));
+    }
+    if let Some((id, kg)) = tenant_lieu(matieres::matiere(m).mot) {
+        if convient(id, s.id) {
+            // Une planche de bambou n'en pese pas une de chene.
+            return Some(if id == s.id { kg } else { crate::pesee::fiche(s.id)?.kg });
+        }
+    }
+    let premiere = crate::pesee::METAUX.iter().any(|x| x.0 == s.id || x.1 as Id == s.id)
+        || matches!(s.id, items::IRON_NUGGET | items::COPPER_NUGGET | items::GOLD_NUGGET | items::VOLT_DUST | items::TAMA_SHARD | items::TAMAHAGANE | items::RAW_IRON | items::COAL | items::CHARCOAL | ap::GRAPHITE | ap::KAOLIN)
+        || s.id == GLASS as Id
+        || s.id >= ap::ELEMENTS;
+    if !premiere {
+        return None;
+    }
+    crate::lots::brut(s.id).filter(|(_, c)| crate::lots::convient(c, m)).map(|x| x.0)
 }
 
 /// Le volume de chaque matiere dans une piece de ce plan (m3) ; un fil, une feuille ne remplissent qu'un peu leur case.
@@ -202,21 +204,9 @@ pub fn volumes(p: &Plan) -> Vec<(u8, f64)> {
     v
 }
 
-/// Ce que coutent `n` pieces de ce plan : les objets et leur nombre.
-pub fn cout(p: &Plan, n: u32) -> Vec<(Id, u32)> {
-    en_objets(volumes(p).into_iter().map(|(m, x)| (m, x * n as f64)))
-}
-fn en_objets(l: impl Iterator<Item = (u8, f64)>) -> Vec<(Id, u32)> {
-    let mut v: Vec<(Id, f64)> = Vec::new();
-    for (m, x) in l {
-        if let Some((id, par)) = fourniture(m) {
-            match v.iter_mut().find(|y| y.0 == id) {
-                Some(y) => y.1 += x / par,
-                None => v.push((id, x / par)),
-            }
-        }
-    }
-    v.into_iter().map(|(id, x)| (id, (x - 1e-6).ceil().max(1.0) as u32)).collect()
+/// Ce que coutent `n` pieces de ce plan : chaque matiere, et ses kilos.
+pub fn cout(p: &Plan, n: u32) -> Vec<(u8, f64)> {
+    volumes(p).into_iter().map(|(m, x)| (m, x * n as f64 * matieres::matiere(m).densite)).filter(|x| x.1 > crate::lots::GRAIN).collect()
 }
 
 /// Cet objet convient-il ? Une famille (les planches) prend les siens.
@@ -224,42 +214,42 @@ pub fn convient(voulu: Id, id: Id) -> bool {
     if (60000..70000).contains(&voulu) { crate::craft::fits(voulu, id) } else { voulu == id }
 }
 
-/// Paie `n` pieces de ce plan : d'abord les lots de matiere qui conviennent, au kilo ; puis des objets entiers. S'il en manque,
-/// rien n'est pris, et l'on dit quoi : chaque objet, et combien.
-pub fn payer(inv: &mut [Option<items::Stack>], p: &Plan, n: u32) -> Result<(), Vec<(Id, u32)>> {
+/// Paie `n` pieces de ce plan, au kilo : d'abord les lots de matiere qui conviennent, puis les lingots, les blocs et ce qui en
+/// tient lieu ; rend les chutes. S'il en manque, rien n'est pris, et l'on dit quoi : chaque matiere, et combien de kilos.
+pub fn payer(inv: &mut [Option<items::Stack>], p: &Plan, n: u32) -> Result<Vec<items::Stack>, Vec<(u8, f64)>> {
     let mut neuf = inv.to_vec();
-    let mut reste = Vec::new();
-    for (m, x) in volumes(p) {
-        let densite = matieres::matiere(m).densite;
-        let mut kg = x * n as f64 * densite;
-        for s in &mut neuf {
-            let Some(st) = s.filter(|s| s.id == ap::LOT && kg > 0.0) else { continue };
-            if !crate::lots::compo(st.art).is_some_and(|c| crate::lots::matiere(&c) == Some(m)) {
-                continue;
+    let (mut manque, mut chutes) = (Vec::new(), Vec::new());
+    for (m, mut kg) in cout(p, n) {
+        for lots in [true, false] {
+            for s in &mut neuf {
+                let Some(st) = s.filter(|s| kg > crate::lots::GRAIN && (s.id == ap::LOT) == lots) else { continue };
+                let Some(un) = vaut(m, &st) else { continue };
+                if lots {
+                    let pris = kg.min(un);
+                    kg -= pris;
+                    *s = crate::lots::objet(crate::lots::cle_de(st.art), un - pris);
+                    continue;
+                }
+                let pris = ((kg / un - 1e-9).ceil().max(1.0) as u32).min(st.n as u32);
+                kg -= pris as f64 * un;
+                *s = (st.n as u32 > pris).then(|| items::Stack { n: st.n - pris as u8, ..st });
+                // Le lingot de trop, scie : sa chute revient.
+                if kg < 0.0 {
+                    if let Some((entier, c)) = crate::lots::brut(st.id).filter(|x| (x.0 - un).abs() < 1e-9) {
+                        debug_assert!(entier > -kg);
+                        chutes.extend(crate::lots::objet(crate::lots::apprendre((*c).clone()), -kg));
+                    }
+                    kg = 0.0;
+                }
             }
-            let pris = kg.min(crate::lots::masse(st.art));
-            kg -= pris;
-            *s = crate::lots::objet(crate::lots::cle_de(st.art), crate::lots::masse(st.art) - pris);
         }
         if kg > crate::lots::GRAIN {
-            reste.push((m, kg / densite));
-        }
-    }
-    let mut manque = Vec::new();
-    for (i, mut k) in en_objets(reste.into_iter()) {
-        for s in &mut neuf {
-            let Some(st) = s.filter(|s| k > 0 && convient(i, s.id)) else { continue };
-            let pris = k.min(st.n as u32);
-            k -= pris;
-            *s = (st.n as u32 > pris).then(|| items::Stack { n: st.n - pris as u8, ..st });
-        }
-        if k > 0 {
-            manque.push((i, k));
+            manque.push((m, kg));
         }
     }
     if manque.is_empty() {
         inv.copy_from_slice(&neuf);
-        Ok(())
+        Ok(chutes)
     } else {
         Err(manque)
     }
@@ -282,9 +272,25 @@ mod tests {
 
     #[test]
     fn chaque_matiere_se_fournit_et_chaque_modele_a_son_prix() {
+        // Chaque matiere de l'atelier s'obtient : par ce qui en tient lieu, d'un lingot, ou d'un lot que le four sait faire.
+        let de_lingot = |k: u8| crate::commands::all_items().into_iter().any(|id| vaut(k, &items::Stack::new(id, 1)).is_some());
+        let alliage = |k: u8| {
+            let l: &[(&str, f64)] = match matieres::matiere(k).mot {
+                "fonte" => &[("fer", 0.96), ("carbone_dissous", 0.04)],
+                "acier" => &[("fer", 0.995), ("carbone_dissous", 0.005)],
+                "bronze" => &[("cuivre", 0.9), ("etain", 0.1)],
+                "laiton" => &[("cuivre", 0.7), ("zinc", 0.3)],
+                "nichrome" => &[("nickel", 0.8), ("chrome", 0.2)],
+                "alnico" => &[("fer", 0.53), ("aluminium", 0.08), ("nickel", 0.14), ("cobalt", 0.25)],
+                "neodyme" => &[("fer", 0.7), ("neodyme", 0.3)],
+                "silicium_n" | "silicium_p" => &[("silicium", 1.0)],
+                "magnesium" => &[("magnesium", 1.0)],
+                _ => return false,
+            };
+            crate::lots::convient(&l.iter().map(|(m, x)| (substances::de(m) as u8, *x)).collect(), k)
+        };
         for k in 2..matieres::MATIERES.len() as u8 {
-            let (id, v) = fourniture(k).unwrap_or_else(|| panic!("{} ne se trouve nulle part", matieres::matiere(k).mot));
-            assert!(v > 0.0 && (id == crate::craft::ANY_PLANKS || !items::name(id).is_empty()));
+            assert!(de_lingot(k) || alliage(k), "{} ne se trouve nulle part", matieres::matiere(k).mot);
         }
         let mut cles = std::collections::HashSet::new();
         for (k, p) in modeles() {
@@ -292,11 +298,8 @@ mod tests {
             assert_eq!((cle_de(parure(*k, 23)), tour_de(parure(*k, 23))), (*k, 23));
             assert_eq!(*k & crate::mizu::WET, 0);
             let c = cout(p, 1);
-            assert!(!c.is_empty() && c.iter().all(|x| x.1 <= 64), "{} : {c:?}", p.nom);
+            assert!(!c.is_empty() && c.iter().map(|x| x.1).sum::<f64>() < 9000.0, "{} : {c:?}", p.nom);
         }
-        // Huit cables coutent autant de cuivre qu'un seul : un lingot en donne des metres.
-        let cable = &modeles()[0].1;
-        assert_eq!(cout(cable, 1).iter().find(|x| x.0 == items::COPPER_INGOT), cout(cable, 7).iter().find(|x| x.0 == items::COPPER_INGOT));
     }
 
     /// Les lots paient au kilo, les objets finissent ; s'il en manque, rien n'est pris.
@@ -306,14 +309,17 @@ mod tests {
         p.remplir(plan::Corps::massif(matieres::rang("plomb").unwrap()), |q| q[1] < 8);
         let veut = 0.5 * matieres::matiere(matieres::rang("plomb").unwrap()).densite;
         let lot = |kg: f64| crate::lots::objet(substances::de("plomb") as u64 + 1, kg);
-        let mut inv = vec![lot(veut - 1000.0), None, Some(items::Stack::new(ap::LINGOT_PLOMB, 1)), lot(500.0)];
-        assert_eq!(payer(&mut inv, &p, 1), Ok(()));
-        assert!(inv.iter().all(|s| s.is_none()), "{inv:?}");
+        // Un lingot de plomb pese 1,42 kilo : trois finissent ce qui manque, et la chute revient.
+        let mut inv = vec![lot(veut - 504.0), None, Some(items::Stack::new(ap::LINGOT_PLOMB, 5)), lot(500.0)];
+        let chutes = payer(&mut inv, &p, 1).unwrap();
+        assert!(inv[0].is_none() && inv[3].is_none() && inv[2].unwrap().n == 2, "{inv:?}");
+        assert!(chutes.len() == 1 && (crate::lots::masse(chutes[0].art) - 0.25).abs() < 0.03, "{chutes:?}");
         let mut inv = vec![lot(veut + 12.0), lot(3.0)];
-        assert_eq!(payer(&mut inv, &p, 1), Ok(()));
+        assert_eq!(payer(&mut inv, &p, 1), Ok(Vec::new()));
         assert!((crate::lots::masse(inv[0].unwrap().art) - 12.0).abs() < 0.02 && inv[1] == lot(3.0));
         let avant = inv.clone();
-        assert_eq!(payer(&mut inv, &p, 1), Err(vec![(ap::LINGOT_PLOMB, 5)]));
+        let manque = payer(&mut inv, &p, 1).unwrap_err();
+        assert!(manque.len() == 1 && matieres::matiere(manque[0].0).mot == "plomb" && (manque[0].1 - (veut - 15.0)).abs() < 0.1, "{manque:?}");
         assert_eq!(inv, avant);
     }
 

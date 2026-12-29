@@ -135,6 +135,11 @@ impl Default for Science {
 }
 
 impl Science {
+    /// Ce que recoit le mecanisme pose en `p` (W).
+    pub fn watts(&self, p: P3) -> f64 {
+        let Some(ch) = self.de.get(&p).and_then(|k| self.chantiers.get(k)) else { return 0.0 };
+        ch.m.blocs.get(&p).or_else(|| ch.m.blocs.values().find(|b| matches!(&b.role, Role::Recepteur { lieux, .. } if lieux.contains(&p)))).map_or(0.0, |b| b.puissance)
+    }
     /// Un bloc a change en `p` : un circuit, ou un mur pres d'une piece qui tourne.
     pub fn change(&mut self, p: P3, avant: blocks::B, apres: blocks::B) {
         if sc::electrique(avant) || sc::electrique(apres) || (!self.de.is_empty() && DIRS6.iter().any(|d| self.de.contains_key(&add(p, *d)))) {
@@ -236,12 +241,16 @@ impl Server {
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.mode != shared::rules::CREATIVE {
-            if let Err(manque) = sc::payer(&mut c.inv, &p, n as u32) {
-                let (i, k) = manque[0];
-                let nom = if i == shared::craft::ANY_PLANKS { dit("Planches", &[]) } else { items::name(i) };
-                return self.info(id, &dit("Il manque : {} × {}", &[&k.to_string(), &nom]));
+            match sc::payer(&mut c.inv, &p, n as u32) {
+                Err(manque) => {
+                    let l: Vec<String> = manque.iter().map(|(m, kg)| format!("{} {}", lots::kilos(*kg), dit(sc::matieres::matiere(*m).nom, &[]))).collect();
+                    return self.info(id, &dit("Il manque : {}", &[&l.join(", ")]));
+                }
+                Ok(chutes) => {
+                    c.inv_dirty = true;
+                    chutes.into_iter().for_each(|s| self.donner_lot(id, s));
+                }
             }
-            c.inv_dirty = true;
         }
         if self.plans.insert(cle, Arc::new(a)).is_none() {
             self.save_plans();
@@ -316,10 +325,23 @@ impl Server {
         true
     }
 
+    /// Un tatara d'avant, qui fondait par magie : il rend ce qu'il tenait, et devient la base d'un vrai four a fer.
+    pub(crate) fn refaire_tatara(&mut self, id: u32, pos: P3) {
+        let Some((cle, _)) = sc::modeles().iter().find(|m| m.1.nom == "Bas de four à tuyère") else { return };
+        if let Some(f) = self.world.furnaces.remove(&pos) {
+            [f.input, f.fuel, f.output].into_iter().flatten().for_each(|s| self.drop_at_block(pos, s));
+        }
+        self.world.furnace_xp.remove(&pos);
+        self.world.set(pos, ap::PIECE, 0);
+        self.world.set_art(pos, sc::parure(*cle, 0));
+        self.world.science.sales.push(pos);
+        self.info(id, &shared::usa::dits::dit("Ce vieux tatara redevient un vrai four : c'en est la base, il lui faut une cuve et un gueulard.", &[]));
+    }
+
     /// Jette dans une piece ce que tient la main : un panier, ou, accroupi, tout ce qui y entre.
     fn charger_piece(&mut self, id: u32, pos: P3, st: Stack, tout: bool) -> bool {
         let lot = st.id == ap::LOT;
-        let Some((kg, compo)) = (if lot { lots::compo(st.art).map(|c| (lots::masse(st.art), c)) } else { lots::brut(st.id) }) else { return false };
+        let Some((kg, compo)) = (if lot { lots::compo(st.art).map(|c| (lots::masse(st.art), c)) } else { lots::brut(st.id).filter(|_| lots::au_four(st.id, tout)) }) else { return false };
         self.relier_circuits();
         let Some(k) = self.world.science.de.get(&pos).copied() else { return false };
         let mut ch = self.world.science.chantiers.remove(&k).unwrap();
@@ -1682,7 +1704,7 @@ mod tests {
         assert!(main(&mut srv, Some(Stack::new(items::CHARCOAL, 2)), haut, false));
         assert_eq!(srv.clients[&1].inv[0].map(|s| (s.id, s.n)), Some((items::CHARCOAL, 1)));
         let reste = srv.clients[&1].inv.iter().flatten().find(|s| s.id == ap::LOT).copied().unwrap();
-        assert!((lots::masse(reste.art) - (400.0 / 9.0 - 5.0)).abs() < 0.011, "{}", lots::masse(reste.art));
+        assert!((lots::masse(reste.art) - (lots::brut(items::CHARCOAL).unwrap().0 - 5.0)).abs() < 0.011, "{}", lots::masse(reste.art));
         battements(&mut srv, 3);
         assert!(main(&mut srv, Some(Stack::new(items::FLINT, 1)), bas, false), "il prend");
         let etat = |srv: &Server| {
@@ -2006,17 +2028,93 @@ mod tests {
         srv.atelier_msg(1, c, &plan.ecrire(), 2);
         let dit = rx.try_iter().filter_map(|m| if let ServerMsg::Info { text } = m { Some(text) } else { None }).last().unwrap();
         assert!(dit.starts_with("Il manque"), "{dit}");
-        for (k, (id, n)) in sc::cout(&plan, 2).into_iter().enumerate() {
-            let id = if id == shared::craft::ANY_PLANKS { PLANKS as items::Id } else { id };
-            srv.clients.get_mut(&1).unwrap().inv[k] = Some(Stack::new(id, n as u8));
+        // De quoi payer, au kilo : les chutes reviennent.
+        for (k, (m, kg)) in sc::cout(&plan, 2).into_iter().enumerate() {
+            let (id, un) = shared::commands::all_items().into_iter().find_map(|id| Some((id, sc::vaut(m, &Stack::new(id, 1))?))).unwrap();
+            srv.clients.get_mut(&1).unwrap().inv[k] = Some(Stack::new(id, (kg / un).ceil().min(64.0) as u8));
         }
         srv.atelier_msg(1, c, &plan.ecrire(), 2);
-        let st = srv.clients[&1].inv.iter().flatten().copied().collect::<Vec<_>>();
-        assert_eq!((st.len(), st[0].id, st[0].n), (1, ap::PIECE as items::Id, 2));
+        let st = srv.clients[&1].inv.iter().flatten().filter(|s| s.id != ap::LOT).copied().collect::<Vec<_>>();
+        assert_eq!((st.len(), st[0].id, st[0].n), (1, ap::PIECE as items::Id, 2), "{:?}", srv.clients[&1].inv);
         assert_eq!(srv.plans[&st[0].art].plan.nom, "Le mien");
         // Un plan illisible, ou vide, ne donne rien.
         srv.atelier_msg(1, c, &[1, 2, 3], 1);
         srv.atelier_msg(1, c, &Plan::default().ecrire(), 1);
-        assert_eq!(srv.clients[&1].inv.iter().flatten().count(), 1);
+        assert_eq!(srv.clients[&1].inv.iter().flatten().filter(|s| s.id != ap::LOT).count(), 1);
+    }
+
+    /// Tout le chemin, sans un gramme de metal au depart : la main, l'etabli, le kamado, l'atelier, le vrai four, le marteau, et
+    /// une pioche de fer.
+    #[test]
+    fn du_minerai_a_la_premiere_pioche() {
+        use shared::craft;
+        let grille = |l: &[items::Id]| craft::result(&std::array::from_fn::<_, 9, _>(|k| l.get(k).filter(|id| **id != 0).map(|id| Stack::new(*id, 1)))).map(|s| (s.id, s.n));
+        let (moellon, pierre, planche) = (COBBLE as items::Id, STONE as items::Id, PLANKS as items::Id);
+        assert_eq!(grille(&[moellon, moellon, 0, moellon, moellon]), Some((pierre, 3)));
+        assert_eq!(grille(&[planche, planche, 0, planche, planche]), Some((blocks::CRAFT as items::Id, 1)));
+        assert_eq!(grille(&[moellon, moellon, moellon, 0, blocks::CRAFT as items::Id]), Some((ap::ATELIER as items::Id, 1)));
+        assert_eq!(craft::smelt(items::NENDO_BALL), Some(items::KAWARA_HEN));
+        assert_eq!(grille(&[items::KAWARA_HEN, items::KAWARA_HEN, 0, items::KAWARA_HEN, items::KAWARA_HEN]), Some((blocks::BRICK as items::Id, 1)));
+        // Le four se paie en briques, et rien d'autre.
+        let mut inv = vec![Some(Stack::new(blocks::BRICK as items::Id, 64)); 2];
+        let montage = sc::exemples::bas_fourneau(5);
+        for (_, plan, _) in &montage {
+            sc::payer(&mut inv, plan, 1).unwrap_or_else(|m| panic!("{} : {m:?}", plan.nom));
+        }
+        println!("il reste {} briques sur 128", inv.iter().flatten().map(|s| s.n as u32).sum::<u32>());
+        let (mut srv, c) = labo();
+        srv.world.science.budget = f64::INFINITY;
+        srv.poser_montage(c, montage);
+        let haut = add(c, [0, 5, 0]);
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 2.0]);
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        let main = |srv: &mut Server, st: Option<Stack>, p: P3, accroupi: bool| {
+            let c = srv.clients.get_mut(&1).unwrap();
+            (c.inv[0], c.sneaking) = (st, accroupi);
+            srv.piece_use(1, p, [0, 0, -1])
+        };
+        let part = |id: items::Id, kg: f64| lots::objet(lots::apprendre((*lots::brut(id).unwrap().1).clone()), kg);
+        main(&mut srv, part(items::CHARCOAL, 5.0), haut, false);
+        battements(&mut srv, 3);
+        assert!(main(&mut srv, Some(Stack::new(blocks::TORCH as items::Id, 1)), c, false), "une torche l'allume");
+        // Trois heures de four, cinq kilos par geste : deux poignees de charbon, une de minerai, quand le lit a baisse.
+        let charbon = |srv: &Server| (0..=5).flat_map(|y| srv.world.science.chantiers[&srv.world.science.de[&c]].m.fluides.volumes_de(add(c, [0, y, 0])).iter().filter_map(|v| v.charge.as_deref()).map(|c| c.kg[substances::de("carbone")]).collect::<Vec<_>>()).sum::<f64>();
+        let mut lits = 0;
+        for n in 0..750 {
+            if n % 4 == 0 && n < 600 && charbon(&srv) < 16.0 {
+                main(&mut srv, part(items::CHARCOAL, 5.0), haut, false);
+                main(&mut srv, part(items::CHARCOAL, 5.0), haut, false);
+                if n > 60 {
+                    main(&mut srv, part(items::RAW_IRON, 5.0), haut, false);
+                    lits += 1;
+                }
+                srv.clients.get_mut(&1).unwrap().inv.iter_mut().for_each(|s| *s = None);
+            }
+            battements(&mut srv, 1);
+        }
+        let etat = |srv: &Server| srv.world.science.chantiers[&srv.world.science.de[&c]].m.fluides.volumes_de(c).iter().filter_map(|v| v.charge.as_deref()).map(|c| (c.t, c.kg[substances::de("fer")])).fold((0.0f64, 0.0), |a, b| (a.0.max(b.0), a.1 + b.1));
+        println!("{lits} lits de minerai : {:?}", etat(&srv));
+        for n in 0..4000 {
+            battements(&mut srv, 1);
+            if n % 50 == 0 && etat(&srv).0 < 320.0 {
+                break;
+            }
+        }
+        // On vide le bas du four a la main, et l'on forge ce qui en sort.
+        srv.clients.get_mut(&1).unwrap().inv.iter_mut().for_each(|s| *s = None);
+        let mut lingots = 0;
+        for _ in 0..12 {
+            main(&mut srv, None, c, true);
+            if let Some(st) = srv.clients.get_mut(&1).unwrap().inv[0].take() {
+                let g: [Option<Stack>; 9] = std::array::from_fn(|k| (k == 0).then_some(st));
+                println!("{} : {} -> {:?} et {:?}", lots::nommer(&lots::compo(st.art).unwrap()), lots::kilos(lots::masse(st.art)), craft::result_at(&g, false, None).map(|s| (items::name(s.id), s.n)), craft::chute(&g).map(|s| lots::kilos(lots::masse(s.art))));
+                lingots += craft::result_at(&g, false, None).filter(|s| s.id == items::IRON_INGOT).map_or(0, |s| s.n as u32);
+            }
+        }
+        assert!(lingots >= 5, "{lingots} lingots de fer, {:?}", etat(&srv));
+        let (f, b) = (items::IRON_INGOT, items::STICK);
+        assert_eq!(grille(&[f, f, f, 0, b, 0, 0, b, 0]), Some((items::tool_id(items::PICK, 2), 1)));
     }
 }

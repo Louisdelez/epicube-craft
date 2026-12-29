@@ -360,7 +360,7 @@ fn recettes(v: &mut Vec<crate::craft::Recipe>) {
     add_any(v, &[b(crate::ishi::CALCAIRE_JAUNE), SAND as Id, WATER_BUCKET], b(crate::ishi::CREPI_BLANC), 4);
     add_any(v, &[b(crate::ishi::CREPI_BLANC), CHARCOAL], b(crate::ishi::SGRAFFITO), 1);
     add(v, &["B B", "BBB"], &[('B', crate::blocks::BRICK as Id)], b(crate::ishi::TUILE_PLATE), 8);
-    add(v, &["I I", "III"], &[('I', COPPER_INGOT)], b(crate::ishi::CUIVRE_VERT), 4);
+    add(v, &["I I", "III"], &[('I', COPPER_INGOT)], b(crate::ishi::CUIVRE_VERT), 1);
     add_any(v, &[crate::woods::log(crate::woods::EPICEA) as Id, CHARCOAL], b(crate::ishi::MADRIER_NOIRCI), 2);
     add(v, &["PSP", "SPS", "PSP"], &[('P', crate::woods::planks(crate::woods::EPICEA) as Id), ('S', b(crate::ishi::CREPI_BLANC))], b(crate::ishi::COLOMBAGE), 5);
     add(v, &["PP"], &[('P', crate::woods::slab(crate::woods::MELEZE) as Id)], b(crate::ishi::TAVILLONS), 4);

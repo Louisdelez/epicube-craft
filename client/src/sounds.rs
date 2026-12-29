@@ -263,7 +263,7 @@ pub fn emitter(b: B, m: u8) -> Option<usize> {
     match b {
         TORCH | COPPER_TORCH | shared::tamashii::TORCH | EMBER | ONIBI => Some(0),
         IRORI | shared::tamashii::IRORI if m & 1 == 1 => Some(0),
-        FURNACE | SMOKER | TATARA if m & 1 == 1 => Some(0),
+        FURNACE | SMOKER if m & 1 == 1 => Some(0),
         WATER => Some(1),
         LAVA => Some(2),
         _ => None,
@@ -292,7 +292,6 @@ pub fn anime(b: B, m: u8, at: Vec3, pres: &dyn Fn(i32) -> (B, u8)) {
     let (id, chance, vol): (&str, f32, f32) = match b {
         FURNACE if m & shared::ro::LIT != 0 => ("block.furnace.fire_crackle", 0.06, 0.6),
         _ if shared::apport::machine_de(b) && !shared::usa::machines::sans_feu(b) && m & shared::ro::LIT != 0 => ("block.smoker.smoke", 0.06, 0.6),
-        TATARA if m & shared::ro::LIT != 0 => ("block.blastfurnace.fire_crackle", 0.06, 0.6),
         SMOKER if m & shared::ro::LIT != 0 => ("block.smoker.smoke", 0.06, 0.6),
         IRORI | shared::tamashii::IRORI if m & 1 != 0 => ("block.campfire.crackle", 0.12, 0.7),
         LAVA if pres(1).0 == AIR => ("block.lava.pop", 0.01, 0.6),

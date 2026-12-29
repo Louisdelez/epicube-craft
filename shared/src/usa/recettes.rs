@@ -85,7 +85,7 @@ fn maconnerie(v: &mut Vec<Recipe>) {
     add_any(v, &[NENDO as Id, SAND as Id, GERBE_BLE], b(ADOBE), 4);
     add_any(v, &[TERRE_ROUGE as Id, SAND as Id, GERBE_BLE], b(ADOBE), 4);
     add_any(v, &[b(PLATRE), SAND as Id], b(STUC), 2);
-    add(v, &["NNN", "NNN"], &[('N', IRON_NUGGET)], b(TOLE_ONDULEE), 4);
+    add(v, &["NNN", "   ", "NNN"], &[('N', IRON_INGOT)], b(TOLE_ONDULEE), 2);
     add(v, &["S S", " S "], &[('S', SUYAKI as Id)], b(TUILE_RONDE), 4);
     carre(v, ANY_WOOD_SLAB, b(BARDEAUX), 4);
     // Le clin : huit planches autour d'une teinture.
@@ -154,7 +154,7 @@ fn postes(v: &mut Vec<Recipe>) {
         (POSTE_TELEGRAPHISTE, COPPER_INGOT, VOLT_DUST),
         (POSTE_CUISINIER, IRON_INGOT, FURNACE as Id),
         (CASIER_HOMARDS, STRING, STRING),
-        (PIANO, GOLD_INGOT, STRING),
+        (PIANO, IRON_INGOT, STRING),
         (SIGNAL, IRON_INGOT, crate::dyes::dye(crate::dyes::RED)),
     ] {
         add(v, &["AB", "PP", "PP"], &[('A', a), ('B', b), ('P', ANY_PLANKS)], poste as Id, 1);
@@ -171,8 +171,8 @@ fn meubles(v: &mut Vec<Recipe>) {
     add(v, &["PPP", "PPP", "I I"], &[('P', ANY_PLANKS), ('I', IRON_INGOT)], BANC as Id, 2);
     add(v, &["PPP", "SSS", "S S"], &[('P', ANY_PLANKS), ('S', STICK)], TABLE_FERME as Id, 2);
     add(v, &["BBB", "PPP"], &[('B', ishi::block(PLATRE) as Id), ('P', ANY_PLANKS)], PLAN_CUISINE as Id, 3);
-    add(v, &["PGP", "PRP", "PGP"], &[('P', ANY_PLANKS), ('G', GOLD_INGOT), ('R', items::WADOKEI)], HORLOGE_HAUTE as Id, 1);
-    add(v, &["P P", "PPP", "G G"], &[('P', ishi::block(PLATRE) as Id), ('G', GOLD_INGOT)], BAIGNOIRE as Id, 1);
+    add(v, &["PGP", "PRP", "PGP"], &[('P', ANY_PLANKS), ('G', COPPER_INGOT), ('R', items::WADOKEI)], HORLOGE_HAUTE as Id, 1);
+    add(v, &["P P", "PPP", "G G"], &[('P', ishi::block(PLATRE) as Id), ('G', IRON_INGOT)], BAIGNOIRE as Id, 1);
     add(v, &["G", "O", "C"], &[('G', GLASS as Id), ('O', PETROLE), ('C', COPPER_INGOT)], LAMPE_PETROLE as Id, 2);
     add(v, &["III", "IRI", " S "], &[('I', IRON_NUGGET), ('R', rouge), ('S', STICK)], BOITE_LETTRES as Id, 1);
     add(v, &[" I ", "INI", " N "], &[('I', IRON_INGOT), ('N', IRON_NUGGET)], GIROUETTE as Id, 1);
@@ -206,10 +206,10 @@ fn ville(v: &mut Vec<Recipe>) {
     // Le goudron colle : une corde de marin, un poussoir.
     add(v, &["TT ", "TG ", "  T"], &[('T', COTON_FIL), ('G', PETROLE)], TSUNA, 2);
     add(v, &["O", "K"], &[('O', PETROLE), ('K', PISTON as Id)], STICKY_PISTON as Id, 1);
-    add_any(v, &[IRON_INGOT, IRON_INGOT, BORAX], CHROME as Id, 4);
+    add_any(v, &[LINGOT_CHROME, IRON_INGOT, IRON_INGOT, BORAX], CHROME as Id, 2);
     // Les cabines se posent l'une au-dessus de l'autre, a quarante-huit blocs au plus.
-    add(v, &["CCC", "CVC", "CCC"], &[('C', CHROME as Id), ('V', VOLT_DUST)], ASCENSEUR as Id, 2);
-    add(v, &["INI", "N N", "INI"], &[('I', IRON_INGOT), ('N', COAL)], FONTE_OUVRAGEE as Id, 8);
+    add(v, &["CCC", "CVC", "CCC"], &[('C', CHROME as Id), ('V', crate::blocks::WIRE as Id)], ASCENSEUR as Id, 2);
+    add(v, &["INI", "N N", "INI"], &[('I', IRON_INGOT), ('N', COAL)], FONTE_OUVRAGEE as Id, 2);
     add(v, &["OOO", "GGG"], &[('O', GOLD_NUGGET), ('G', b(GRANITE_NOIR))], FRISE_DECO as Id, 3);
     add_any(v, &[PETROLE, GRAVEL as Id, SAND as Id], BITUME as Id, 8);
     // L'asphalte du Jura fait la meme route lisse que le petrole (A5) ; le cristal de roche se met en bloc.
@@ -220,15 +220,15 @@ fn ville(v: &mut Vec<Recipe>) {
     add(v, &["CC", "CC"], &[('C', CRISTAL_ROCHE)], BLOC_CRISTAL as Id, 1);
     add_any(v, &[BLOC_CRISTAL as Id], CRISTAL_ROCHE, 4);
     for (e, c) in [(ENSEIGNE_ROUGE, crate::dyes::RED), (ENSEIGNE_BLEUE, crate::dyes::BLUE), (ENSEIGNE_DOREE, crate::dyes::YELLOW)] {
-        add(v, &["GGG", "GDG", "VVV"], &[('G', GLASS as Id), ('D', crate::dyes::dye(c)), ('V', VOLT_DUST)], e as Id, 4);
+        add(v, &["GGG", "GDG", "VVV"], &[('G', GLASS as Id), ('D', crate::dyes::dye(c)), ('V', crate::blocks::WIRE as Id)], e as Id, 4);
     }
-    add(v, &["NNN", "INI"], &[('N', IRON_NUGGET), ('I', IRON_INGOT)], GRILLE_FONTE as Id, 8);
+    add(v, &["NNN", "INI"], &[('N', IRON_NUGGET), ('I', IRON_INGOT)], GRILLE_FONTE as Id, 1);
     for (e, c) in [(VITRAIL_ROSE, crate::dyes::PINK), (VITRAIL_BLEU, crate::dyes::BLUE), (VITRAIL_DORE, crate::dyes::YELLOW)] {
         add(v, &["GNG", "NDN", "GNG"], &[('G', GLASS as Id), ('N', IRON_NUGGET), ('D', crate::dyes::dye(c))], e as Id, 8);
     }
     add(v, &["L", "F", "F"], &[('L', LAMPE_PETROLE as Id), ('F', FONTE_OUVRAGEE as Id)], REVERBERE as Id, 1);
-    add(v, &[" O ", "GVG"], &[('O', GOLD_INGOT), ('G', GLASS as Id), ('V', VOLT_DUST)], PLAFONNIER as Id, 2);
-    add(v, &[" N ", "IBI", " I "], &[('N', IRON_NUGGET), ('I', IRON_INGOT), ('B', WATER_BUCKET)], BOUCHE_INCENDIE as Id, 2);
+    add(v, &[" O ", "GVG"], &[('O', COPPER_INGOT), ('G', GLASS as Id), ('V', crate::blocks::WIRE as Id)], PLAFONNIER as Id, 2);
+    add(v, &[" N ", "IBI", " I "], &[('N', IRON_NUGGET), ('I', IRON_INGOT), ('B', WATER_BUCKET)], BOUCHE_INCENDIE as Id, 1);
 }
 
 fn machines(v: &mut Vec<Recipe>) {
@@ -298,7 +298,7 @@ fn fetes(v: &mut Vec<Recipe>) {
     add(v, &["  S", " F ", "L  "], &[('S', STICK), ('F', STRING), ('L', LEATHER)], BANJO, 1);
     add(v, &["VGY"], &[('V', crate::dyes::dye(crate::dyes::PURPLE)), ('G', crate::dyes::dye(crate::dyes::GREEN)), ('Y', crate::dyes::dye(crate::dyes::YELLOW))], COLLIER_PERLES, 4);
     add(v, &["I I", "I I", "NIN"], &[('I', IRON_INGOT), ('N', IRON_NUGGET)], FER_LANCER, 4);
-    add(v, &["G G", "GGG", " G "], &[('G', GOLD_INGOT)], COUPE as Id, 1);
+    add(v, &["G G", "GGG", " G "], &[('G', COPPER_INGOT)], COUPE as Id, 1);
     add_any(v, &[BOOK, TURQUOISE], CARNET, 1);
 }
 
@@ -334,7 +334,7 @@ fn croisees(v: &mut Vec<Recipe>) {
     add(v, &[" I ", "WOW", " I "], &[('I', IRON_NUGGET), ('W', WASHI), ('O', PETROLE)], LAMPE_TEMPETE as Id, 2);
     add(v, &["CSC", "SCS", "CSC"], &[('C', COTON_FIL), ('S', SATSUKI as Id)], COURTEPOINTE as Id, 2);
     add_any(v, &[HAIGOKE as Id, GYPSE as Id, FERTILIZER], COMPOST, 4);
-    add(v, &["EBE", "EGE", "EEE"], &[('E', erable), ('B', bambou), ('G', GOLD_INGOT)], BOITE_MUSIQUE as Id, 1);
+    add(v, &["EBE", "EGE", "EEE"], &[('E', erable), ('B', bambou), ('G', COPPER_INGOT)], BOITE_MUSIQUE as Id, 1);
     add(v, &["BNB", "EEE", "S S"], &[('B', bambou), ('N', IRON_NUGGET), ('E', erable), ('S', STICK)], TABLE_BILLES as Id, 1);
     // La cuisine.
     add_any(v, &[COOKED_RICE, COOKED_RICE, DINDE_ROTIE, NOIX_PECAN, bambou], BENTO_VOYAGEUR, 1);
@@ -362,10 +362,7 @@ pub fn cuit(id: Id) -> Option<Id> {
         PATATE_DOUCE => PATATE_DOUCE_ROTIE,
         COEUR_AGAVE => AGAVE_CONFIT,
         SEAU_SEVE => SIROP_ERABLE,
-        x if x == MINERAI_TURQUOISE as Id => TURQUOISE,
         x if x == MINERAI_BORAX as Id => BORAX,
-        x if x == CUIVRE_NATIF as Id => COPPER_INGOT,
-        x if x == OR_FILON as Id => items::GOLD_INGOT,
         x if x == GYPSE as Id || x == SABLE_GYPSE as Id => ishi::block(PLATRE) as Id,
         x if x == TERRE_ROUGE as Id => ishi::block(BRIQUE_ROUGE) as Id,
         _ => return None,

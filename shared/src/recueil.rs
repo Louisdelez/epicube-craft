@@ -121,7 +121,7 @@ pub fn shown(r: &Recipe) -> bool {
 }
 
 /// Les onglets du recueil a l'etabli (RecipeBookCategories : la recherche, l'equipement, la construction, le
-/// divers, la redstone).
+/// divers, le karakuri).
 pub const TABS: [&str; 5] = ["Toutes", "Équipement", "Construction", "Divers", "Karakuri"];
 pub const ALL: u8 = 0;
 pub const EQUIPMENT: u8 = 1;
@@ -299,10 +299,10 @@ mod tests {
         assert_eq!(tab(LEVER as Id), KARAKURI);
         assert_eq!(tab(BRICK as Id), BUILDING);
         let inputs = smelt_inputs();
-        assert!(inputs.contains(&items::RAW_IRON) && inputs.contains(&(SAND as Id)));
+        assert!(!inputs.contains(&items::RAW_IRON) && inputs.contains(&(crate::blocks::NENDO as Id)) && inputs.contains(&items::NENDO_BALL));
         assert_eq!(oven_tab(items::RAW_MEAT), 1);
-        assert_eq!(oven_tab(SAND as Id), 2);
-        assert_eq!(oven_tab(items::RAW_IRON), 3);
-        assert_ne!(smelt_key(items::RAW_IRON), smelt_key(items::RAW_GOLD));
+        assert_eq!(oven_tab(crate::blocks::NENDO as Id), 2);
+        assert_eq!(oven_tab(items::NENDO_BALL), 3);
+        assert_ne!(smelt_key(items::RAW_MEAT), smelt_key(items::NENDO_BALL));
     }
 }

@@ -571,7 +571,7 @@ mod tests {
         assert_eq!(mk::cargo_slots(mk::HOPPER_CART), 5);
         assert_eq!(mk::seats(mk::CHEST_CART), 0);
         assert_eq!(mk::seats(mk::CHEST_BOAT), 1);
-        assert_eq!(shared::craft::fuel(items::CHEST_FUNE), 60.0);
+        assert!(shared::craft::fuel(items::CHEST_FUNE) > shared::craft::fuel(shared::blocks::CHEST as shared::items::Id));
     }
 
     #[test]

@@ -183,7 +183,7 @@ pub fn recettes(v: &mut Vec<Recipe>) {
     let p = |e| w::planks(e) as Id;
     let pi = |f: usize| ishi::block(f) as Id;
     let laine = |c: u8| dyes::wool(c) as Id;
-    let (fer, or, pepite) = (items::IRON_INGOT, items::GOLD_INGOT, items::IRON_NUGGET);
+    let (fer, cuivre, pepite) = (items::IRON_INGOT, items::COPPER_INGOT, items::IRON_NUGGET);
     // Les catelles : de la terre cuite, un email vert.
     add(v, &["BBB", "BDB", "BBB"], &[('B', blocks::BRICK as Id), ('D', dyes::dye(13))], CATELLES as Id, 8);
     add(v, &["CCC", "CFC", "GGG"], &[('C', CATELLES as Id), ('F', blocks::FURNACE as Id), ('G', pi(ishi::GNEISS))], POELE as Id, 1);
@@ -195,16 +195,16 @@ pub fn recettes(v: &mut Vec<Recipe>) {
     add(v, &["GGG", " L "], &[('G', pi(ishi::GNEISS)), ('L', w::log(w::MELEZE) as Id)], DISQUE_PIERRE as Id, 2);
     add(v, &["PSP", "PSP", "PPP"], &[('P', p(w::NOYER)), ('S', blocks::SUYAKI as Id)], VAISSELIER as Id, 1);
     add(v, &[" I ", "I I", "III"], &[('I', fer)], BOILLE as Id, 1);
-    add(v, &[" O ", "CTC", " C "], &[('O', or), ('C', CRISTAL_ROCHE), ('T', blocks::TORCH as Id)], LUSTRE as Id, 1);
-    add(v, &["III", "N N"], &[('I', fer), ('N', pepite)], BALCON_FER as Id, 8);
+    add(v, &[" O ", "CTC", " C "], &[('O', cuivre), ('C', CRISTAL_ROCHE), ('T', blocks::TORCH as Id)], LUSTRE as Id, 1);
+    add(v, &["III", "N N"], &[('I', fer), ('N', pepite)], BALCON_FER as Id, 1);
     add(v, &["GNG", "NCN", "GNG"], &[('G', blocks::GLASS as Id), ('N', pepite), ('C', CRISTAL_ROCHE)], VITRAIL_ALPESTRE as Id, 8);
     add(v, &["III", " I ", "III"], &[('I', fer)], BITTE as Id, 2);
-    add(v, &["I I", "IGI"], &[('I', fer), ('G', blocks::GRAVEL as Id)], VOIE_TRAM as Id, 8);
+    add(v, &["I I", "IGI"], &[('I', fer), ('G', blocks::GRAVEL as Id)], VOIE_TRAM as Id, 2);
     add(v, &["IC", "I ", "I "], &[('I', fer), ('C', items::COPPER_INGOT)], MAT_TRAM as Id, 1);
     add(v, &["OGO", "OGO", "OGO"], &[('O', items::GOLD_NUGGET), ('G', blocks::GLASS as Id)], MIROIR as Id, 1);
     add(v, &["R R", "RRR", "P P"], &[('R', laine(14)), ('P', p(w::NOYER))], FAUTEUIL_VELOURS as Id, 1);
     add(v, &["MMM", " I "], &[('M', pi(ishi::MARBRE_POLI)), ('I', fer)], GUERIDON as Id, 2);
-    add(v, &["LOL", " I "], &[('L', LENTILLE), ('O', or), ('I', fer)], TELESCOPE as Id, 1);
+    add(v, &["LOL", " I "], &[('L', LENTILLE), ('O', cuivre), ('I', fer)], TELESCOPE as Id, 1);
     add(v, &["LLL", "LCL"], &[('L', items::LEATHER), ('C', blocks::CHEST as Id)], BAGAGES as Id, 2);
     add(v, &["III", "IFI", "BBB"], &[('I', fer), ('F', blocks::FURNACE as Id), ('B', pi(ishi::BRIQUE_ROUGE))], TORREFACTEUR as Id, 1);
     add(v, &["GIG", "PPP"], &[('G', blocks::STONE as Id), ('I', fer), ('P', p(w::NOYER))], BROYEUR as Id, 1);
@@ -222,7 +222,7 @@ pub fn recettes(v: &mut Vec<Recipe>) {
     add(v, &["I I", "PPP"], &[('I', fer), ('P', ANY_PLANKS)], RAMPE_HORNUSS as Id, 1);
     // Les cables, les transports, les jeux et le carnet.
     add(v, &["NNN", "SSS", "NNN"], &[('N', pepite), ('S', items::STRING)], CABLE, 4);
-    add(v, &["OO ", "O O", "LOO"], &[('O', items::GOLD_NUGGET), ('L', laine(14))], COR_POSTILLON, 1);
+    add(v, &["OO ", "O O", "LOO"], &[('O', items::COPPER_NUGGET), ('L', laine(14))], COR_POSTILLON, 1);
     add(v, &["CC", "CC"], &[('C', items::COAL)], PALET, 4);
     add(v, &["PSP", "PPP", " S "], &[('P', ANY_PLANKS), ('S', STICK)], PLANCHETTE, 1);
     add(v, &[" G ", "GGG"], &[('G', pi(ishi::GNEISS))], PIERRE_BERGER, 1);

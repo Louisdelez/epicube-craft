@@ -74,7 +74,7 @@ const ROWS: &[Row] = &[
     (LEAVES, "feuilles", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
     (GLASS, "paroi_shoji", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     (DIAMOND_ORE, "minerai_diamant", 3.0, 3.0, 0, T_PIOCHE, 3, true, (0, 0), false, P_NORMAL),
-    // Le minerai de redstone ne luit (9) que touche ; Epicube n'a pas encore cet etat : il reste eteint.
+    // La blende luit (9) quand on la frotte : c'est `VOLT_ORE_LIT`.
     (VOLT_ORE, "minerai_reiseki", 3.0, 3.0, 0, T_PIOCHE, 3, true, (0, 0), false, P_NORMAL),
     (SNOW, "neige", 0.6, 0.6, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
     (ICE, "glace", 0.5, 0.5, 0, T_PIOCHE, 0, false, (0, 0), false, P_NORMAL),

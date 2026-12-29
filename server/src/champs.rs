@@ -13,7 +13,7 @@ const SERRE_CHALEUR: i32 = 8;
 fn chauffe(b: B, m: u8) -> bool {
     match b {
         LAVA | FIRE => true,
-        FURNACE | SMOKER | TATARA | IRORI | shared::tamashii::IRORI => m & 1 == 1,
+        FURNACE | SMOKER | IRORI | shared::tamashii::IRORI => m & 1 == 1,
         _ => b == shared::awa::ARDENT || shared::apport::machine_de(b) && !shared::usa::machines::sans_feu(b) && m & 1 == 1,
     }
 }

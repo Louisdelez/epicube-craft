@@ -102,8 +102,9 @@ mod tests {
         for _ in 0..500 {
             let n = drops_with(EMBER, 0, &mut rng, Ench::NONE.with(FORTUNE, 3))[0].n;
             assert!((2..=4).contains(&n), "braise : {n}");
-            let v = drops_with(VOLT_ORE, 0, &mut rng, Ench::NONE.with(FORTUNE, 3))[0].n;
-            assert!((4..=8).contains(&v), "blende : {v}");
+            // La blende rend son minerai de zinc, un par bloc, comme les autres.
+            let v = drops_with(VOLT_ORE, 0, &mut rng, Ench::NONE)[0];
+            assert_eq!((v.id, v.n), (crate::apport::ZINC_BRUT, 1));
         }
         assert_eq!(drops_with(VOLT_ORE_LIT, 0, &mut rng, Ench::NONE.with(SILK_TOUCH, 1))[0].id, VOLT_ORE as crate::items::Id);
         assert_eq!(drops_with(EMBER, 0, &mut rng, Ench::NONE.with(SILK_TOUCH, 1))[0].id, EMBER as crate::items::Id);

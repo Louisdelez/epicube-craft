@@ -177,7 +177,7 @@ pub fn reactions() -> &'static [Reaction] {
             oxydes: Vec<usize>,
             sulfures: Vec<usize>,
         }
-        let metaux: Vec<Metal> = (0..ELEMENTS.len()).filter(|e| !["H", "C", "N", "O", "F", "S", "Cl", "Na"].contains(&ELEMENTS[*e].0)).map(|e| Metal {
+        let metaux: Vec<Metal> = (0..ELEMENTS.len()).filter(|e| !["H", "C", "N", "O", "F", "S", "Cl", "Na", "Li"].contains(&ELEMENTS[*e].0)).map(|e| Metal {
             purs: (0..SUBSTANCES.len()).filter(|i| matches!(fiches()[*i].atomes[..], [(a, _)] if a == e)).collect(),
             oxydes: deux(e, o), sulfures: deux(e, s),
         }).collect();
@@ -581,7 +581,7 @@ impl Charge {
 /// Ou un alliage commence et finit de fondre : (tout fondu, rien de fondu), en kelvins ; rien si nul diagramme n'en parle.
 fn fusion_alliage(l: &[(usize, f64)]) -> Option<(f64, f64)> {
     let masse: f64 = l.iter().map(|x| x.1).sum();
-    let gros = l.iter().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    let gros = l.iter().max_by(|a, b| a.1.total_cmp(&b.1)).filter(|x| SUBSTANCES[x.0].fusion.is_finite())?;
     let n = noms();
     if gros.0 == n.fer {
         // Le fer : ce que chaque pour cent lui ote (les formules des acieries), et la fonte qui fond a 1 153 degres.
@@ -652,7 +652,7 @@ impl Reaction {
             Famille::Grille => serie(arrhenius(0.08, 100e3, t), !liquide),
             Famille::Rouille => {
                 // Une peau d'oxyde protege le metal solide ; celle de l'aluminium, du chrome, du titane ou du silicium presque tout a fait.
-                let peau = self.termes.iter().filter(|x| x.1 < 0.0 && x.0 > H2O).map(|x| match SUBSTANCES[x.0].mot { "aluminium" | "chrome" | "titane" | "silicium" => 1e-3, "or" | "platine" => 1e-6, _ => 1.0 }).fold(1.0, f64::min);
+                let peau = self.termes.iter().filter(|x| x.1 < 0.0 && x.0 > H2O).map(|x| match SUBSTANCES[x.0].mot { "aluminium" | "chrome" | "titane" | "silicium" | "niobium" | "tantale" | "vanadium" => 1e-3, "or" | "platine" => 1e-6, _ => 1.0 }).fold(1.0, f64::min);
                 if liquide { serie(arrhenius(0.02, 40e3, t), false) } else { serie(peau * arrhenius(1.8e-4, 80e3, t), false) }
             }
             Famille::Defait => {
@@ -906,7 +906,8 @@ pub fn reagir(mut ch: Option<&mut Charge>, air: &mut Air, aire: f64, dt: f64, et
         if x > 0.0 && fonte.part[Groupe::Scorie as usize] < 0.5 {
             // Sa peau d'oxyde le protege : l'oxygene la traverse d'autant plus lentement qu'elle est epaisse (loi parabolique ;
             // cinq dix-millioniemes de kg2/m4/s pour le cuivre a mille degres, quatre fois plus pour le fer).
-            if let (Some(k), Some((ox, nu))) = (porteur.filter(|k| lingot(*k) && bloc > 0.99), r.termes.iter().find(|t| t.1 > 0.0 && t.0 > H2O && SUBSTANCES[t.0].groupe == Groupe::Scorie)) {
+            // (Un metal fondu qui baigne un autre oxyde lui prend son oxygene sans attendre l'air : c'est l'aluminothermie.)
+            if let (Some(k), Some((ox, nu))) = (porteur.filter(|k| lingot(*k) && bloc > 0.99 && !(r.famille == Famille::Contact && fond(*k))), r.termes.iter().find(|t| t.1 > 0.0 && t.0 > H2O && SUBSTANCES[t.0].groupe == Groupe::Scorie)) {
                 let o = fiches()[*ox].atomes.iter().find(|a| ELEMENTS[a.0].0 == "O").map_or(0.0, |a| a.1 * 0.016);
                 let kp = 18.0 * (-160e3 / (R * chaud)).exp() * if k == nom.fer { 4.0 } else if SUBSTANCES[k].mot == "aluminium" { 1e-6 } else { 1.0 };
                 let w = n[*ox] * o / aire.max(1e-3);
@@ -965,6 +966,10 @@ pub fn reagir(mut ch: Option<&mut Charge>, air: &mut Air, aire: f64, dt: f64, et
         for k in H2O + 1..ns {
             c.kg[k] = n[k] * molaire(k);
         }
+        // Le fer s'en est alle : le carbone qu'il tenait redevient du charbon.
+        if n[nom.fer] < RIEN && c.kg[nom.dissous] > 0.0 {
+            c.kg[nom.charbon] += std::mem::take(&mut c.kg[nom.dissous]);
+        }
         c.u += du_tas;
         vives.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
         vives.truncate(8);
@@ -1010,6 +1015,13 @@ pub fn matiere(kg: &[(usize, f64)]) -> Option<&'static str> {
     }
     if cu > 0.5 && part("zinc") > 0.05 && cu + part("zinc") > 0.97 {
         return Some("laiton");
+    }
+    // Les aimants : l'alliage de fer, d'aluminium, de nickel et de cobalt ; celui de fer et de neodyme (son peu de bore, neglige).
+    if part("aluminium") > 0.05 && part("nickel") > 0.1 && part("cobalt") > 0.03 && fe > 0.3 && fe + c + part("aluminium") + part("nickel") + part("cobalt") + cu > 0.97 {
+        return Some("alnico");
+    }
+    if (0.2..0.45).contains(&part("neodyme")) && fe + c + part("neodyme") > 0.97 {
+        return Some("neodyme");
     }
     if part("nickel") > 0.7 && part("chrome") > 0.1 && part("nickel") + part("chrome") > 0.97 {
         return Some("nichrome");
@@ -1067,6 +1079,9 @@ mod tests {
             ("C + H2O → CO + H2", 947.0, 20.0),
             // Ou le charbon prend l'oxygene : fer 720 degres, etain 610, zinc 950, manganese 1 420, silicium 1 640, magnesium 1 850.
             ("FeO + C → Fe + CO", 995.0, 40.0), ("SnO2 + 2 C → 2 CO + Sn", 885.0, 40.0), ("SnO2 + 2 C → Sn + 2 CO", 885.0, 40.0), ("ZnO + C → Zn + CO", 1220.0, 40.0), ("MnO + C → Mn + CO", 1690.0, 60.0), ("SiO2 + 2 C → Si + 2 CO", 1940.0, 60.0),
+            // Le molybdene des 500 degres, le niobium vers 1 270, le vanadium vers 1 400 (les carbures, que la table n'a pas, les
+            // prendraient en vrai).
+            ("Nb2O5 + 5 C → 2 Nb + 5 CO", 1540.0, 60.0), ("V2O3 + 3 C → 2 V + 3 CO", 1690.0, 60.0), ("MoO3 + 3 C → Mo + 3 CO", 780.0, 60.0),
             // La chaux eteinte rend son eau a 512 degres, le gypse la sienne vers 100.
             ("CaO2H2 → CaO + H2O", 785.0, 25.0),
         ] {
@@ -1077,7 +1092,7 @@ mod tests {
             assert!((t - vrai).abs() < ecart, "{r} : {t} au lieu de {vrai}");
         }
         assert!(reactions().iter().any(|x| a_plat(x) == "SiO2 + 2 C → Si + 2 CO"));
-        assert!(vues >= 9, "{vues} bascules seulement");
+        assert!(vues >= 12, "{vues} bascules seulement");
         // Le charbon ne prend pas l'oxygene de l'aluminium a une temperature de fourneau ; celui du cuivre, des qu'il est chaud.
         assert!(trouve("Al2O3 + 3 C → 2 Al + 3 CO").g(2000.0) > 0.0);
         assert!(trouve("Cu2O + C → 2 Cu + CO").g(500.0) < 0.0);

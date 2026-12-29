@@ -239,6 +239,8 @@ impl Server {
         }
         // La banniere a motifs que l'on copie reste dans sa case.
         let kept = craft::kept(&c.craft);
+        // Et le lot qu'on forge laisse sa chute.
+        let chute = craft::chute(&c.craft);
         // Ce qu'un ingredient laisse (le seau vide du lait) reprend sa case, ou va dans le sac (Item.getCraftingRemainder).
         let mut spare = Vec::new();
         for (k, s) in c.craft.iter_mut().enumerate() {
@@ -257,6 +259,7 @@ impl Server {
                 }
             }
         }
+        spare.extend(chute);
         c.inv_dirty = true;
         for st in spare {
             self.give(id, st);

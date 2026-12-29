@@ -18,7 +18,7 @@ mod tests {
     use crate::items::{self, Stack, KOBAN};
     use crate::util::Rng;
 
-    /// E4 : le maizōkin rend un koban, se garde au Toucher de soie, veut une pioche de fer, se fond.
+    /// E4 : le maizōkin rend un koban, se garde au Toucher de soie, veut une pioche de fer.
     #[test]
     fn buried_koban() {
         let mut rng = Rng::new(3);
@@ -27,7 +27,6 @@ mod tests {
         assert!((0..50).all(|_| (3..=7).contains(&items::block_xp(MAIZOKIN, 0, &mut rng))));
         let (stone, iron) = (Some(items::tool_id(items::PICK, 1)), Some(items::tool_id(items::PICK, 2)));
         assert!(!items::can_harvest(MAIZOKIN, stone) && items::can_harvest(MAIZOKIN, iron));
-        assert_eq!(crate::craft::smelt(MAIZOKIN as items::Id), Some(KOBAN));
         assert_eq!(items::name(MAIZOKIN as items::Id), "Maizōkin");
         assert!(crate::blocks::tile(MAIZOKIN, 0, 0) != crate::blocks::tile(MAIZOKIN, 1, 0));
     }

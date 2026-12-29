@@ -185,7 +185,7 @@ pub mod ing {
     use crate::items::{self, Id};
     /// Le reishi (la verrue du Nether) : la base de presque tout.
     pub const REISHI: Id = blocks::REISHI as Id;
-    /// La poudre de zinc (la redstone) : plus long.
+    /// La poudre de zinc : plus long.
     pub const EXTEND: Id = items::VOLT_DUST;
     /// La mousse lumineuse (la pierre lumineuse) : plus fort.
     pub const AMPLIFY: Id = blocks::GLOW_MOSS as Id;

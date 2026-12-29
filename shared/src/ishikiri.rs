@@ -22,8 +22,8 @@ fn children(fam: usize) -> &'static [usize] {
         OYA => &[OYA_POLI, OYA_SCULPTE],
         OYA_POLI => &[OYA_BRIQUES],
         OYA_BRIQUES => &[OYA_BRIQUES_SCULPTEES],
-        SAGAN => &[SAGAN_SCULPTE, SAGAN_TAILLE],
-        AKASAGAN => &[AKASAGAN_SCULPTE, AKASAGAN_TAILLE],
+        SAGAN => &[SAGAN_LISSE, SAGAN_SCULPTE, SAGAN_TAILLE],
+        AKASAGAN => &[AKASAGAN_LISSE, AKASAGAN_SCULPTE, AKASAGAN_TAILLE],
         URUSHI_BRIQUES => &[URUSHI_SCULPTEES],
         ARDOISE_MURAILLE => &[ARDOISE_POLIE, ARDOISE_SCULPTEE],
         ARDOISE_POLIE => &[ARDOISE_BRIQUES],
@@ -45,7 +45,7 @@ fn children(fam: usize) -> &'static [usize] {
         GNEISS => &[DALLES_GNEISS],
         MARBRE_BLANC => &[MARBRE_POLI],
         ARDOISE_NOIRE => &[TOIT_ARDOISE_NOIRE],
-        SEKIEI => &[SEKIEI_PILIER, SEKIEI_SCULPTE, SEKIEI_BRIQUES],
+        SEKIEI => &[SEKIEI_LISSE, SEKIEI_PILIER, SEKIEI_SCULPTE, SEKIEI_BRIQUES],
         _ => &[],
     }
 }
@@ -81,18 +81,26 @@ pub fn cuts(id: Id) -> Vec<(Id, u8)> {
     }
     let b = id as B;
     if b == STONE {
-        // La pierre : son demi-bloc et ses marches, puis les pierres d'ishigaki et leurs formes.
+        // La pierre : son demi-bloc et ses marches, puis les pierres d'ishigaki et la pierre lisse, et leurs formes.
         out.push((STONE_SLAB as Id, 2));
         out.push((STONE_STAIRS as Id, 1));
         family_cuts(ISHIGAKI, &mut out, false);
+        family_cuts(LISSE, &mut out, false);
     } else if b == crate::blocks::BASALT {
-        // Le basalte : le basalte poli.
+        // Le basalte : le basalte poli, le basalte lisse.
         family_cuts(BASALTE_POLI, &mut out, false);
+        family_cuts(BASALTE_LISSE, &mut out, false);
     } else if b == crate::blocks::ZENITH_STONE {
         // La pierre celeste : les briques celestes et leurs formes.
         family_cuts(CELESTE, &mut out, false);
     } else if let Some(fam) = family(b) {
         family_cuts(fam, &mut out, true);
+        // Les moellons se dressent en pierre de taille, l'ardoise de muraille en ardoise.
+        if b == crate::blocks::COBBLE {
+            out.push((STONE as Id, 1));
+        } else if fam == ARDOISE_MURAILLE {
+            out.push((crate::blocks::SLATE as Id, 1));
+        }
     } else if let Some(c) = crate::copper::of(b) {
         use crate::copper::{id as cu, BLOCK as CB, CHISELED, CUT, GRATE, SLAB as CS, STAIRS as CT};
         let k = |form: u8, n: u8| (cu(form, c.age, c.waxed) as Id, n);
@@ -130,22 +138,26 @@ mod tests {
         assert_eq!(&stone[..2], &[(STONE_SLAB as Id, 2), (STONE_STAIRS as Id, 1)]);
         assert!(stone.contains(&(ishi::block(ISHIGAKI) as Id, 1)) && stone.contains(&(ishi::block(ISHIGAKI_SCULPTE) as Id, 1)));
         assert!(stone.contains(&(ishi::id(ISHIGAKI, SLAB).unwrap() as Id, 2)));
-        assert_eq!(stone.len(), 7);
+        // Et la pierre lissee, avec ses formes : on ne lisse plus une pierre au four.
+        assert!(stone.contains(&(ishi::block(ishi::LISSE) as Id, 1)));
+        assert_eq!(stone.len(), 9);
         // La muraille (bloc d'avant) : ses demi-blocs, marches et muret ; les tuiles kawara de meme.
         let cob = cuts(COBBLE as Id);
         assert_eq!(&cob[..2], &[(COBBLE_SLAB as Id, 2), (COBBLE_STAIRS as Id, 1)]);
-        assert_eq!(cob.len(), 3);
+        assert!(cob.contains(&(STONE as Id, 1)), "le moellon se retaille en pierre");
+        assert_eq!(cob.len(), 4);
         assert!(cuts(BRICK as Id).contains(&(KAWARA_SLAB as Id, 2)));
-        // L'ardoise de muraille donne tout l'arbre : polie, briques, carreaux (leurs quatre formes) et sculptee.
+        // L'ardoise de muraille donne tout l'arbre : polie, briques, carreaux (leurs quatre formes), sculptee, et l'ardoise.
         let slate = cuts(ishi::block(ARDOISE_MURAILLE) as Id);
-        assert_eq!(slate.len(), 3 + 4 + 4 + 4 + 1);
+        assert_eq!(slate.len(), 3 + 4 + 4 + 4 + 1 + 1);
         assert!(slate.contains(&(ishi::id(ARDOISE_CARREAUX, WALL).unwrap() as Id, 1)));
         // Les briques d'ardoise ne remontent pas a la pierre polie.
         assert!(!cuts(ishi::block(ARDOISE_BRIQUES) as Id).iter().any(|(id, _)| *id == ishi::block(ARDOISE_POLIE) as Id));
         // L'oya-ishi : 3 + poli 4 + briques 4 + sculpte 1 + briques sculptees 1.
         assert_eq!(cuts(ishi::block(OYA) as Id).len(), 13);
-        // Le gres : ses formes, le sculpte et le taille (bloc et demi-bloc).
-        assert_eq!(cuts(ishi::block(SAGAN) as Id).len(), 3 + 1 + 2);
+        // Le gres : ses formes, le sculpte, le taille (bloc et demi-bloc), et le lisse avec ses formes.
+        assert!(cuts(ishi::block(SAGAN) as Id).contains(&(ishi::block(ishi::SAGAN_LISSE) as Id, 1)));
+        assert_eq!(cuts(ishi::block(SAGAN) as Id).len(), 3 + 1 + 2 + 3);
         // Rien pour la calcite, les fendus, les sculptes, ni ce qui n'est pas de la pierre.
         for f in [HOKAI, ISHIGAKI_FENDU, ARDOISE_SCULPTEE] {
             assert!(cuts(ishi::block(f) as Id).is_empty(), "{f}");

@@ -82,6 +82,14 @@ pub fn sans_feu(machine: B) -> bool {
     matches!(machine, PRESSE_POMMES | MOULIN_MAIS | SECHOIR | MACHINE_COUDRE | DERRICK) || crate::suisse::fromage::sans_feu(machine) || crate::suisse::cuisine::sans_feu(machine)
 }
 
+/// Les machines a manivelle : quelqu'un la tourne (sa fenetre ouverte), ou un vrai courant.
+pub fn a_bras(machine: B) -> bool {
+    sans_feu(machine) && machine != SECHOIR
+}
+/// Ce que donne un bras a une manivelle, longtemps (W) ; et ce qu'un moteur rend de son courant.
+pub const BRAS: f64 = 75.0;
+pub const MOTEUR: f64 = 0.7;
+
 /// Ce que rend le recipient qu'on y a vide.
 pub fn rendu(entre: Id) -> Option<Id> {
     matches!(entre, SEAU_SEVE | items::MILK_BUCKET).then_some(items::BUCKET).or_else(|| crate::suisse::fromage::rendu(entre))

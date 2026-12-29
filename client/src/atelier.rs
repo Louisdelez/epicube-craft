@@ -770,10 +770,7 @@ impl Screen {
             ligne(ui, &crate::redire(a.clone()), [1.0, 0.62, 0.45, 1.0]);
         }
         if self.analyse.is_some() {
-            let c: Vec<String> = sc::cout(&self.plan, 1).iter().map(|(id, n)| {
-                let nom = if *id == shared::craft::ANY_PLANKS { t("Planches") } else { crate::langue::tr(&shared::items::name(*id)).into_owned() };
-                format!("{n} {nom}")
-            }).collect();
+            let c: Vec<String> = sc::cout(&self.plan, 1).iter().map(|(m, kg)| format!("{} {}", shared::lots::kilos(*kg), t(sc::matieres::matiere(*m).nom))).collect();
             ligne(ui, &c.join(", "), gris);
         }
         if let Some(f) = &self.flotte {

@@ -1,13 +1,13 @@
 //! De vrais fours, compares a la realite.
 use science::analyse::Analyse;
-use science::chimie::Charge;
+use science::chimie::{reagir, Air, Charge};
 use science::eau::ATM;
 use science::exemples as ex;
 use science::fluides::compter;
 use science::machine::{Calme, Dehors, Machine, Milieu};
 use science::geometrie::P3;
 use science::plan::*;
-use science::substances::{de, ELEMENTS, SUBSTANCES};
+use science::substances::{de, Melange, ELEMENTS, NG, SUBSTANCES};
 use std::sync::Arc;
 
 fn an(p: &Plan) -> Arc<Analyse> {
@@ -372,4 +372,69 @@ fn la_coulee() {
     assert_eq!(science::chimie::matiere(&l.present().collect::<Vec<_>>()), Some("bronze"));
     // Un peu d'etain a brule : on ne coule jamais sans perte.
     assert!(l.t < 500.0);
+}
+
+/// Les metaux des mines d'aujourd'hui : l'antimoine cede son soufre au fer, le molybdene son oxygene au charbon ; le vanadium, le
+/// niobium et le tantale ne le cedent qu'a l'aluminium, l'uranium au magnesium.
+#[test]
+fn les_metaux_rares() {
+    let four = |l: &[(&str, f64)], t: f64, minutes: usize| {
+        // Un creuset ferme, dans un four tenu a cette chaleur ; ce qu'il prend de plus, il le rend en dix minutes.
+        let mut c = Charge::de(&l.iter().map(|x| (de(x.0), x.1)).collect::<Vec<_>>(), t);
+        for _ in 0..minutes * 60 {
+            let (mut gaz, mut vapeur, mut u) = ([0.0; 10], 0.0, 0.0);
+            gaz[0] = 0.01;
+            let m = science::substances::Melange::de(&gaz);
+            u += m.u(c.t);
+            let chaud = c.t;
+            science::chimie::reagir(Some(&mut c), &mut science::chimie::Air { gaz: &mut gaz, vapeur: &mut vapeur, u: &mut u, volume: 0.05, t: chaud }, 0.05, 1.0, false);
+            c.a(t + (c.t - t).max(0.0) * 0.998);
+        }
+        let vu: Vec<String> = c.present().filter(|x| x.1 > 1e-3).map(|(k, x)| format!("{} {x:.2}", SUBSTANCES[k].formule)).collect();
+        println!("{l:?} a {t} K -> {:.0} K {}", c.t, vu.join(", "));
+        c
+    };
+    // (le melange, la chaleur, le metal, ce que ses atomes promettent, la part qu'on en tire au moins)
+    for (l, t, metal, promis) in [
+        (vec![("stibine", 10.0), ("fer", 5.2)], 1250.0, "antimoine", 7.17),
+        (vec![("oxyde_molybdene", 10.0), ("carbone", 3.0)], 1300.0, "molybdene", 6.67),
+        (vec![("oxyde_vanadium", 10.0), ("aluminium", 5.2)], 1300.0, "vanadium", 5.60),
+        (vec![("oxyde_niobium", 10.0), ("aluminium", 3.5)], 1500.0, "niobium", 6.99),
+        (vec![("oxyde_tantale", 10.0), ("aluminium", 2.1)], 1700.0, "tantale", 8.19),
+        (vec![("uraninite", 10.0), ("magnesium", 1.9)], 1500.0, "uranium", 8.82),
+    ] {
+        let c = four(&l, t, 90);
+        let m = kg(&c, metal);
+        assert!((0.85 * promis..promis * 1.01).contains(&m), "{metal} : {m:.2} kg sur {promis}");
+    }
+    // Au charbon, a la chaleur d'un bas fourneau, l'uranium, le tantale et le vanadium restent des oxydes.
+    for (l, metal) in [(vec![("uraninite", 10.0), ("carbone", 3.0)], "uranium"), (vec![("oxyde_tantale", 10.0), ("carbone", 3.0)], "tantale"), (vec![("oxyde_vanadium", 10.0), ("carbone", 5.0)], "vanadium")] {
+        let c = four(&l, 1450.0, 60);
+        assert!(kg(&c, metal) < 0.5, "{metal} : {:.2}", kg(&c, metal));
+    }
+}
+
+/// Un four trop charge s'etouffe, son peu de fer se rouille en refroidissant : le carbone qu'il tenait ne reste pas dissous dans
+/// rien, et le calcul reste un calcul.
+#[test]
+fn du_carbone_sans_fer() {
+    let l = [("carbone", 28.0), ("fer", 1e-9), ("carbone_dissous", 4e-5), ("wustite", 42.0), ("silice", 5.0), ("fayalite", 28.0)];
+    let mut c = Charge::de(&l.map(|(k, x)| (de(k), x)), 290.0);
+    for t in (60..3000).step_by(10) {
+        let (e, f) = c.energie(t as f64);
+        assert!(e.is_finite() && f.part.iter().all(|p| (0.0..=1.0).contains(p)), "{t} K : {e} {f:?}");
+    }
+    // De l'air, et du temps : ce fer se rouille.
+    c.a(1100.0);
+    c.braise = 1.0;
+    let avant = c.kg[de("carbone")] + c.kg[de("carbone_dissous")];
+    for _ in 0..50 {
+        let (mut vapeur, mut gaz) = (0.0, [0.0; NG]);
+        (gaz[0], gaz[1]) = (0.27, 0.08);
+        let mut u = Melange::de(&gaz).u(1100.0);
+        reagir(Some(&mut c), &mut Air { gaz: &mut gaz, vapeur: &mut vapeur, u: &mut u, volume: 1.0, t: 1100.0 }, 0.5, 10.0, false);
+        assert!(c.t.is_finite() && u.is_finite());
+    }
+    assert!(c.kg[de("fer")] > 1e-6 || c.kg[de("carbone_dissous")] == 0.0, "{} de fer, {} de carbone dissous", c.kg[de("fer")], c.kg[de("carbone_dissous")]);
+    assert!(c.kg[de("carbone")] < avant);
 }

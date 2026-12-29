@@ -4,7 +4,7 @@
 
 | Quoi | Fichier |
 |---|---|
-| Les 87 substances : formule, masse, densité, chaleurs, enthalpie, entropie, fusion, couleur | `science/src/substances.rs` |
+| Les 106 substances : formule, masse, densité, chaleurs, enthalpie, entropie, fusion, couleur | `science/src/substances.rs` |
 | Les réactions, leur sens, leur vitesse ; ce qui fond ensemble ; les alliages | `science/src/chimie.rs` |
 | Les tas dans les creux : le feu, le tirage, la fusion, la coulée, la main | `science/src/fluides/fourneau.rs` |
 | L'électrolyse et les piles | `science/src/fluides/cuves.rs` |
@@ -51,8 +51,8 @@ Rien dans le code ne sait ce qu'est un haut fourneau, une cimenterie ou une usin
 
 ## En jeu
 
-1. **Tout se compte au kilo.** Un lingot du jeu pèse un neuvième de mètre cube : 875 kg de fer. Un four n'en prend pas tant : la main
-   y jette **cinq kilos** par clic, ou, accroupi, tout ce qui entre. Le reste devient un **lot de matière**, qui dit sa composition.
+1. **Tout se compte au kilo.** Un lingot est un cube de cinq centimètres : 984 g de fer ; un fer brut, 493 kg de minerai trié
+   ([la pesée](04-audit.md)). Un four n'en prend pas tant : la main y jette **cinq kilos** par clic, ou, accroupi, tout ce qui entre. Le reste devient un **lot de matière**, qui dit sa composition.
 2. **Les minerais du jeu ont leur vraie formule.** Le fer brut est de l'hématite et sa gangue ; chacun des minéraux rend ce que ses
    atomes contiennent.
 3. **Allumer** avec un briquet ou une torche. **Reprendre** à main nue : d'abord les métaux, puis le reste. On ne prend pas ce qui
@@ -62,12 +62,15 @@ Rien dans le code ne sait ce qu'est un haut fourneau, une cimenterie ou une usin
 5. **L'horloge des fours.** Un vrai bas fourneau prend trois heures. Dans ce monde, un jour dure dix minutes : un four, une meule ou
    un bac vont à l'heure du soleil, 144 fois plus vite que le joueur. Le même calcul est fait, plus souvent ; l'analyseur dit
    le facteur. Si le calcul est trop lourd, il ralentit, sans rien sauter.
-6. **L'atelier se paie au kilo** : il prend les lots de la bonne matière d'abord, puis des lingots entiers.
-7. **Dix-sept plans de plus** : fûts et bas de four, soufflet et clapet, creuset et moule, réverbère, four à chaux, meule, bacs.
-8. Un four fume, flambe et éclaire. Ce qui déborde ou coule dehors tombe en lot, comme ce que tenait un four cassé.
+6. **L'atelier se paie au kilo** : il prend les lots de la bonne matière d'abord, puis des lingots, et rend les chutes.
+7. **Le marteau.** Un lot de métal posé seul dans la grille d'artisanat donne ses lingots ; la scorie part sous les coups, la chute reste.
+8. **Dix-sept plans de plus** : fûts et bas de four, soufflet et clapet, creuset et moule, réverbère, four à chaux, meule, bacs.
+9. Un four fume, flambe et éclaire. Ce qui déborde ou coule dehors tombe en lot, comme ce que tenait un four cassé.
 
-**Un premier fer** : un « Bas de four à évents », cinq fûts dessus (quatre suffisent au cuivre) ; cinq kilos de charbon, le feu ; puis, par le haut, un peu de
-charbon et un peu de fer brut, tour à tour. Le lit doit rester mince : trop plein, il s'étouffe.
+**Un premier fer** : un « Bas de four à évents », cinq fûts dessus (quatre suffisent au cuivre) ; dix kilos de charbon, une torche ; puis, par le haut, chaque
+fois que le lit a baissé, deux poignées de charbon et une de fer brut. Le lit doit rester mince : trop plein, il s'étouffe. Onze blocs de
+briques suffisent à le payer ; vingt-cinq kilos de minerai donnent quinze lingots en une minute et quart. Un essai du serveur suit ce
+chemin de bout en bout, sans un gramme de métal au départ (`du_minerai_a_la_premiere_pioche`).
 
 `EPICUBE_VITRINE=16 EPICUBE_VITRINE_CHIMIE=1` bâtit devant le joueur un four à cuivre, un réverbère, un four à chaux, une meule, un bac
 d'électrolyse, un bac d'affinage et un creuset de bronze au-dessus de son moule.
@@ -75,7 +78,7 @@ d'électrolyse, un bac d'affinage et un creuset de bronze au-dessus de son moule
 ## Approximations, dites franchement
 
 - Un creux a un seul tas, à une seule température. Un haut fourneau de cinq blocs a donc cinq étages, pas un dégradé continu.
-- Une réaction ne connaît que les 87 substances de la table. Pas de phosphore, ni de soufre dissous dans le fer ; pas d'hypochlorite
+- Une réaction ne connaît que les 106 substances de la table. Pas de phosphore, ni de soufre dissous dans le fer ; pas d'hypochlorite
   dans une saumure sans cloison.
 - La scorie est un mélange idéal ; sa fluidité n'est qu'un seuil. La litharge ne s'écoule pas toute seule d'une coupelle.
 - Dans un bac, l'eau a partout la même composition. Le courant ne chauffe pas assez un petit bac d'aluminium : il lui faut un feu
@@ -87,7 +90,7 @@ d'électrolyse, un bac d'affinage et un creuset de bronze au-dessus de son moule
   Un soufflet mû à la main n'y sert donc pas ; il faut un moteur, un moulin ou une roue.
 - Ce qu'on prend chaud à la main refroidit aussitôt, et se compte aux dix grammes.
 - Un four loin de tout joueur s'arrête, et reprend où il en était. Les trémies ne le chargent pas.
-- **Le fourneau kamado et le tatara d'avant sont toujours là**, et cuisent encore un lingot en dix secondes sans rien calculer.
+- Le kamado ne fond plus rien, le tatara d'avant n'est plus qu'une base de vrai four (l'[audit](04-audit.md)).
 
 ## Ce qui manque encore
 

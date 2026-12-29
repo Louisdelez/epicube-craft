@@ -20,6 +20,7 @@ Tout est dans le paquet `science` : aucune dépendance, unités SI, comparé à 
 | S2 | La redstone s'en va : portes, lampes, rails et machines marchent au vrai courant | fait |
 | S3 | Fluides : eau sous pression, vapeur, pistons, pompes, voiles, flottaison ([fiche](plan-science/02-fluides.md)) | fait |
 | S4 | Chimie et procédés : fours à vraie température, réduction des minerais, électrolyse, purification, alliages ([fiche](plan-science/03-chimie.md)) | fait |
+| Audit | Tous les objets, blocs, recettes et machines suivent le vrai système ([fiche](plan-science/04-audit.md)) | fait |
 | S5 | Électronique : transistors, logique, radio et ses interférences | à faire |
 | S6 | Informatique : mémoire, processeur construit en jeu, son langage | à faire |
 | S7 | Véhicules libres : roues, coques, ailes, fusées, orbites | à faire |

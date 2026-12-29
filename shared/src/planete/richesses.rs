@@ -76,8 +76,10 @@ pub fn rend(b: B, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>> {
     Some(vec![Stack::new(r.rend, n.min(64) as u8)])
 }
 
+/// Ce que le feu en tire : le petrole d'un schiste, le gaz d'un hydrate, le mercure d'un cinabre dans sa cornue. Un minerai de
+/// metal, lui, va au vrai four (voir `lots`).
 pub fn cuit(id: Id) -> Option<Id> {
-    let r = RICHESSES.iter().find(|r| r.cuit != 0 && (r.bloc as Id == id || r.rend == id && r.rend != r.cuit))?;
+    let r = RICHESSES.iter().find(|r| r.cuit != 0 && r.entier == 0 && (r.bloc as Id == id || r.rend == id && r.rend != r.cuit))?;
     Some(r.cuit)
 }
 
@@ -127,11 +129,14 @@ mod tests {
         assert_eq!(fait(&[crate::blocks::WOOL as Id]), Some(it::STRING));
         assert_eq!(fait(&[it::IO, it::COAL, POTASSE]), Some(it::SPORE));
         assert_eq!(fait(&[LINGOT_ZINC]), Some(it::VOLT_DUST));
-        assert_eq!(fait(&[crate::blocks::GLASS as Id, crate::blocks::WIRE as Id, it::IRON_INGOT]), Some(crate::blocks::LAMP as Id));
+        assert_eq!(fait(&[crate::blocks::GLASS as Id, crate::blocks::WIRE as Id, crate::blocks::BAMBOO as Id]), Some(crate::blocks::LAMP as Id));
         let mut rng = Rng::new(7);
         for x in RICHESSES {
             assert_eq!(crate::usa::mines::rend(x.bloc, 0, &mut rng, 0)[0].id, x.rend, "{}", crate::items::name(x.bloc as Id));
-            assert!(x.cuit == 0 || crate::craft::smelt(x.bloc as Id) == Some(x.cuit) && (x.rend == x.cuit || crate::craft::smelt(x.rend) == Some(x.cuit)));
+            // Le feu ne tire rien d'un minerai de metal ; le vrai four, si : on en connait la matiere.
+            let cuit = (x.cuit != 0 && x.entier == 0).then_some(x.cuit);
+            assert!(crate::craft::smelt(x.bloc as Id) == cuit && (x.rend == x.cuit || crate::craft::smelt(x.rend) == cuit), "{}", crate::items::name(x.bloc as Id));
+            assert!(x.cuit == 0 || x.entier == 0 || crate::lots::brut(x.rend).is_some(), "{}", crate::items::name(x.rend));
         }
     }
 }

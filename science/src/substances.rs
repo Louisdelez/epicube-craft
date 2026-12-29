@@ -12,9 +12,10 @@ pub const R: f64 = 8.314_462_618;
 pub const T0: f64 = 298.15;
 
 /// Les elements que la table emploie, et leur masse molaire (g/mol).
-pub const ELEMENTS: [(&str, f64); 27] = [
+pub const ELEMENTS: [(&str, f64); 35] = [
     ("H", 1.008), ("C", 12.011), ("N", 14.007), ("O", 15.999), ("F", 18.998), ("Na", 22.990), ("Mg", 24.305), ("Al", 26.982), ("Si", 28.085), ("S", 32.06), ("Cl", 35.45), ("Ca", 40.078), ("Ti", 47.867), ("Cr", 51.996),
     ("Mn", 54.938), ("Fe", 55.845), ("Co", 58.933), ("Ni", 58.693), ("Cu", 63.546), ("Zn", 65.38), ("Ag", 107.868), ("Sn", 118.71), ("W", 183.84), ("Pt", 195.084), ("Au", 196.967), ("Hg", 200.592), ("Pb", 207.2),
+    ("Li", 6.94), ("V", 50.942), ("Nb", 92.906), ("Mo", 95.95), ("Sb", 121.760), ("Nd", 144.242), ("Ta", 180.948), ("U", 238.029),
 ];
 
 /// Avec quoi une substance se melange une fois fondue.
@@ -190,6 +191,26 @@ pub static SUBSTANCES: &[Substance] = &[
     corps("cryolithe", "Cryolithe", "Na3AlF6", Sel, -3309.5, 238.5, [172.3, 158.5, 0.0], 2970.0, 1285.0, 107.0, [226, 232, 238]),
     dissout(corps("natron", "Natron", "Na2CO3", Sel, -1130.7, 135.0, [84.0, 105.0, 0.0], 2540.0, 1124.0, 29.7, [236, 234, 224]), 0.22),
     corps("silicate_soude", "Silicate de soude", "Na2SiO3", Scorie, -1554.9, 113.9, [130.1, 40.2, -27.1], 2400.0, 1362.0, 51.8, [196, 214, 206]),
+    // Les metaux des mines d'aujourd'hui, et ce qu'on en trouve en terre.
+    corps("molybdene", "Molybdène", "Mo", Fer, 0.0, 28.66, [23.2, 5.0, -0.6], 10_280.0, 2896.0, 37.5, [142, 146, 152]),
+    corps("oxyde_molybdene", "Oxyde de molybdène", "MoO3", Scorie, -745.2, 77.74, [84.0, 24.6, -15.4], 4690.0, 1075.0, 48.7, [214, 218, 190]),
+    corps("molybdenite", "Molybdénite", "MoS2", Matte, -271.8, 62.57, [71.7, 7.45, -9.2], 5060.0, 2648.0, 45.0, [96, 104, 118]),
+    corps("vanadium", "Vanadium", "V", Fer, 0.0, 28.94, [23.6, 5.8, -0.4], 6110.0, 2183.0, 21.5, [150, 156, 164]),
+    corps("oxyde_vanadium", "Oxyde de vanadium", "V2O5", Scorie, -1550.6, 131.0, [194.7, -16.3, -55.3], 3360.0, 943.0, 64.5, [206, 132, 44]),
+    corps("trioxyde_vanadium", "Trioxyde de vanadium", "V2O3", Scorie, -1218.8, 98.3, [122.8, 19.9, -22.7], 4870.0, 2213.0, 117.0, [48, 50, 56]),
+    corps("niobium", "Niobium", "Nb", Fer, 0.0, 36.40, [23.7, 3.8, -0.2], 8570.0, 2750.0, 30.0, [152, 150, 158]),
+    corps("oxyde_niobium", "Oxyde de niobium", "Nb2O5", Scorie, -1899.5, 137.2, [154.4, 21.4, -25.5], 4600.0, 1785.0, 104.0, [226, 224, 214]),
+    corps("tantale", "Tantale", "Ta", Fer, 0.0, 41.51, [24.8, 2.5, -0.16], 16_650.0, 3290.0, 36.6, [122, 126, 142]),
+    corps("oxyde_tantale", "Oxyde de tantale", "Ta2O5", Scorie, -2046.0, 143.1, [154.8, 27.5, -24.8], 8200.0, 2145.0, 120.0, [232, 230, 224]),
+    corps("antimoine", "Antimoine", "Sb", Metal, 0.0, 45.69, [23.1, 7.3, 0.0], 6697.0, 903.8, 19.87, [192, 198, 206]),
+    corps("stibine", "Stibine", "Sb2S3", Matte, -174.9, 182.0, [101.8, 60.5, 0.0], 4640.0, 823.0, 47.9, [88, 92, 108]),
+    corps("oxyde_antimoine", "Oxyde d'antimoine", "Sb2O3", Scorie, -708.6, 123.0, [92.05, 66.1, 0.0], 5580.0, 929.0, 54.4, [236, 236, 230]),
+    corps("lithium", "Lithium", "Li", Metal, 0.0, 29.12, [23.5, 4.6, 0.0], 534.0, 453.7, 3.0, [206, 206, 204]),
+    dissout(corps("chlorure_lithium", "Chlorure de lithium", "LiCl", Sel, -408.6, 59.31, [41.4, 23.4, -0.3], 2070.0, 883.0, 19.8, [234, 232, 226]), 0.84),
+    corps("uranium", "Uranium", "U", Metal, 0.0, 50.20, [22.0, 19.0, 0.0], 19_050.0, 1408.0, 9.14, [118, 120, 116]),
+    corps("uraninite", "Uraninite", "UO2", Scorie, -1085.0, 77.03, [80.3, 6.78, -16.6], 10_970.0, 3120.0, 74.8, [46, 48, 44]),
+    corps("neodyme", "Néodyme", "Nd", Metal, 0.0, 71.09, [22.0, 18.0, 0.0], 7010.0, 1297.0, 7.14, [176, 172, 160]),
+    corps("oxyde_neodyme", "Oxyde de néodyme", "Nd2O3", Scorie, -1807.9, 158.6, [117.1, 28.1, -12.6], 7240.0, 2593.0, 100.0, [186, 190, 216]),
 ];
 
 /// Ce qui se calcule une fois pour toutes d'une substance.

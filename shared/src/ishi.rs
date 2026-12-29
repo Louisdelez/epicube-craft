@@ -537,20 +537,10 @@ pub fn hardness(fam: usize, form: u8) -> (f32, f32) {
     }
 }
 
-/// Ce que le four fait d'un bloc de pierre : l'ishigaki, les briques et les carreaux d'ardoise se fendent ; la pierre
-/// et les gres se lissent ; l'ardoise de muraille redevient de l'ardoise.
+/// Ce que le feu fait d'un bloc de pierre : l'ishigaki, les briques et les carreaux d'ardoise se fendent. Lisser une pierre,
+/// c'est l'affaire de la tailleuse (`ishikiri`).
 pub fn smelt(b: B) -> Option<B> {
-    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (SAGAN, SAGAN_LISSE), (AKASAGAN, AKASAGAN_LISSE), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS), (KURO, KURO_FENDU), (SUMI_BRIQUES, SUMI_FENDU), (SEKIEI, SEKIEI_LISSE)];
-    // Le basalte se lisse au four.
-    if b == crate::blocks::BASALT {
-        return Some(block(BASALTE_LISSE));
-    }
-    if b == crate::blocks::STONE {
-        return Some(block(LISSE));
-    }
-    if b == block(ARDOISE_MURAILLE) {
-        return Some(crate::blocks::SLATE);
-    }
+    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS), (KURO, KURO_FENDU), (SUMI_BRIQUES, SUMI_FENDU)];
     pairs.iter().find(|(from, _)| block(*from) == b).map(|(_, to)| block(*to))
 }
 
@@ -648,11 +638,9 @@ mod tests {
         assert_eq!(out([h, 0, 0, h, 0, 0, 0, 0, 0]), Some((block(ISHIGAKI_SCULPTE) as Id, 1)));
         assert_eq!(out([c, crate::blocks::MOSS, 0, 0, 0, 0, 0, 0, 0]), Some((block(MURAILLE_MOUSSUE) as Id, 1)));
         assert_eq!(out([block(SENRYOKU), c, 0, 0, 0, 0, 0, 0, 0]), Some((block(ANZAN) as Id, 2)));
-        // Le four : fendre, lisser, rendre l'ardoise.
+        // Le feu fend ; il ne lisse rien, et ne fait pas de verre.
         assert_eq!(smelt(block(ISHIGAKI)), Some(block(ISHIGAKI_FENDU)));
-        assert_eq!(smelt(st), Some(block(LISSE)));
-        assert_eq!(smelt(block(ARDOISE_MURAILLE)), Some(crate::blocks::SLATE));
-        assert_eq!(crate::craft::smelt(crate::blocks::AKASUNA as Id), Some(crate::blocks::GLASS as Id));
+        assert_eq!((smelt(st), smelt(block(ARDOISE_MURAILLE)), crate::craft::smelt(crate::blocks::AKASUNA as Id)), (None, None, None));
         // L'io-ishi et le shinsha : polis par quatre, en briques par quatre polis, sculptes de deux demi-blocs.
         let (io, sh) = (block(IO), block(SHINSHA));
         assert_eq!(out([io, io, 0, io, io, 0, 0, 0, 0]), Some((block(IO_POLI) as Id, 4)));

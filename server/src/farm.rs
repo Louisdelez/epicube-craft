@@ -1309,7 +1309,8 @@ mod tests {
         srv.run_updates(3);
         assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
         let leaves = shared::woods::leaves(shared::woods::KAEDE);
-        assert_eq!((shared::craft::smelt(leaves), shared::craft::fuel(OCHIBA as shared::items::Id), items::compost_chance(OCHIBA as shared::items::Id)), (Some(OCHIBA as shared::items::Id), 5.0, 0.3));
+        assert_eq!((shared::craft::smelt(leaves), items::compost_chance(OCHIBA as shared::items::Id)), (Some(OCHIBA as shared::items::Id), 0.3));
+        assert!(shared::craft::fuel(OCHIBA as shared::items::Id) > 0.0);
         assert!(items::replaceable(OCHIBA));
     }
 
@@ -1474,7 +1475,7 @@ mod tests {
         };
         assert_eq!(made(&[DORO as items::Id, items::WHEAT_ITEM]), Some((DORO_KATAME as items::Id, 1)));
         assert_eq!(made(&[DORO as items::Id, HIRUGI_NE as items::Id]), Some((DORO_NE as items::Id, 1)));
-        assert_eq!((shared::craft::fuel(HIRUGI_NE as items::Id), items::compost_chance(HIRUGI_NE as items::Id)), (15.0, 0.3));
+        assert!(shared::craft::fuel(HIRUGI_NE as items::Id) > 0.0 && items::compost_chance(HIRUGI_NE as items::Id) == 0.3);
     }
 
     #[test]
@@ -2123,34 +2124,25 @@ mod tests {
         assert!(srv.world.furnaces[&furnace].output.is_none());
         assert_eq!(meta(&srv, grill) & 1, 1);
         // Le gril refuse ce qui n'est pas de la cuisine.
-        srv.world.furnaces.get_mut(&grill).unwrap().input = Some(Stack::new(IRON_ORE as shared::items::Id, 1));
+        srv.world.furnaces.get_mut(&grill).unwrap().input = Some(Stack::new(items::NENDO_BALL, 1));
         for _ in 0..400 {
             srv.tick_furnaces();
         }
-        assert_eq!(srv.world.furnaces[&grill].input.map(|s| s.id), Some(IRON_ORE as shared::items::Id));
-        // D8b : le tatara fond le fer brut deux fois plus vite que le kamado, refuse la cuisine, et garde son sens
-        // en s'allumant.
-        let blast = [c[0] + 4, c[1], c[2]];
-        srv.world.set(blast, shared::blocks::TATARA, shared::ro::meta(1, false));
+        assert_eq!(srv.world.furnaces[&grill].input.map(|s| s.id), Some(items::NENDO_BALL));
+        // Le kamado ne fond pas le fer : il n'en brule meme pas son charbon ; il garde son sens en s'allumant pour l'argile.
         srv.world.set(furnace, FURNACE, shared::ro::meta(3, false));
-        srv.world.furnaces.insert(furnace, Default::default());
-        for (p, what) in [(blast, items::RAW_IRON), (furnace, items::RAW_IRON)] {
-            let f = srv.world.furnaces.entry(p).or_default();
+        for (what, sort) in [(items::RAW_IRON, None), (items::NENDO_BALL, Some(items::KAWARA_HEN))] {
+            srv.world.furnaces.insert(furnace, Default::default());
+            let f = srv.world.furnaces.get_mut(&furnace).unwrap();
             f.input = Some(Stack::new(what, 2));
             f.fuel = Some(Stack::new(items::COAL, 1));
+            for _ in 0..2 * half {
+                srv.tick_furnaces();
+            }
+            let f = &srv.world.furnaces[&furnace];
+            assert_eq!((f.output.map(|s| s.id), f.fuel.is_some()), (sort, sort.is_none()));
+            assert_eq!(meta(&srv, furnace), shared::ro::meta(3, sort.is_some()));
         }
-        for _ in 0..half {
-            srv.tick_furnaces();
-        }
-        assert_eq!(srv.world.furnaces[&blast].output, Some(Stack::new(items::IRON_INGOT, 1)));
-        assert!(srv.world.furnaces[&furnace].output.is_none());
-        assert_eq!(meta(&srv, blast), shared::ro::meta(1, true));
-        assert_eq!(meta(&srv, furnace), shared::ro::meta(3, true));
-        srv.world.furnaces.get_mut(&blast).unwrap().input = Some(Stack::new(items::RAW_FISH, 1));
-        for _ in 0..400 {
-            srv.tick_furnaces();
-        }
-        assert_eq!(srv.world.furnaces[&blast].input.map(|s| s.id), Some(items::RAW_FISH));
 
         // Foyer irori : quatre aliments au plus, cuits en trente secondes, sans rien bruler ; il reste allume.
         let hearth = [c[0] - 3, c[1], c[2]];

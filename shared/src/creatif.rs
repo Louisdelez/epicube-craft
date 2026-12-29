@@ -1,5 +1,5 @@
 //! Les onglets de l'inventaire creatif (CreativeModeTabs de Minecraft : blocs de construction, blocs colores,
-//! blocs naturels, blocs fonctionnels, redstone, outils, combat, nourriture et boissons, ingredients, et la
+//! blocs naturels, blocs fonctionnels, karakuri, outils, combat, nourriture et boissons, ingredients, et la
 //! recherche par le nom). Minecraft range chaque objet a la main ; ici le classement se deduit de ce que l'objet
 //! est : sa forme de bloc, sa teinte, son usage.
 use crate::blocks::{self, B};
@@ -194,7 +194,9 @@ pub fn catalogue() -> std::sync::Arc<Catalogue> {
     }
     let mut vus = std::collections::HashSet::new();
     let mut c = Catalogue { objets: Vec::new(), noms: String::new(), debuts: Vec::new() };
-    for id in crate::commands::all_items().into_iter().filter(|id| *id != crate::apport::LOT && vus.insert(*id)) {
+    // Le vieux tatara ne se donne plus : il n'en reste que ceux des mondes d'avant, qui redeviennent de vrais fours.
+    let ancien = |id: Id| id == crate::apport::LOT || id == crate::blocks::TATARA as Id;
+    for id in crate::commands::all_items().into_iter().filter(|id| !ancien(*id) && vus.insert(*id)) {
         let nom = items::name(id);
         c.debuts.push(c.noms.len());
         c.noms.push_str(&fold(&nom));

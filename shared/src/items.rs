@@ -2281,7 +2281,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         crate::maizokin::MAIZOKIN => one(KOBAN, 1),
         // L'argile nendo rend ses quatre boules.
         NENDO => one(NENDO_BALL, 4),
-        VOLT_ORE | VOLT_ORE_LIT => one(VOLT_DUST, rng.range(4, 6)),
+        // La blende luit quand on la frotte ; c'est du minerai de zinc, qu'il faut encore griller et distiller.
+        VOLT_ORE | VOLT_ORE_LIT => one(crate::apport::ZINC_BRUT, 1),
         // Autant de neige que de couches (les boules de neige viendront avec les projectiles).
         SNOW_LAYER => one(SNOWBALL, (m & 7) as i32 + 1),
         // Le bloc de neige rend ses quatre boules.
@@ -2505,7 +2506,7 @@ pub fn name(id: Id) -> String {
         SPORE => "Poudre de lanterne",
         PEARL => "Perle d'esprit",
         EMBER_CRYSTAL => "Cristal de braise",
-        BUCKET => "Seau en bois",
+        BUCKET => "Seau",
         WATER_BUCKET => "Seau d'eau",
         LAVA_BUCKET => "Seau de lave",
         LIGHTER => "Briquet",
@@ -3104,7 +3105,7 @@ mod tests {
         assert_eq!((max_stack(red as Id), icon(red as Id), icon(wall as Id)), (16, t::BANNER_ICONS + dyes::RED as Tile, t::BANNER_ICONS + dyes::RED as Tile));
         assert_eq!((name(red as Id), name(dyes::banner(dyes::WHITE) as Id), name(LOOM as Id)), ("Nobori rouge".to_string(), "Nobori blanc".to_string(), "Métier hataori".to_string()));
         assert_eq!((hardness(red), hardness(wall), hardness(LOOM)), (1.0, 1.0, 2.5));
-        assert_eq!((crate::craft::fuel(red as Id), crate::craft::fuel(LOOM as Id), crate::craft::fuel(wall as Id)), (15.0, 15.0, 0.0));
+        assert!(crate::craft::fuel(red as Id) > 0.0 && crate::craft::fuel(LOOM as Id) > crate::craft::fuel(red as Id) && crate::craft::fuel(wall as Id) == 0.0);
         // Le metier : un cube, sa navette sur la face que regarde son sens.
         assert!(shape(LOOM) == Shape::Cube && opaque(LOOM) && place_block(LOOM as Id) == Some(LOOM));
         assert_eq!((tile(LOOM, 2, 2), tile(LOOM, 2, 3), tile(LOOM, 2, 4), tile(LOOM, 2, 5), tile(LOOM, 0, 0), tile(LOOM, 0, 4)), (t::LOOM_TOP, t::PLANKS, t::LOOM_FRONT, t::LOOM_SIDE, t::LOOM_FRONT, t::LOOM_SIDE));

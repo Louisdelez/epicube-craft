@@ -104,7 +104,7 @@ pub fn active_ticks(b: B) -> u64 {
     }
 }
 
-/// La force qu'il donne pour une vibration venue de `distance` (getRedstoneStrengthForDistance) : 15 tout pres,
+/// La force qu'il donne pour une vibration venue de `distance` : 15 tout pres,
 /// 1 au moins.
 pub fn strength(distance: f64, radius: f64) -> u8 {
     (15 - (15.0 / radius * distance).floor() as i32).max(1) as u8
