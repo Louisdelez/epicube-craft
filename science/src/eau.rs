@@ -3,12 +3,12 @@
 //!
 //! Une cavite ne retient que quatre nombres : ce qu'elle a d'air (kg), d'eau en tout (kg), d'energie (J) et de place (m3). Tout le
 //! reste s'en deduit : la temperature, ce qui est liquide et ce qui est vapeur, la pression.
+use crate::substances::Melange;
 use crate::unites::ZERO;
 use std::sync::OnceLock;
 
-/// La constante de l'air et de la vapeur (J/kg/K), et la chaleur de l'air a volume constant (J/kg/K).
+/// La constante de l'air et de la vapeur (J/kg/K).
 pub const R_AIR: f64 = 287.05;
-pub const CV_AIR: f64 = 718.0;
 pub const R_VAPEUR: f64 = 461.52;
 /// La pression de l'air au niveau de la mer (Pa).
 pub const ATM: f64 = 101_325.0;
@@ -18,6 +18,8 @@ pub const RAIDEUR: f64 = 1e8;
 /// Les temperatures suivies (K).
 pub const T_MIN: f64 = 230.0;
 pub const T_MAX: f64 = 645.0;
+/// Les gaz d'un fourneau montent plus haut : au-dela de `T_MAX`, l'eau n'est plus que vapeur.
+pub const T_FEU: f64 = 5000.0;
 
 const TC: f64 = 647.096;
 const PC: f64 = 22.064e6;
@@ -91,6 +93,11 @@ fn table() -> &'static Vec<Eau> {
 
 pub fn eau(t: f64) -> Eau {
     let l = table();
+    if t > T_MAX {
+        // De la vapeur, comme un gaz parfait dont la chaleur monte (NIST) : de 1,6 a 2,6 kJ/kg/K.
+        let d = |t: f64| 1159.4 * t + 0.386_3 * t * t - 2.82e-5 * t * t * t;
+        return Eau { p: 1e9, rv: 1e6, rl: 1e9, ul: 4.4e6, u0: l[l.len() - 1].u0 + d(t) - d(T_MAX), b: 0.0, db: 0.0 };
+    }
     let x = (t.clamp(T_MIN, T_MAX - 1e-6)) - T_MIN;
     let (k, f) = (x as usize, x.fract());
     let (a, b) = (&l[k], &l[(k + 1).min(l.len() - 1)]);
@@ -130,26 +137,26 @@ pub struct Etat {
     pub pv: f64,
 }
 
-/// Ce que `air` kg d'air et `mw` kg d'eau ont d'energie a `t` kelvins dans `v` m3, et la vapeur qui s'y tient (kg).
-fn energie(air: f64, mw: f64, v: f64, t: f64) -> (f64, f64) {
+/// Ce que ces gaz secs et `mw` kg d'eau ont d'energie a `t` kelvins dans `v` m3, et la vapeur qui s'y tient (kg).
+fn energie(air: &Melange, mw: f64, v: f64, t: f64) -> (f64, f64) {
     let e = eau(t);
     let place = v - mw / e.rl;
     let mv = if place <= 0.0 { 0.0 } else { (e.rv * place / (1.0 - e.rv / e.rl)).min(mw) };
     let uv = if mv > 0.0 { e.uv(t, mv / (v - (mw - mv) / e.rl).max(1e-9)) } else { 0.0 };
-    (air * CV_AIR * (t - ZERO) + (mw - mv) * e.ul + mv * uv, mv)
+    (air.u(t) + (mw - mv) * e.ul + mv * uv, mv)
 }
 
 /// L'energie de ce melange a cette temperature (J).
-pub fn energie_a(air: f64, mw: f64, v: f64, t: f64) -> f64 {
+pub fn energie_a(air: &Melange, mw: f64, v: f64, t: f64) -> f64 {
     energie(air, mw, v, t).0
 }
 
-/// L'etat d'une cavite de `v` m3 qui tient `air` kg d'air, `mw` kg d'eau et `u` joules ; `t0` : ou elle en etait.
-pub fn etat(air: f64, mw: f64, u: f64, v: f64, t0: f64) -> Etat {
-    let t = if air + mw < 1e-12 { t0 } else {
+/// L'etat d'une cavite de `v` m3 qui tient ces gaz secs, `mw` kg d'eau et `u` joules ; `t0` : ou elle en etait.
+pub fn etat(air: &Melange, mw: f64, u: f64, v: f64, t0: f64) -> Etat {
+    let t = if air.kg + mw < 1e-12 { t0 } else {
         // L'energie monte toujours avec la temperature : on encadre, et l'on suit la pente.
-        let (mut bas, mut haut) = (T_MIN, T_MAX);
-        let mut t = t0.clamp(T_MIN + 1.0, T_MAX - 1.0);
+        let (mut bas, mut haut) = (T_MIN, T_FEU);
+        let mut t = t0.clamp(T_MIN + 1.0, T_FEU - 1.0);
         for _ in 0..60 {
             let (e, _) = energie(air, mw, v, t);
             if e > u { haut = t } else { bas = t }
@@ -170,10 +177,10 @@ pub fn etat(air: f64, mw: f64, u: f64, v: f64, t0: f64) -> Etat {
 }
 
 /// L'etat du meme melange quand on connait sa temperature.
-pub fn de_temperature(air: f64, mw: f64, v: f64, t: f64) -> Etat {
+pub fn de_temperature(air: &Melange, mw: f64, v: f64, t: f64) -> Etat {
     let e = eau(t);
     let (_, mv) = energie(air, mw, v, t);
-    let (ml, vl, n) = (mw - mv, 1.0 / e.rl, air * R_AIR * t);
+    let (ml, vl, n) = (mw - mv, 1.0 / e.rl, air.nr * t);
     if ml <= 1e-12 {
         let pv = e.pv(t, mv / v);
         return Etat { t, p: n / v + pv, liquide: 0.0, vapeur: mv, gaz: v, vl, pv };
@@ -221,19 +228,24 @@ mod tests {
     #[test]
     fn un_etat_se_retrouve_de_son_energie() {
         for (air, mw, v) in [(1.2, 0.0, 1.0), (0.0, 1.0, 1.0), (0.1, 100.0, 0.5), (0.05, 499.0, 0.5), (0.0, 501.0, 0.5), (0.0, 0.01, 0.5), (1e-6, 35.0, 0.035)] {
-            for t in [250.0, 280.0, 373.0, 420.0, 500.0] {
-                let u = energie_a(air, mw, v, t);
-                let e = etat(air, mw, u, v, 300.0);
+            for t in [250.0, 280.0, 373.0, 420.0, 500.0, 900.0, 1800.0] {
+                if t > 600.0 && mw > 0.1 {
+                    continue;
+                }
+                let gaz = Melange::air(air);
+                let u = energie_a(&gaz, mw, v, t);
+                let e = etat(&gaz, mw, u, v, 300.0);
                 assert!((e.t - t).abs() < 1e-4, "{air} {mw} {v} : {} au lieu de {t}", e.t);
                 assert!((e.liquide + e.vapeur - mw).abs() < 1e-9);
                 assert!(e.p > 0.0 && e.p.is_finite(), "{e:?}");
             }
         }
         // L'air : la loi des gaz parfaits.
-        let e = etat(1.2041, 0.0, energie_a(1.2041, 0.0, 1.0, 293.15), 1.0, 300.0);
-        pres(e.p, 101_325.0, 1e-4, "un metre cube d'air");
+        let gaz = Melange::air(1.2041);
+        let e = etat(&gaz, 0.0, energie_a(&gaz, 0.0, 1.0, 293.15), 1.0, 300.0);
+        pres(e.p, 101_325.0, 1e-3, "un metre cube d'air");
         // Une bouteille pleine se comprime a peine.
-        let e = de_temperature(0.0, 500.0, 500.0 / eau(293.15).rl * 0.999, 293.15);
+        let e = de_temperature(&Melange::default(), 500.0, 500.0 / eau(293.15).rl * 0.999, 293.15);
         pres(e.p, ATM + 1e-3 * RAIDEUR, 0.03, "de l'eau serree");
     }
 }

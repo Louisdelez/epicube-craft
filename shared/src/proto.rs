@@ -20,7 +20,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 66 : lot V1, les milieux de la Terre dans `ServerMsg::Toit`, et des tuiles d'horizon qui disent leur sol.
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
-pub const PROTOCOL_VERSION: u32 = 69;
+pub const PROTOCOL_VERSION: u32 = 70;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -701,6 +701,21 @@ pub struct PieceVue {
     pub glisses: Vec<(u16, u8, f32, f32)>,
     /// L'eau de ses creux : une case de chacun (dans le sens du monde), et sa hauteur au-dessus du bas du bloc (m).
     pub eaux: Vec<(u16, f32)>,
+    /// Les tas de ses creux.
+    pub tas: Vec<TasVu>,
+}
+
+/// Ce qu'un creux tient de solide et de fondu : une de ses cases, la hauteur des morceaux et celle du bain (m), la temperature
+/// (K), la substance de l'un et de l'autre (son rang, plus un ; 0 : rien), et s'il brule.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct TasVu {
+    pub case: u16,
+    pub morceaux: f32,
+    pub bain: f32,
+    pub t: u16,
+    pub solide: u8,
+    pub fondu: u8,
+    pub feu: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -1042,6 +1057,8 @@ pub enum ServerMsg {
     Atelier { pos: [i32; 3] },
     /// Ce que lit le multimetre : des lignes toutes faites, et la tension et le courant de la courbe.
     Mesures { pos: [i32; 3], lignes: Vec<String>, trace: [f32; 2] },
+    /// Les compositions de lots que ce client ne connait pas : leur cle, et la part de chaque substance (`lots`).
+    Lots { list: Vec<(u64, Vec<(u8, f64)>)> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

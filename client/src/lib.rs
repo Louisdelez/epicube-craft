@@ -3738,6 +3738,7 @@ impl App {
                 ServerMsg::Ezu { id, scale, locked, lieu, x0, w, data } => ezu::receive(id, scale, locked, lieu, x0, w, &data),
                 ServerMsg::EzuMarks { id, marks } => ezu::receive_marks(id, marks),
                 ServerMsg::Plans { list } => pieces::recevoir(&list),
+                ServerMsg::Lots { list } => shared::lots::recevoir(list),
                 ServerMsg::Pieces { list } => {
                     for v in list {
                         self.pieces.insert(v.pos, (v, self.clock));
@@ -8517,7 +8518,7 @@ impl App {
         }
         // Le multimetre tenu interroge le bloc vise, quatre fois par seconde.
         self.mesure_dans -= dt;
-        if self.mesure_dans <= 0.0 && active && self.inv.get(self.sel).copied().flatten().is_some_and(|s| s.id == shared::apport::MULTIMETRE) {
+        if self.mesure_dans <= 0.0 && active && self.inv.get(self.sel).copied().flatten().is_some_and(|s| matches!(s.id, shared::apport::MULTIMETRE | shared::apport::ANALYSEUR)) {
             if let Some((p, _)) = self.target {
                 self.mesure_dans = 0.25;
                 self.net.send(ClientMsg::Mesure { pos: self.abs_cell(p.to_array()) });
@@ -10037,11 +10038,23 @@ impl App {
                     let depuis = etat.map_or(0.0, |e| self.clock - e.1);
                     let (m, o) = pieces::place_de(corner, shared::science::tour_de(art), etat.map(|e| &e.0), depuis);
                     let glisses = pieces::glisses(etat.map(|e| &e.0), depuis);
+                    // Ce que tiennent ses creux, de pres : du charbon, du minerai, du metal fondu.
+                    let tas = etat.map(|e| &e.0).filter(|e| !e.tas.is_empty() && loin < 48.0 * 48.0);
+                    let tour = shared::science::tour_de(art);
                     if etat.is_some_and(|e| e.0.rotor.is_some_and(|r| r.3 != 0.0) || e.0.glisses.iter().any(|g| g.3 != 0.0)) {
                         pieces::pousser(&mut ents, &v, m, o, (chaud, &glisses), l, false);
+                        if let Some(e) = tas {
+                            pieces::pousser_tas(&mut ents, &v, corner, tour, e, l);
+                        }
                     } else {
                         let places: Vec<u32> = glisses.iter().map(|g| g.1.element_sum().to_bits()).collect();
-                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&(art, chaud, places, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l)), &mut ents, |out| pieces::pousser(out, &v, m, o, (chaud, &glisses), l, false));
+                        let amas: Vec<(u16, i32, i32, u16, u8, u8, bool)> = tas.map_or(Vec::new(), |e| e.tas.iter().map(|t| (t.case, (t.morceaux * 64.0) as i32, (t.bain * 64.0) as i32, t.t / 20, t.solide, t.fondu, t.feu)).collect());
+                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&(art, chaud, places, amas, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l)), &mut ents, |out| {
+                            pieces::pousser(out, &v, m, o, (chaud, &glisses), l, false);
+                            if let Some(e) = tas {
+                                pieces::pousser_tas(out, &v, corner, tour, e, l);
+                            }
+                        });
                     }
                     if v.a_du_verre() {
                         pieces::pousser_verre(&mut overlay, &v, m, o, eye, (chaud, &glisses), l);

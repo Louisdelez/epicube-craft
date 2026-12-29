@@ -112,8 +112,8 @@ mod tests {
         let d_ici = |id: Id| neuf(id).is_some_and(|n| n.pays == "terre") || objet_de(id).is_some_and(|o| o.pays == "terre");
         let trouve = |id: Id| RICHESSES.iter().any(|x| x.bloc as Id == id || x.rend == id || x.cuit == id) || r.iter().chain(crate::craft::recipes()).any(|x| x.out == id);
         // Les roches a cristaux, les elements et les mineraux ont leurs propres essais (`mineraux`, `elements`).
-        // Une piece se fait a l'atelier ; la tringlerie est celle des vieux temples.
-        let a_part = |id: Id| id >= ELEMENTS || [PIECE as Id, TRINGLERIE as Id].contains(&id) || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
+        // Une piece se fait a l'atelier, un lot au four ; la tringlerie est celle des vieux temples.
+        let a_part = |id: Id| id >= ELEMENTS || [PIECE as Id, TRINGLERIE as Id, LOT].contains(&id) || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
         for id in blocs().chain(objets()).filter(|id| d_ici(*id) && !plante_de(*id) && !a_part(*id)) {
             assert!(trouve(id), "{} est introuvable", crate::items::name(id));
         }

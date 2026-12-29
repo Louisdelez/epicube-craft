@@ -194,7 +194,7 @@ pub fn catalogue() -> std::sync::Arc<Catalogue> {
     }
     let mut vus = std::collections::HashSet::new();
     let mut c = Catalogue { objets: Vec::new(), noms: String::new(), debuts: Vec::new() };
-    for id in crate::commands::all_items().into_iter().filter(|id| vus.insert(*id)) {
+    for id in crate::commands::all_items().into_iter().filter(|id| *id != crate::apport::LOT && vus.insert(*id)) {
         let nom = items::name(id);
         c.debuts.push(c.noms.len());
         c.noms.push_str(&fold(&nom));

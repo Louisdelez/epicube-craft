@@ -330,6 +330,15 @@ impl Ui {
         match self.dials.and_then(|d| d.needle(st)) {
             Some(a) => self.dial(x, y, size, st.id, a),
             None if st.id == shared::apport::PIECE as shared::items::Id => self.tile(x, y, size, crate::pieces::tuile(st.art), 1.0, [1.0; 4]),
+            None if st.id == shared::apport::LOT => {
+                let c = shared::lots::compo(st.art);
+                let tint = c.as_ref().map_or([1.0; 4], |c| {
+                    let [r, g, b] = shared::lots::couleur(c).map(|v| v as f32 / 255.0);
+                    [r, g, b, 1.0]
+                });
+                let loupe = c.is_some_and(|c| shared::lots::de_metal(&c));
+                self.tile(x, y, size, if loupe { shared::apport::T_SCIENCE + shared::apport::S_LOUPE } else { shared::items::icon(st.id) }, 1.0, tint)
+            }
             // Le cuir teint : l'icone a sa couleur (`somekawa`), eclaircie pour que le cuir brun ne l'assombrisse pas.
             None => {
                 let tint = shared::somekawa::color(st).map_or([1.0; 4], |c| {

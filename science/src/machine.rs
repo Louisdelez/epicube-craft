@@ -7,7 +7,8 @@
 //! l'un gagne, l'autre le perd.
 use crate::analyse::*;
 use crate::eau::ATM;
-use crate::fluides::{Contenu, Fluides};
+use crate::chimie::Charge;
+use crate::fluides::{conduit, courant, epaisseur, Contenu, Cuve, Fluides, Refus, Trempe};
 use crate::geometrie::*;
 use crate::matieres::{lumens_par_watt, Nature};
 use crate::plan::*;
@@ -78,6 +79,8 @@ impl Dehors for Calme {
 pub struct Reprise {
     pub contenus: Vec<Contenu>,
     pub glisses: Vec<(u16, f64, f64)>,
+    /// Ce que le courant avait depose sur ses morceaux.
+    pub depots: Vec<(u16, Charge)>,
 }
 
 #[derive(Clone, Debug)]
@@ -91,6 +94,8 @@ pub struct Posee {
     /// La puissance electrique qui le chauffe (W) et le plus fort courant de ses prises (A).
     pub puissance: Vec<f64>,
     pub courant: Vec<f64>,
+    /// Ce que le courant a depose sur ses morceaux (`fluides::cuves`).
+    pub depots: BTreeMap<usize, Charge>,
     /// L'eau de son dessin y a-t-elle deja ete versee ? Et ce qu'elle retrouve en revenant d'un monde sauve.
     pub pleine: bool,
     pub reprise: Reprise,
@@ -99,7 +104,7 @@ pub struct Posee {
 impl Posee {
     pub fn neuve(analyse: Arc<Analyse>, tour: u8, temperature: f64) -> Posee {
         let n = analyse.morceaux.len();
-        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n], pleine: false, reprise: Reprise::default() }
+        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n], depots: BTreeMap::new(), pleine: false, reprise: Reprise::default() }
     }
     /// Les lumens qu'elle jette dehors.
     pub fn lumens(&self) -> f64 {
@@ -258,6 +263,23 @@ enum Element {
     Etoile { ou: P3, centre: usize, bouts: Vec<usize> },
     Source { ou: P3, plus: usize, moins: usize },
     Relais { ou: P3, contact: [usize; 2], bobine: [usize; 2] },
+    /// La peau d'une electrode, du metal (`a`) au bain (`b`) : la cuve, et laquelle de ses electrodes.
+    Trempe { a: usize, b: usize, cuve: usize, qui: usize },
+    /// Le bain, d'un noeud a l'autre : son rang dans `Topologie::canaux`.
+    Canal { a: usize, b: usize, k: usize },
+}
+
+/// Un trajet dans un bain : de la peau d'une electrode a son milieu, ou d'une cuve a sa voisine. Sa conductance (S).
+struct Canal {
+    quoi: (usize, usize),
+    par: Par,
+    g: f64,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Par {
+    Peau,
+    Tas,
+    Bain,
 }
 
 struct Ilot {
@@ -283,6 +305,10 @@ struct Topologie {
     mutuelles: BTreeMap<(usize, usize), f64>,
     couplages: Vec<Couplage>,
     chaleurs: Vec<((usize, usize), (usize, usize), f64)>,
+    /// Les bains ou trempent des electrodes, et les creux qui conduisaient quand on les a relies.
+    cuves: Vec<Cuve>,
+    canaux: Vec<Canal>,
+    bains: Vec<(P3, u16)>,
     /// De chaque morceau : l'aire a l'air du dehors, et le morceau qui l'enferme.
     dehors: Vec<Vec<f64>>,
     enferme: Vec<Vec<f64>>,
@@ -523,6 +549,9 @@ impl Machine {
             }
         }
 
+        let fluides = Fluides::relier(std::mem::take(&mut self.fluides), &vue, &rotor_de, &rotors, dehors);
+        let mut fluides = fluides;
+        fluides.electrifier(|k, m| conduit(vue.pieces[k].analyse.morceaux[m].corps.m()));
         // Les noeuds : les prises que des contacts francs reunissent.
         let total = debut[np];
         let mut u = Union((0..total).collect());
@@ -675,6 +704,44 @@ impl Machine {
                 }
             }
         }
+        // Les bains qui conduisent : tout ce qui conduit et y trempe est une electrode, et deux bains qui se touchent se parlent.
+        let bains = fluides.conducteurs();
+        let mut cuves: Vec<Cuve> = Vec::new();
+        let mut canaux: Vec<Canal> = Vec::new();
+        let mut milieux_ = Vec::new();
+        for (c, (ou, graine)) in bains.iter().enumerate() {
+            let milieu = total;
+            total += 2;
+            let mut trempes: Vec<Trempe> = Vec::new();
+            let mut racines = Vec::new();
+            for (k, m) in fluides.mouilles(*ou, *graine) {
+                let mo = &vue.pieces[k].analyse.morceaux[m];
+                let Some(prise) = mo.prises.first().filter(|_| conduit(mo.corps.m()) && !mo.bobine() && rotor_de[k].is_none()) else { continue };
+                elements.push(Element::Trempe { a: debut[k] + prise, b: total, cuve: c, qui: trempes.len() });
+                elements.push(Element::Canal { a: total, b: milieu, k: canaux.len() });
+                canaux.push(Canal { quoi: (c, trempes.len()), par: Par::Peau, g: 0.0 });
+                trempes.push(Trempe { piece: k, morceau: m, voies: Vec::new(), courants: Vec::new(), ecart: H, bas: 0.0, tas: 0.0, g: 0.0, u: 0.0 });
+                // Le tas de metal du fond les relie, s'il les touche.
+                elements.push(Element::Canal { a: debut[k] + prise, b: milieu + 1, k: canaux.len() });
+                canaux.push(Canal { quoi: (c, trempes.len() - 1), par: Par::Tas, g: 0.0 });
+                racines.push((k, m, u.racine(debut[k] + prise)));
+                total += 1;
+            }
+            for (e, x) in trempes.iter_mut().zip(fluides.ecarts(*ou, *graine, &racines)) {
+                (e.ecart, e.bas) = x;
+            }
+            cuves.push(Cuve { ou: *ou, graine: *graine, trempes });
+            milieux_.push(milieu);
+        }
+        for a in 0..cuves.len() {
+            for b in 0..a {
+                if fluides.canal(&cuves[a], &cuves[b]) > 0.0 {
+                    elements.push(Element::Canal { a: milieux_[a], b: milieux_[b], k: canaux.len() });
+                    canaux.push(Canal { quoi: (a, b), par: Par::Bain, g: 0.0 });
+                }
+            }
+        }
+        u.0.extend(u.0.len()..total);
         // Une racine, un noeud.
         let mut numero = vec![usize::MAX; total];
         let mut n = 0;
@@ -697,7 +764,7 @@ impl Machine {
                     bouts.dedup();
                 }
                 Element::Relais { contact, bobine, .. } => contact.iter_mut().chain(bobine).for_each(f),
-                Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Source { plus: a, moins: b, .. } => {
+                Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Trempe { a, b, .. } | Element::Canal { a, b, .. } | Element::Source { plus: a, moins: b, .. } => {
                     f(a);
                     f(b);
                 }
@@ -806,7 +873,7 @@ impl Machine {
             match e {
                 Element::Morceau { noeuds, .. } => noeuds.windows(2).for_each(|w| circuit.unir(w[0], w[1])),
                 Element::Etoile { centre, bouts, .. } => bouts.iter().for_each(|b| circuit.unir(*centre, *b)),
-                Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Source { plus: a, moins: b, .. } => circuit.unir(*a, *b),
+                Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Trempe { a, b, .. } | Element::Canal { a, b, .. } | Element::Source { plus: a, moins: b, .. } => circuit.unir(*a, *b),
                 Element::Relais { contact, bobine, .. } => {
                     circuit.unir(contact[0], contact[1]);
                     circuit.unir(bobine[0], bobine[1]);
@@ -829,7 +896,7 @@ impl Machine {
                     ilot.unir(contact[0], bobine[0]);
                     contact[0]
                 }
-                Element::Bain { a, .. } | Element::Diode { a, .. } | Element::Ohm { a, .. } | Element::Source { plus: a, .. } => *a,
+                Element::Bain { a, .. } | Element::Diode { a, .. } | Element::Ohm { a, .. } | Element::Trempe { a, .. } | Element::Canal { a, .. } | Element::Source { plus: a, .. } => *a,
                 Element::Bobine(k) => bobines[*k].a,
                 Element::Frotte { table, .. } => table.iter().flatten().next().unwrap().0,
             };
@@ -861,7 +928,7 @@ impl Machine {
         for i in ilots.values_mut() {
             i.bobines = i.elements.iter().filter_map(|e| if let Element::Bobine(k) = e { Some(*k) } else { None }).collect();
             i.bobines.sort();
-            i.source = !i.bobines.is_empty() || i.elements.iter().any(|e| matches!(e, Element::Bain { .. } | Element::Source { .. }));
+            i.source = !i.bobines.is_empty() || i.elements.iter().any(|e| matches!(e, Element::Bain { .. } | Element::Source { .. } | Element::Trempe { .. }));
             if i.source {
                 i.creux = motif(i, &bobines, &mutuelles, &couplages);
             }
@@ -885,7 +952,6 @@ impl Machine {
             }
         }
 
-        let fluides = Fluides::relier(std::mem::take(&mut self.fluides), &vue, &rotor_de, &rotors, dehors);
         let occupees = fluides.occupees();
         let mut dehors_ = Vec::new();
         let mut enferme = Vec::new();
@@ -915,11 +981,12 @@ impl Machine {
         }
         for p in self.pieces.values_mut() {
             p.pleine = true;
-            p.reprise = Reprise::default();
+            let r = std::mem::take(&mut p.reprise);
+            p.depots.extend(r.depots.into_iter().map(|(k, c)| (k as usize, c)));
         }
         self.fluides = fluides;
         self.rotors = rotors;
-        self.topo = Some(Topologie { tension: vec![0.0; n], noeud, ilots: ilots.into_values().collect(), rotor_de, bobines, mutuelles, couplages, chaleurs, dehors: dehors_, enferme, enveloppe, roulements, ordre });
+        self.topo = Some(Topologie { tension: vec![0.0; n], noeud, ilots: ilots.into_values().collect(), rotor_de, bobines, mutuelles, couplages, chaleurs, cuves, canaux, bains, dehors: dehors_, enferme, enveloppe, roulements, ordre });
     }
 
     /// Fait passer `dt` secondes.
@@ -929,7 +996,8 @@ impl Machine {
             self.rotors.clear();
             return;
         }
-        if self.topo.is_none() {
+        if self.topo.as_ref().is_none_or(|t| t.bains != self.fluides.conducteurs()) {
+            self.topo = None;
             self.relier(dehors);
         }
         let mut t = self.topo.take().unwrap();
@@ -949,8 +1017,16 @@ impl Machine {
                 pas = pas.min((0.12 / r.vitesse.abs().max(1e-9)).max(dt / 64.0));
             }
             pas = pas.min(self.fluides.pas().max(dt / 100.0));
+            self.fluides.sonder(&mut t.cuves, &pieces, pas);
+            for c in &mut t.canaux {
+                c.g = match c.par {
+                    Par::Peau => t.cuves[c.quoi.0].trempes[c.quoi.1].g,
+                    Par::Tas => t.cuves[c.quoi.0].trempes[c.quoi.1].tas,
+                    Par::Bain => self.fluides.canal(&t.cuves[c.quoi.0], &t.cuves[c.quoi.1]),
+                };
+            }
             for n in 0..t.ilots.len() {
-                self.calme &= courants(&mut t, n, &mut pieces, &mut self.blocs, &self.rotors, pas);
+                self.calme &= courants(&mut t, n, &mut pieces, &mut self.blocs, &self.rotors, &mut self.fluides, pas);
             }
             // Un fil fin s'echauffe en quelques milliemes de seconde : le pas se raccourcit, et les courants se relisent.
             let presse = pieces.iter().flat_map(|p| (0..p.temperature.len()).filter(|m| !p.casse[*m]).map(|m| p.puissance[m] / (p.analyse.morceaux[m].capacite * p.reste[m]).max(1e-9) / p.temperature[m])).fold(0.0, f64::max);
@@ -968,6 +1044,10 @@ impl Machine {
                 }
             }
             self.calme &= self.fluides.avancer(&mut pieces, &mut self.rotors, pas, &mut self.evenements);
+            if !t.cuves.is_empty() {
+                self.calme &= self.fluides.deposer(&mut t.cuves, &mut pieces, pas);
+                self.calme &= self.fluides.lessiver(pas);
+            }
             elan(&mut self.rotors, &t, &pieces, pas, &mut self.evenements);
             passe += pas;
         }
@@ -1029,7 +1109,7 @@ impl Machine {
     }
     /// Ce qu'il faut garder de chaque piece, dans leur ordre, pour que ses creux et ses coulisseaux se retrouvent.
     pub fn reprises(&self) -> Vec<Reprise> {
-        let mut l: Vec<Reprise> = self.pieces.keys().map(|p| Reprise { contenus: self.fluides.contenus(*p), glisses: Vec::new() }).collect();
+        let mut l: Vec<Reprise> = self.pieces.keys().map(|p| Reprise { contenus: self.fluides.contenus(*p), glisses: Vec::new(), depots: self.pieces[p].depots.iter().map(|(k, c)| (*k as u16, c.clone())).collect() }).collect();
         for c in &self.fluides.coulisseaux {
             for (k, m) in &c.membres {
                 if let Some(r) = l.get_mut(*k) {
@@ -1052,6 +1132,36 @@ impl Machine {
         self.calme = false;
         self.fluides.verser(ou, kg, t)
     }
+    /// Ce qu'une main sort de cette case, `max` kilos au plus : ce que le courant a depose sur ses electrodes, puis son tas.
+    pub fn ramasser(&mut self, ou: P3, max: f64) -> Result<Charge, Refus> {
+        let p = self.pieces.get_mut(&ou).ok_or(Refus::Rien)?;
+        self.calme = false;
+        if let Some((k, c)) = p.depots.iter_mut().max_by(|a, b| a.1.masse().total_cmp(&b.1.masse())).filter(|d| d.1.masse() > 0.01) {
+            let f = (max / c.masse()).min(1.0);
+            let (k, pris) = (*k, c.prend(|_| f));
+            if c.vide() {
+                p.depots.remove(&k);
+            }
+            return Ok(pris);
+        }
+        self.fluides.ramasser(ou, max)
+    }
+    /// Les electrodes qui trempent dans un bain de cette case, et ce que chacune y fait.
+    pub fn electrodes(&self, ou: P3) -> Vec<&Trempe> {
+        self.topo.iter().flat_map(|t| &t.cuves).filter(|c| c.ou == ou).flat_map(|c| &c.trempes).collect()
+    }
+    /// S'y fait-il un travail lent : un feu, une cuisson, un bain que le courant decompose ?
+    pub fn procede(&self) -> bool {
+        self.fluides.volumes.iter().filter_map(|v| v.charge.as_deref()).any(|c| c.braise > 0.0 || c.t > 373.0)
+            || self.topo.iter().flat_map(|t| &t.cuves).flat_map(|c| &c.trempes).any(|t| t.courants.iter().map(|i| i.abs()).sum::<f64>() > 1e-2)
+    }
+    /// Combien de secondes elle avance d'un seul appel sans que ses petits pas s'allongent : une came et ses clapets, un rotor, en
+    /// demandent de courts.
+    pub fn foulee(&self) -> f64 {
+        let w = self.rotors.iter().filter(|r| r.bloque.is_none()).map(|r| r.vitesse.abs()).fold(0.0, f64::max);
+        let bat = self.fluides.coulisseaux.iter().any(|c| c.v.abs() > 1e-3);
+        (7.0 / w.max(1e-9)).min(if bat || w > 1e-3 && !self.fluides.coulisseaux.is_empty() { 1.0 } else { f64::INFINITY })
+    }
     /// Met le feu a une piece (une torche, un briquet) : ce qui peut bruler prend.
     pub fn allumer(&mut self, ou: P3) -> bool {
         let Some(p) = self.pieces.get_mut(&ou) else { return false };
@@ -1063,7 +1173,25 @@ impl Machine {
                 pris = true;
             }
         }
+        // Et le tas que tiennent ses creux.
+        if self.fluides.allumer(ou) {
+            self.calme = false;
+            pris = true;
+        }
         pris
+    }
+    /// Jette un tas dans une piece ouverte ; rend ce qui n'y entre pas.
+    pub fn charger(&mut self, ou: P3, c: Charge, dehors: &dyn Dehors) -> Charge {
+        if !self.pieces.contains_key(&ou) {
+            return c;
+        }
+        if self.topo.is_none() || !self.fluides.suit(ou) {
+            self.fluides.voulus.insert(ou);
+            self.topo = None;
+            self.relier(dehors);
+        }
+        self.calme = false;
+        self.fluides.charger(ou, c)
     }
 }
 
@@ -1280,7 +1408,7 @@ fn motif(i: &Ilot, bobines: &[Bob], mutuelles: &BTreeMap<(usize, usize), f64>, c
                     l.extend(noeuds[..k].iter().map(|b| (place(a), place(b))));
                 }
             }
-            Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Source { plus: a, moins: b, .. } => l.push((place(a), place(b))),
+            Element::Bain { a, b, .. } | Element::Diode { a, b, .. } | Element::Ohm { a, b, .. } | Element::Trempe { a, b, .. } | Element::Canal { a, b, .. } | Element::Source { plus: a, moins: b, .. } => l.push((place(a), place(b))),
             Element::Bobine(k) => l.extend([bobines[*k].a, bobines[*k].b].map(|x| (place_b(k).unwrap(), place(&x)))),
             Element::Frotte { table, .. } => l.extend(table.iter().flatten().map(|(a, b)| (place(a), place(b)))),
         }
@@ -1291,7 +1419,7 @@ fn motif(i: &Ilot, bobines: &[Bob], mutuelles: &BTreeMap<(usize, usize), f64>, c
 }
 
 /// Les tensions et les courants d'un ilot, apres un petit pas.
-fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTreeMap<P3, Bloc>, rotors: &[Rotor], dt: f64) -> bool {
+fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTreeMap<P3, Bloc>, rotors: &[Rotor], fluides: &mut Fluides, dt: f64) -> bool {
     let ilot = &t.ilots[n];
     if !ilot.source {
         return true;
@@ -1310,6 +1438,7 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
         m[ou(y, x)] -= g;
     };
     let mut diodes = Vec::new();
+    let mut trempes = Vec::new();
     for e in &ilot.elements {
         match e {
             Element::Morceau { piece, morceau, noeuds } => {
@@ -1342,6 +1471,8 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
                     diodes.push((place(*a), place(*b), *is, 1.3 * KB_E * pieces[p.0].temperature[p.1]));
                 }
             }
+            Element::Trempe { a, b, cuve, qui } => trempes.push((place(*a), place(*b), *cuve, *qui)),
+            Element::Canal { a, b, k } => ohm(&mut a0, place(*a), place(*b), t.canaux[*k].g.max(1e-7)),
             Element::Bobine(k) => {
                 let (bob, i) = (&t.bobines[*k], nn + place_b(*k).unwrap());
                 let (x, y) = (place(bob.a), place(bob.b));
@@ -1464,15 +1595,16 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
     let mut x: Vec<f64> = ilot.noeuds.iter().map(|k| t.tension[*k]).chain(ilot.bobines.iter().map(|k| t.bobines[*k].courant)).collect();
     let mut juste = false;
     let mut vd: Vec<f64> = diodes.iter().map(|d| (x[d.0] - x[d.1]).min(0.6)).collect();
+    let mut vt: Vec<f64> = trempes.iter().map(|d| x[d.0] - x[d.1]).collect();
     // Rien n'a bouge depuis le dernier pas : la solution non plus.
     let pareil = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-5 * x.abs().max(y.abs()));
     let (vieux_a, vieux_b, vieux_x) = &ilot.dernier;
-    let repos = pareil(vieux_a, &a0) && pareil(vieux_b, &b0) && diodes.is_empty();
+    let repos = pareil(vieux_a, &a0) && pareil(vieux_b, &b0) && diodes.is_empty() && trempes.is_empty();
     if repos {
         x.clone_from(vieux_x);
         juste = true;
     }
-    for _ in 0..if repos { 0 } else if diodes.is_empty() { 1 } else { 60 } {
+    for _ in 0..if repos { 0 } else if diodes.is_empty() && trempes.is_empty() { 1 } else { 60 } {
         let (mut a, mut b) = (a0.clone(), b0.clone());
         for (d, v) in diodes.iter().zip(&vd) {
             let e = (v / d.3).min(60.0).exp();
@@ -1481,6 +1613,12 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
             ohm(&mut a, d.0, d.1, g);
             b[d.0] -= i;
             b[d.1] += i;
+        }
+        for (d, v) in trempes.iter().zip(&vt) {
+            let (i, g) = courant(&t.cuves[d.2].trempes[d.3].voies, *v, None);
+            ohm(&mut a, d.0, d.1, g);
+            b[d.0] -= i - g * v;
+            b[d.1] += i - g * v;
         }
         let intact = (a.clone(), b.clone());
         if !ilot.creux.resoudre(&mut a, &mut b) {
@@ -1491,6 +1629,43 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
             }
         }
         juste = true;
+        if !trempes.is_empty() {
+            // Des seuils s'ouvrent et se ferment en chemin : on va droit vers cette solution, et l'on s'arrete la ou les courants
+            // s'equilibrent le mieux. Leur energie n'a qu'un creux, et chaque pas y descend.
+            let d: Vec<f64> = b.iter().zip(&x).map(|(b, x)| b - x).collect();
+            let signe = |k: usize| if k < nn { d[k] } else { -d[k] };
+            let (ax, ad) = (ilot.creux.fois(&a0, &x), ilot.creux.fois(&a0, &d));
+            let (c0, c1) = (0..taille).fold((0.0, 0.0), |c, k| (c.0 + signe(k) * (ax[k] - b0[k]), c.1 + signe(k) * ad[k]));
+            let pousse = |s: f64| {
+                let ici = |p: usize, q: usize| (x[p] - x[q] + s * (d[p] - d[q]), d[p] - d[q]);
+                c0 + s * c1 + trempes.iter().map(|e| {
+                    let (v, dv) = ici(e.0, e.1);
+                    dv * courant(&t.cuves[e.2].trempes[e.3].voies, v, None).0
+                }).sum::<f64>() + diodes.iter().map(|e| {
+                    let (v, dv) = ici(e.0, e.1);
+                    dv * (e.2 * ((v / e.3).min(60.0).exp() - 1.0) + 1e-9 * v)
+                }).sum::<f64>()
+            };
+            let mut s = (0.0, 1.0);
+            if pousse(1.0) > 0.0 {
+                for _ in 0..40 {
+                    let m = 0.5 * (s.0 + s.1);
+                    if pousse(m) > 0.0 { s.1 = m } else { s.0 = m }
+                }
+            }
+            let ecart = d.iter().take(nn).fold(0.0f64, |m, d| m.max(d.abs())) * s.1;
+            x.iter_mut().zip(&d).for_each(|(x, d)| *x += s.1 * d);
+            for (d, v) in diodes.iter().zip(&mut vd) {
+                *v = x[d.0] - x[d.1];
+            }
+            for (d, v) in trempes.iter().zip(&mut vt) {
+                *v = x[d.0] - x[d.1];
+            }
+            if ecart < 1e-8 {
+                break;
+            }
+            continue;
+        }
         let mut ecart = 0.0f64;
         for (d, v) in diodes.iter().zip(&mut vd) {
             let neuf = b[d.0] - b[d.1];
@@ -1511,6 +1686,7 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
     // Ce que chacun recoit.
     let v = |k: usize| x[place(k)];
     let mut passe: Vec<(P3, f64)> = Vec::new();
+    let mut pertes: Vec<(usize, f64)> = Vec::new();
     let mut usures: Vec<((usize, usize), f64)> = Vec::new();
     let mut effets: Vec<((usize, usize), f64, f64)> = Vec::new();
     for e in &ilot.elements {
@@ -1556,6 +1732,18 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
                 let u = v(*a) - v(*b);
                 let i = is * ((u / vt).min(60.0).exp() - 1.0);
                 effets.push((*p, (i * u).max(0.0), i.abs()));
+            }
+            Element::Trempe { a, b, cuve, qui } => {
+                let e = &mut t.cuves[*cuve].trempes[*qui];
+                e.u = v(*a) - v(*b);
+                let (i, _) = courant(&e.voies, e.u, Some(&mut e.courants));
+                effets.push(((e.piece, e.morceau), 0.0, i.abs()));
+            }
+            Element::Canal { a, b, k } => {
+                let c = &t.canaux[*k];
+                if c.par != Par::Peau {
+                    pertes.push((c.quoi.0, (v(*a) - v(*b)).powi(2) * c.g));
+                }
             }
             Element::Bobine(k) => {
                 let bob = &t.bobines[*k];
@@ -1609,6 +1797,9 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
     for (q, w, i) in effets {
         pieces[q.0].puissance[q.1] += w;
         pieces[q.0].courant[q.1] = pieces[q.0].courant[q.1].max(i);
+    }
+    for (c, w) in pertes {
+        fluides.chauffer_bain(&t.cuves[c], w * dt);
     }
     for (q, k) in usures {
         let r = &mut pieces[q.0].reste[q.1];
@@ -1718,11 +1909,14 @@ fn chaleur(t: &mut Topologie, pieces: &mut [Posee], milieux: &[Milieu], dt: f64,
                         b += gg * pieces[*q].temperature[*n];
                     }
                 }
+                // Une paroi epaisse de brique a la peau bien plus froide que le coeur.
+                let retient = if c.combustion > 0.0 { 0.0 } else { epaisseur(&pieces[k], m) };
                 let mut echange = |aire: f64, h: f64, rayon: f64, ta: f64| {
                     let r = c.emissivite * SIGMA * aire * rayon;
+                    let part = 1.0 / (1.0 + retient * (h + c.emissivite * SIGMA * rayon * (x * x + ta * ta) * (x + ta)));
                     // T4 se remplace par sa tangente.
-                    g += h * aire + 4.0 * r * x.powi(3);
-                    b += h * aire * ta + r * (ta.powi(4) + 3.0 * x.powi(4));
+                    g += part * (h * aire + 4.0 * r * x.powi(3));
+                    b += part * (h * aire * ta + r * (ta.powi(4) + 3.0 * x.powi(4)));
                 };
                 echange(t.dehors[k][m], ((5.7 + 3.8 * vent) * eau).max(fin), 1.0, mi.temperature);
                 if mo.enfermee + mo.au_vide > 0.0 {

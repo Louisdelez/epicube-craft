@@ -149,6 +149,8 @@ pub static MATIERES: &[Matiere] = &[
     // Le silicium dope.
     Matiere { nature: Nature::SemiN, ..metal("silicium_n", "Silicium dopé N", 2329.0, 1e-4, 0.0, 148.0, 705.0, 1687.0, 60.0, [92, 98, 128]) },
     Matiere { nature: Nature::SemiP, ..metal("silicium_p", "Silicium dopé P", 2329.0, 1e-4, 0.0, 148.0, 705.0, 1687.0, 60.0, [128, 92, 108]) },
+    // La fonte : du fer et quatre pour cent de carbone. Elle fond trois cents degres plus tot que lui, et casse net.
+    fer(chimie(metal("fonte", "Fonte", 7200.0, 1.0e-6, 0.001, 52.0, 460.0, 1427.0, 200.0, [104, 106, 112]), -0.44, 2.0, 55.845), 500.0, 1.5),
 ];
 
 pub fn matiere(k: u8) -> &'static Matiere {

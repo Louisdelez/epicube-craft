@@ -49,6 +49,7 @@ pub mod dokuro;
 pub mod toro;
 pub mod sasayaki;
 pub mod science;
+pub mod lots;
 pub mod dits_science;
 pub mod hanabi;
 pub mod shakujo;

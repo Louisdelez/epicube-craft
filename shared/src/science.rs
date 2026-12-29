@@ -8,7 +8,7 @@ use crate::signal::{self as sg, add, facing4, facing6, Get, DIRS4, DIRS6, P3};
 pub use ::science::analyse::Analyse;
 pub use ::science::machine::{Bloc, Evenement, Machine, Milieu, Posee, Reprise, Role};
 pub use ::science::plan::Plan;
-pub use ::science::{analyse, eau, exemples, flotte, fluides, geometrie, machine, matieres, plan, unites};
+pub use ::science::{analyse, chimie, eau, exemples, flotte, fluides, geometrie, machine, matieres, plan, substances, unites};
 
 /// Une piece libre : un bloc d'un metre dont chaque case de 6,25 cm a sa matiere. Sa parure est la cle de son plan et son
 /// orientation (cinq bits) ; sa meta, la lumiere qu'elle donne (quatre bits), et `FINE` si l'on passe au travers.
@@ -152,7 +152,7 @@ pub fn fourniture(matiere: u8) -> Option<(Id, f64)> {
     let element = |s: &str| crate::planete::elements::du_symbole(s).map(crate::planete::elements::objet);
     Some(match matieres::matiere(matiere).mot {
         "air" | "vide" => return None,
-        "fer" | "acier" | "ferrite" => (items::IRON_INGOT, lingot),
+        "fer" | "acier" | "fonte" | "ferrite" => (items::IRON_INGOT, lingot),
         "alnico" => (ap::LINGOT_COBALT, lingot),
         "cuivre" => (items::COPPER_INGOT, lingot),
         "bronze" | "laiton" => (items::COPPER_INGOT, lingot * 1.4),
@@ -189,21 +189,80 @@ pub fn fourniture(matiere: u8) -> Option<(Id, f64)> {
     })
 }
 
-/// Le volume de matiere d'un corps dans une case (un fil, une feuille n'en remplissent qu'un peu), et ce que coutent `n` pieces
-/// de ce plan : les objets et leur nombre.
+/// Le volume de chaque matiere dans une piece de ce plan (m3) ; un fil, une feuille ne remplissent qu'un peu leur case.
+pub fn volumes(p: &Plan) -> Vec<(u8, f64)> {
+    let mut v: Vec<(u8, f64)> = Vec::new();
+    for c in p.cases.iter().filter_map(|c| p.corps.get((*c as usize).checked_sub(1)?)) {
+        let x = c.volume() * plan::H.powi(3);
+        match v.iter_mut().find(|y| y.0 == c.matiere) {
+            Some(y) => y.1 += x,
+            None => v.push((c.matiere, x)),
+        }
+    }
+    v
+}
+
+/// Ce que coutent `n` pieces de ce plan : les objets et leur nombre.
 pub fn cout(p: &Plan, n: u32) -> Vec<(Id, u32)> {
+    en_objets(volumes(p).into_iter().map(|(m, x)| (m, x * n as f64)))
+}
+fn en_objets(l: impl Iterator<Item = (u8, f64)>) -> Vec<(Id, u32)> {
     let mut v: Vec<(Id, f64)> = Vec::new();
-    for c in &p.cases {
-        let Some(c) = (*c as usize).checked_sub(1).and_then(|k| p.corps.get(k)) else { continue };
-        if let Some((id, par)) = fourniture(c.matiere) {
-            let x = c.volume() * plan::H.powi(3) / par;
+    for (m, x) in l {
+        if let Some((id, par)) = fourniture(m) {
             match v.iter_mut().find(|y| y.0 == id) {
-                Some(y) => y.1 += x,
-                None => v.push((id, x)),
+                Some(y) => y.1 += x / par,
+                None => v.push((id, x / par)),
             }
         }
     }
-    v.into_iter().map(|(id, x)| (id, ((x * n as f64) - 1e-6).ceil().max(1.0) as u32)).collect()
+    v.into_iter().map(|(id, x)| (id, (x - 1e-6).ceil().max(1.0) as u32)).collect()
+}
+
+/// Cet objet convient-il ? Une famille (les planches) prend les siens.
+pub fn convient(voulu: Id, id: Id) -> bool {
+    if (60000..70000).contains(&voulu) { crate::craft::fits(voulu, id) } else { voulu == id }
+}
+
+/// Paie `n` pieces de ce plan : d'abord les lots de matiere qui conviennent, au kilo ; puis des objets entiers. S'il en manque,
+/// rien n'est pris, et l'on dit quoi : chaque objet, et combien.
+pub fn payer(inv: &mut [Option<items::Stack>], p: &Plan, n: u32) -> Result<(), Vec<(Id, u32)>> {
+    let mut neuf = inv.to_vec();
+    let mut reste = Vec::new();
+    for (m, x) in volumes(p) {
+        let densite = matieres::matiere(m).densite;
+        let mut kg = x * n as f64 * densite;
+        for s in &mut neuf {
+            let Some(st) = s.filter(|s| s.id == ap::LOT && kg > 0.0) else { continue };
+            if !crate::lots::compo(st.art).is_some_and(|c| crate::lots::matiere(&c) == Some(m)) {
+                continue;
+            }
+            let pris = kg.min(crate::lots::masse(st.art));
+            kg -= pris;
+            *s = crate::lots::objet(crate::lots::cle_de(st.art), crate::lots::masse(st.art) - pris);
+        }
+        if kg > crate::lots::GRAIN {
+            reste.push((m, kg / densite));
+        }
+    }
+    let mut manque = Vec::new();
+    for (i, mut k) in en_objets(reste.into_iter()) {
+        for s in &mut neuf {
+            let Some(st) = s.filter(|s| k > 0 && convient(i, s.id)) else { continue };
+            let pris = k.min(st.n as u32);
+            k -= pris;
+            *s = (st.n as u32 > pris).then(|| items::Stack { n: st.n - pris as u8, ..st });
+        }
+        if k > 0 {
+            manque.push((i, k));
+        }
+    }
+    if manque.is_empty() {
+        inv.copy_from_slice(&neuf);
+        Ok(())
+    } else {
+        Err(manque)
+    }
 }
 
 /// Les plans tout faits, avec leur cle.
@@ -238,6 +297,24 @@ mod tests {
         // Huit cables coutent autant de cuivre qu'un seul : un lingot en donne des metres.
         let cable = &modeles()[0].1;
         assert_eq!(cout(cable, 1).iter().find(|x| x.0 == items::COPPER_INGOT), cout(cable, 7).iter().find(|x| x.0 == items::COPPER_INGOT));
+    }
+
+    /// Les lots paient au kilo, les objets finissent ; s'il en manque, rien n'est pris.
+    #[test]
+    fn l_atelier_prend_les_lots_au_kilo() {
+        let mut p = Plan::nouveau("bloc");
+        p.remplir(plan::Corps::massif(matieres::rang("plomb").unwrap()), |q| q[1] < 8);
+        let veut = 0.5 * matieres::matiere(matieres::rang("plomb").unwrap()).densite;
+        let lot = |kg: f64| crate::lots::objet(substances::de("plomb") as u64 + 1, kg);
+        let mut inv = vec![lot(veut - 1000.0), None, Some(items::Stack::new(ap::LINGOT_PLOMB, 1)), lot(500.0)];
+        assert_eq!(payer(&mut inv, &p, 1), Ok(()));
+        assert!(inv.iter().all(|s| s.is_none()), "{inv:?}");
+        let mut inv = vec![lot(veut + 12.0), lot(3.0)];
+        assert_eq!(payer(&mut inv, &p, 1), Ok(()));
+        assert!((crate::lots::masse(inv[0].unwrap().art) - 12.0).abs() < 0.02 && inv[1] == lot(3.0));
+        let avant = inv.clone();
+        assert_eq!(payer(&mut inv, &p, 1), Err(vec![(ap::LINGOT_PLOMB, 5)]));
+        assert_eq!(inv, avant);
     }
 
     #[test]

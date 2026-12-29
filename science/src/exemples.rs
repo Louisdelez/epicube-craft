@@ -3,6 +3,9 @@ use crate::geometrie::{tour, tourne_i, FACES, P3};
 use crate::matieres::rang as mat;
 use crate::plan::*;
 
+mod fours;
+pub use fours::*;
+
 fn m(mot: &str) -> u8 {
     mat(mot).unwrap_or_else(|| panic!("matiere inconnue : {mot}"))
 }
@@ -384,13 +387,15 @@ pub fn pompe(haut: i32) -> Montage {
 }
 
 pub fn tous() -> Vec<Plan> {
-    vec![
+    let mut l = vec![
         cable("Câble droit", &[0, 1]), cable("Câble coudé", &[0, 4]), cable("Câble montant", &[0, 2]), cable("Croix de câbles", &[0, 1, 2, 3, 4, 5]), pile_volta(),
         ampoule("Ampoule 120 V", 8, 45), ampoule("Petite ampoule", 2, 60), interrupteur(true), interrupteur(false), rechaud(), diode(), induit(), collecteur(), balai(), bloc_aimant(), rotor_aimante(),
         bobine_fixe(1000), helice(), support(),
         tuyau("Tuyau droit", &[0, 1]), tuyau("Tuyau coudé", &[0, 2]), tuyau("Té", &[0, 2, 3]), tuyau("Croix de tuyaux", &[0, 1, 2, 3, 4, 5]), cuve("Cuve", false), cuve("Cuve à sortie", true), robinet(), clapet(),
         foyer(), chaudiere(), cylindre(), tiroir(), came(), volant(), arbre(), palier(), moyeu(), voile(), turbine(),
-    ]
+    ];
+    l.extend(fours());
+    l
 }
 
 #[cfg(test)]

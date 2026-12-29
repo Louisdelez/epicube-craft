@@ -36,7 +36,22 @@ pub fn rights(st: &Stack) -> Option<shared::aventure::Rights> {
 
 /// Le nom qu'on lit sur un objet : son nom donne, sinon celui de son genre.
 pub fn label(st: &Stack) -> String {
-    given(st).or_else(|| (st.id == shared::apport::PIECE as items::Id).then(|| crate::pieces::nom(st.art).map(|n| crate::redire(n))).flatten()).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
+    given(st).or_else(|| (st.id == shared::apport::PIECE as items::Id).then(|| crate::pieces::nom(st.art).map(|n| crate::redire(n))).flatten()).or_else(|| (st.id == shared::apport::LOT).then(|| lot(st)).flatten()).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
+}
+
+/// Un lot de matiere : ce qu'il est, et ses kilos.
+fn lot(st: &Stack) -> Option<String> {
+    let c = shared::lots::compo(st.art)?;
+    Some(format!("{} · {}", crate::redire(shared::lots::nommer(&c)), shared::lots::kilos(shared::lots::masse(st.art))))
+}
+/// De quoi un lot est fait, et ce que contient un minerai.
+pub fn matiere_lines(st: &Stack) -> Vec<String> {
+    let lignes = |c: &shared::lots::Compo| shared::lots::lignes(c).into_iter().map(|(nom, reste)| format!("  {} {reste}", crate::redire(nom))).collect();
+    if st.id == shared::apport::LOT {
+        return shared::lots::compo(st.art).map_or(Vec::new(), |c| lignes(&c));
+    }
+    // Un bloc de bois ou de sable, un lingot : tout le monde sait ce que c'est. Un minerai se lit.
+    shared::lots::brut(st.id).filter(|(_, c)| c.len() > 1).map_or(Vec::new(), |(_, c)| lignes(&c))
 }
 
 /// G49 : le texte de profil d'une tete de joueur, s'il est venu.

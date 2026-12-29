@@ -295,12 +295,10 @@ pub fn glisses(etat: Option<&PieceVue>, depuis: f32) -> Vec<Glisse> {
     etat.map_or(Vec::new(), |e| e.glisses.iter().map(|(m, axe, s, v)| (*m, [Vec3::X, Vec3::Y, Vec3::Z][*axe as usize % 3] * (s + v * depuis.min(0.12)))).collect())
 }
 
-/// L'eau que tient une piece posee en `coin` : elle part de la case que le serveur a dite, et remplit le creux jusqu'a sa
-/// hauteur. On en montre le dessus, et ce que le verre laisse voir.
-pub fn pousser_eau(out: &mut Vec<Vtx>, v: &Vue, coin: Vec3, orientation: u8, etat: &PieceVue, lumiere: [u8; 4]) {
-    let Some(a) = v.analyse() else { return };
+/// Les cases d'une piece posee, dans le sens du monde, ses coulisseaux ou ils en sont : 0, libre ; 1, plein ; 2, plein, mais on voit
+/// au travers.
+fn obstacles(a: &Analyse, orientation: u8, etat: &PieceVue) -> Vec<u8> {
     let inverse = geometrie::inverse(&geometrie::tour(orientation));
-    // 0 : libre ; 1 : plein ; 2 : plein, mais on voit au travers.
     let mut cases = vec![0u8; CASES];
     for (i, c) in cases.iter_mut().enumerate() {
         let local = sc::machine::vers_piece(&inverse, place(i));
@@ -318,6 +316,28 @@ pub fn pousser_eau(out: &mut Vec<Vtx>, v: &Vue, coin: Vec3, orientation: u8, eta
             cases[rang(p.map(|x| x as usize))] = 1;
         }
     }
+    cases
+}
+
+/// Le creux qui part de la case `graine`, sous la hauteur `h` (m) : ses cases, et combien de couches.
+fn creux(cases: &[u8], graine: u16, h: f32) -> (Vec<bool>, usize) {
+    let couches = ((h * 16.0 - 1e-3).ceil().max(1.0) as usize).min(N);
+    let mut dedans = vec![false; CASES];
+    let mut file = vec![graine as usize % CASES];
+    while let Some(i) = file.pop() {
+        if cases[i] == 0 && !std::mem::replace(&mut dedans[i], true) {
+            file.extend((0..6).filter_map(|f| voisine(i, f)));
+        }
+    }
+    (0..CASES).filter(|i| place(*i)[1] >= couches).for_each(|i| dedans[i] = false);
+    (dedans, couches)
+}
+
+/// L'eau que tient une piece posee en `coin` : elle part de la case que le serveur a dite, et remplit le creux jusqu'a sa
+/// hauteur. On en montre le dessus, et ce que le verre laisse voir.
+pub fn pousser_eau(out: &mut Vec<Vtx>, v: &Vue, coin: Vec3, orientation: u8, etat: &PieceVue, lumiere: [u8; 4]) {
+    let Some(a) = v.analyse() else { return };
+    let cases = obstacles(a, orientation, etat);
     let blanc = crate::ui::Ui::white();
     let mut quad = |p: [Vec3; 4], s: f32| {
         for k in [0, 1, 2, 0, 2, 3] {
@@ -325,15 +345,7 @@ pub fn pousser_eau(out: &mut Vec<Vtx>, v: &Vue, coin: Vec3, orientation: u8, eta
         }
     };
     for (graine, h) in &etat.eaux {
-        let couches = ((h * 16.0 - 1e-3).ceil().max(1.0) as usize).min(N);
-        let mut mouille = vec![false; CASES];
-        let mut file = vec![*graine as usize % CASES];
-        while let Some(i) = file.pop() {
-            if cases[i] == 0 && !std::mem::replace(&mut mouille[i], true) {
-                file.extend((0..6).filter_map(|f| voisine(i, f)));
-            }
-        }
-        (0..CASES).filter(|i| place(*i)[1] >= couches).for_each(|i| mouille[i] = false);
+        let (mouille, couches) = creux(&cases, *graine, *h);
         let y_de = |y: usize| ((y + 1) as f32 / 16.0).min(*h);
         for y in 0..couches {
             for z in 0..N {
@@ -359,6 +371,74 @@ pub fn pousser_eau(out: &mut Vec<Vtx>, v: &Vue, coin: Vec3, orientation: u8, eta
                 quad(FACES[f].1.map(|c| Vec3::new(mn.x + c[0] as f32 / 16.0, if c[1] as f32 > 0.5 { haut } else { mn.y }, mn.z + c[2] as f32 / 16.0)), SHADE[f] as f32 / 255.0);
             }
         }
+    }
+}
+
+/// Les tas que tient une piece posee : des morceaux, un grain par case, et sous eux ou par-dessus, ce qui a fondu, lisse. Ce qui est
+/// chaud rougeoie de la couleur de sa temperature.
+pub fn pousser_tas(out: &mut Vec<Vtx>, v: &Vue, coin: Vec3, orientation: u8, etat: &PieceVue, lumiere: [u8; 4]) {
+    let Some(a) = v.analyse() else { return };
+    let cases = obstacles(a, orientation, etat);
+    let blanc = crate::ui::Ui::white();
+    for t in &etat.tas {
+        let mut couche = |substance: u8, de: f32, h: f32, grain: bool| {
+            let Some(s) = (substance as usize).checked_sub(1).and_then(|k| sc::substances::SUBSTANCES.get(k)).filter(|_| h > de + 1e-3) else { return };
+            let (plein, couches) = creux(&cases, t.case, h);
+            // Un tas qui ne brule pas de lui-meme n'eclaire que par sa chaleur ; un feu montre des braises et des morceaux noirs.
+            let chaleur = lueur(t.t);
+            for i in (0..CASES).filter(|i| plein[*i]) {
+                let p = place(i);
+                let (bas, haut) = ((p[1] as f32 / 16.0).max(de), ((p[1] + 1) as f32 / 16.0).min(h));
+                if haut <= bas {
+                    continue;
+                }
+                let alea = if grain { crate::pixels::art::rnd(p[0] as i32 + 16 * p[1] as i32, p[2] as i32, 9300) } else { 0.5 };
+                for f in [0, 1, 2, 4, 5] {
+                    let libre = match voisine(i, f) {
+                        _ if f == 2 && p[1] + 1 < couches => false,
+                        Some(q) => !plein[q] && cases[q] != 1 || f == 2,
+                        None => true,
+                    };
+                    if !libre {
+                        continue;
+                    }
+                    let ombre = SHADE[f] as f32 / 255.0 * if grain { 0.72 + 0.5 * alea } else { 1.0 };
+                    let mut rgb = s.couleur.map(|c| (c as f32 * ombre).min(255.0));
+                    let mut lum = lumiere;
+                    if let Some((g, k)) = chaleur {
+                        let k = k.sqrt() * if grain && t.feu { 0.45 + 0.55 * alea } else { 1.0 };
+                        rgb = std::array::from_fn(|z| rgb[z] + (g[z] as f32 - rgb[z]) * k);
+                        lum[1] = lum[1].max((k * 255.0) as u8);
+                        lum[2] = lum[2].max((k * k * 255.0) as u8);
+                    }
+                    let mn = Vec3::new(p[0] as f32 / 16.0, 0.0, p[2] as f32 / 16.0);
+                    let q = FACES[f].1.map(|c| Vec3::new(mn.x + c[0] as f32 / 16.0, if c[1] as f32 > 0.5 { haut } else { bas }, mn.z + c[2] as f32 / 16.0));
+                    for k in [0, 1, 2, 0, 2, 3] {
+                        out.push(Vtx { pos: (coin + q[k]).to_array(), uv: blanc, color: [rgb[0] as u8, rgb[1] as u8, rgb[2] as u8, 255], light: lum, tint: NO_TINT });
+                    }
+                }
+            }
+        };
+        couche(t.fondu, 0.0, t.bain, false);
+        couche(t.solide, t.bain, t.morceaux, true);
+    }
+}
+
+/// Un lot tenu ou jete : une loupe de metal, ou un petit tas, de la couleur de sa matiere.
+pub fn pousser_lot(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, art: u64, light: [u8; 4]) {
+    let Some(c) = shared::lots::compo(art) else { return };
+    let rgb = shared::lots::couleur(&c);
+    let [u, v] = crate::ui::Ui::white();
+    let faces = [[u, v, u, v]; 6];
+    let boites: &[([f32; 3], [f32; 3])] = if shared::lots::de_metal(&c) {
+        &[([0.0, -0.22, 0.0], [0.36, 0.12, 0.2]), ([-0.04, -0.06, 0.02], [0.26, 0.06, 0.14])]
+    } else {
+        &[([0.0, -0.26, 0.0], [0.38, 0.08, 0.32]), ([-0.06, -0.12, 0.04], [0.24, 0.08, 0.2]), ([0.12, -0.1, -0.1], [0.12, 0.08, 0.12]), ([-0.02, 0.0, 0.0], [0.12, 0.06, 0.1])]
+    };
+    for (k, (at, demi)) in boites.iter().enumerate() {
+        let t = 0.88 + 0.12 * (k % 3) as f32;
+        let au = origin + (basis[0] * at[0] + basis[1] * at[1] + basis[2] * at[2]) * size;
+        crate::push_box(out, au, basis, Vec3::ZERO, Vec3::from(*demi) * size, [(rgb[0] as f32 * t) as u8, (rgb[1] as f32 * t) as u8, (rgb[2] as f32 * t) as u8, 255], crate::Tex::Faces(&faces), light);
     }
 }
 
@@ -519,7 +599,7 @@ mod tests {
                 assert!(p.min_element() > -1e-4 && p.max_element() < 1.0001, "{k} {p}");
             }
         }
-        let e = PieceVue { pos: [0; 3], rotor: Some((0, [0.5, 0.5, 0.5], 1.0, 2.0)), chaud: vec![], glisses: vec![], eaux: vec![] };
+        let e = PieceVue { pos: [0; 3], rotor: Some((0, [0.5, 0.5, 0.5], 1.0, 2.0)), chaud: vec![], glisses: vec![], eaux: vec![], tas: vec![] };
         let (m, o) = place_de(Vec3::ZERO, 0, Some(&e), 0.5);
         assert!((o + m * Vec3::new(0.2, 0.5, 0.5) - Vec3::new(0.2, 0.5, 0.5)).length() < 1e-5);
         assert!((o + m * Vec3::new(0.2, 1.0, 0.5) - Vec3::new(0.2, 0.5 + 0.5 * 2f32.cos(), 0.5 + 0.5 * 2f32.sin())).length() < 1e-5);

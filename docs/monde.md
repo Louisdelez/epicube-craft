@@ -1519,6 +1519,7 @@ Il n'y a plus de signal magique de force 0 à 15 : le jeu calcule un **vrai cour
 | Blocs de métal | conduisent par toutes leurs faces |
 | Atelier de montage | dessine et fabrique des **pièces libres** |
 | Multimètre | tenu en main, il lit le bloc visé : volts, ampères, watts, degrés, tours par minute, et leur courbe |
+| Analyseur | tenu en main, il dit de quoi est fait ce que l'on vise : les gaz d'un four, sa température, chaque substance et ce qui y réagit ([fiche](plan-science/03-chimie.md)) |
 | Vieille tringlerie | dans les temples d'autrefois : une barre de fer qui tire d'un bout à l'autre, sans courant |
 
 **Les pièces libres.** À l'atelier, on peint une pièce case par case (16 × 16 × 16 cases de 6,25 cm) dans de vraies matières : métaux, bois, verre, aimants, isolants, bains de pile… Une case peut être massive, n'être qu'un fil, une tôle, un bobinage ou un aimant orienté ; une face peut être fixe, porter un pivot ou rester libre. Le jeu ne sait pas « à quoi sert » la pièce : il en calcule la masse, la résistance, la chaleur, le champ magnétique et la prise au vent. Une ampoule éclaire parce que son filament chauffe dans le vide ; un moteur tourne parce que ses bobines poussent ses aimants, et le même moteur entraîné par une hélice fait du courant. Le bouton « Essayer » passe la pièce au banc avant de la fabriquer ; un plan se garde dans le dossier `plans/` et se partage comme un fichier.

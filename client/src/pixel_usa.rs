@@ -887,6 +887,12 @@ fn objet(id: u32) -> Art {
     if id == ap::MULTIMETRE {
         return crate::pixel_science::multimetre();
     }
+    if id == ap::ANALYSEUR {
+        return crate::pixel_science::analyseur();
+    }
+    if id == ap::LOT {
+        return crate::pixel_science::lot(false);
+    }
     if let Some(a) = crate::pixel_terre::objet(id) {
         return a;
     }

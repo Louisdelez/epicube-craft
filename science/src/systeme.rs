@@ -63,6 +63,10 @@ struct Etape {
 }
 
 impl Creux {
+    /// Cette matrice fois ce vecteur.
+    pub fn fois(&self, a: &[f64], x: &[f64]) -> Vec<f64> {
+        self.lignes.iter().map(|l| l.iter().map(|(c, p)| a[*p as usize] * x[*c as usize]).sum()).collect()
+    }
     /// `liens` : les paires d'inconnues qu'une equation melange.
     pub fn nouveau(n: usize, liens: impl IntoIterator<Item = (usize, usize)>) -> Creux {
         use std::collections::BTreeSet;

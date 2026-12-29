@@ -6,9 +6,12 @@
 //! - `analyse` : ce que la forme donne : masse, morceaux, resistances, bobines, aimants, prise au vent ;
 //! - `machine` : les pieces posees cote a cote, qui vivent ensemble : courants, chaleur, rotation ;
 //! - `eau` : l'eau, sa vapeur et l'air, d'apres les vraies tables ;
+//! - `substances` : les vraies substances, leur formule et leur thermochimie ;
+//! - `chimie` : les reactions qui s'en deduisent, et les tas qui chauffent, fondent et reagissent ;
 //! - `fluides` : ce qui remplit les creux des pieces et y coule, et ce que sa pression pousse ;
 //! - `exemples` : des plans tout faits, que rien ne distingue de ceux d'un joueur.
 pub mod analyse;
+pub mod chimie;
 pub mod eau;
 pub mod exemples;
 pub mod flotte;
@@ -17,6 +20,7 @@ pub mod geometrie;
 pub mod machine;
 pub mod matieres;
 pub mod plan;
+pub mod substances;
 pub mod systeme;
 
 /// Les constantes de la nature.

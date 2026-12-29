@@ -986,6 +986,8 @@ struct Client {
     hanabi_known: usize,
     /// Les plans de pieces qu'il connait (voir `science`).
     plans_connus: HashSet<u64>,
+    /// Les compositions de lots qu'il connait.
+    lots_connus: HashSet<u64>,
     /// Le lieu de la derniere mort (x, y, z, monde).
     death: Option<[i32; 4]>,
     /// Le point d'apparition et le lieu de mort deja dits au client (pour ses aiguilles).
@@ -2208,6 +2210,7 @@ impl Client {
                         glide_acc: 0.0,
                         hanabi_known: 0,
                         plans_connus: HashSet::new(),
+                        lots_connus: HashSet::new(),
                         death: None,
                         bearings: None,
                         gestes: Default::default(),
@@ -7982,6 +7985,7 @@ impl Server {
         if self.tick % TPS as u64 == 7 {
             self.tell_hanabi();
             self.tell_plans();
+            self.tell_lots();
             crate::chrono::mark("tell_hanabi");
             self.tell_bearings();
             crate::chrono::mark("tell_bearings");
@@ -8878,6 +8882,7 @@ impl Server {
         }
         self.save_books();
         self.save_plans();
+        self.save_lots();
         self.save_jubako();
         self.save_names();
         self.save_bags();

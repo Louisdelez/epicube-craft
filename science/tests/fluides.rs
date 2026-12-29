@@ -598,7 +598,7 @@ fn l_eclatement() {
         p.remplir(massif("verre"), |q| d(q) < 7.6);
         p.vider(|q| d(q) < 6.6 && !(y == 0 && q[1] < 2 || y == 2 && q[1] > 13));
         if y == 0 {
-            p.remplir(massif("eau"), |q| d(q) < 6.6 && q[1] > 1);
+            p.remplir(massif("eau"), |q| d(q) < 6.6 && q[1] == 2);
         }
         let a = an(&p);
         tient = a.morceaux[0].corps.m().traction * H / (6.6 * H);
@@ -607,7 +607,7 @@ fn l_eclatement() {
     let mut eclat = None;
     for n in 0..40000 {
         for p in m.pieces.values_mut() {
-            p.temperature[0] = (p.temperature[0] + 0.05).min(620.0);
+            p.temperature[0] = (p.temperature[0] + 0.05).min(950.0);
         }
         m.avancer(0.1, &Calme);
         if let Some(Evenement::Creve { pression, energie, .. }) = m.evenements.iter().find(|e| matches!(e, Evenement::Creve { .. })) {

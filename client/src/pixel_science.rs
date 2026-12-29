@@ -31,6 +31,7 @@ pub fn art(tile: Tile) -> Option<Art> {
         75 => solaire(),
         S_SOLAIRE_BORD => shape(N, 9076, false, |_, y| pxh(if y < 22.0 { 0xAEB6BE } else if y < 26.0 { 0xC8CED4 } else { 0x7C848C }, G::Metal, 0.5, 0.5)),
         S_FIL => image(&["", "....oooooo", "..oocccccboo", ".occoooooobbo", ".ocobbbbbbobo", ".occoooooobbo", ".obccccccbbbo", ".occoooooobbo", ".obccccccbbbo", ".occoooooobbo", ".obbbbbbbbbbo", "..oobbbbbboo.cc", "....oooooocccoo", "..........ooo"], &[('o', 0x6E3418), ('b', 0xB8623A), ('c', 0xF0A070)]),
+        S_LOUPE => lot(true),
         71..=74 => relais(k >= 73, k % 2 == 0),
         _ => return None,
     })
@@ -242,6 +243,19 @@ pub fn multimetre() -> Art {
     image(&["...kkkkkkkk", "..kyyyyyyyyk", "..kyssssssyk", "..kysgsggsyk", "..kysgsgssyk", "..kyssssssyk", "..kyyyyyyyyk", "..kyyykkyyyk", "..kyykwwkyyk", "..kyykwrkyyk", "..kyyykkyyyk", "..kyryyyynyk", "..kkrkkkknkk", "....r....n", ".rrrr....nnnn", "r............n"], &[('k', 0x2A2C32), ('y', 0xF0B828), ('s', 0xB8C8A8), ('g', 0x2E3A2A), ('w', 0xE8ECF0), ('r', 0xD03A2C), ('n', 0x3A3E46)])
 }
 
+/// L'analyseur : un boitier bleu, sa sonde, son ecran ou montent des raies.
+pub fn analyseur() -> Art {
+    image(&["............kk", "...........kwk", "..kkkkkkkkkwk", ".kbbbbbbbbbk", ".kbssssssbbk", ".kbsrsssgsbk", ".kbsrsysgsbk", ".kbsrsysgsbk", ".kbsssssssbk", ".kbbbbbbbbbk", ".kbkkbkkbrbk", ".kbkkbkkbbbk", ".kbbbbbbbbbk", "..kkkkkkkkk"], &[('k', 0x22262E), ('b', 0x3A78C8), ('s', 0x122018), ('r', 0xF05048), ('y', 0xF8D850), ('g', 0x58E078), ('w', 0xD8E0E8)])
+}
+/// Un lot de matiere, en gris clair : l'icone le teinte de sa couleur. Une loupe de metal, ou un tas de morceaux.
+pub fn lot(loupe: bool) -> Art {
+    if loupe {
+        image(&["", "", "", "", "....aaaaaa", "..aaawwwaabb", ".aawwwwaaabbc", ".awwaaaaabbbc", "aaaaaaabbbbcc", "abaabbbbbcccd", ".bbbbbbccccd", "..cccccccdd", "....ddddd"], &[('w', 0xFFFFFF), ('a', 0xE6E6E6), ('b', 0xC4C4C4), ('c', 0x9C9C9C), ('d', 0x6E6E6E)])
+    } else {
+        image(&["", "", "", "......aa", ".....awab", "....aabbc.a", "...awabcaab", "..aabbcawabb", "..abbcaabbbc", ".aabaabbcabcc", ".awabbbcaabbcc", "aabbcabbabbccd", "abccaabbccbccd", ".ddddddddddddd"], &[('w', 0xFFFFFF), ('a', 0xE0E0E0), ('b', 0xB8B8B8), ('c', 0x8A8A8A), ('d', 0x5C5C5C)])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,7 +268,7 @@ mod tests {
             let a = art(T_SCIENCE + k).unwrap();
             assert!(vus.insert(a.px.clone()), "{}", matiere(k as u8).mot);
         }
-        for k in S_SPIRES..=S_FIL {
+        for k in S_SPIRES..=S_LOUPE {
             assert!(art(T_SCIENCE + k).is_some(), "{k}");
         }
         for (k, _) in shared::science::modeles() {

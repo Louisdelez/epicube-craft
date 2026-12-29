@@ -956,7 +956,7 @@ impl App {
                                 }
                             }
                         }
-                        None => tip.push(items::label(&st)),
+                        None => tip.push(crate::kinchaku::label(&st)),
                     }
                     // G7 : le nom donne a l'enclume prend la place du nom de son genre ; une bourse dit ce qu'elle tient.
                     if let (Some(n), Some(line)) = (crate::kinchaku::given(&st), tip.get_mut(first)) {
@@ -964,6 +964,7 @@ impl App {
                     }
                     tip.extend(crate::kinchaku::lines(&st, self.bag_sel.filter(|(b, _)| b == r).map(|(_, k)| k)));
                     tip.extend(crate::kinchaku::box_lines(&st));
+                    tip.extend(crate::kinchaku::matiere_lines(&st));
                     // Les jumeaux (telegraphe, malle) disent de quelle paire ils sont ; le bento, ce qu'il y reste.
                     if matches!(st.id, shared::apport::TELEGRAPHE_PORTAILS | shared::apport::MALLE_JUMELLE) && st.art != 0 {
                         tip.push(crate::redire(shared::usa::dits::dit("  Paire n° {}", &[&st.art.to_string()])));
