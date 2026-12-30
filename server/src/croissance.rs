@@ -682,6 +682,9 @@ mod tests {
     /// Un sol de pierre a l'air libre, 13 x 13, en altitude ; les chunks voisins sont charges.
     fn lab() -> (Server, [i32; 3]) {
         let mut srv = Server::new(7, None);
+        // Ces essais mesurent l'ancienne regle des stades, celle de Minecraft, qui reste le repli de `vrai_vivant`
+        // (la vraie terre et les vraies cultures ont leurs essais dans `terroir`).
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         for dz in -1..=1 {
             for dx in -1..=1 {
                 srv.world.ensure((dx, dz));

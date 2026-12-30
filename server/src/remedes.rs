@@ -140,6 +140,9 @@ impl Server {
         let potion = pot::of(&st).unwrap_or(pot::WATER);
         // Boire rafraichit (la chaleur de la Terre, voir `air`).
         c.peau.chaud = 0.0;
+        if let Some(o) = c.organisme.as_deref_mut() {
+            o.boire(0.35);
+        }
         for e in pot::effects(potion) {
             self.give_effect(id, e);
         }

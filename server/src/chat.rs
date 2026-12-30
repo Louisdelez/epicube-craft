@@ -287,6 +287,15 @@ impl Server {
             "tp" => self.cmd_tp(id, args),
             "terre" => self.aller_sur_terre(id).map(|_| String::new()),
             "astral" => self.passer_l_astral(id).map(|_| String::new()),
+            "corps" => match self.clients.get(&id).and_then(|c| c.organisme.as_deref()).map(|o| o.fiche()) {
+                Some(l) => {
+                    for ligne in l {
+                        self.tell(id, &ligne, shared::proto::chat::INFO);
+                    }
+                    Ok(String::new())
+                }
+                None => Err("Ici, les corps ne suivent pas les vraies lois".to_string()),
+            },
             "carte" => self.ouvrir_la_carte(id).map(|_| String::new()),
             "donner" => self.cmd_give(id, args),
             "enchanter" => self.cmd_enchant(id, args),
@@ -716,6 +725,14 @@ mod tests {
                 // De la Terre seulement ; sans la recette, personne n'y va.
                 "astral" if !crate::planete::prete() => continue,
                 "astral" => srv.command(1, &me, "terre").map(|_| ()).unwrap(),
+                // Un corps de chair, qui a vecu une seconde.
+                "corps" => {
+                    let mode = std::mem::replace(&mut srv.clients.get_mut(&1).unwrap().mode, shared::rules::SURVIVAL);
+                    let tick = std::mem::replace(&mut srv.tick, 13);
+                    srv.tick_corps();
+                    srv.tick = tick;
+                    srv.clients.get_mut(&1).unwrap().mode = mode;
+                }
                 "posseder" => srv.clients.get_mut(&1).unwrap().mode = shared::rules::SPECTATOR,
                 // Teste a part : les pays changes se partagent entre les parties d'une meme graine, et il faut une
                 // monture.

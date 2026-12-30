@@ -13,6 +13,7 @@
 //! - `fluides` : ce qui remplit les creux des pieces et y coule, et ce que sa pression pousse ;
 //! - `grille` : des cases sur plusieurs blocs ;
 //! - `engin` : une machine qui n'est plus fixee : elle roule, flotte, vole ou tombe, d'apres sa forme et ses masses ;
+//! - `vivant` : la plante et sa terre, la bete, le corps, les germes, l'heredite et les populations ;
 //! - `exemples` : des plans tout faits, que rien ne distingue de ceux d'un joueur.
 pub mod analyse;
 pub mod chimie;
@@ -30,6 +31,7 @@ pub mod matieres;
 pub mod plan;
 pub mod substances;
 pub mod systeme;
+pub mod vivant;
 
 /// Les constantes de la nature.
 pub mod unites {

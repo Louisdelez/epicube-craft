@@ -551,6 +551,8 @@ mod tests {
     /// Une dalle de pierre en altitude ; le lanceur ou distributeur au centre, tourne vers +X (face 0).
     fn lab(b: B) -> (Server, [i32; 3]) {
         let mut srv = Server::new(7, None);
+        // (Le lanceur seme : ces essais suivent l'ancienne regle des stades.)
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         srv.world.ensure((0, 0));
         for dz in -6..=6 {
             for dx in -6..=6 {

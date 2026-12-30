@@ -22,6 +22,11 @@ mod bateau;
 mod blessure;
 mod champs;
 mod fromage;
+mod terroir;
+mod etable;
+mod organisme;
+mod vivres;
+mod gibier;
 mod suisse_glace;
 mod chat;
 mod chaudron;
@@ -918,6 +923,8 @@ struct Client {
     frozen: u16,
     /// Le froid, le chaud et le manque d'air de la Terre (voir `air`).
     pub(crate) peau: air::Peau,
+    /// Son vrai corps (voir `organisme`) ; None : l'ancienne faim.
+    pub(crate) organisme: Option<Box<organisme::Organisme>>,
     /// Invulnerabilite juste apres un coup.
     inv_t: f64,
     home: Option<[f64; 3]>,
@@ -1166,6 +1173,10 @@ struct Server {
     pub(crate) telesieges: telesieges::Telesieges,
     /// Les troupeaux de Suisse et le foin donne a la main (voir `suisse_alpage`).
     pub(crate) alpage: suisse_alpage::Alpage,
+    /// Les litres deja dans le seau de qui trait une petite bete (voir `etable`).
+    pub(crate) seaux: HashMap<u32, f64>,
+    /// Le cours du grain, par lieu et par annee (voir `vivres`).
+    pub(crate) cours: HashMap<(shared::terre::Terre, i32, i32, u64), f64>,
     /// Ce qui se passe dans les villes d'Amerique pres des joueurs (voir `commune`, `fetes`, `contes`, `jeux`).
     pub(crate) ambiances: Vec<commune::Ambiance>,
     /// Ou l'on est sur la Terre, et ses vrais lieux (voir `bourgs`) ; vrai pendant ce qui se fait pays par pays.
@@ -1482,6 +1493,8 @@ impl Server {
             atelier: Default::default(),
             telesieges: Default::default(),
             alpage: Default::default(),
+            seaux: HashMap::new(),
+            cours: HashMap::new(),
             ambiances: Vec::new(),
             ici: Default::default(),
             par_groupe: false,
@@ -2173,6 +2186,7 @@ impl Client {
                         air: 10.0,
                         frozen: 0,
                         peau: Default::default(),
+                        organisme: None,
                         inv_t: 0.0,
                         home: None,
                         home_dim: 0,
@@ -3656,6 +3670,7 @@ impl Server {
         let courroies = std::iter::once(ServerMsg::Courroies { list: self.world.science.courroies.clone() });
         let drops: Vec<ServerMsg> = drops.into_iter().chain(courroies).chain(self.mob_msgs()).chain(self.attrs_msgs()).chain(self.seat_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
         let (seed, time, rules) = (self.world.seed, self.time, self.rules);
+        let heure_du_corps = self.horloge_jours() * 24.0;
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.dim = dim;
         if let Some(s) = save {
@@ -3665,6 +3680,7 @@ impl Server {
             // G20 : ses attributs et son point de passage ; il apprend ceux qui s'ecartent de l'espece.
             let traits = shared::zokusei::Traits::decode(&s.traits);
             (c.attrs, c.icon) = (traits.attrs, traits.icon);
+            c.organisme = organisme::Organisme::de_nombres(&traits.corps, heure_du_corps).map(Box::new);
             let list: Vec<(u8, f64)> = (0..shared::zokusei::DEFS.len()).filter(|a| c.attrs.touches(*a)).map(|a| (a as u8, c.attrs.value(a, shared::zokusei::player_base(a)))).collect();
             if !list.is_empty() {
                 c.send(ServerMsg::Attributes { id, mob: false, list });
@@ -5118,6 +5134,8 @@ impl Server {
                 won = shared::haniwa::drops(art, self.dig_tool, self.dig_ench.level(shared::ench::SILK_TOUCH) > 0);
             }
             self.mineraux_de(pos, b, m, &mut won);
+            // S8 : une culture suivie rend ce qu'elle a vraiment fait, et la terre reprend sa paille.
+            self.recolte_vivante(pos, b, m, &mut won);
             loot.extend(won);
             loot.extend(self.herbe_suisse(pos, b));
         }
@@ -5151,6 +5169,10 @@ impl Server {
     /// Clic droit, comme dans Minecraft : la main principale d'abord ; si elle ne fait rien, la main
     /// secondaire essaie a son tour (une lanterne a gauche se pose quand on tient une pioche).
     fn use_item(&mut self, id: u32, target: Option<([i32; 3], [i32; 3])>) {
+        // La main vide sur l'eau : on boit (voir `organisme`).
+        if target.is_some_and(|(p, _)| self.in_reach(id, p) && self.boire_a_meme(id, p)) {
+            return;
+        }
         // G17 : le shirabe-bo change la valeur de la propriete choisie.
         if let Some((pos, _)) = target {
             if self.in_reach(id, pos) && self.shirabe(id, pos, true) {
@@ -5805,6 +5827,13 @@ impl Server {
                 st.id
             }
             _ if matches!(items::tool(st.id), Some((items::HOE, _))) => {
+                // S8 : la houe sur une terre labouree ou un champ en dit l'etat, et n'use rien.
+                if self.vrai_vivant() && (b == blocks::FARMLAND || crate::terroir::culture_de(b).is_some()) {
+                    for ligne in self.fiche_du_champ(if b == blocks::FARMLAND { pos } else { [pos[0], pos[1] - 1, pos[2]] }) {
+                        self.tell(id, &ligne, shared::proto::chat::INFO);
+                    }
+                    return true;
+                }
                 // La terre nebari redevient terre et lache ses racines higene, sans demander d'air dessus
                 // (HoeItem.TILLABLES).
                 if b == blocks::NE_TSUCHI {
@@ -6498,6 +6527,12 @@ impl Server {
         }
         if !self.world.set(cell, nb, meta) {
             return false;
+        }
+        // S8 : une graine semee part de la vraie terre, sous elle.
+        if self.vrai_vivant() {
+            if let Some(culture) = crate::terroir::culture_de(nb) {
+                self.semer_champ([cell[0], cell[1] - 1, cell[2]], culture);
+            }
         }
         // Un bloc plein pose sur le chemin le refait terre (DirtPathBlock.updateShape).
         let under = [cell[0], cell[1] - 1, cell[2]];
@@ -7558,7 +7593,9 @@ impl Server {
                 }
                 // La fatigue entame d'abord la saturation, puis la faim (en Paisible, la saturation seulement).
                 // Comme dans Minecraft, quatre points au plus par tick.
-                if c.exhaustion > 4.0 {
+                // (Un vrai corps compte ses efforts lui-meme : voir `organisme`.)
+                let vrai = c.organisme.is_some();
+                if c.exhaustion > 4.0 && !vrai {
                     c.exhaustion -= 4.0;
                     if c.saturation > 0.0 {
                         c.saturation = (c.saturation - 1.0).max(0.0);
@@ -7585,7 +7622,7 @@ impl Server {
                         c.regen_t = 0.0;
                         c.stats_dirty = true;
                     }
-                } else if regen && c.hunger >= 18.0 && hurt {
+                } else if regen && c.hunger >= if vrai { 6.0 } else { 18.0 } && hurt && c.organisme.as_deref().is_none_or(|o| o.eau() > 8.0) {
                     c.regen_t += DT;
                     if c.regen_t >= 4.0 - 1e-9 {
                         c.hp = (c.hp + 1.0).min(top);
@@ -7593,7 +7630,7 @@ impl Server {
                         c.regen_t = 0.0;
                         c.stats_dirty = true;
                     }
-                } else if c.hunger <= 0.0 {
+                } else if c.hunger <= 0.0 && !vrai {
                     c.regen_t += DT;
                     if c.regen_t >= 4.0 - 1e-9 {
                         if c.hp > shared::rules::starve_floor(difficulty) {
@@ -7937,6 +7974,7 @@ impl Server {
         c.hp = 20.0;
         c.hunger = 20.0;
         c.saturation = 5.0;
+        c.organisme = None;
         // La mort emporte les effets, le feu et l'absorption.
         c.effects_dirty |= c.effects.clear();
         (c.fire, c.absorb) = (0, 0.0);
@@ -8199,6 +8237,8 @@ impl Server {
         crate::chrono::mark("tick_funki");
         self.tick_tempetes();
         self.tick_air();
+        self.tick_corps();
+        self.tick_vivres();
         crate::chrono::mark("tick_tempetes");
         self.tick_avalanches();
         crate::chrono::mark("tick_avalanches");
@@ -8245,6 +8285,8 @@ impl Server {
             crate::chrono::mark("send_waypoints");
             self.breed_cycle();
             crate::chrono::mark("breed_cycle");
+            self.etable_cycle();
+            crate::chrono::mark("etable_cycle");
         }
     }
 
@@ -8865,7 +8907,7 @@ impl Server {
             let pos = c.home.unwrap_or(self.spawn);
             let dim = if c.home.is_some() { c.home_dim } else { self.naissance };
             // Mort, il garde les bases de ses attributs, pas leurs modificateurs (ServerPlayer.restoreFrom).
-            let traits = shared::zokusei::Traits { attrs: shared::zokusei::Attrs { base: c.attrs.base.clone(), mods: Default::default() }, icon: c.icon.clone() }.encode();
+            let traits = shared::zokusei::Traits { attrs: shared::zokusei::Attrs { base: c.attrs.base.clone(), mods: Default::default() }, icon: c.icon.clone(), ..Default::default() }.encode();
             PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, traits, credits: c.credits, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, lieu::de(dim, c.mode), 0) }
         } else {
             PlayerSave {
@@ -8887,7 +8929,7 @@ impl Server {
                 ender: c.ender.clone(),
                 death: c.death,
                 home_dim: c.home_dim,
-                traits: shared::zokusei::Traits { attrs: c.kept_attrs(), icon: c.icon.clone() }.encode(),
+                traits: shared::zokusei::Traits { attrs: c.kept_attrs(), icon: c.icon.clone(), corps: c.organisme.as_deref().map(|o| o.en_nombres()).unwrap_or_default(), ..Default::default() }.encode(),
                 credits: c.credits,
             }
         };
@@ -10261,6 +10303,8 @@ mod sim_tests {
     #[test]
     fn crops_and_trees_grow() {
         let (mut srv, c) = lab();
+        // (L'ancienne regle des stades, repli de `vrai_vivant` ; la vraie terre a ses essais dans `terroir`.)
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         let soil = [c[0], c[1], c[2]];
         srv.world.set(soil, FARMLAND, 0);
         let crop = [c[0], c[1] + 1, c[2]];

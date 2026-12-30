@@ -309,6 +309,12 @@ impl Server {
         if let Some(took) = self.yomi_fertilize(pos, b, m) {
             return took;
         }
+        // S8 : sur une culture suivie, l'engrais nourrit vraiment la terre ; il ne hate plus rien par lui-meme. (Le the,
+        // l'airelle et la canne ne sont pas suivis : ils gardent la regle d'avant.)
+        let terre = [pos[0], pos[1] - 1, pos[2]];
+        if self.vrai_vivant() && self.world.champs.get(&terre).is_some_and(|c| c.plante.is_some()) {
+            return self.engrais_vivant(terre);
+        }
         // L'engrais hate une culture, il ne sauve pas celle dont la terre ne veut pas.
         if matches!(b, WHEAT | CARROT | SOY | STEM | SUIKA_STEM | KABU | TEA | KOKEMOMO) && self.terre_refuse(pos, b).is_some() {
             return false;
@@ -596,11 +602,23 @@ impl Server {
         let tea = st.id == items::GREEN_TEA;
         // En creatif, on mange quand on veut, et rien ne s'use (comme dans Minecraft).
         let creative = c.mode == shared::rules::CREATIVE;
-        if (c.hunger >= 20.0 && !items::always_edible(st.id) && !creative) || now < c.next_eat {
+        // (Un vrai corps mange tant que son ventre a de la place : voir `organisme`.)
+        if (c.hunger >= 20.0 && c.organisme.is_none() && !items::always_edible(st.id) && !creative) || now < c.next_eat {
             return true;
         }
-        c.hunger = (c.hunger + points).min(20.0);
-        c.saturation = (c.saturation + sat).min(c.hunger);
+        // Un vrai corps mange un vrai mets, s'il lui reste de la place (voir `organisme`).
+        match if creative { None } else { Server::avaler(c, st.id) } {
+            Some(true) => {}
+            Some(false) => {
+                c.next_eat = now + Duration::from_millis(1500);
+                self.info(id, "Ton ventre est plein : laisse-le digérer");
+                return true;
+            }
+            None => {
+                c.hunger = (c.hunger + points).min(20.0);
+                c.saturation = (c.saturation + sat).min(c.hunger);
+            }
+        }
         let (effects, chance) = items::food_effects(st.id);
         // Un repas dure 1,6 s (32 ticks) : le client tient le clic droit, le serveur refuse plus rapide.
         c.next_eat = now + Duration::from_millis((items::eat_time(st.id) * 906.0) as u64);
@@ -754,6 +772,9 @@ mod tests {
 
     fn lab() -> (Server, [i32; 3]) {
         let mut srv = Server::new(7, None);
+        // Ces essais mesurent l'ancienne regle des stades, celle de Minecraft, qui reste le repli de `vrai_vivant`
+        // (la vraie terre et les vraies cultures ont leurs essais dans `terroir`).
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         srv.world.ensure((0, 0));
         for dz in -6..=6 {
             for dx in -6..=6 {

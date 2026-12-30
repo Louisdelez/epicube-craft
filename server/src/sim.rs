@@ -2,7 +2,7 @@
 use super::*;
 use shared::blocks::*;
 
-const DIRS4: [[i32; 3]; 4] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+pub(crate) const DIRS4: [[i32; 3]; 4] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 /// Blocs changes dont les voisins sont prevenus en un tick, au plus (le reste attend le tick suivant).
 const MAX_UPDATES: usize = 65536;
 /// Ticks planifies traites en un tick, au plus (comme Minecraft).
@@ -967,6 +967,10 @@ impl Server {
             }
         }
         if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
+            return;
+        }
+        // Les cultures que la vraie terre suit vivent leurs journees (voir `terroir`).
+        if matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM) && self.tick_vivant(p, b, m) {
             return;
         }
         match b {

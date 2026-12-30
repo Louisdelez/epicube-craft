@@ -2696,6 +2696,8 @@ pub struct App {
     pub(crate) hp_blink: f32,
     pub(crate) hp_lost: f32,
     pub(crate) sat_empty: bool,
+    /// L'eau du vrai corps, de 0 a 20 ; negatif : le monde n'en a pas (voir `ServerMsg::Corps`).
+    pub(crate) eau_du_corps: f32,
     /// La saturation et l'epuisement (`ServerMsg::Satiety`), que lisent les extensions.
     pub(crate) satiety: [f32; 2],
     pub(crate) saving_t: f32,
@@ -3189,6 +3191,7 @@ impl App {
             hp_blink: 0.0,
             hp_lost: 0.0,
             sat_empty: false,
+            eau_du_corps: -1.0,
             satiety: [0.0; 2],
             saving_t: 0.0,
             border: Default::default(),
@@ -4316,6 +4319,7 @@ impl App {
                 ServerMsg::DebugInfo { reduced } => self.reduced_debug = reduced,
                 ServerMsg::ExtPolicy { actions } => self.ext.borrow().io.blocked.set(!actions),
                 ServerMsg::Starving { empty } => self.sat_empty = empty,
+                ServerMsg::Corps { eau, .. } => self.eau_du_corps = eau as f32,
                 ServerMsg::Satiety { saturation, exhaustion } => self.satiety = [saturation, exhaustion],
                 ServerMsg::Saving => self.saving_t = 1.5,
                 ServerMsg::Look { yaw, pitch } => (self.yaw, self.pitch) = (yaw as f32, pitch as f32),
@@ -6841,7 +6845,7 @@ impl App {
         // un bouclier a gauche se leve quand on tient un sabre, un aliment a gauche se mange).
         let creative = self.mode == shared::rules::CREATIVE;
         // Un remede se boit toujours, le ventre plein ou non.
-        let edible = |id: shared::items::Id| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
+        let edible = |id: shared::items::Id| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || self.eau_du_corps >= 0.0 || items::always_edible(id) || creative));
         let special = |id: shared::items::Id| matches!(id, items::YUMI | items::DOKYU | items::SHIELD | items::TOMEGANE) || items::jet(id) || items::throwable(id) || edible(id);
         let main_acts = held.is_some_and(|id| special(id) || items::hoko(id).is_some() || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
@@ -7230,6 +7234,15 @@ impl App {
             // Debout devant un ordinateur : ses mains vont au clavier.
             if inp.rmb_click && !self.sneaking && self.prendre_le_clavier() {
                 return;
+            }
+            // La main vide sur l'eau, avec soif : on boit a meme (le clic gauche, lui, traverse l'eau).
+            if held.is_none() && (0.0..19.5).contains(&self.eau_du_corps) {
+                let vise = self.world.raycast(eye, dir, block_reach, 1).filter(|(p, _)| self.world.block(p.x, p.y, p.z).0 == shared::blocks::WATER);
+                if let Some((p, prev)) = vise {
+                    let target = Some((self.abs_cell(p.to_array()), self.abs_cell(prev.to_array())));
+                    self.net.send(ClientMsg::Use { target, hit: [128; 3] });
+                    return;
+                }
             }
             // Le serveur parle en coordonnees du monde.
             let target = self.target.map(|(p, prev)| (self.abs_cell(p.to_array()), self.abs_cell(prev.to_array())));

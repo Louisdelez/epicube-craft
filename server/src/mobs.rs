@@ -127,9 +127,9 @@ pub struct Mob {
     /// resservir. Enregistre dans l'age : un petit garde petit a un age sous celui d'un nouveau-ne.
     pub(crate) age_lock: bool,
     lock_cd: f64,
-    egg: f64,
+    pub(crate) egg: f64,
     /// Tondu (positif) : la fourrure repousse quand il broute.
-    shorn: f64,
+    pub(crate) shorn: f64,
     /// Ce que fait une abeille (voir `abeilles`).
     pub(crate) bee: abeilles::Bee,
     /// Ou la creature est apparue : un villageois ne s'en eloigne pas.
@@ -324,6 +324,8 @@ pub struct Mob {
     pub(crate) folk: crate::village::Folk,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
     pub(crate) love_by: Option<String>,
+    /// Ce qui fait vivre une bete de la ferme selon les vraies lois (voir `etable`).
+    pub(crate) ferme: Option<Box<crate::etable::Etat>>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
     pub(crate) yoroi_event: Option<u8>,
     /// Tuee par l'explosion d'un chōchin charge : elle laisse sa tete (voir `dokuro`).
@@ -1164,6 +1166,7 @@ impl Server {
             team: None,
             folk: crate::village::Folk::default(),
             love_by: None,
+            ferme: None,
             yoroi_event: None,
             beheaded: false,
             record: 0,
@@ -1481,7 +1484,7 @@ impl Server {
             .iter()
             .filter(|m| Self::kept_on_save(m))
             .enumerate()
-            .map(|(k, m)| (k as u32, shared::zokusei::Traits { attrs: m.attrs.clone(), icon: m.icon.clone() }.encode()))
+            .map(|(k, m)| (k as u32, shared::zokusei::Traits { attrs: m.attrs.clone(), icon: m.icon.clone(), corps: Vec::new(), ferme: m.ferme.as_deref().map(|f| f.en_nombres()).unwrap_or_default() }.encode()))
             .filter(|(_, t)| !t.is_empty())
             .collect()
     }
@@ -1494,11 +1497,13 @@ impl Server {
                 (m.tags, m.team) = (tags, team);
             }
         }
+        let maintenant = self.horloge_jours();
         for (rank, traits) in std::mem::take(&mut self.world.mob_traits) {
             let Some(id) = self.world.restored.get(rank as usize).copied() else { continue };
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                 let t = shared::zokusei::Traits::decode(&traits);
                 (m.attrs, m.icon) = (t.attrs, t.icon);
+                m.ferme = crate::etable::Etat::de_nombres(&t.ferme, maintenant).map(Box::new);
             }
         }
     }
@@ -3056,6 +3061,11 @@ impl Server {
                     if kind == shared::usa::betes::BISON {
                         let at = m.pos;
                         ile.plus(move |s| s.bison_tue(who, at));
+                    }
+                    // Une bete sauvage de moins dans la region (voir `gibier`) ; celles d'un eleveur ou d'un maitre n'en sont pas.
+                    if crate::naissance::is_creature(m.kind) && !m.pet.kept && m.ferme.as_deref().is_none_or(|f| !f.tenue) {
+                        let at = m.pos;
+                        ile.plus(move |s| s.gibier_tue(who, kind, at));
                     }
                     ile.plus(move |s| {
                         if let Some(c) = s.clients.get_mut(&who) {
@@ -5024,6 +5034,10 @@ impl Server {
         if self.fish_bucket_interact(id, mob_id) {
             return;
         }
+        // Les vraies betes de la ferme : on les regarde de pres, on les nourrit (voir `etable`).
+        if self.regarder_la_bete(id, mob_id) || self.nourrir_la_bete(id, mob_id) {
+            return;
+        }
         // Les betes de ferme de Suisse : la sonnaille, le foin, la neige (voir `suisse_alpage`).
         if self.alpage_interact(id, mob_id) {
             return;
@@ -5099,6 +5113,16 @@ impl Server {
         }
         // Ciseaux : on tond le tanuki sans lui faire de mal.
         if st.id == items::SHEARS && m.kind == mk::SHEEP {
+            // La vraie laine, au kilo (voir `etable`).
+            let (at, wool) = (m.pos + Vec3::Y * 0.6, m.fleece());
+            if let Some(kilos) = self.mobs.iter().position(|m| m.id == mob_id).and_then(|i| self.tondre(i)) {
+                if kilos > 0 {
+                    self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(wool as shared::items::Id, kilos), 0.5);
+                    self.wear_held(id);
+                }
+                return;
+            }
+            let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
             let Some(wool) = m.shear_wool() else { return };
             let (at, n) = (m.pos + Vec3::Y * 0.6, self.rng.range(1, 4) as u8);
             self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(wool as shared::items::Id, n), 0.5);
@@ -5203,6 +5227,9 @@ impl Server {
                 continue;
             }
             for j in i + 1..self.mobs.len() {
+                if self.mobs[j].love > 0.0 && self.mobs[i].kind == self.mobs[j].kind && !self.couple_possible(i, j) {
+                    continue;
+                }
                 let (a, b) = (&self.mobs[i], &self.mobs[j]);
                 // Les pandas ne s'accouplent qu'avec du bambou alentour (PandaBreedGoal.canFindBamboo).
                 let bamboo = a.kind != mk::PANDA || (self.panda_has_bamboo(a.pos) && self.panda_has_bamboo(b.pos));
@@ -5229,6 +5256,10 @@ impl Server {
             }
         }
         for (kind, pos, i, j) in born {
+            // Les vraies betes de la ferme portent leur petit le temps qu'il faut (voir `etable`).
+            if self.saillie(i, j) {
+                continue;
+            }
             // Le carnet de qui les a nourris : un elevage de plus.
             let by = self.mobs[i].love_by.clone().or_else(|| self.mobs[j].love_by.clone());
             let mut breeder = None;

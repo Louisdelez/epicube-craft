@@ -1542,7 +1542,8 @@ impl Server {
     /// Aide au developpement : EPICUBE_VITRINE=<secondes> batit, tant de secondes apres le lancement, une vitrine devant le premier
     /// joueur : une lampe sur sa batterie, un rechaud rouge, une ampoule de 120 volts, un moteur, une helice, un atelier. Avec
     /// EPICUBE_VITRINE_EAU, celle de l'eau et de la vapeur ; avec EPICUBE_VITRINE_CHIMIE, celle des fours et des bacs ; avec
-    /// EPICUBE_VITRINE_ELEC, celle de l'electronique et de la radio ; avec EPICUBE_VITRINE_ENGINS, celle des vehicules.
+    /// EPICUBE_VITRINE_ELEC, celle de l'electronique et de la radio ; avec EPICUBE_VITRINE_ENGINS, celle des vehicules ; avec
+    /// EPICUBE_VITRINE_CHAMPS=<jours>, celle des champs vivants, avancee de tant de jours.
     fn vitrine_science(&mut self, rt: u64) {
         static QUAND: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
         let Some(q) = QUAND.get_or_init(|| std::env::var("EPICUBE_VITRINE").ok()?.parse().ok()) else { return };
@@ -1559,6 +1560,8 @@ impl Server {
             self.batir_vitrine_elec(o);
         } else if std::env::var_os("EPICUBE_VITRINE_INFO").is_some() {
             self.batir_vitrine_info(o);
+        } else if let Ok(jours) = std::env::var("EPICUBE_VITRINE_CHAMPS") {
+            self.batir_vitrine_champs(o, jours.parse().unwrap_or(120));
         } else if let Ok(part) = std::env::var("EPICUBE_VITRINE_ENGINS") {
             self.batir_vitrine_engins(o, part.parse().ok().filter(|p| (3.0..=100.0).contains(p)).unwrap_or(40.0) / 100.0);
         } else {

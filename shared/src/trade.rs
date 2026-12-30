@@ -159,6 +159,18 @@ impl Offer {
         (base + demand + special).clamp(1, max_stack(self.cost.id) as i32) as u8
     }
 
+    /// Le meme prix quand le grain vaut `cours` fois son prix d'une annee ordinaire : l'habitant paie un koban pour d'autant
+    /// moins de grain, et vend son pain d'autant plus cher. Ce qui n'est pas du grain ne bouge pas.
+    pub fn price_au_cours(&self, rep: i32, hero: u8, cours: f64) -> u8 {
+        let p = self.price(rep, hero) as f64;
+        let k = match (crate::aliments::cereale(self.cost.id), crate::aliments::cereale(self.out.id)) {
+            (true, false) => 1.0 / cours,
+            (false, true) => cours,
+            _ => return p as u8,
+        };
+        (p * k).round().clamp(1.0, max_stack(self.cost.id) as f64) as u8
+    }
+
     /// Le reassort : la demande suit ce qui a ete pris, les usages repartent a zero (MerchantOffer.updateDemand,
     /// resetUses).
     pub fn restock(&mut self) {

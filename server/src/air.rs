@@ -112,6 +112,11 @@ impl Server {
                 (d[0], d[1]) = (-0.05, -0.05);
             }
             let c = self.clients.get_mut(&id).unwrap();
+            // Un vrai corps a sa chaleur a lui : `organisme` tient le froid et le chaud.
+            let vrai = c.organisme.is_some();
+            if vrai {
+                (d[0], d[1]) = (0.0, 0.0);
+            }
             let avant = c.peau;
             let m = |v: f32, d: f32| (v + d).clamp(0.0, 1.0);
             c.peau = Peau { froid: m(avant.froid, d[0]), chaud: m(avant.chaud, d[1]), manque: m(avant.manque, d[2]), dit: avant.dit };
@@ -125,7 +130,7 @@ impl Server {
             ];
             let mut dire = None;
             for (k, (v, mot)) in mots.into_iter().enumerate() {
-                if v > 0.35 && !c.peau.dit[k] {
+                if v > 0.35 && !c.peau.dit[k] && !(vrai && k < 2) {
                     c.peau.dit[k] = true;
                     dire = Some(if k == 0 && l.eau { "L'eau est glacée : sors-en vite" } else { mot });
                 } else if v < 0.05 {
@@ -138,7 +143,7 @@ impl Server {
             // Le gel vient par `kori` (voir `tick` : `gele_dehors`) ; le reste blesse ici, toutes les quatre secondes.
             if self.tick / TPS as u64 % 4 == 0 {
                 for (v, d) in [(peau.chaud, blessure::Dmg::Canicule), (peau.manque, blessure::Dmg::Altitude)] {
-                    if v >= 1.0 {
+                    if v >= 1.0 && !(vrai && d == blessure::Dmg::Canicule) {
                         self.hurt(id, 1.0, d, Vec3::ZERO, false, shared::proto::blow::PLAIN);
                     }
                 }
@@ -147,7 +152,7 @@ impl Server {
     }
 
     /// Y a-t-il un toit au-dessus de ce point ? Le feuillage et la neige qu'il porte n'en sont pas un.
-    fn sous_un_toit(&self, q: [i32; 3]) -> bool {
+    pub(crate) fn sous_un_toit(&self, q: [i32; 3]) -> bool {
         self.world.column_find(q[0], q[2], |b, _| b != blocks::AIR && b != blocks::SNOW_LAYER && !shared::woods::is_leaves(b)).is_some_and(|t| t > q[1])
     }
 

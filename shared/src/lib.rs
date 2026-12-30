@@ -49,6 +49,8 @@ pub mod dokuro;
 pub mod toro;
 pub mod sasayaki;
 pub mod science;
+pub mod vivant_jeu;
+pub mod aliments;
 pub mod lots;
 pub mod dits_science;
 pub mod hanabi;

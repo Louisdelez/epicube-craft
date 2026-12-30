@@ -603,6 +603,10 @@ pub struct World {
     pub voiles_tombes: Vec<[i32; 3]>,
     /// Les meules qui s'affinent, par case (voir `fromage`) ; gardees dans leur propre fichier.
     pub caves: crate::fromage::Caves,
+    /// La vraie terre des champs, par case (voir `terroir`) ; gardee dans son propre fichier.
+    pub champs: crate::terroir::Champs,
+    /// Ce que la chasse a laisse de gibier, par region et par espece (voir `gibier`) ; garde dans son propre fichier.
+    pub gibier: crate::gibier::Gibier,
     /// G15 : la contree du monde d'un seul biome (`pays_unique`, rang dans `pays::ALL`).
     pub pays: u8,
     /// G71 : le texte du monde tatami personnalise (`couches_tatami`).
@@ -632,6 +636,8 @@ pub struct World {
     /// L'experience que chaque four a amassee en cuisant, rendue a qui en prend la sortie.
     pub furnace_xp: HashMap<[i32; 3], f64>,
     pub chests: HashMap<[i32; 3], Vec<Slot>>,
+    /// Le dernier jour ou l'on a fait le tour des vivres (non sauvegarde : voir `vivres`).
+    pub jour_vivres: Option<u64>,
     /// Foyers irori : aliments en train de cuire et secondes ecoulees (non sauvegarde).
     pub irori: HashMap<[i32; 3], Vec<(shared::items::Stack, f64)>>,
     /// Changements de blocs a diffuser aux clients.
@@ -781,6 +787,7 @@ impl World {
             generation: Generation::default(),
             furnaces: HashMap::new(),
             chests: HashMap::new(),
+            jour_vivres: None,
             irori: HashMap::new(),
             changes: Vec::new(),
             art_changes: Vec::new(),
@@ -812,6 +819,8 @@ impl World {
             saved_mobs: Vec::new(),
             voiles_tombes: Vec::new(),
             caves: Default::default(),
+            champs: Default::default(),
+            gibier: Default::default(),
             restored: Vec::new(),
             mob_marks: Vec::new(),
             mob_traits: Vec::new(),
@@ -865,6 +874,8 @@ impl World {
                 w.hives = s.hives.into_iter().collect();
                 w.extra = s.extra;
                 w.caves = crate::fromage::lire(&d, dim);
+                w.champs = crate::terroir::lire(&d, dim);
+                w.gibier = crate::gibier::lire(&d, dim);
                 // G24 : le temps passe dans les chunks, range dans `extra`.
                 for (_, v) in w.extra.iter().filter(|x| x.0 == INHABITED) {
                     let (key, t) = unpack_inhabited(*v);
@@ -1677,6 +1688,8 @@ impl World {
             }
         }
         crate::fromage::ecrire(&dir, self.dim, &self.caves);
+        crate::terroir::ecrire(&dir, self.dim, &self.champs);
+        crate::gibier::ecrire(&dir, self.dim, &self.gibier);
         let save = WorldSave {
             weather: self.weather,
             day: self.day,

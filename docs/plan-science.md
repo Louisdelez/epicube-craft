@@ -24,7 +24,7 @@ Tout est dans le paquet `science` : aucune dépendance, unités SI, comparé à 
 | S5 | Électronique : transistors, logique, radio et ses interférences ([fiche](plan-science/05-electronique.md)) | fait |
 | S6 | Informatique : circuits écrits et gravés, mémoires, processeur, assembleur, langage, écran et clavier ([fiche](plan-science/06-informatique.md)) | fait |
 | S7 | Véhicules libres : roues, coques, ailes, voiles et ballons de vrai tissu, fusées, orbites ([fiche](plan-science/07-vehicules.md)) | fait |
-| S8 | Vivant et société : croissance, écosystèmes, santé, savoirs | à faire |
+| S8 | Vivant et société : vraie terre, vraies cultures, bêtes, corps, populations, hérédité, conservation ([fiche](plan-science/08-vivant.md)) | fait |
 
 Chaque étape a sa fiche dans `docs/plan-science/`, avec ses approximations et ce qui manque. Un corpus de machines vraies
 mesure la couverture : ce qui marche, à moitié, ou pas. Aucun pourcentage « de toutes les inventions » : il n'a pas de sens.

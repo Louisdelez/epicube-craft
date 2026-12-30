@@ -122,6 +122,10 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("extensions_agissantes", 4, "Extensions qui agissent", "Les extensions des joueurs peuvent trier, poser, pêcher à leur place ; sinon, elles et celles qui trichent sont coupées."),
     ("tempetes_destructrices", 7, "Les tornades cassent les maisons", "En Amérique, une tornade abîme aussi ce que les joueurs ont bâti ; sinon, elle n'arrache que l'herbe et les feuilles."),
     ("duree_du_jour", 7, "Durée d'un jour", "Les minutes que durent un jour et une nuit : 10 d'ordinaire, 1440 pour le temps réel."),
+    ("vrai_vivant", 7, "Les vraies lois du vivant", "Les cultures vivent leurs journées : la vraie terre, le vrai climat, l'azote, l'eau ; la houe en dit l'état. Sinon, elles avancent d'un stade au hasard comme avant."),
+    ("rythme_du_vivant", 7, "Le rythme du vivant", "Les journées que les plantes et les bêtes vivent en un jour du monde : 1, la réalité (un blé mûrit en cent dix jours) ; 10, dix fois plus vite."),
+    ("vrai_corps", 7, "Le vrai corps", "La faim, la soif, les vitamines, le chaud et le froid d'un vrai corps : il faut boire, varier ses repas et se couvrir. Sinon, la faim d'avant."),
+    ("vivres_perissables", 7, "Les vivres se gâtent", "La viande, le lait, le pain et les fruits se perdent avec le temps, moins vite au froid : une cave, la neige, un coffre contre de la glace. Sec, salé ou gelé, cela se garde."),
 ];
 
 /// Une rangee de la page : quoi, ou, et son reglage.

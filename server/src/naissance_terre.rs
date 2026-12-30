@@ -160,6 +160,10 @@ impl Server {
             }
         };
         let Some((e, _, min, max)) = self.tire(&liste) else { return 0 };
+        // La chasse a pu vider la region (voir `gibier`).
+        if !self.gibier_nait(e, x as f64, z as f64) {
+            return 0;
+        }
         let n = (min + self.rng.range(0, (max - min + 1) as i32) as u32).min(reste.max(min as usize) as u32);
         let (mut nees, mut robe) = (0, None);
         for k in 0..n * 3 {

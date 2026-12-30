@@ -53,6 +53,7 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "tp", alias: "teleport", args: &[(Arg::Place, true), (Arg::Text, false)], help: "Téléporte : /tp x y z, /tp <entité>, /tp <cibles> <entité>, /tp <cibles> x y z [lacet tangage | facing x y z]", cheat: true },
     Spec { name: "terre", alias: "earth", args: &[], help: "Emmène sur la vraie Terre, là où vous l'avez quittée", cheat: false },
     Spec { name: "astral", alias: "astral_plane", args: &[], help: "Passe dans l'Astral, le double de la Terre où vivent les légendes ; de l'Astral, ramène sur la Terre", cheat: false },
+    Spec { name: "corps", alias: "body", args: &[], help: "Dit l'état de votre corps : poids, graisse, chaleur, sucre, eau et vitamines", cheat: false },
     Spec { name: "carte", alias: "worldmap", args: &[], help: "Ouvre la carte du monde : on s'y téléporte où l'on veut sur la Terre", cheat: true },
     Spec { name: "donner", alias: "give", args: &[(Arg::Item, true), (Arg::Count, false), (Arg::Player, false)], help: "Donne des objets : /donner diamant 5, /donner @a sabre_de_fer[nom=\"Kusanagi\",enchantements={tranchant:3}] 1", cheat: true },
     Spec { name: "enchanter", alias: "enchant", args: &[(Arg::Text, true)], help: "Enchante l'objet tenu : /enchanter tranchant 3, /enchanter @a solidite", cheat: true },

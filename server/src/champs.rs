@@ -114,8 +114,12 @@ impl Server {
         true
     }
 
-    /// Le tick au hasard d'une culture d'Amerique : comme le riz, a la vitesse de sa contree.
+    /// Le tick au hasard d'une culture d'Amerique : par les vraies lois du vivant, ou, si la regle est levee, comme le riz,
+    /// a la vitesse de sa contree.
     pub(crate) fn tick_champ(&mut self, p: [i32; 3], b: B, m: u8) {
+        if self.tick_vivant(p, b, m) {
+            return;
+        }
         if m & DOOR_UPPER == 0 && crop_stage(m) < CROP_RIPE && self.bright(p, 9) {
             let chance = self.growth_chance(p, b);
             if self.rng.chance(chance) {
@@ -143,6 +147,8 @@ pub(crate) mod essai {
     /// Un champ irrigue de 9 x 9 en plein ciel, dans une contree des USA (ou au Japon).
     pub(crate) fn champ(dim: shared::terre::Terre, contree: shared::gen::Pays) -> (Server, [i32; 3]) {
         let mut srv = Server::new(7, None);
+        // (Ce champ-ci sert a mesurer ce que chaque contree repond, par l'ancienne regle des stades.)
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         srv.dim = dim;
         srv.world.dim = dim;
         let graine = srv.world.graine();

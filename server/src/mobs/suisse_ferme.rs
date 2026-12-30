@@ -81,6 +81,8 @@ mod tests {
     /// Un pre de Suisse dans le ciel, comme celui des USA.
     fn pre() -> (Server, Vec3) {
         let mut srv = Server::new(7, None);
+        // (L'ancienne regle ; les vraies betes ont leurs essais dans `etable`.)
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         srv.enter(SUISSE);
         for (x, z) in (-24..=24).flat_map(|a| (-24..=24).map(move |b| (a, b))) {
             srv.world.ensure((x >> 4, z >> 4));

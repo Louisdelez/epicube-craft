@@ -515,6 +515,21 @@ impl crate::tour::Tour<'_> {
 /// mouton, sa laine s'il l'a.
 pub(crate) fn butin(m: &Mob, looting: i32, rng: &mut Rng) -> Option<Vec<Stack>> {
     let f = shared::betes::fiche(m.skin)?;
+    // Une vraie bete donne la viande de son poids (voir `etable`) : une vache maigre moins qu'une grasse, un veau peu.
+    if let Some(q) = m.ferme.as_deref() {
+        let part = (q.bete.masse / q.bete.espece().adulte).min(1.5);
+        let cuit = |id: shared::items::Id| if m.fire > 0 { shared::craft::smelt(id).filter(|r| items::meal(*r).is_some() && items::meal(id).is_some()).unwrap_or(id) } else { id };
+        let mut v: Vec<Stack> = f
+            .butin
+            .iter()
+            .map(|(id, _, hi)| Stack::new(cuit(*id), (*hi as f64 * part + rng.d() * 0.5).floor() as u8 + rng.range(0, looting + 1) as u8))
+            .filter(|s| s.n > 0)
+            .collect();
+        if q.laine >= 1.0 {
+            v.push(Stack::new(m.fleece() as shared::items::Id, q.laine as u8));
+        }
+        return Some(v);
+    }
     if m.age < 0.0 {
         return Some(Vec::new());
     }
@@ -556,6 +571,8 @@ mod tests {
     /// Une prairie de 81 blocs de cote en altitude, aux USA.
     fn prairie() -> (Server, Vec3) {
         let mut srv = Server::new(7, None);
+        // (L'ancienne regle ; les vraies betes ont leurs essais dans `etable`.)
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         srv.dim = USA;
         srv.world.dim = USA;
         srv.spawning = false;

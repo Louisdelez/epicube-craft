@@ -7324,6 +7324,19 @@ const ONIGIRI: [&str; 9] = [
     "kwwnnnwsk",
     ".kkkkkkk.",
 ];
+/// Une goutte d'eau, pour la soif.
+const GOUTTE: [&str; 9] = [
+    "....k....",
+    "...kwk...",
+    "...kwk...",
+    "..kwbbk..",
+    "..kwbbk..",
+    ".kwbbbdk.",
+    ".kbbbbdk.",
+    ".kbbbddk.",
+    "..kkkkk..",
+];
+const GOUTTE_PAL: &Pal = &[('k', 0x1E1830), ('w', 0xCFF1FF), ('b', 0x3F9BE8), ('d', 0x2A6FBF)];
 const ONIGIRI_PAL: &Pal = &[('k', 0x1E1830), ('w', 0xF6F2E8), ('s', 0xC9C2B4), ('n', 0x26402C)];
 const ONIGIRI_EMPTY_PAL: &Pal = &[('k', 0x1E1830), ('w', 0x3A2E4A), ('s', 0x2E2440), ('n', 0x241C34)];
 
@@ -8653,6 +8666,7 @@ pub fn paint(img: &mut Img) {
     hud_icon(img, t::FOOD, &ONIGIRI, ONIGIRI_PAL);
     hud_icon(img, t::FOOD_EMPTY, &ONIGIRI, ONIGIRI_EMPTY_PAL);
     hud_icon(img, t::BUBBLE, &BUBBLE, BUBBLE_PAL);
+    hud_icon(img, t::GOUTTE, &GOUTTE, GOUTTE_PAL);
 
     // ---- Outils : cinq formes, quatre matieres.
     let tiers = [(0xB8935B, 0xDDBB82), (0x8A919C, 0xB6BCC6), (0xC8CED8, 0xF2F4F8), (0x4FD6CF, 0xB8F5EE)];

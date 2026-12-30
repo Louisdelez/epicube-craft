@@ -458,7 +458,7 @@ fn is_monster(kind: shared::mobs::Espece) -> bool {
     (mk::hostile(kind) && kind != mk::WYRM) || matches!(kind, mk::KUSARE_UMA | mk::MIIRA_RAKUDA) || mk::kusare_omugai(kind)
 }
 
-fn is_creature(kind: shared::mobs::Espece) -> bool {
+pub(crate) fn is_creature(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO | mk::KITSUNE | mk::MEJIRO | mk::YAMANEKO | mk::KESARAN | mk::YOGAN_GANI)
 }
 
@@ -777,6 +777,7 @@ impl Server {
                     continue;
                 }
                 // Le genre se tire au premier point assez loin ; la taille du groupe vient avec lui.
+                let neuve = entry.is_none();
                 let e = match entry {
                     Some(e) => e,
                     None => {
@@ -791,6 +792,10 @@ impl Server {
                     }
                 };
                 let kind = list[e].kind;
+                // La chasse a pu vider la region (voir `gibier`).
+                if !monster && neuve && !self.gibier_nait(kind, pos.x, pos.z) {
+                    break;
+                }
                 if outpost && !shared::structures::in_outpost(seed, px, y, pz) {
                     continue;
                 }

@@ -168,6 +168,8 @@ fn premieres() -> HashMap<Id, Fiche> {
         t.insert(*brut, f);
         t.insert(*bloc as Id, b);
     }
+    // Une fourchee de foin sec, ce qu'un andain ramasse sur quatre metres carres ; neuf font la petite botte, dix-huit kilos.
+    t.insert(ap::FOIN, Fiche::autre(2.0));
     // La blende du sous-sol, allumee ou non, est le meme minerai ; la turquoise se taille, elle ne fond pas.
     let blende = t[&(ap::MINERAI_ZINC as Id)].clone();
     t.insert(bl::VOLT_ORE as Id, blende.clone());

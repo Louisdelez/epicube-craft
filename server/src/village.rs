@@ -574,12 +574,13 @@ impl Server {
     }
 
     /// Envoie au joueur les offres du villageois, a ses prix.
-    pub(crate) fn send_trades(&self, id: u32, mob: u32) {
+    pub(crate) fn send_trades(&mut self, id: u32, mob: u32) {
+        let cours = self.cours_chez(mob);
         let (Some(c), Some(m)) = (self.clients.get(&id), self.mobs.iter().find(|m| m.id == mob)) else { return };
         let (rep, hero) = (self.reputation(m, id), self.hero_level(id));
         // Le gyoshonin n'a ni reputation, ni Heros, ni niveau (voir `gyoshonin`).
         let (rep, hero) = if m.kind == mk::GYOSHONIN { (0, 0) } else { (rep, hero) };
-        let offers = m.folk.offers.iter().map(|o| trade::Shown { cost: Stack { n: o.price(rep, hero), ..o.cost }, cost2: o.cost2, out: o.out, base: o.cost.n, sold_out: o.sold_out() }).collect();
+        let offers = m.folk.offers.iter().map(|o| trade::Shown { cost: Stack { n: o.price_au_cours(rep, hero, cours), ..o.cost }, cost2: o.cost2, out: o.out, base: o.cost.n, sold_out: o.sold_out() }).collect();
         if m.kind == mk::GYOSHONIN {
             c.send(ServerMsg::Trades { title: "Gyōshōnin".to_string(), level: 0, xp: [0, 0, 0], offers });
             return;
@@ -629,17 +630,23 @@ impl Server {
         (c.dim == self.dim && e.distance(near) <= TRADE_REACH).then_some(mob)
     }
 
+    /// Ce que vaut le grain dans le village de cet habitant (voir `vivres`).
+    fn cours_chez(&mut self, mob: u32) -> f64 {
+        let Some(p) = self.mobs.iter().find(|m| m.id == mob && m.kind != mk::GYOSHONIN && m.folk.offers.iter().any(|o| shared::aliments::cereale(o.cost.id) || shared::aliments::cereale(o.out.id))).map(|m| m.pos) else { return 1.0 };
+        self.cours_du_grain([p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32])
+    }
     /// Conclut l'offre numero `index` si le joueur a de quoi payer et qu'elle n'est pas epuisee.
     pub(crate) fn trade(&mut self, id: u32, index: u8) {
         let Some(c) = self.clients.get(&id) else { return };
         let Some(mob) = self.trade_partner(c) else { return };
+        let cours = self.cours_chez(mob);
         let Some(m) = self.mobs.iter().find(|m| m.id == mob) else { return };
         let Some(offer) = m.folk.offers.get(index as usize).copied() else { return };
         if offer.sold_out() {
             return;
         }
         let peddler = m.kind == mk::GYOSHONIN;
-        let price = if peddler { offer.price(0, 0) } else { offer.price(self.reputation(m, id), self.hero_level(id)) };
+        let price = if peddler { offer.price(0, 0) } else { offer.price_au_cours(self.reputation(m, id), self.hero_level(id), cours) };
         let at = m.pos;
         let Some(c) = self.clients.get_mut(&id) else { return };
         if items::count(&c.inv, offer.cost.id) < price as u32 || offer.cost2.is_some_and(|b| items::count(&c.inv, b.id) < b.n as u32) {

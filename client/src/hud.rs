@@ -2465,11 +2465,24 @@ impl App {
                 }
             }
         }
+        // La soif d'un vrai corps : dix gouttes au-dessus de la faim.
+        let soif = self.eau_du_corps >= 0.0 && mortal && self.steed_hp.is_none() && !self.ext_hides(hide::FOOD);
+        for i in (0..10).filter(|_| soif) {
+            let x = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
+            let y = iy - 10.0 * s;
+            ui.hud(x, y, s, t::GOUTTE, 0, 9, [0.22, 0.2, 0.32, 1.0]);
+            let plein = ((self.eau_du_corps - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
+            if plein >= 0.75 {
+                ui.hud(x, y, s, t::GOUTTE, 0, 9, WHITE);
+            } else if plein > 0.0 {
+                ui.hud(x, y, s, t::GOUTTE, 4, 5, WHITE);
+            }
+        }
         // Bulles d'air sous l'eau.
         if self.air < 10.0 && mortal && !self.ext_hides(hide::AIR) {
             for i in 0..self.air.ceil().max(0.0) as usize {
                 let x = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
-                ui.hud(x, iy - 10.0 * s, s, t::BUBBLE, 0, 9, WHITE);
+                ui.hud(x, iy - if soif { 20.0 } else { 10.0 } * s, s, t::BUBBLE, 0, 9, WHITE);
             }
         }
         if self.name_t > 0.0 && !self.ext_hides(hide::ITEM_NAME) {

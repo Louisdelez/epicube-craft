@@ -94,7 +94,15 @@ pub const CLIENT_EXTENSION_ACTIONS: usize = 60;
 pub const TEMPETES: usize = 61;
 /// Epicube : les minutes d'un jour du jeu ; 1440, le temps reel (`docs/plan-terre/06-interieur-ciel.md`, lot K5).
 pub const DUREE_DU_JOUR: usize = 62;
-pub const COUNT: usize = 63;
+/// Epicube : les cultures suivent les vraies lois du vivant (`docs/plan-science/08-vivant.md`).
+pub const VRAI_VIVANT: usize = 63;
+/// Epicube : les journees qu'une plante ou une bete vit pendant un jour du monde ; 1, la realite.
+pub const RYTHME_DU_VIVANT: usize = 64;
+/// Epicube : le corps du joueur suit les vraies lois : energie, eau, vitamines, chaleur.
+pub const VRAI_CORPS: usize = 65;
+/// Epicube : la viande, le lait, le pain et les fruits se gatent, selon le chaud et le froid.
+pub const VIVRES_PERISSABLES: usize = 66;
+pub const COUNT: usize = 67;
 
 pub const DEFS: [Def; COUNT] = [
     b("cycle_du_jour", "advance_time", true, "Le soleil avance"),
@@ -160,6 +168,10 @@ pub const DEFS: [Def; COUNT] = [
     b("extensions_agissantes", "client_extension_actions", true, "Les extensions des joueurs peuvent agir (trier, poser, pecher...) et celles qui trichent marchent"),
     b("tempetes_destructrices", "destructive_storms", false, "Les tornades d'Amerique et les avalanches de Suisse cassent aussi ce que les joueurs batissent"),
     n("duree_du_jour", "day_length_minutes", 10, 1, 1440, "Les minutes que dure un jour et une nuit (1440 : le temps reel)"),
+    b("vrai_vivant", "real_biology", true, "Les cultures poussent selon la vraie terre, le vrai climat et les vraies lois du vivant"),
+    n("rythme_du_vivant", "growth_days_per_day", 1, 1, 30, "Les journees que les plantes et les betes vivent en un jour du monde (1 : la realite)"),
+    b("vrai_corps", "real_body", true, "Le corps du joueur suit les vraies lois : la faim, la soif, les vitamines, le chaud et le froid"),
+    b("vivres_perissables", "food_spoilage", true, "Les vivres se gatent, d'autant plus vite qu'il fait chaud"),
 ];
 
 /// Une regle par son nom francais, son nom de Minecraft, ou l'ancien nom de Minecraft en chameau.
@@ -240,8 +252,11 @@ mod tests {
 
     #[test]
     fn sixty_rules_with_minecraft_defaults() {
-        assert_eq!(DEFS.len(), 63);
+        assert_eq!(DEFS.len(), 67);
+        assert!(GameRules::default().on(VRAI_CORPS) && find("vrai_corps") == Some(VRAI_CORPS));
+        assert!(GameRules::default().get(RYTHME_DU_VIVANT) == 1 && find("rythme_du_vivant") == Some(RYTHME_DU_VIVANT), "la realite, sauf demande");
         assert!(GameRules::default().on(SPREAD_VINES) && find("spread_vines") == Some(SPREAD_VINES));
+        assert!(GameRules::default().on(VRAI_VIVANT) && find("vrai_vivant") == Some(VRAI_VIVANT) && find("real_biology") == Some(VRAI_VIVANT));
         let r = GameRules::default();
         assert!(r.on(ADVANCE_TIME) && !r.on(KEEP_INVENTORY) && r.on(PVP));
         assert_eq!((r.get(RANDOM_TICK_SPEED), r.get(SLEEPING_PERCENTAGE), r.get(RESPAWN_RADIUS), r.get(FIRE_SPREAD_RADIUS)), (3, 100, 10, 128));

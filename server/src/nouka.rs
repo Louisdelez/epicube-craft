@@ -309,6 +309,8 @@ impl Server {
         match self.world.get(p) {
             Some((AIR, _)) => folk.pack.iter().any(|s| crop_of(s.id).is_some()),
             Some((b, m)) if ripe(b, m) => true,
+            // Une plante morte s'arrache, pour ressemer.
+            Some(_) if self.champ_mort(p) => true,
             Some((b @ (WHEAT | CARROT | SOY), m)) => {
                 let _ = b;
                 folk.count(FERTILIZER) > 0 && crop_stage(m) < CROP_RIPE && self.tick >= folk.more.iter().find(|x| x.0 == 2).map_or(0, |x| x.1 as u64)
@@ -389,7 +391,7 @@ impl crate::tour::Tour<'_> {
     /// Recolte, replante ou nourrit d'engrais.
     fn tend(&mut self, p: [i32; 3], m: &mut mobs::Mob) {
         let Some((b, meta)) = self.srv.world.get(p) else { return };
-        if ripe(b, meta) {
+        if ripe(b, meta) || self.srv.champ_mort(p) {
             self.break_block(p, true);
         }
         if !self.touche(p) && self.srv.world.get(p).is_some_and(|x| x.0 == AIR) {

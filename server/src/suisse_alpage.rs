@@ -194,7 +194,7 @@ impl Server {
                 self.broadcast(ServerMsg::Particles { kind: 17, pos: [pos.x, pos.y + 1.0, pos.z], delta: [0.4, 0.3, 0.4], speed: 0.0, count: 5 }, None);
                 true
             }
-            Some(items::BUCKET) if shared::ferme::traite(skin) && self.sous_la_neige(pos) && !self.a_du_foin(mob_id, pos) => {
+            Some(items::BUCKET) if !self.vrai_vivant() && shared::ferme::traite(skin) && self.sous_la_neige(pos) && !self.a_du_foin(mob_id, pos) => {
                 self.tell(id, "Sous la neige, elle n'a rien à brouter : mettez du foin à l'étable, ou donnez-lui-en", shared::proto::chat::INFO);
                 true
             }
@@ -662,6 +662,8 @@ mod tests {
     #[test]
     fn une_bete_nourrie_donne_du_lait_sous_la_neige() {
         let mut srv = montagne();
+        // (L'ancienne regle ; la vraie bete a ses essais dans `etable`.)
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         for x in -3..=3 {
             for z in -3..=3 {
                 srv.world.set([x, 300, z], SNOW, 0);

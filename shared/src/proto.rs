@@ -21,7 +21,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
 /// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
-pub const PROTOCOL_VERSION: u32 = 73;
+pub const PROTOCOL_VERSION: u32 = 74;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -1121,6 +1121,8 @@ pub enum ServerMsg {
     EnginParti { id: u32 },
     /// Les courroies tendues entre des poulies du monde : la liste remplace la precedente ; croisees ou non.
     Courroies { list: Vec<([i32; 3], [i32; 3], bool)> },
+    /// Le vrai corps du joueur : son eau (0 a 20, comme la faim ; negatif : pas de vrai corps) et la chaleur de son coeur.
+    Corps { eau: f64, coeur: f64 },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

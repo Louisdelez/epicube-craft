@@ -1229,6 +1229,8 @@ pub mod t {
     pub const TAMASHII1: Tile = PAGE3 + 304;
     /// L'icone de l'Œil de Ryūjin, apres celle du yoroi-kake.
     pub const RYUJIN_ME_ICON: Tile = ITEM_LATE7 + 27;
+    /// Une goutte de la barre de soif, au bout de la meme rangee.
+    pub const GOUTTE: Tile = ITEM_LATE7 + 31;
     pub const DESIGNS: Tile = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1308,6 +1310,7 @@ pub mod t {
         ("heart_empty", HEART_EMPTY),
         ("food", FOOD),
         ("food_empty", FOOD_EMPTY),
+        ("goutte", GOUTTE),
         ("bubble", BUBBLE),
         ("sun", SUN),
         ("moon", MOON),

@@ -161,7 +161,13 @@ impl Server {
             return false;
         }
         let milk = Stack::new(lait, 1);
-        if c.mode == shared::rules::CREATIVE {
+        let creatif = c.mode == shared::rules::CREATIVE;
+        // Le vrai pis : le seau ne se remplit que de ce qu'il contient (voir `etable`).
+        if !creatif && self.traire(id, mob_id) == Some(false) {
+            return true;
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return false };
+        if creatif {
             if !c.inv.iter().flatten().any(|s| s.id == lait) {
                 let _ = items::add_to(&mut c.inv, milk);
             }
@@ -558,6 +564,8 @@ mod tests {
     #[test]
     fn milk_and_horagai() {
         let mut srv = Server::new(7, None);
+        // (L'ancienne regle ; la vraie bete a ses essais dans `etable`.)
+        srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         srv.spawning = false;
         plateau(&mut srv);
         let y = yagi(&mut srv, Vec3::new(10.5, 300.0, 16.5));

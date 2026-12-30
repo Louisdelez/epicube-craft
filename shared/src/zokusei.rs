@@ -136,11 +136,17 @@ pub struct Attrs {
 pub struct Traits {
     pub attrs: Attrs,
     pub icon: crate::repere::Icon,
+    /// Ce qui fait vivre une bete de la ferme (voir `etable` cote serveur) ; vide pour les autres.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ferme: Vec<f64>,
+    /// Le vrai corps d'un joueur (voir `organisme` cote serveur) ; vide sans lui.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub corps: Vec<f64>,
 }
 
 impl Traits {
     pub fn is_empty(&self) -> bool {
-        self.attrs.is_empty() && self.icon == crate::repere::Icon::default()
+        self.attrs.is_empty() && self.ferme.is_empty() && self.corps.is_empty() && self.icon == crate::repere::Icon::default()
     }
 
     pub fn encode(&self) -> String {
