@@ -380,8 +380,17 @@ mod tests {
         println!("sirene : {l:?} au bout de {duree:.1?} ; un battement dure {pire:.1} ms au plus, {moyen:.1} en moyenne");
         assert!(l.len() == 1 && (300.0..700.0).contains(&l[0][0]) && l[0][1] > 35.0);
         srv.world.set(levier, LEVER, 0);
-        vivre(&mut srv, 10);
-        assert!(sons(&rx, ruban).last().is_some_and(|l| l.is_empty()), "elle s'arrete");
+        // (Au rythme du jeu : ce circuit se calcule sur un fil a part, qui finit d'abord ce qu'il avait commence.)
+        let mut dernier = None;
+        for _ in 0..80 {
+            vivre(&mut srv, 1);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            dernier = sons(&rx, ruban).pop().or(dernier);
+            if dernier.as_ref().is_some_and(|l| l.is_empty()) {
+                break;
+            }
+        }
+        assert!(dernier.is_some_and(|l| l.is_empty()), "elle s'arrete");
         // L'emetteur, et ses deux postes.
         mesurer(&mut srv);
         println!("au repos : {:.1?} ms", vivre(&mut srv, 50));

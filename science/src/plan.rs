@@ -76,6 +76,10 @@ impl Corps {
     pub fn mince(&self) -> bool {
         matches!(self.forme, Forme::Feuille | Forme::Film)
     }
+    /// Une etoffe : l'air la gonfle, et sans lui elle retombe.
+    pub fn toile(&self) -> bool {
+        self.forme == Forme::Feuille && self.m().souple()
+    }
     /// Plus mince que sa case dans un seul sens.
     pub fn plate(&self) -> bool {
         self.mince() || matches!(self.forme, Forme::Grave | Forme::Imprime)
@@ -158,6 +162,7 @@ pub fn place(i: usize) -> [usize; 3] {
     [i % N, i / (N * N), i / N % N]
 }
 /// Le milieu de cette case, depuis le milieu de la piece (m).
+#[inline]
 pub fn milieu(i: usize) -> [f64; 3] {
     place(i).map(|k| (k as f64 + 0.5) * H - 0.5)
 }

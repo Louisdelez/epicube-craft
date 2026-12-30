@@ -62,6 +62,7 @@ impl Server {
         // La regle `controle_du_vol_plane` coupee : le vol plane n'est plus limite en vitesse (elytraMovementCheck).
         let check_glide = self.game.on(shared::gamerules::ELYTRA_MOVEMENT_CHECK);
         let pese = shared::planete::profondeur::pesanteur(self.dim, Vec3::from(to));
+        let porte = self.pres_d_un_engin(Vec3::from(to));
         let world = &self.world;
         let Some(c) = self.clients.get_mut(&id) else { return Verdict::Accepte { sol: sol_annonce } };
         let premier = c.garde.t.is_none();
@@ -76,7 +77,7 @@ impl Server {
             12.0
         };
         let plafond = max + 3.0;
-        let libre = c.dead || c.mode == shared::rules::SPECTATOR || c.riding.is_some();
+        let libre = c.dead || c.mode == shared::rules::SPECTATOR || c.riding.is_some() || porte;
         if libre || premier {
             c.garde.reserve = plafond;
             c.garde.plane = 0.0;

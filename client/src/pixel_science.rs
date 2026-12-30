@@ -284,6 +284,14 @@ pub fn analyseur() -> Art {
 pub fn oscilloscope() -> Art {
     image(&["....kkkkkk", "...k......k", ".kkkkkkkkkkkkk", ".kgggggggggggk", ".kgssssssssgnk", ".kgsllssssllgk", ".kgslslsslslnk", ".kglsslssslsgk", ".kgsssslslssgk", ".kgsssslllssnk", ".kgssssssssgrk", ".kgggggggggggk", ".kkkkkkkkkkkkk", "..kk......kkr", ".............r"], &[('k', 0x22262E), ('g', 0xB8BEC6), ('s', 0x0E3020), ('l', 0x7CFF9A), ('n', 0x3A3E46), ('r', 0xD03A2C)])
 }
+/// La cle du mecanicien : une cle plate, sa machoire ouverte, l'autre bout en anneau.
+pub fn cle() -> Art {
+    image(&["..........kk.kk", ".........kwk.kbk", ".........kwk.kbk", ".........kwakabk", ".........kaaaabk", "........kwaabbk", ".......kwaabkk", "......kwaabk", ".....kwaabk", "....kwaabk", ".kkkwaabk", "kwaaaabk", "kwak.kabk", "kak...kbk", "kabk.kabk", ".kabbbbk", "..kkkkk"], &[('k', 0x22262E), ('w', 0xF0F4F8), ('a', 0xB4BEC8), ('b', 0x7C8894)])
+}
+/// Une courroie de cuir, repliee en boucle.
+pub fn courroie() -> Art {
+    image(&["....kkkkkk", "..kkaaaaaakk", ".kaabbbbbbaak", ".kabkkkkkkbak", "kabk......kbbk", "kabk......kbck", "kabk......kbck", "kabk......kbck", "kabk......kbck", "kabbk....kbbck", ".kabbkkkkbbck", ".kkabbbbbbckk", "...kkcccckk", ".....kkkk"], &[('k', 0x2E1C12), ('a', 0xC08A58), ('b', 0x8E5E36), ('c', 0x66401F)])
+}
 /// Un lot de matiere, en gris clair : l'icone le teinte de sa couleur. Une loupe de metal, ou un tas de morceaux.
 pub fn lot(loupe: bool) -> Art {
     if loupe {

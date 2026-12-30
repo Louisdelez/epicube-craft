@@ -32,3 +32,8 @@ incremental = true
 [profile.verif.package."*"]
 opt-level = 3
 codegen-units = 16
+
+# Le noyau scientifique calcule a chaque battement : il est optimise comme une bibliotheque.
+[profile.verif.package.science]
+opt-level = 3
+codegen-units = 16

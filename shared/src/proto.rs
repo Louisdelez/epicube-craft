@@ -20,7 +20,8 @@ pub const PLANTED: u32 = 1 << 31;
 /// 66 : lot V1, les milieux de la Terre dans `ServerMsg::Toit`, et des tuiles d'horizon qui disent leur sol.
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
-pub const PROTOCOL_VERSION: u32 = 72;
+/// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
+pub const PROTOCOL_VERSION: u32 = 73;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -689,6 +690,47 @@ pub enum ClientMsg {
     Mesure { pos: [i32; 3] },
     /// Les touches que ce joueur tient enfoncees sur le clavier d'une piece, une par bit ; `fini` : il en retire les mains.
     Touches { pos: [i32; 3], bits: u64, fini: bool },
+    /// Clic sur la piece d'un engin : ou il la touche, dans la grille de l'engin, et la face ; `coup` : le clic gauche.
+    Engin { id: u32, piece: [i32; 3], face: [i32; 3], ou: [f32; 3], coup: bool },
+}
+
+/// Ou en est un engin : son centre de gravite, son orientation (w, x, y, z), ses vitesses (m/s, rad/s, dans le monde), et de chaque
+/// groupe qui tourne, son angle et sa vitesse.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct PoseVue {
+    pub ou: [f64; 3],
+    pub q: [f32; 4],
+    pub v: [f32; 3],
+    pub w: [f32; 3],
+    pub angles: Vec<[f32; 2]>,
+    /// Le vent qu'il fait la ou il est (m/s) : ses toiles s'y creusent.
+    pub vent: [f32; 3],
+    /// De chacune de ses poches d'air chaud : ce qu'elle a de gonfle (0 a 1), et ce que son air pese de moins que celui du dehors (kg/m3).
+    pub poches: Vec<[f32; 2]>,
+}
+
+/// Un engin : ses pieces dans sa grille et ce qui y tourne (`science::engin`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct EnginVu {
+    pub id: u32,
+    /// Ou, la parure, et le groupe (0 : le chassis).
+    pub pieces: Vec<([i32; 3], u64, u16)>,
+    /// Les autres blocs : une batterie, un levier, une lampe.
+    pub blocs: Vec<([i32; 3], crate::blocks::B, u8, u16)>,
+    /// Son centre de gravite dans sa grille.
+    pub centre: [f32; 3],
+    /// De chaque groupe qui tourne : le groupe qui porte son palier, son axe, un point de l'axe.
+    pub groupes: Vec<(u16, u8, [f32; 3])>,
+    pub courroies: Vec<([i32; 3], [i32; 3], bool)>,
+    /// Ce que tient le pilote (`science::commande`).
+    pub commandes: Vec<([i32; 3], u8)>,
+    /// Qui y est assis, ou, et vers ou il regarde.
+    pub gens: Vec<(u32, [f32; 3], [i32; 3])>,
+    /// Ses enveloppes de toile : le milieu de leur bouche, et ce qu'elles tiennent d'air (m3). Leur etat est dans la pose, au meme rang.
+    pub poches: Vec<([f32; 3], f32)>,
+    /// Les cases que sa coque garde au sec.
+    pub seches: Vec<[i32; 3]>,
+    pub pose: PoseVue,
 }
 
 /// Ce que fait une piece posee (voir `science`).
@@ -1071,6 +1113,14 @@ pub enum ServerMsg {
     Ecran { pos: [i32; 3], mots: Vec<u8> },
     /// La voix d'un joueur, rendue par une membrane : de combien de decibels plus fort qu'a un metre de sa bouche.
     VoixRelais { id: u32, pos: [f64; 3], gain: f32, data: Vec<u8> },
+    /// Un engin qui parait, ou qui a change.
+    Engin(Box<EnginVu>),
+    /// Il a bouge.
+    EnginPos { id: u32, pose: PoseVue },
+    /// Il n'est plus la.
+    EnginParti { id: u32 },
+    /// Les courroies tendues entre des poulies du monde : la liste remplace la precedente ; croisees ou non.
+    Courroies { list: Vec<([i32; 3], [i32; 3], bool)> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

@@ -35,6 +35,18 @@ pub struct Semi {
     pub sous_grille: f64,
 }
 
+/// Un solide qui porte son propre oxygene : il brule de surface, sans air, et ses gaz poussent (Sutton).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Propulsif {
+    /// La surface recule de `a` fois la pression (Pa) a la puissance `n` (m/s).
+    pub a: f64,
+    pub n: f64,
+    /// La vitesse caracteristique de ses gaz (m/s), leur gamma, et leur chaleur (K).
+    pub cstar: f64,
+    pub gamma: f64,
+    pub flamme: f64,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Matiere {
     pub mot: &'static str,
@@ -78,6 +90,7 @@ pub struct Matiere {
     /// Ce qu'il faut a un electron pour quitter ce metal (eV).
     pub sortie: f64,
     pub semi: Option<Semi>,
+    pub propulse: Option<Propulsif>,
     pub couleur: [u8; 3],
 }
 
@@ -86,7 +99,7 @@ const JAMAIS: f64 = f64::INFINITY;
 const BASE: Matiere = Matiere {
     mot: "", nom: "", nature: Nature::Isolant, densite: 0.0, resistivite: 1e14, alpha: 0.0, beta: 0.0, conduction: 0.0, chaleur: 1000.0, fusion: JAMAIS,
     traction: 0.0, emissivite: 0.9, mu: 1.0, saturation: 0.0, remanence: 0.0, curie: JAMAIS, potentiel: None, electrons: 0.0, molaire: 0.0,
-    combustion: 0.0, ignition: JAMAIS, oxydation: JAMAIS, transparente: false, epsilon: 4.0, claquage: 1e7, sortie: 4.5, semi: None, couleur: [128; 3],
+    combustion: 0.0, ignition: JAMAIS, oxydation: JAMAIS, transparente: false, epsilon: 4.0, claquage: 1e7, sortie: 4.5, semi: None, propulse: None, couleur: [128; 3],
 };
 
 /// densite, resistivite, alpha, conduction, chaleur, fusion, traction (MPa), couleur
@@ -221,6 +234,8 @@ pub static MATIERES: &[Matiere] = &[
     Matiere { nature: Nature::Isolant, ..fer(metal("ferrite_douce", "Ferrite douce", 4800.0, 1e4, 0.0, 4.0, 700.0, 1700.0, 30.0, [58, 56, 62]), 800.0, 0.35) },
     // Des grains d'anthracite, serres sans l'etre trop : ils se touchent mieux quand on les presse. Le micro de 1880.
     brule(metal("charbon_grains", "Charbon en grains", 900.0, 5.0, 0.0, 0.3, 709.0, 3900.0, 0.01, [38, 37, 40]), 32.8, 973.0),
+    // Un propergol solide, tel que les manuels le decrivent : il recule de sept millimetres par seconde sous soixante-dix bars.
+    Matiere { ignition: 570.0, propulse: Some(Propulsif { a: 2.8e-5, n: 0.35, cstar: 1530.0, gamma: 1.2, flamme: 3000.0 }), ..isolant("propergol", "Propergol solide", 1750.0, 0.35, 1250.0, JAMAIS, 1.0, [112, 104, 100]) },
 ];
 
 pub fn matiere(k: u8) -> &'static Matiere {
@@ -236,6 +251,11 @@ impl Matiere {
     pub fn rho(&self, t: f64) -> f64 {
         let d = t - crate::unites::T20;
         self.resistivite * (1.0 + self.alpha * d + self.beta * d.max(0.0) * d).max(0.05)
+    }
+
+    /// Elle se plie comme elle veut : une etoffe, une peau, une gomme.
+    pub fn souple(&self) -> bool {
+        matches!(self.mot, "caoutchouc" | "coton" | "cuir" | "papier")
     }
 
     /// Le courant y passe-t-il, a l'echelle d'une machine ?

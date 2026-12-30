@@ -8,7 +8,7 @@ use crate::signal::{self as sg, add, facing4, facing6, Get, DIRS4, DIRS6, P3};
 pub use ::science::analyse::Analyse;
 pub use ::science::machine::{Bloc, Evenement, Machine, Milieu, Posee, Reprise, Role};
 pub use ::science::plan::Plan;
-pub use ::science::{analyse, chimie, eau, electronique, exemples, flotte, fluides, geometrie, informatique, machine, matieres, plan, substances, unites};
+pub use ::science::{analyse, chimie, eau, electronique, engin, exemples, flotte, fluides, geometrie, informatique, machine, matieres, plan, substances, unites};
 
 /// Une piece libre : un bloc d'un metre dont chaque case de 6,25 cm a sa matiere. Sa parure est la cle de son plan et son
 /// orientation (cinq bits) ; sa meta, la lumiere qu'elle donne (quatre bits), et `FINE` si l'on passe au travers.
@@ -37,6 +37,31 @@ pub fn meta(p: &Plan) -> u8 {
     if p.cases.iter().filter(|c| **c != 0).count() * 4 < plan::CASES { FINE } else { 0 }
 }
 
+/// Les pieces d'un engin (`engin`) n'ont pas de case dans le monde : on les nomme par des cases que nul bloc n'aura jamais, tout en
+/// haut. Les numeros des engins ne rencontrent pas ceux des creatures.
+pub const ENGIN: u32 = 1 << 30;
+const HORS_DU_MONDE: i32 = 1 << 29;
+pub fn case_d_engin(id: u32, p: P3) -> P3 {
+    [p[0] + ((id - ENGIN) as i32) * 256, p[1] + HORS_DU_MONDE, p[2]]
+}
+/// L'inverse : l'engin, et la piece dans sa grille.
+pub fn engin_de(p: P3) -> Option<(u32, P3)> {
+    (p[1] >= HORS_DU_MONDE).then(|| (ENGIN + p[0].div_euclid(256) as u32, [p[0].rem_euclid(256), p[1] - HORS_DU_MONDE, p[2]]))
+}
+/// Les cases d'une grille d'engin vont de zero a cela.
+pub const GRILLE: i32 = 256;
+
+/// Ce qu'un pilote fait d'un rotor : des pedales, un levier (avancer, reculer), une barre (gauche, droite), une manette (sauter,
+/// courir) qui reste ou on la laisse.
+pub mod commande {
+    pub const PEDALES: u8 = 1;
+    pub const LEVIER: u8 = 2;
+    pub const BARRE: u8 = 3;
+    pub const MANETTE: u8 = 4;
+    /// Dans l'autre sens.
+    pub const INVERSE: u8 = 8;
+}
+
 /// Une batterie : douze volts, soixante amperes-heures. Sa parure compte les kilojoules deja donnes.
 pub const BATTERIE_VOLTS: f64 = 12.0;
 pub const BATTERIE_KJ: u64 = 2592;
@@ -45,6 +70,18 @@ pub const BATTERIE_OHMS: f64 = 0.008;
 /// Un panneau solaire d'un metre carre : vingt volts a vide, cent cinquante watts en plein soleil.
 pub const PANNEAU_VOLTS: f64 = 20.0;
 pub const PANNEAU_WATTS: f64 = 150.0;
+
+/// La part `e` du plein soleil sur un panneau : la puissance qu'il peut donner la suit, U2 / 4R. Rend vrai s'il en est change.
+pub fn ensoleiller(b: &mut Bloc, e: f64) -> bool {
+    let Role::Source { tension, resistance, .. } = &mut b.role else { return false };
+    let r = PANNEAU_VOLTS * PANNEAU_VOLTS / (4.0 * PANNEAU_WATTS * e.max(1e-7));
+    let u = if e > 0.01 { PANNEAU_VOLTS } else { 0.0 };
+    let change = (r / *resistance - 1.0).abs() > 0.02 || u != *tension;
+    if change {
+        (*tension, *resistance) = (u, r);
+    }
+    change
+}
 
 /// Un bloc de metal conduit par toutes ses faces.
 pub fn masse(b: B) -> bool {
@@ -170,6 +207,8 @@ fn tenant_lieu(mot: &str) -> Option<(Id, f64)> {
         "germanium_n" | "germanium_p" => pese(crate::planete::elements::objet(32)),
         // Un kilo de barytine, cuit avec de l'oxyde de titane, donne a tres peu pres un kilo de titanate.
         "titanate" => pese(ap::BARYTINE),
+        // La poudre des fusees de fete, pressee en pain.
+        "propergol" => pese(items::SPORE),
         _ => None,
     }
 }
@@ -211,7 +250,13 @@ pub fn volumes(p: &Plan) -> Vec<(u8, f64)> {
 /// Ce que coutent `n` pieces de ce plan : chaque matiere, et ses kilos.
 pub fn cout(p: &Plan, n: u32) -> Vec<(u8, f64)> {
     // Une lame d'air ne coute rien.
-    volumes(p).into_iter().filter(|x| matieres::matiere(x.0).mot != "lame_d_air").map(|(m, x)| (m, x * n as f64 * matieres::matiere(m).densite)).filter(|x| x.1 > crate::lots::GRAIN).collect()
+    let l: Vec<(u8, f64)> = volumes(p).into_iter().filter(|x| matieres::matiere(x.0).mot != "lame_d_air").map(|(m, x)| (m, x * n as f64 * matieres::matiere(m).densite)).collect();
+    let gros: Vec<(u8, f64)> = l.iter().copied().filter(|x| x.1 > crate::lots::GRAIN).collect();
+    if !gros.is_empty() {
+        return gros;
+    }
+    // Un bout de toile si leger qu'il ne se pese pas : on en coupe au moins un grain.
+    l.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| (x.0, 1.01 * crate::lots::GRAIN)).into_iter().collect()
 }
 
 /// Cet objet convient-il ? Une famille (les planches) prend les siens.

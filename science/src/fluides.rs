@@ -14,7 +14,7 @@
 use crate::chimie::{Charge, BRAISES};
 use crate::eau::{self, Etat, ATM, RAIDEUR, R_AIR, R_VAPEUR, VISCOSITE_GAZ};
 use crate::geometrie::*;
-use crate::machine::{cases_du_monde, vers_piece, Dehors, Evenement, Milieu, Posee, Rotor, Table, Vue, ANGLES};
+use crate::machine::{cases_du_monde, vers_piece, Dehors, Evenement, Jet, Milieu, Posee, Rotor, Table, Vue, ANGLES};
 use crate::analyse::du_plat;
 use crate::plan::*;
 use crate::substances::{self, Gaz, Melange, NG};
@@ -217,6 +217,9 @@ struct Lien {
     /// Le volume ouvert ou tombe l'eau qui en sort, et le bloc d'ou elle sort.
     recoit: Option<usize>,
     sort: P3,
+    /// Son milieu, et le sens de `a` vers `b` (rien : une fuite).
+    milieu: V3,
+    vers: V3,
 }
 
 /// Ce que l'eau et la vapeur ont fait dehors depuis qu'on l'a releve : le bloc, les kilos.
@@ -314,6 +317,8 @@ pub struct Fluides {
     pub courants: BTreeMap<usize, (V3, f64)>,
     pub poussees: BTreeMap<usize, V3>,
     pub sorties: BTreeMap<P3, Sortie>,
+    /// La chaleur des gaz qui en sont sortis, au-dessus de celle d'un air a quinze degres (J) : un ballon s'en gonfle.
+    pub chaleurs: BTreeMap<P3, f64>,
     /// Les pieces a suivre bien qu'elles soient a sec : on va y verser.
     pub(crate) voulus: BTreeSet<P3>,
     /// Les blocs ou l'on vient d'approcher une flamme ; et quelque chose est-il tombe dans un creux qui dormait ?
@@ -1077,7 +1082,7 @@ impl Fluides {
                     DEHORS => Bout::Dehors(self.sites[t].exterieur),
                     n => Bout::Volume(self.sites[t].base + n as usize - 1),
                 };
-                let mut trous: Vec<(Bout, Bout, usize, [u16; N])> = Vec::new();
+                let mut trous: Vec<(Bout, Bout, usize, [u16; N], V3)> = Vec::new();
                 for k in 0..256 {
                     let c = du_plat(f, k);
                     let n = site.vol[rang(c)];
@@ -1101,17 +1106,23 @@ impl Fluides {
                     if self.volumes[va].ouverte && du_dessus && matches!(b, Bout::Dehors(e) if self.exterieurs[e].1.densite < 100.0) {
                         continue;
                     }
+                    let mut ici = c.map(|x| x as f64 + 0.5);
+                    ici[f / 2] += if f % 2 == 0 { 0.5 } else { -0.5 };
+                    let ici: V3 = std::array::from_fn(|k| site.ou[k] as f64 * N as f64 + ici[k]);
                     match trous.iter_mut().find(|t| t.0 == a && t.1 == b) {
-                        Some(t) => t.3[c[1]] += 1,
+                        Some(t) => {
+                            t.3[c[1]] += 1;
+                            t.4 = plus(t.4, ici);
+                        }
                         None => {
                             let mut h = [0; N];
                             h[c[1]] = 1;
-                            trous.push((a, b, k, h));
+                            trous.push((a, b, k, h, ici));
                         }
                     }
                 }
                 let y0 = site.ou[1] as f64;
-                for (a, b, k, h) in trous {
+                for (a, b, k, h, somme) in trous {
                     let couche = f / 2 == 1;
                     let y = y0 + if f == 2 { 1.0 } else { 0.0 };
                     let aire = h.iter().map(|x| *x as f64).sum::<f64>() * H * H;
@@ -1119,7 +1130,7 @@ impl Fluides {
                     let de_a = matches!(a, Bout::Volume(v) if self.volumes[v].site == s);
                     // Le plus haut des deux est de l'autre cote de la face du dessus.
                     let dessus = if !couche { 0 } else if (f == 2) == de_a { -1 } else { 1 };
-                    let mut l = Lien { a, b, couches, dessus, aire, longueur: 0.0, zeta: 0.0, lisse: 0.0, face: Some(if de_a { f } else { f ^ 1 }), gros: true, cle: (case_du_monde(site.ou, rang(du_plat(f, k))), f as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: None, sort: site.ou };
+                    let mut l = Lien { a, b, couches, dessus, aire, longueur: 0.0, zeta: 0.0, lisse: 0.0, face: Some(if de_a { f } else { f ^ 1 }), gros: true, cle: (case_du_monde(site.ou, rang(du_plat(f, k))), f as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: None, sort: site.ou, milieu: fois(somme, H / h.iter().map(|x| *x as f64).sum::<f64>()), vers: FACES[if de_a { f } else { f ^ 1 }].map(|x| x as f64) };
                     if let Bout::Dehors(e) = b {
                         l.sort = self.exterieurs[e].0;
                         let sous = du_plat(f, k);
@@ -1302,6 +1313,7 @@ impl Fluides {
                 liens.push(Lien {
                     a, b, couches: vec![(ya, yb, aire)], dessus: if debout { -bas } else { 0 }, aire, longueur: long + 0.5 * fin, zeta: 1.5 + darcy(fin) * long / fin, lisse: 32.0 * long / (fin * fin * aire),
                     face: None, gros: false, cle: (c, 6 + *axe as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: if matches!(b, Bout::Dehors(_)) { self.tombe(haut_de_b) } else { None }, sort: bloc(dehors).0,
+                    milieu: plus(c.map(|x| (x as f64 + 0.5) * H), fois(crate::geometrie::axe(*axe), 0.5 * (n - 1) as f64 * H)), vers: fois(crate::geometrie::axe(*axe), bas as f64),
                 });
             }
         }
@@ -1339,7 +1351,7 @@ impl Fluides {
         let ici = self.sites[self.place[&c.pieces[0]]].ou;
         let fuite = |a: Bout, b: Bout, y: f64, aire: f64, longueur: f64, lisse: f64, n: u8| {
             let (a, b) = if matches!(a, Bout::Dehors(_)) { (b, a) } else { (a, b) };
-            Lien { a, b, couches: vec![(y, y, aire)], dessus: 0, aire, longueur, zeta: 2.0, lisse, face: None, gros: false, cle: (case_du_monde(c.pieces[0], c.cle.1), n), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: None, sort: ici }
+            Lien { a, b, couches: vec![(y, y, aire)], dessus: 0, aire, longueur, zeta: 2.0, lisse, face: None, gros: false, cle: (case_du_monde(c.pieces[0], c.cle.1), n), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: None, sort: ici, milieu: [0.0; 3], vers: [0.0; 3] }
         };
         // Le jeu : du creux de devant a celui de derriere, tout autour de ce que les parois serrent.
         let mut serre = 0usize;
@@ -2381,6 +2393,49 @@ impl Fluides {
                 e.0[f / 2] += 0.5 * q / (rho * v.section(f / 2));
             }
         }
+    }
+
+    /// Ce que la pression chasse dehors pousse la machine de l'autre cote : chaque ouverture, et sa force.
+    pub(crate) fn jaillir(&self, jets: &mut Vec<Jet>) {
+        for l in &self.liens {
+            let (Bout::Volume(v), Bout::Dehors(e)) = (l.a, l.b) else { continue };
+            if l.eau + l.gaz <= 1e-9 || l.vers == [0.0; 3] {
+                continue;
+            }
+            let (v, dehors) = (&self.volumes[v], &self.exterieurs[e].1);
+            let (p, pa) = (v.etat.p, dehors.pression);
+            let (mut force, mut vite) = (0.0, 0.0f64);
+            if l.eau > 0.0 && p > pa {
+                // Torricelli : le jet va plus vite que ce qui remplit tout le trou.
+                let u = (2.0 * (p - pa) / 1000.0).sqrt();
+                force += l.eau * u;
+                vite = u;
+            }
+            if l.gaz > 0.0 && p > pa {
+                const GAMMA: f64 = 1.35;
+                let rt = p * v.etat.gaz.max(1e-9) / (v.air() + v.etat.vapeur).max(1e-9);
+                // Un trou sans evasement : le gaz en sort au plus a la vitesse du son, et pousse encore de sa pression.
+                let seuil = (2.0 / (GAMMA + 1.0)).powf(GAMMA / (GAMMA - 1.0));
+                let sortie = (pa / p).max(seuil);
+                let u = (2.0 * GAMMA / (GAMMA - 1.0) * rt * (1.0 - sortie.powf((GAMMA - 1.0) / GAMMA))).sqrt();
+                force += l.gaz * u + (p * sortie - pa).max(0.0) * l.aire;
+                vite = vite.max(u);
+            }
+            if force > 0.0 {
+                jets.push(Jet { ou: l.milieu, bloc: self.sites[v.site].ou, vers: l.vers, force, debit: l.eau + l.gaz, vitesse: vite, chaud: v.etat.t, large: (4.0 * l.aire / std::f64::consts::PI).sqrt() });
+            }
+        }
+    }
+    /// Ce que pesent les creux, dans un air de cette densite (kg/m3) : ou, et combien de kilos. L'air d'une bouteille ne compte que
+    /// pour ce qu'il a de plus que celui dont elle tient la place.
+    pub fn masses(&self, dehors: f64) -> Vec<(P3, V3, f64)> {
+        self.volumes.iter().filter_map(|v| {
+            let charge = v.charge.as_ref().map_or(0.0, |c| c.masse());
+            let kg = v.eau + charge + if v.ouverte { 0.0 } else { v.air() - v.place() * dehors };
+            let bas = v.ou[1] as f64;
+            let y = if v.eau > v.air() { bas + 0.5 * (v.niveau - bas).clamp(0.0, 1.0) } else { bas + 0.5 };
+            (kg.abs() > 1e-3).then_some((v.ou, [v.ou[0] as f64 + 0.5, y, v.ou[2] as f64 + 0.5], kg))
+        }).collect()
     }
 
     /// Ce que la pression dechire.

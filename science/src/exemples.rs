@@ -6,9 +6,11 @@ use crate::plan::*;
 mod electronique;
 mod fours;
 mod informatique;
+mod vehicules;
 pub use electronique::*;
 pub use fours::*;
 pub use informatique::*;
+pub use vehicules::*;
 
 fn m(mot: &str) -> u8 {
     mat(mot).unwrap_or_else(|| panic!("matiere inconnue : {mot}"))
@@ -404,6 +406,7 @@ pub fn tous() -> Vec<Plan> {
     l.extend(electronique());
     l.push(puce_a_clignoter());
     l.extend(ordinateur());
+    l.extend(vehicules().into_iter().filter(|p| !l.contains(p)).collect::<Vec<_>>());
     l
 }
 
@@ -414,7 +417,9 @@ mod tests {
         for p in super::tous() {
             let a = crate::analyse::Analyse::de(&p).unwrap_or_else(|e| panic!("{} : {e}", p.nom));
             assert!(a.avis.is_empty(), "{} : {:?}", p.nom, a.avis);
-            assert!(a.masse > 0.1 && a.masse < 9000.0, "{} : {} kg", p.nom, a.masse);
+            // (Un bout de toile ne pese presque rien.)
+            let leger = if p.corps.iter().all(|c| c.toile()) { 0.002 } else { 0.1 };
+            assert!(a.masse > leger && a.masse < 9000.0, "{} : {} kg", p.nom, a.masse);
         }
     }
 }

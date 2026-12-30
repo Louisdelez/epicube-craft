@@ -893,6 +893,12 @@ fn objet(id: u32) -> Art {
     if id == ap::OSCILLOSCOPE {
         return crate::pixel_science::oscilloscope();
     }
+    if id == ap::CLE_MECANICIEN {
+        return crate::pixel_science::cle();
+    }
+    if id == ap::COURROIE {
+        return crate::pixel_science::courroie();
+    }
     if id == ap::LOT {
         return crate::pixel_science::lot(false);
     }

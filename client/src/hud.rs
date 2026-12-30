@@ -2585,6 +2585,10 @@ impl App {
             let (lw, y) = (crate::ui::Ui::text_width(&l, s), (h - 48.0 * s).floor());
             ui.rect((w - lw) / 2.0 - 4.0 * s, y - 3.0 * s, lw + 8.0 * s, 14.0 * s, [0.05, 0.05, 0.07, 0.75]);
             ui.text(((w - lw) / 2.0).floor(), y, s, &l, [1.0, 0.78, 0.4, 1.0]);
+        } else if let Some(l) = self.compteur().filter(|_| self.mesure.is_none() && self.oscillo.is_none()) {
+            let (lw, y) = (crate::ui::Ui::text_width(&l, s), (h - 62.0 * s).floor());
+            ui.rect((w - lw) / 2.0 - 4.0 * s, y - 3.0 * s, lw + 8.0 * s, 14.0 * s, [0.05, 0.05, 0.07, 0.6]);
+            ui.text(((w - lw) / 2.0).floor(), y, s, &l, [0.92, 0.95, 1.0, 1.0]);
         } else if let Some(m) = &self.mesure {
             crate::atelier::multimetre(ui, s, m);
         } else if let Some(m) = &self.oscillo {

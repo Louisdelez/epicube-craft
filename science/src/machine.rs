@@ -18,13 +18,16 @@ use crate::matieres::{lumens_par_watt, Nature};
 use crate::plan::*;
 use crate::systeme::{resoudre, Creux};
 use crate::unites::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
 mod ailleurs;
 pub mod logique;
+pub mod propergol;
 pub mod radio;
+
+pub use propergol::Jet;
 
 /// En combien d'angles se tabulent les flux et les frottements d'un tour.
 pub(crate) const ANGLES: usize = 72;
@@ -33,8 +36,8 @@ const BALAI: f64 = 2e3;
 /// Jusqu'ou deux pieces se sentent par le champ magnetique (blocs).
 const PORTEE: f64 = 3.0;
 /// Le frottement d'un palier graisse, et le rayon ou il s'exerce (m).
-const PALIER: f64 = 0.02;
-const TOURILLON: f64 = 0.03;
+pub(crate) const PALIER: f64 = 0.02;
+pub(crate) const TOURILLON: f64 = 0.03;
 /// Ce qu'un bois bien parti brule (kg/m2/s), et la part de sa chaleur qu'il garde.
 const FLAMME: f64 = 0.013;
 const GARDE: f64 = 0.35;
@@ -117,12 +120,14 @@ pub struct Posee {
     pub reprise: Reprise,
     /// La lumiere de ses ecrans (lm).
     pub lueur: f64,
+    /// De combien son propergol a deja brule, depuis sa surface (m) ; zero : il n'est pas allume.
+    pub recul: f64,
 }
 
 impl Posee {
     pub fn neuve(analyse: Arc<Analyse>, tour: u8, temperature: f64) -> Posee {
         let n = analyse.morceaux.len();
-        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n], depots: BTreeMap::new(), pleine: false, reprise: Reprise::default(), lueur: 0.0 }
+        Posee { analyse, tour, temperature: vec![temperature; n], reste: vec![1.0; n], casse: vec![false; n], puissance: vec![0.0; n], courant: vec![0.0; n], depots: BTreeMap::new(), pleine: false, reprise: Reprise::default(), lueur: 0.0, recul: 0.0 }
     }
     /// Les lumens qu'elle jette dehors.
     pub fn lumens(&self) -> f64 {
@@ -231,6 +236,17 @@ pub struct Rotor {
     densite: f64,
     /// Son centre de gravite, depuis l'axe, quand il est a l'angle zero (m).
     balourd: V3,
+    /// D'un engin (`engin`) : le rotor qui porte son palier (une direction porte sa roue ; rien : le chassis), et jusqu'ou il
+    /// tourne dans un sens et dans l'autre avant de buter.
+    pub porteur: Option<usize>,
+    pub butees: Option<(f64, f64)>,
+}
+
+/// Ce qui fait tourner les rotors d'une machine que rien ne fixe (`engin`) : elle bouge toute entiere avec eux.
+pub trait Porteur {
+    /// `dt` secondes : les aimants et ce qui coule dans les tuyaux poussent chaque rotor (`magnetique`, `souffle`), les cames ont
+    /// deja change sa vitesse.
+    fn elan(&mut self, rotors: &mut [Rotor], roulements: &[(usize, usize, f64, f64, f64)], jets: &[Jet], dt: f64);
 }
 
 struct Bob {
@@ -401,6 +417,21 @@ pub struct Machine {
     pub effort: usize,
     /// Un circuit qui n'arrive pas a suivre se met en route sur un autre fil de calcul.
     pub a_part: bool,
+    /// Rien ne la fixe au monde : c'est un engin, et cette piece est de son chassis.
+    pub libre: Option<P3>,
+    /// Combien de fois elle s'est reliee.
+    pub reliee: u32,
+    /// Ses moteurs a propergol, et les jets du dernier pas : les leurs, et ce que la pression chasse des creux.
+    pub moteurs: Vec<propergol::Moteur>,
+    pub jets: Vec<Jet>,
+    /// Les courroies : d'une poulie a l'autre, croisee ou non.
+    pub courroies: Vec<(P3, P3, bool)>,
+    /// Les joints rompus : la piece, et l'axe le long duquel elle ne tient plus a la suivante.
+    pub coupes: BTreeSet<(P3, usize)>,
+    /// D'un engin : quelle piece tient a laquelle.
+    pub attaches: Vec<(P3, P3)>,
+    /// Une piece y a perdu un morceau pendant ce pas : tout est a relire au prochain.
+    change: bool,
     topo: Option<Topologie>,
     /// Celle d'avant un changement : ses courants et ses tensions passent a la suivante.
     vieux: Option<Topologie>,
@@ -519,6 +550,7 @@ impl Machine {
         let (mut soudees, mut pivots, mut ancres) = (Union((0..np).collect()), Vec::new(), vec![false; np]);
         let mut murs = Vec::new();
         let mut couvert = vec![[0.0f64; 6]; np];
+        self.attaches.clear();
         for a in 0..np {
             for f in 0..6 {
                 let fa = face_de(tourne_i(&vue.inverses[a], FACES[f]));
@@ -534,6 +566,9 @@ impl Machine {
                     }
                     continue;
                 };
+                if !self.coupes.is_empty() && self.coupes.contains(&(if f % 2 == 0 { ordre[a] } else { q }, f / 2)) {
+                    continue;
+                }
                 let pb = vue.pieces[b];
                 let fb = face_de(tourne_i(&vue.inverses[b], FACES[f ^ 1]));
                 let mut paires: BTreeMap<(usize, usize), (f64, f64)> = BTreeMap::new();
@@ -549,6 +584,11 @@ impl Machine {
                         }
                         contact += 1;
                         let (x, y) = (&pa.analyse.morceaux[ma as usize], &pb.analyse.morceaux[mb as usize]);
+                        if self.libre.is_some() && (pa.casse[ma as usize] || pb.casse[mb as usize]) {
+                            // Un boulon fondu ne tient plus.
+                            contact -= 1;
+                            continue;
+                        }
                         let e = paires.entry((ma as usize, mb as usize)).or_default();
                         e.0 += x.montre(fa / 2).min(y.montre(fb / 2));
                         e.1 += x.chaleur_vers(fa / 2, y, fb / 2);
@@ -559,6 +599,9 @@ impl Machine {
                     continue;
                 }
                 let lb = pb.analyse.plan.liaisons[fb];
+                if self.libre.is_some() && la != Liaison::Libre && lb != Liaison::Libre {
+                    self.attaches.push((ordre[a], q));
+                }
                 if la == Liaison::Pivot || lb == Liaison::Pivot {
                     pivots.push((a, b, f / 2));
                 } else if la == Liaison::Soudee && lb == Liaison::Soudee {
@@ -577,11 +620,48 @@ impl Machine {
             masse[groupe[k]] += vue.pieces[k].analyse.masse;
         }
         let mut paliers: BTreeMap<usize, Vec<(usize, V3)>> = BTreeMap::new();
+        let mut membre: Vec<Option<usize>> = Vec::new();
+        let mut porteurs: Vec<(usize, Option<usize>)> = Vec::new();
         let ligne = |k: usize, axe: usize| {
             let mut c = ordre[k].map(|x| x as f64 + 0.5);
             c[axe] = 0.0;
             (axe, c)
         };
+        if let Some(p) = self.libre {
+            // Un engin : de son chassis, on suit les paliers de proche en proche. Un groupe que tiennent des paliers d'axes
+            // differents ne tourne pas : il est du meme bloc que ce qui le porte.
+            let racine = vue.rang.get(&p).map_or_else(|| (0..np).max_by(|a, b| masse[*a].total_cmp(&masse[*b]).then(b.cmp(a))).unwrap_or(0), |k| groupe[*k]);
+            membre = vec![None; np];
+            let (mut vus, mut file, mut i) = (BTreeMap::from([(racine, usize::MAX)]), vec![racine], 0);
+            while i < file.len() {
+                let g = file[i];
+                i += 1;
+                let mut voisins: BTreeMap<usize, Vec<(usize, V3)>> = BTreeMap::new();
+                for (a, b, axe) in &pivots {
+                    let (ga, gb) = (groupe[*a], groupe[*b]);
+                    if ga != gb && (ga == g || gb == g) {
+                        voisins.entry(if ga == g { gb } else { ga }).or_default().push(ligne(if ga == g { *b } else { *a }, *axe));
+                    }
+                }
+                for (h, l) in voisins {
+                    if vus.contains_key(&h) {
+                        continue;
+                    }
+                    let moi = vus[&g];
+                    let droit = l.iter().all(|x| x.0 == l[0].0 && norme(moins(x.1, l[0].1)) < 1e-6);
+                    vus.insert(h, if droit { porteurs.push((h, (moi != usize::MAX).then_some(moi))); porteurs.len() - 1 } else { moi });
+                    if droit {
+                        paliers.insert(h, vec![l[0]]);
+                    }
+                    file.push(h);
+                }
+            }
+            for k in 0..np {
+                membre[k] = vus.get(&groupe[k]).copied().filter(|m| *m != usize::MAX);
+            }
+            pivots.clear();
+            murs.clear();
+        }
         for (a, b, axe) in pivots {
             let (ga, gb) = (groupe[a], groupe[b]);
             if ga == gb || (ancre[ga] && ancre[gb]) {
@@ -598,12 +678,17 @@ impl Machine {
         let anciens = std::mem::take(&mut self.rotors);
         let mut rotor_de = vec![None; np];
         let mut rotors: Vec<Rotor> = Vec::new();
-        for (g, l) in paliers {
+        let mut paliers: Vec<(usize, Vec<(usize, V3)>, Option<usize>)> = paliers.into_iter().map(|(g, l)| (g, l, None)).collect();
+        if self.libre.is_some() {
+            // Un porteur vient avant ce qu'il porte.
+            paliers = porteurs.iter().map(|(g, p)| (*g, paliers.iter().find(|x| x.0 == *g).unwrap().1.clone(), *p)).collect();
+        }
+        for (g, l, porteur) in paliers {
             let (axe, centre) = l[0];
             if l.iter().any(|x| x.0 != axe || norme(moins(x.1, centre)) > 1e-6) {
                 continue;
             }
-            let membres: Vec<usize> = (0..np).filter(|k| groupe[*k] == g).collect();
+            let membres: Vec<usize> = if self.libre.is_some() { (0..np).filter(|k| membre[*k] == Some(rotors.len())).collect() } else { (0..np).filter(|k| groupe[*k] == g).collect() };
             let (mut inertie, mut m, mut rayon, mut traction, mut volume, mut balourd) = (0.0, 0.0, 0.0f64, f64::INFINITY, 0.0, [0.0; 3]);
             for &k in &membres {
                 let an = &vue.pieces[k].analyse;
@@ -620,13 +705,22 @@ impl Machine {
             }
             // Un rotor garde son elan quand on change une autre piece.
             let vieux = anciens.iter().find(|r| r.axe == axe && r.centre == centre && r.pieces.iter().any(|p| membres.iter().any(|k| ordre[*k] == *p)));
-            let (angle, vitesse) = vieux.map_or((0.0, 0.0), |r| (r.angle, r.vitesse * (r.inertie / inertie.max(1e-9)).min(1.0)));
+            let (angle, vitesse) = vieux.map_or((0.0, 0.0), |r| (r.angle, r.vitesse * if self.libre.is_some() { 1.0 } else { (r.inertie / inertie.max(1e-9)).min(1.0) }));
+            let butees = vieux.filter(|r| r.pieces.len() == membres.len()).and_then(|r| r.butees);
             for &k in &membres {
                 rotor_de[k] = Some(rotors.len());
             }
-            rotors.push(Rotor { pieces: membres.iter().map(|k| ordre[*k]).collect(), axe, centre, inertie: inertie.max(1e-6), masse: m, rayon, angle, vitesse, bloque: None, magnetique: 0.0, souffle: 0.0, traction, densite: m / volume.max(1e-9), balourd: fois(balourd, 1.0 / m.max(1e-9)) });
+            rotors.push(Rotor { pieces: membres.iter().map(|k| ordre[*k]).collect(), axe, centre, inertie: inertie.max(1e-6), masse: m, rayon, angle, vitesse, bloque: None, magnetique: 0.0, souffle: 0.0, traction, densite: m / volume.max(1e-9), balourd: fois(balourd, 1.0 / m.max(1e-9)), porteur, butees });
         }
+        let portes: Vec<Option<usize>> = rotors.iter().map(|r| r.porteur).collect();
         for (n, r) in rotors.iter_mut().enumerate() {
+            if self.libre.is_some() {
+                let connu = anciens.iter().any(|a| a.axe == r.axe && a.centre == r.centre && a.pieces == r.pieces);
+                if !connu {
+                    r.butees = course(&vue, r, n, &rotor_de, &portes);
+                }
+                continue;
+            }
             r.bloque = obstacle(&vue, r, n, &rotor_de, dehors);
             if r.bloque.is_some() {
                 r.vitesse = 0.0;
@@ -699,7 +793,7 @@ impl Machine {
             }
         }
         for (n, r) in rotors.iter().enumerate() {
-            let table = frottements(&vue, r, n, &rotor_de, &debut);
+            let table = frottements(&vue, r, n, &rotor_de, &debut, self.libre.is_some());
             if table.iter().any(|t| !t.is_empty()) {
                 elements.push(Element::Frotte { rotor: n, table });
             }
@@ -891,6 +985,12 @@ impl Machine {
         let mut couplages = Vec::new();
         let loin = |a: usize, b: usize| norme(moins(ordre[a].map(|x| x as f64), ordre[b].map(|x| x as f64))) > PORTEE;
         let bob = |b: &Bob| &vue.pieces[b.piece].analyse.bobines[b.k];
+        // De deux groupes, le rotor que l'autre porte.
+        let porte = |a: Option<usize>, b: Option<usize>| match (a, b) {
+            (Some(r), b) if a != b && rotors[r].porteur == b => Some(r),
+            (a, Some(r)) if a != b && rotors[r].porteur == a => Some(r),
+            _ => None,
+        };
         for i in 0..bobines.len() {
             let (x, bx) = (&bobines[i], bob(&bobines[i]));
             mutuelles.insert((i, i), bx.inductance * bx.noyau);
@@ -906,8 +1006,8 @@ impl Machine {
                     if m.abs() > 1e-3 * max {
                         mutuelles.insert((i, j), m);
                     }
-                } else if let (Some(r), None) | (None, Some(r)) = (x.rotor, y.rotor) {
-                    let (mobile, fixe) = if x.rotor.is_some() { (&x.bouts, &y.bouts) } else { (&y.bouts, &x.bouts) };
+                } else if let Some(r) = porte(x.rotor, y.rotor) {
+                    let (mobile, fixe) = if x.rotor == Some(r) { (&x.bouts, &y.bouts) } else { (&y.bouts, &x.bouts) };
                     let t = Table::de((0..ANGLES).map(|a| (mutuelle(&tournes(mobile, &rotors[r], a), fixe, false) * k).clamp(-max, max)).collect());
                     couplages.push(Couplage::Bobines { a: i, b: j, rotor: r, t });
                 }
@@ -925,14 +1025,11 @@ impl Machine {
         }
         for (i, b) in bobines.iter().enumerate() {
             for ((k, m), l) in &aimants {
-                let (Some(r), true) = (match (b.rotor, rotor_de[*k]) {
-                    (Some(r), None) | (None, Some(r)) => Some(r),
-                    _ => None,
-                }, !loin(b.piece, *k)) else { continue };
+                let (Some(r), true) = (porte(b.rotor, rotor_de[*k]), !loin(b.piece, *k)) else { continue };
                 let noyau = bob(b).noyau;
                 // Le flux d'un aimant dans la bobine : son moment dans le champ que ferait un ampere.
                 let valeur = (0..ANGLES).map(|a| {
-                    let sens = if b.rotor.is_some() { -1.0 } else { 1.0 };
+                    let sens = if b.rotor == Some(r) { -1.0 } else { 1.0 };
                     let angle = sens * a as f64 / ANGLES as f64 * TAU;
                     let u = axe(rotors[r].axe);
                     l.iter().map(|d| scalaire(pivote(d.moment, u, angle), champ(&b.bouts, plus(rotors[r].centre, pivote(moins(d.ou, rotors[r].centre), u, angle))))).sum::<f64>() * noyau
@@ -944,11 +1041,8 @@ impl Machine {
             for j in 0..i {
                 let ((ka, ma), la) = &aimants[i];
                 let ((kb, mb), lb) = &aimants[j];
-                let (r, mobile, fixe) = match (rotor_de[*ka], rotor_de[*kb]) {
-                    (Some(r), None) => (r, la, lb),
-                    (None, Some(r)) => (r, lb, la),
-                    _ => continue,
-                };
+                let Some(r) = porte(rotor_de[*ka], rotor_de[*kb]) else { continue };
+                let (mobile, fixe) = if rotor_de[*ka] == Some(r) { (la, lb) } else { (lb, la) };
                 if loin(*ka, *kb) {
                     continue;
                 }
@@ -1155,6 +1249,15 @@ impl Machine {
 
         // Des roues qui se touchent roulent l'une sur l'autre.
         let mut roulements = Vec::new();
+        for (a, b, croisee) in &self.courroies {
+            // Une courroie de cuir de dix centimetres tire un quintal et demi avant de patiner.
+            let bout = |p: &P3| { let k = *vue.rang.get(p)?; let r = rotor_de[k]?; let c = moins(ordre[k].map(|x| x as f64 + 0.5), rotors[r].centre); let x = rotors[r].axe; Some((r, x, (0..3).filter(|i| *i != x).map(|i| c[i].abs()).fold(0.0, f64::max), vue.pieces[k].analyse.rayon[tourne_i(&vue.inverses[k], FACES[2 * x]).iter().position(|v| *v != 0).unwrap()])) };
+            if let (Some(a), Some(b)) = (bout(a), bout(b)) {
+                if a.0 != b.0 && a.1 == b.1 && a.2 < 0.01 && b.2 < 0.01 {
+                    roulements.push((a.0, b.0, a.3, if *croisee { b.3 } else { -b.3 }, 1500.0));
+                }
+            }
+        }
         for i in 0..rotors.len() {
             for j in 0..i {
                 let (a, b) = (&rotors[i], &rotors[j]);
@@ -1216,6 +1319,7 @@ impl Machine {
         let pieces_ = &self.pieces;
         let logique = trace.map(|x| x.demarrer(vieille, &tension, |p, k| pieces_.get(&p)?.reprise.puces.get(k).cloned()));
         self.vieux = None;
+        self.reliee += 1;
         for p in self.pieces.values_mut() {
             p.pleine = true;
             let r = std::mem::take(&mut p.reprise);
@@ -1223,6 +1327,7 @@ impl Machine {
         }
         self.fluides = fluides;
         self.rotors = rotors;
+        self.moteurs = propergol::Moteur::lire(&self.pieces);
         self.topo = Some(Topologie { logique, tension, noeud, coeurs: coeurs.iter().map(|(p, c)| (*p, c[0])).collect(), ilots: ilots.into_values().collect(), rotor_de, bobines, mutuelles, couplages, chaleurs, cuves, canaux, antennes, bains, dehors: dehors_, enferme, enveloppe, roulements, ordre });
     }
 
@@ -1230,8 +1335,22 @@ impl Machine {
     pub fn effort_max(&self) -> usize {
         if self.effort == 0 { EFFORT } else { self.effort.min(EFFORT) }
     }
+    /// Relie ses pieces si quelque chose y a change ; un engin veut connaitre ses rotors avant de bouger.
+    pub fn prete(&mut self, dehors: &dyn Dehors) {
+        if self.topo.is_none() && !(self.pieces.is_empty() && self.blocs.is_empty()) {
+            self.relier(dehors);
+        }
+    }
+    /// De chaque piece, dans leur ordre : le rotor dont elle est.
+    pub fn rotor_de(&self) -> &[Option<usize>] {
+        self.topo.as_ref().map_or(&[], |t| &t.rotor_de)
+    }
     /// Fait passer `dt` secondes.
     pub fn avancer(&mut self, dt: f64, dehors: &dyn Dehors) {
+        self.avancer_avec(dt, dehors, None);
+    }
+    /// De meme ; d'un engin, `porteur` fait tourner les rotors et le bouge.
+    pub fn avancer_avec(&mut self, dt: f64, dehors: &dyn Dehors, mut porteur: Option<&mut dyn Porteur>) {
         self.calme = true;
         if self.pieces.is_empty() && self.blocs.is_empty() {
             self.rotors.clear();
@@ -1242,20 +1361,25 @@ impl Machine {
             self.relier(dehors);
         }
         let mut t = self.topo.take().unwrap();
-        let mut pieces: Vec<Posee> = std::mem::take(&mut self.pieces).into_values().collect();
+        let pieces: Vec<Posee> = std::mem::take(&mut self.pieces).into_values().collect();
         let milieux: Vec<Milieu> = t.ordre.iter().map(|p| dehors.milieu(*p)).collect();
         self.fluides.dehors(dehors);
         if let Some(l) = &mut t.logique {
             self.calme &= l.recolter(&mut t.tension);
         }
         for (k, r) in self.rotors.iter_mut().enumerate() {
-            r.souffle = souffle(r, k, &t, &pieces, &milieux, None);
+            // D'un engin, le vent pousse tout, et pas seulement ce qui tourne (`engin::flot`).
+            r.souffle = if porteur.is_some() { 0.0 } else { souffle(r, k, &t, &pieces, &milieux, None) };
         }
         let mut passe = 0.0;
         self.petits_pas = 0;
         // Les circuits vifs se partagent les pas.
         let vifs = t.ilots.iter().filter(|i| i.est_vif(&pieces, &t.bobines)).count();
         let effort = self.effort_max() / vifs.max(1);
+        self.pieces = t.ordre.iter().copied().zip(pieces).collect();
+        self.bruler(dt, dehors);
+        self.fluides.jaillir(&mut self.jets);
+        let mut pieces: Vec<Posee> = std::mem::take(&mut self.pieces).into_values().collect();
         while passe < dt - 1e-12 && self.petits_pas < 600 {
             self.petits_pas += 1;
             let mut pas = dt - passe;
@@ -1299,7 +1423,12 @@ impl Machine {
                 self.calme &= self.fluides.deposer(&mut t.cuves, &mut pieces, pas);
                 self.calme &= self.fluides.lessiver(pas);
             }
-            elan(&mut self.rotors, &t, &pieces, pas, &mut self.evenements);
+            aimanter(&mut self.rotors, &t, &pieces);
+            match &mut porteur {
+                Some(p) => p.elan(&mut self.rotors, &t.roulements, &self.jets, pas),
+                None => elan(&mut self.rotors, &t, pas),
+            }
+            eclater(&mut self.rotors, &mut self.evenements);
             passe += pas;
         }
         if let Some(l) = &mut t.logique {
@@ -1307,6 +1436,9 @@ impl Machine {
         }
         self.pieces = t.ordre.iter().copied().zip(pieces).collect();
         self.topo = Some(t);
+        if std::mem::take(&mut self.change) {
+            self.defaire();
+        }
         self.calme &= self.rotors.iter().all(|r| r.vitesse.abs() < 1e-3 && (r.magnetique + r.souffle).abs() < PALIER * r.masse * G * TOURILLON);
         for (p, b) in &mut self.blocs {
             match b.role {
@@ -1516,6 +1648,88 @@ fn obstacle(vue: &Vue, r: &Rotor, n: usize, rotor_de: &[Option<usize>], dehors: 
     None
 }
 
+/// D'un engin : jusqu'ou ce rotor tourne, dans un sens et dans l'autre, avant de heurter ce qui ne tourne pas avec lui. Rien : il
+/// fait le tour.
+fn course(vue: &Vue, r: &Rotor, n: usize, rotor_de: &[Option<usize>], porteurs: &[Option<usize>]) -> Option<(f64, f64)> {
+    let (u, v) = ((r.axe + 1) % 3, (r.axe + 2) % 3);
+    let porte = |k: usize| rotor_de[k].is_some_and(|mut m| loop {
+        if m == n {
+            return true;
+        }
+        // (Ce qu'il porte tourne avec lui ; les rotors sont ranges porteur d'abord.)
+        match porteurs[m] {
+            Some(q) => m = q,
+            None => return false,
+        }
+    });
+    // Ce qui ne tourne pas avec lui, tranche par tranche.
+    let mut fixe: std::collections::HashSet<(i32, i32, i32)> = Default::default();
+    let (mut miens, mut tranches): (Vec<(i32, f64, f64)>, Vec<i32>) = (Vec::new(), Vec::new());
+    for k in (0..rotor_de.len()).filter(|k| porte(*k)) {
+        for (_, p) in cases_du_monde(vue, k) {
+            miens.push(((p[r.axe] / H).floor() as i32, p[u] - r.centre[u], p[v] - r.centre[v]));
+        }
+    }
+    tranches.extend(miens.iter().map(|m| m.0));
+    tranches.sort();
+    tranches.dedup();
+    let loin = r.rayon + 3.0;
+    for k in (0..rotor_de.len()).filter(|k| !porte(*k)) {
+        let c = moins(vue.ordre[k].map(|x| x as f64 + 0.5), r.centre);
+        if c[u].hypot(c[v]) > loin {
+            continue;
+        }
+        for (_, p) in cases_du_monde(vue, k) {
+            let t = (p[r.axe] / H).floor() as i32;
+            if tranches.binary_search(&t).is_ok() {
+                fixe.insert((t, (p[u] / H).floor() as i32, (p[v] / H).floor() as i32));
+            }
+        }
+    }
+    // Seules comptent les tranches ou quelque chose est a cote, et les anneaux ou il y a quelque chose.
+    let mut anneaux: BTreeMap<i32, Vec<(f64, f64)>> = BTreeMap::new();
+    for (t, a, b) in &fixe {
+        let d = ((*a as f64 + 0.5) * H - r.centre[u]).hypot((*b as f64 + 0.5) * H - r.centre[v]);
+        anneaux.entry(*t).or_default().push((d - 0.75 * H, d + 0.75 * H));
+    }
+    for l in anneaux.values_mut() {
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut m: Vec<(f64, f64)> = Vec::new();
+        for x in l.iter() {
+            match m.last_mut() {
+                Some(y) if x.0 <= y.1 => y.1 = y.1.max(x.1),
+                _ => m.push(*x),
+            }
+        }
+        *l = m;
+    }
+    miens.retain(|(t, a, b)| anneaux.get(t).is_some_and(|l| {
+        let d = a.hypot(*b);
+        l.iter().any(|x| x.0 <= d && d <= x.1)
+    }));
+    if miens.is_empty() {
+        return None;
+    }
+    let portee = miens.iter().map(|m| m.1.hypot(m.2)).fold(0.0, f64::max);
+    let heurte = |angle: f64| {
+        let (s, c) = angle.sin_cos();
+        miens.iter().any(|(t, a, b)| {
+            let (x, y) = (r.centre[u] + a * c - b * s, r.centre[v] + a * s + b * c);
+            let (i, j) = ((x / H - 0.5).floor() as i32, (y / H - 0.5).floor() as i32);
+            (0..4).any(|k| {
+                let q = (i + k % 2, j + k / 2);
+                ((q.0 as f64 + 0.5) * H - x).hypot((q.1 as f64 + 0.5) * H - y) < 0.68 * H && fixe.contains(&(*t, q.0, q.1))
+            })
+        })
+    };
+    let pas = (0.5 * H / portee.max(H)).min(0.1);
+    let va = |sens: f64| (1..=(TAU / pas) as usize).map(|k| sens * k as f64 * pas).find(|a| heurte(*a)).map(|a| a - sens * pas);
+    match (va(-1.0), va(1.0)) {
+        (Some(a), Some(b)) => Some((a, b)),
+        _ => None,
+    }
+}
+
 /// Le bord d'une roue porte-t-il des dents ? Six creux au moins en un tour.
 fn dents(vue: &Vue, r: &Rotor) -> bool {
     let (u, v) = ((r.axe + 1) % 3, (r.axe + 2) % 3);
@@ -1530,11 +1744,11 @@ fn dents(vue: &Vue, r: &Rotor) -> bool {
 }
 
 /// A chaque angle, quels conducteurs du rotor touchent quels conducteurs fixes : le long de l'axe, ou par le bord.
-fn frottements(vue: &Vue, r: &Rotor, n: usize, rotor_de: &[Option<usize>], debut: &[usize]) -> Vec<Vec<(usize, usize)>> {
+fn frottements(vue: &Vue, r: &Rotor, n: usize, rotor_de: &[Option<usize>], debut: &[usize], engin: bool) -> Vec<Vec<(usize, usize)>> {
     let mut table = vec![Vec::new(); ANGLES];
     let u = axe(r.axe);
     let prise = |k: usize, m: usize| vue.pieces[k].analyse.prise(m, None).map(|p| debut[k] + p);
-    for k in (0..rotor_de.len()).filter(|k| rotor_de[*k] != Some(n)) {
+    for k in (0..rotor_de.len()).filter(|k| rotor_de[*k] != Some(n) && (!engin || rotor_de[*k] == r.porteur)) {
         let c = moins(vue.ordre[k].map(|x| x as f64 + 0.5), r.centre);
         let plat = norme(moins(c, fois(u, scalaire(c, u))));
         if plat > r.rayon + 1.5 || !r.pieces.iter().any(|p| (p[r.axe] - vue.ordre[k][r.axe]).abs() <= 1) {
@@ -2080,9 +2294,10 @@ fn courants(t: &mut Topologie, n: usize, pieces: &mut [Posee], blocs: &mut BTree
     let mut vd: Vec<f64> = diodes.iter().map(|d| (x[d.0] - x[d.1]).min(0.6)).collect();
     let mut vt: Vec<f64> = trempes.iter().map(|d| x[d.0] - x[d.1]).collect();
     // Rien n'a bouge depuis le dernier pas : la solution non plus.
-    let pareil = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-5 * x.abs().max(y.abs()));
+    // (Un milliardieme de volt ou d'ampere n'est que du bruit : sans quoi un moteur arrete ne se tairait jamais.)
+    let pareil = |a: &[f64], b: &[f64], rien: f64| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= rien + 1e-5 * x.abs().max(y.abs()));
     let (vieux_a, vieux_b, vieux_x) = &ilot.dernier;
-    let repos = pareil(vieux_a, &a0) && pareil(vieux_b, &b0) && diodes.is_empty() && trempes.is_empty();
+    let repos = pareil(vieux_a, &a0, 1e-12) && pareil(vieux_b, &b0, 1e-9) && diodes.is_empty() && trempes.is_empty();
     if repos {
         x.clone_from(vieux_x);
         juste = true;
@@ -2489,8 +2704,8 @@ fn chaleur(t: &mut Topologie, pieces: &mut [Posee], milieux: &[Milieu], dt: f64,
     pieces.iter().zip(&avant).all(|(p, a)| p.temperature.iter().zip(a).all(|(x, y)| (x - y).abs() < 0.02 * dt))
 }
 
-/// Les rotors : les aimants et le vent les poussent, les paliers les freinent, les roues s'entrainent.
-fn elan(rotors: &mut [Rotor], t: &Topologie, pieces: &[Posee], dt: f64, evenements: &mut Vec<Evenement>) {
+/// Le couple des aimants et des bobines sur chaque rotor.
+fn aimanter(rotors: &mut [Rotor], t: &Topologie, pieces: &[Posee]) {
     for r in rotors.iter_mut() {
         r.magnetique = 0.0;
     }
@@ -2523,6 +2738,10 @@ fn elan(rotors: &mut [Rotor], t: &Topologie, pieces: &[Posee], dt: f64, evenemen
             }
         }
     }
+}
+
+/// Les rotors d'une machine fixee : les aimants et le vent les poussent, les paliers les freinent, les roues s'entrainent.
+fn elan(rotors: &mut [Rotor], t: &Topologie, dt: f64) {
     for r in rotors.iter_mut().filter(|r| r.bloque.is_none()) {
         // Ce qui pend d'un cote de l'axe le tire vers le bas.
         let c = pivote(r.balourd, axe(r.axe), r.angle);
@@ -2545,7 +2764,12 @@ fn elan(rotors: &mut [Rotor], t: &Topologie, pieces: &[Posee], dt: f64, evenemen
     }
     for r in rotors.iter_mut() {
         r.angle = (r.angle + r.vitesse * dt).rem_euclid(TAU);
-        // La force centrifuge dechire un disque lance trop vite.
+    }
+}
+
+/// La force centrifuge dechire un disque lance trop vite.
+fn eclater(rotors: &mut [Rotor], evenements: &mut Vec<Evenement>) {
+    for r in rotors {
         if 0.41 * r.densite * (r.vitesse * r.rayon).powi(2) > r.traction {
             evenements.push(Evenement::Eclate { ou: r.pieces[0] });
             r.vitesse = 0.0;

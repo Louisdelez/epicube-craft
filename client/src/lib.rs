@@ -54,6 +54,8 @@ mod atelier;
 mod ecrans;
 mod editeur;
 mod pieces;
+mod engins;
+mod toile;
 mod pixel_science;
 mod carte_ciel;
 mod encyclopedie;
@@ -2270,6 +2272,8 @@ pub struct FrameOut {
     dir: Vec3,
     ents: Ents,
     overlay: Vec<Vtx>,
+    /// Ce qui cache l'eau dans les coques.
+    masques: Vec<Vtx>,
     /// Silhouettes lumineuses (effet de lueur), vues a travers les murs.
     glow: Vec<Vtx>,
     /// G23 : ce qui se voit a travers les murs, en couleurs.
@@ -2822,6 +2826,11 @@ pub struct App {
     atelier: Option<Box<atelier::Screen>>,
     /// Ce que font les pieces des alentours (sa case sur le serveur), et quand on l'a su.
     pieces: HashMap<[i32; 3], (shared::proto::PieceVue, f32)>,
+    /// Les engins des alentours (voir `engins`), celui que l'on vise, celui sur lequel on se tient ; les courroies du monde.
+    engins: HashMap<u32, engins::Engin>,
+    engin_vise: Option<engins::Vise>,
+    sur_engin: Option<u32>,
+    courroies: Vec<([i32; 3], [i32; 3], bool)>,
     ecrans: HashMap<[i32; 3], ecrans::Ecran>,
     /// Les mains du joueur sur le clavier d'une piece.
     mains: Option<ecrans::Mains>,
@@ -3252,6 +3261,10 @@ impl App {
             kumiki: None,
             atelier: None,
             pieces: HashMap::new(),
+            engins: HashMap::new(),
+            engin_vise: None,
+            sur_engin: None,
+            courroies: Vec::new(),
             ecrans: HashMap::new(),
             mains: None,
             mesure: None,
@@ -3790,9 +3803,29 @@ impl App {
                 ServerMsg::Lots { list } => shared::lots::recevoir(list),
                 ServerMsg::Pieces { list } => {
                     for v in list {
+                        if let Some(e) = shared::science::engin_de(v.pos).and_then(|(id, _)| self.engins.get_mut(&id)) {
+                            // Sa rotation ne le change pas : elle vient avec sa pose.
+                            if self.pieces.get(&v.pos).is_none_or(|w| (&w.0.chaud, &w.0.glisses, &w.0.eaux, &w.0.tas) != (&v.chaud, &v.glisses, &v.eaux, &v.tas)) {
+                                e.changer();
+                            }
+                        }
                         self.pieces.insert(v.pos, (v, self.clock));
                     }
                 }
+                ServerMsg::Engin(vu) => {
+                    let vieux = self.engins.remove(&vu.id);
+                    self.engins.insert(vu.id, engins::Engin::neuf(*vu, self.clock, vieux));
+                }
+                ServerMsg::EnginPos { id, pose } => {
+                    if let Some(e) = self.engins.get_mut(&id) {
+                        e.pose(pose, self.clock);
+                    }
+                }
+                ServerMsg::EnginParti { id } => {
+                    self.engins.remove(&id);
+                    self.pieces.retain(|p, _| shared::science::engin_de(*p).is_none_or(|e| e.0 != id));
+                }
+                ServerMsg::Courroies { list } => self.courroies = list,
                 ServerMsg::Atelier { pos } => {
                     if self.window == WindowKind::None && !self.dead() {
                         // Une piece a la main : l'atelier reprend son plan.
@@ -4500,6 +4533,9 @@ impl App {
                     self.kumiki = None;
                     self.atelier = None;
                     self.pieces.clear();
+                    // Celui qui l'emmene reste la jusqu'a la prochaine nouvelle.
+                    self.engins.retain(|id, _| self.riding == Some(*id));
+                    self.courroies.clear();
                     self.ecrans.clear();
                     self.mains = None;
                     self.mesure = None;
@@ -5774,11 +5810,11 @@ impl App {
             self.step_n = n;
             let feet = self.world.block_at(self.pos + Vec3::Y * 0.1);
             let under = self.world.block_at(self.pos - Vec3::Y * 0.2);
-            let name = if feet == WATER || self.world.water_at(self.pos + Vec3::Y * 0.1) { "eau" } else { sounds::material(if feet == shared::blocks::SNOW { feet } else { under }).0 };
+            let name = if self.mouille(0.1) { "eau" } else { sounds::material(if feet == shared::blocks::SNOW { feet } else { under }).0 };
             audio::play(&format!("pas_{name}"), 0.45);
         }
         // Entree dans l'eau.
-        let wet = self.world.water_at(self.pos + Vec3::Y * 0.4);
+        let wet = self.mouille(0.4);
         if wet && !self.wet && self.vel.y < -1.5 {
             audio::play("plouf", (0.35 - self.vel.y * 0.06).min(1.0));
         }
@@ -6780,6 +6816,7 @@ impl App {
         // Un kekkai ou un akari en main, en creatif : leurs reperes (ClientLevel.animateTick et BLOCK_MARKER).
         self.marker_tick(dt, held, eye);
         self.hit = self.target.map_or([128; 3], |(p, _)| entry_point(eye, dir, p));
+        self.engin_vise = self.viser_engin(eye, dir, block_reach);
         self.dig_cd -= dt;
         // n° 93 : un bloc casse d'avance sans reponse du serveur revient (une connexion perdue en route).
         if self.predicted.values().any(|e| e.4 < self.clock) {
@@ -7040,6 +7077,10 @@ impl App {
             }
             return;
         }
+        if self.engin_vise.is_some() {
+            self.toucher_un_engin(inp);
+            return;
+        }
         // Un coup dans le vide : l'arme doit quand meme revenir en garde.
         if inp.lmb_click && !lance && !self.blocking && self.target.is_none() {
             self.since_hit = 0.0;
@@ -7242,7 +7283,7 @@ impl App {
 
     fn update_player(&mut self, dt: f32, inp: &Input, grabbed: bool, st: &Settings) -> bool {
         // Sans sol, on attend ; mais un passager suit son vehicule et dit ou il est, sinon le terrain n'arriverait jamais.
-        let porte = self.riding.is_some_and(|v| self.mobs.contains_key(&v));
+        let porte = self.riding.is_some_and(|v| self.mobs.contains_key(&v) || self.engins.contains_key(&v));
         if !self.joined || self.dead() || !porte && !self.world.chunks.contains_key(&chunk_of(self.pos)) {
             return false;
         }
@@ -7320,6 +7361,9 @@ impl App {
         }
         // Assis dans un vehicule : on suit sa place, on regarde ou l'on veut, Maj pour descendre ; dans la barque,
         // on tourne avec elle (sans se retourner a plus de 105 degres de son axe) et les touches la conduisent.
+        if let Some(id) = self.riding.filter(|v| *v >= shared::science::ENGIN) {
+            return self.conduire(id, dt, inp, grabbed);
+        }
         if let Some(id) = self.riding {
             match self.mobs.get(&id) {
                 Some(m) => {
@@ -7454,7 +7498,7 @@ impl App {
         }
 
         // Les pieds comptent aussi : on reste "dans l'eau" tant qu'on n'en est pas vraiment sorti.
-        let in_water = self.world.water_at(self.pos + Vec3::Y * 0.1) || self.world.water_at(self.pos + Vec3::Y * 1.2);
+        let in_water = self.mouille(0.1) || self.mouille(1.2);
         // La lave est epaisse : on y avance a peine et l'on s'y enfonce lentement.
         let in_lava = !in_water && [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == LAVA);
         let in_fluid = in_water || in_lava;
@@ -7804,6 +7848,7 @@ impl App {
             }
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
+            self.marcher_sur_les_engins(half_w, height);
             // Le dos d'un ittan-momen adulte porte comme un bloc (sa boite de 4 x 4 x 4) : on s'y pose en tombant.
             if walking && self.vel.y <= 0.0 {
                 let reach = 2.0 + half_w;
@@ -8653,9 +8698,10 @@ impl App {
         // Le multimetre tenu interroge le bloc vise, quatre fois par seconde.
         self.mesure_dans -= dt;
         if self.mesure_dans <= 0.0 && active && self.inv.get(self.sel).copied().flatten().is_some_and(|s| matches!(s.id, shared::apport::MULTIMETRE | shared::apport::ANALYSEUR | shared::apport::OSCILLOSCOPE)) {
-            if let Some((p, _)) = self.target {
+            let vise = self.engin_vise.map(|v| shared::science::case_d_engin(v.id, v.piece)).or_else(|| self.target.map(|(p, _)| self.abs_cell(p.to_array())));
+            if let Some(pos) = vise {
                 self.mesure_dans = 0.25;
-                self.net.send(ClientMsg::Mesure { pos: self.abs_cell(p.to_array()) });
+                self.net.send(ClientMsg::Mesure { pos });
             }
         }
         if self.mesure.as_ref().is_some_and(|m| self.clock - m.quand > 0.8) {
@@ -8881,6 +8927,7 @@ impl App {
         } else {
             inp
         };
+        self.avancer_engins(dt);
         let sprinting = if self.relecture.is_some() { false } else { self.update_player(dt, inp, (grabbed && active) || walk, st) };
         self.rec_tick(dt);
         // Le serveur en tient compte pour la faim : courir affame, marcher non.
@@ -9853,7 +9900,7 @@ impl App {
             fog_end = fog_end.min(16.0 + 10.0 * st.darkness_pulse * (self.clock * 1.6).sin().abs());
             fog[3] = fog[3].min(fog_end * 0.3);
         }
-        self.underwater = self.world.water_at(eye);
+        self.underwater = self.world.water_at(eye) && !self.au_sec(eye);
         self.sound_frame(dt, if self.globe.is_some() { head } else { eye }, right);
         if self.underwater {
             // G60 : le brouillard sous l'eau de la contree (water_fog_color), assombri la nuit comme le ciel.
@@ -10083,7 +10130,7 @@ impl App {
                 let off = mk::siege_en_pente(m.kind, m.state as i16, mk::seat_offset(m.kind, m.yaw as f64, k as usize, n as usize, true, false), m.yaw as f64);
                 let drop = shared::mobs::seat_drop(m.kind, m.state.max(0.0) as i16) as f32;
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
-            }));
+            })).or_else(|| self.engins.keys().find_map(|e| self.siege(*e, *rid)).map(|s| s.0));
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
             let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled, scale: self.scale_of(*rid), head_skin: self.head_slot(r.head), face: face_of(*rid, self.clock, r.hurt > 0.0, r.sleeping, hit > 0.05 || r.charge || r.aim, r.talk > 0.0 || r.eating) };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
@@ -10385,6 +10432,8 @@ impl App {
                 push_head_parts(&mut ents, center, Quat::from_rotation_y(yaw), 1.0 / 16.0, b, t, blocks::tile(b, m, 2), l);
             }
         }
+        let mut masques = Vec::new();
+        self.dessiner_engins(&mut ents, &mut overlay, &mut masques, eye, |p, r| sight.sees(p, r));
         // Un bloc pousse glisse de sa case de depart a sa case d'arrivee.
         for (p, &(d, b, m, t0)) in &self.slides {
             let k = ((self.clock - t0) / 0.1).clamp(0.0, 1.0);
@@ -12135,7 +12184,7 @@ impl App {
                 self.debug_say(&format!("Capture d'écran enregistrée : {}", shared::texte::event(shared::texte::EV_FILE, &folder, &format!("§n{name}§r"))));
             }
         }
-        FrameOut { u, fx, clear: horizon, eye, dir, ents, overlay, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
+        FrameOut { u, fx, clear: horizon, eye, dir, ents, overlay, masques, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
     }
 }
 
@@ -13092,6 +13141,7 @@ impl Shell {
                     // Ni la main, ni l'affichage du jeu, ni ce qui se voit a travers les murs.
                     o.ui = Ui::new(w, h);
                     o.overlay.clear();
+                    o.masques.clear();
                     o.glow.clear();
                     o.through.clear();
                     o.tan_half = (vue_globe::CHAMP.to_radians() / 2.0).tan();
@@ -13257,7 +13307,7 @@ impl Shell {
                 let globe = self.game.as_ref().is_some_and(|g| g.globe.is_some());
                 let blur = if self.screen != Screen::Game && !globe { self.settings.menu_blur as f32 } else { 0.0 };
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx, fxaa: self.settings.fxaa };
-                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.ents.quads, &o.overlay, &o.glow, &o.through, &ui.v)
+                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.ents.quads, &o.overlay, &o.masques, &o.glow, &o.through, &ui.v)
             }
             // G110 : hors partie, le panorama du titre tourne derriere les menus ; hors de l'ecran titre, flou comme
             // les autres ecrans de Minecraft (extractBlurredBackground).
@@ -13272,7 +13322,7 @@ impl Shell {
                 gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
                 gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
                 gfx.far_frame(None, [0, 0], [0.0; 3], Mat4::IDENTITY);
-                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &[], &[], &ui.v);
+                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &[], &[], &[], &ui.v);
             }
         }
         demarrage::shown();

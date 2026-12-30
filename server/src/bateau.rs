@@ -613,7 +613,7 @@ impl Server {
         let stray: Vec<u32> = self
             .clients
             .iter()
-            .filter(|(_, c)| c.riding.is_some_and(|v| c.dead || !self.mobs.iter().any(|m| m.id == v && m.hp > 0.0)))
+            .filter(|(_, c)| c.riding.is_some_and(|v| c.dead || !(self.mobs.iter().any(|m| m.id == v && m.hp > 0.0) || self.engin(v).is_some())))
             .map(|(id, _)| *id)
             .collect();
         for p in stray {

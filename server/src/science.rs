@@ -52,10 +52,30 @@ pub struct Etat {
     #[serde(skip)]
     reprise: Option<sc::Reprise>,
 }
+impl Etat {
+    /// (Un engin garde ses creux a part.)
+    pub(crate) fn oublier(&mut self) {
+        self.reprise = None;
+    }
+    pub(crate) fn art(&self) -> u64 {
+        self.art
+    }
+    pub(crate) fn elan(&self) -> (f64, f64) {
+        (self.angle as f64, self.vitesse as f64)
+    }
+    /// Remet une piece neuve dans cet etat.
+    pub(crate) fn rendre(&self, x: &mut sc::Posee) {
+        if self.casse.len() == x.casse.len() {
+            x.temperature = self.temperature.iter().map(|t| *t as f64).collect();
+            x.reste = self.reste.iter().map(|t| *t as f64).collect();
+            x.casse.clone_from(&self.casse);
+        }
+    }
+}
 
 /// Un tas a garder : ses substances (kg), son energie (J), la part qui brule, ses metaux allies ou non, ce qui a coule d'un bloc.
 #[derive(Clone, Serialize, Deserialize)]
-struct TasGarde {
+pub(crate) struct TasGarde {
     kg: Vec<(u8, f64)>,
     u: f64,
     braise: f64,
@@ -78,18 +98,18 @@ impl TasGarde {
     }
 }
 /// Un creux garde : sa case, ses gaz, son eau (kg), leur energie (J), son tas.
-type CreuxGarde = (u16, Vec<(u8, f64)>, f64, f64, Option<TasGarde>);
+pub(crate) type CreuxGarde = (u16, Vec<(u8, f64)>, f64, f64, Option<TasGarde>);
 /// Une ligne de `creux.bin` : la piece ; ses creux ; chaque coulisseau (son morceau, sa place en m, sa vitesse en m/s) ; ce que le
 /// courant a depose sur ses morceaux.
-type Creux = (P3, Vec<CreuxGarde>, Vec<(u16, f64, f64)>, Vec<(u16, TasGarde)>);
+pub(crate) type Creux = (P3, Vec<CreuxGarde>, Vec<(u16, f64, f64)>, Vec<(u16, TasGarde)>);
 /// Celles de `fluides.bin` : la case, l'air, l'eau, l'energie.
 type CreuxVieux = (P3, Vec<(u16, f64, f64, f64)>, Vec<(u16, f64, f64)>);
 
-fn garder_creux(p: P3, r: sc::Reprise) -> Creux {
+pub(crate) fn garder_creux(p: P3, r: sc::Reprise) -> Creux {
     let contenus = r.contenus.iter().map(|c| (c.case, c.gaz.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(k, x)| (k as u8, *x)).collect(), c.eau, c.u, c.charge.as_ref().map(TasGarde::de))).collect();
     (p, contenus, r.glisses, r.depots.iter().map(|(m, c)| (*m, TasGarde::de(c))).collect())
 }
-fn rendre_creux((p, contenus, glisses, depots): Creux) -> (P3, sc::Reprise) {
+pub(crate) fn rendre_creux((p, contenus, glisses, depots): Creux) -> (P3, sc::Reprise) {
     let contenus = contenus.into_iter().map(|(case, g, eau, u, tas)| {
         let mut gaz = [0.0; substances::NG];
         g.into_iter().for_each(|(k, x)| if let Some(v) = gaz.get_mut(k as usize) { *v = x });
@@ -99,14 +119,14 @@ fn rendre_creux((p, contenus, glisses, depots): Creux) -> (P3, sc::Reprise) {
 }
 
 /// Une ligne de `puces.bin` : la piece ; de chacune de ses puces, les registres, et chaque memoire, serree, avec son nombre de mots.
-type PucesGardees = (P3, Vec<(Vec<u64>, Vec<(u32, Vec<u8>)>)>);
-type Souvenir = sc::informatique::moteur::Souvenir;
+pub(crate) type PucesGardees = (P3, Vec<(Vec<u64>, Vec<(u32, Vec<u8>)>)>);
+pub(crate) type Souvenir = sc::informatique::moteur::Souvenir;
 
-fn garder_puces(p: P3, l: &[Souvenir]) -> PucesGardees {
+pub(crate) fn garder_puces(p: P3, l: &[Souvenir]) -> PucesGardees {
     let serre = |m: &Vec<u64>| (m.len() as u32, sc::informatique::paquet::serrer(&m.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()));
     (p, l.iter().map(|s| (s.registres.clone(), s.memoires.iter().map(serre).collect())).collect())
 }
-fn rendre_puces((p, l): PucesGardees) -> (P3, Vec<Souvenir>) {
+pub(crate) fn rendre_puces((p, l): PucesGardees) -> (P3, Vec<Souvenir>) {
     let mots = |(n, o): (u32, Vec<u8>)| {
         // Une memoire abimee se perd, comme une vraie.
         let b = sc::informatique::paquet::deplier(&o, (n as usize).min(1 << 20) * 8).unwrap_or_default();
@@ -124,7 +144,7 @@ pub struct Chantier {
     pub m: Machine,
     /// Ce qu'etait chaque bloc a la derniere lecture.
     roles: BTreeMap<P3, Role>,
-    arts: BTreeMap<P3, u64>,
+    pub(crate) arts: BTreeMap<P3, u64>,
     milieux: HashMap<P3, Milieu>,
     /// La pression de l'air de ce chantier (Pa) : la meme partout, puisque le noyau ne pese pas l'air des tuyaux.
     pression: f64,
@@ -143,7 +163,13 @@ pub struct Science {
     pub sales: Vec<P3>,
     /// Les mecanismes qui ont assez de courant pour jouer.
     pub sous_tension: HashSet<P3>,
-    etats: HashMap<P3, Etat>,
+    pub(crate) etats: HashMap<P3, Etat>,
+    /// Les engins de ce monde, et ses courroies : d'une poulie a l'autre, croisee ou non (voir `engins`). Le premier bout que
+    /// chacun a deja touche.
+    pub(crate) engins: Vec<super::engins::Vehicule>,
+    pub(crate) courroies: Vec<(P3, P3, bool)>,
+    pub(crate) courroies_dites: bool,
+    pub(crate) bouts: HashMap<u32, P3>,
     /// L'eau que les pieces ont deversee dans chaque bloc d'air (kg) : a un metre cube, elle devient un bloc d'eau.
     verse: HashMap<P3, f64>,
     /// Ce qui a coule d'un four ou s'en est echappe, bloc par bloc, et quand il en est tombe pour la derniere fois : cela se
@@ -155,12 +181,12 @@ pub struct Science {
     /// Ce que chaque joueur voit de chaque ecran (sa `peau`), et qui a les mains sur quel clavier.
     ecrans: HashMap<(u32, P3), u64>,
     mains: HashMap<u32, P3>,
-    lu: bool,
+    pub(crate) lu: bool,
 }
 
 impl Default for Science {
     fn default() -> Science {
-        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, radio: Default::default(), ecrans: HashMap::new(), mains: HashMap::new(), lu: false }
+        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), engins: Vec::new(), courroies: Vec::new(), courroies_dites: true, bouts: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, radio: Default::default(), ecrans: HashMap::new(), mains: HashMap::new(), lu: false }
     }
 }
 
@@ -176,6 +202,15 @@ impl Science {
             self.sales.push(p);
         }
     }
+}
+
+/// Une machine, d'un circuit ou d'un engin, et la case qu'on y vise.
+#[derive(Clone, Copy)]
+pub(crate) struct Tenue<'a> {
+    pub m: &'a Machine,
+    pub pression: f64,
+    pub vite: f64,
+    pub p: P3,
 }
 
 struct Autour<'a> {
@@ -304,6 +339,62 @@ impl Server {
         self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
     }
 
+    /// La machine qui tient cette case : d'un circuit, ou d'un engin.
+    pub(crate) fn tenue(&self, pos: P3) -> Option<Tenue<'_>> {
+        if let Some((id, p)) = sc::engin_de(pos) {
+            let v = self.engin(id)?;
+            let air = self.air_ici(v.ou().map(|x| x.floor() as i32));
+            return Some(Tenue { m: &v.engin.machine, pression: air.pression, vite: 1.0, p });
+        }
+        let ch = self.world.science.chantiers.get(self.world.science.de.get(&pos)?)?;
+        Some(Tenue { m: &ch.m, pression: ch.pression, vite: ch.vite, p: pos })
+    }
+    /// Le bloc de cette case, d'un engin aussi.
+    fn bloc_en(&self, pos: P3) -> Option<(blocks::B, u8)> {
+        match sc::engin_de(pos) {
+            Some((id, p)) => self.engin(id)?.blocs.get(&p).copied(),
+            None => self.world.get(pos),
+        }
+    }
+    /// Combien il y a de lui a cette case, sur l'axe ou c'est le plus loin (m).
+    fn loin_de_la_case(&self, c: &Client, pos: P3) -> f64 {
+        let p = match sc::engin_de(pos) {
+            Some((id, p)) => self.engin(id).map_or([f64::INFINITY; 3], |v| c.chez_lui(Vec3::from(v.engin.monde(p.map(|x| x as f64)))).to_array()),
+            None => pos.map(|x| x as f64),
+        };
+        (0..3).map(|k| (c.pos[k] - p[k]).abs()).fold(0.0, f64::max)
+    }
+    /// Ou est cette case dans le monde.
+    fn lieu_de(&self, pos: P3) -> P3 {
+        match sc::engin_de(pos).and_then(|(id, p)| Some(self.engin(id)?.engin.monde(p.map(|x| x as f64 + 0.5)))) {
+            Some(p) => p.map(|x| x.floor() as i32),
+            None => pos,
+        }
+    }
+    /// Fait quelque chose de la machine qui tient cette case.
+    fn avec_machine<T>(&mut self, pos: P3, f: impl FnOnce(&mut Machine, P3, Milieu, &dyn sc::machine::Dehors) -> T) -> Option<T> {
+        if let Some((id, p)) = sc::engin_de(pos) {
+            let air = self.air_ici(self.lieu_de(pos));
+            let v = self.world.science.engins.iter_mut().find(|v| v.id == id)?;
+            v.engin.machine.calme = false;
+            return Some(f(&mut v.engin.machine, p, air, &super::engins::Bord(air)));
+        }
+        self.relier_circuits();
+        let k = self.world.science.de.get(&pos).copied()?;
+        let mut ch = self.world.science.chantiers.remove(&k)?;
+        let air = ch.milieux.get(&pos).copied().unwrap_or_default();
+        let r = f(&mut ch.m, pos, air, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
+        ch.m.calme = false;
+        self.world.science.chantiers.insert(k, ch);
+        Some(r)
+    }
+    /// Redit ce qu'elle fait a ceux qui la voient.
+    fn redire(&self, pos: P3) {
+        if let Some(k) = self.world.science.de.get(&pos) {
+            self.dire_pieces(*k, true);
+        }
+    }
+
     /// L'orientation d'une piece qu'on pose : son +X part dans le sens du regard.
     pub(crate) fn tour_pose(look: [f64; 3]) -> u8 {
         let d = if look[1].abs() > 0.8 { [0, look[1].signum() as i32, 0] } else { shared::signal::DIRS4[shared::signal::index4(look) as usize] };
@@ -320,19 +411,21 @@ impl Server {
         if st.is_some_and(instrument) {
             return true;
         }
+        if st == Some(ap::CLE_MECANICIEN) {
+            self.detacher(id, pos);
+            return true;
+        }
+        if st == Some(ap::COURROIE) {
+            self.courroie_use(id, pos);
+            return true;
+        }
         if st.is_some_and(|s| s == items::HIDAMA || s == items::FLINT || s == blocks::TORCH as items::Id) {
             // Une flamme approchee : ce qui peut bruler prend, si c'est assez chaud.
-            if let Some(k) = self.world.science.de.get(&pos).copied() {
-                let pris = self.world.science.chantiers.get_mut(&k).is_some_and(|c| {
-                    c.m.calme = false;
-                    c.m.allumer(pos)
-                });
-                if pris {
-                    self.puffs("flamme", [pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5], [0.4, 0.4, 0.4], 0.01, 8);
-                }
-                return pris;
+            let pris = self.avec_machine(pos, |m, p, _, _| m.allumer(p)).unwrap_or(false);
+            if pris {
+                self.puffs("flamme", self.lieu_de(pos).map(|x| x as f64 + 0.5), [0.4, 0.4, 0.4], 0.01, 8);
             }
-            return false;
+            return pris;
         }
         if st == Some(items::WATER_BUCKET) {
             return self.verser_au_seau(id, pos);
@@ -391,22 +484,19 @@ impl Server {
     fn charger_piece(&mut self, id: u32, pos: P3, st: Stack, tout: bool) -> bool {
         let lot = st.id == ap::LOT;
         let Some((kg, compo)) = (if lot { lots::compo(st.art).map(|c| (lots::masse(st.art), c)) } else { lots::brut(st.id).filter(|_| lots::au_four(st.id, tout)) }) else { return false };
-        self.relier_circuits();
-        let Some(k) = self.world.science.de.get(&pos).copied() else { return false };
-        let mut ch = self.world.science.chantiers.remove(&k).unwrap();
-        let t = ch.milieux.get(&pos).map_or(288.0, |m| m.temperature);
         let veut = if tout { kg } else { kg.min(PANIER) };
-        let reste = ch.m.charger(pos, lots::tas(&compo, veut, t), &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression }).masse();
-        let plein = !ch.m.fluides.tas(pos).is_empty();
-        self.world.science.chantiers.insert(k, ch);
+        let Some((reste, plein)) = self.avec_machine(pos, |m, p, air, dehors| {
+            let reste = m.charger(p, lots::tas(&compo, veut, air.temperature), dehors).masse();
+            (reste, !m.fluides.tas(p).is_empty())
+        }) else { return false };
         if veut - reste < lots::GRAIN {
             if plein {
                 self.info(id, &shared::usa::dits::dit("Rien n'y entre : c'est plein, ou fermé.", &[]));
             }
             return plein;
         }
-        self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
-        self.dire_pieces(k, true);
+        self.sound(self.lieu_de(pos), shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
+        self.redire(pos);
         let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) else { return true };
         // La main garde le reste, au grain pres.
         let cle = if lot { lots::cle_de(st.art) } else { lots::apprendre((*compo).clone()) };
@@ -425,31 +515,26 @@ impl Server {
     /// Sort d'une piece, a la main ou a la pince, ce qui s'y trouve de solide : un panier, ou tout, accroupi.
     fn ramasser_piece(&mut self, id: u32, pos: P3, tout: bool) -> bool {
         let dit = shared::usa::dits::dit;
-        let Some(k) = self.world.science.de.get(&pos).copied() else { return false };
-        let mut ch = self.world.science.chantiers.remove(&k).unwrap();
-        let pris = ch.m.ramasser(pos, if tout { f64::INFINITY } else { PANIER });
-        let mut lot = None;
-        let mut mot = None;
-        match pris {
+        let Some((lot, mot)) = self.avec_machine(pos, |m, p, _, dehors| match m.ramasser(p, if tout { f64::INFINITY } else { PANIER }) {
             Ok(mut c) => {
-                lot = lots::du_tas(&mut c);
+                let lot = lots::du_tas(&mut c);
                 // Moins qu'un grain : cela reste dans la piece.
                 if !c.vide() {
-                    ch.m.charger(pos, c, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
+                    m.charger(p, c, dehors);
                 }
+                (lot, None)
             }
-            Err(Refus::Fondu) => mot = Some(dit("C'est fondu : laisse-le refroidir, ou fais-le couler.", &[])),
-            Err(Refus::Feu) => mot = Some(dit("Ça brûle encore.", &[])),
-            Err(Refus::Rien) => {}
-        }
-        self.world.science.chantiers.insert(k, ch);
+            Err(Refus::Fondu) => (None, Some(dit("C'est fondu : laisse-le refroidir, ou fais-le couler.", &[]))),
+            Err(Refus::Feu) => (None, Some(dit("Ça brûle encore.", &[]))),
+            Err(Refus::Rien) => (None, None),
+        }) else { return false };
         if let Some(m) = &mot {
             self.info(id, m);
         }
         let Some(st) = lot else { return mot.is_some() };
         self.donner_lot(id, st);
-        self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
-        self.dire_pieces(k, true);
+        self.sound(self.lieu_de(pos), shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
+        self.redire(pos);
         true
     }
     /// Un lot rejoint celui de meme matiere que le joueur porte deja.
@@ -480,18 +565,13 @@ impl Server {
 
     /// Un seau d'eau verse dans une piece ouverte : ce qui n'y entre pas se perd a cote.
     fn verser_au_seau(&mut self, id: u32, pos: P3) -> bool {
-        self.relier_circuits();
-        let Some(k) = self.world.science.de.get(&pos).copied() else { return false };
-        let mut ch = self.world.science.chantiers.remove(&k).unwrap();
-        let t = ch.milieux.get(&pos).map_or(288.0, |m| m.temperature).clamp(274.0, 303.0);
-        let reste = ch.m.verser(pos, SEAU, t, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
-        self.world.science.chantiers.insert(k, ch);
+        let Some(reste) = self.avec_machine(pos, |m, p, air, dehors| m.verser(p, SEAU, air.temperature.clamp(274.0, 303.0), dehors)) else { return false };
         if reste > SEAU - 0.5 {
             // Rien n'y entre : le seau se vide a cote, comme sur n'importe quel bloc.
             return false;
         }
-        self.sound(pos, shared::proto::sound::SPLASH, 0);
-        self.dire_pieces(k, true);
+        self.sound(self.lieu_de(pos), shared::proto::sound::SPLASH, 0);
+        self.redire(pos);
         if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {
             c.inv[c.sel] = Some(Stack::new(items::BUCKET, 1));
             c.inv_dirty = true;
@@ -500,7 +580,7 @@ impl Server {
     }
 
     /// Lit les circuits qui ont change : un contact qui bouge se corrige sur place, le reste se rebatit.
-    fn relier_circuits(&mut self) {
+    pub(crate) fn relier_circuits(&mut self) {
         if !self.world.science.lu {
             self.world.science.lu = true;
             let lus: Vec<(P3, Etat)> = self.world.dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(ETATS))).and_then(|b| bincode::deserialize(&b).ok()).unwrap_or_default();
@@ -529,6 +609,7 @@ impl Server {
                     r.puces = v;
                 }
             }
+            self.load_engins();
         }
         if self.world.fige() {
             self.world.science.sales.clear();
@@ -539,6 +620,9 @@ impl Server {
         let mut sales = std::mem::take(&mut self.world.science.sales);
         sales.sort();
         sales.dedup();
+        if self.world.science.courroies.iter().any(|c| sales.binary_search(&c.0).is_ok() || sales.binary_search(&c.1).is_ok()) {
+            self.world.science.courroies_dites = false;
+        }
         let world = &self.world;
         let get = |q: P3| world.get(q).unwrap_or((AIR, 0));
         // Les chantiers que touche chaque case changee.
@@ -693,6 +777,7 @@ impl Server {
                 voisins.extend(sc::lieux(&get, p));
             }
             if b == ap::PIECE {
+                voisins.extend(self.world.science.courroies.iter().filter_map(|c| if c.0 == p { Some(c.1) } else if c.1 == p { Some(c.0) } else { None }).filter(|q| get(*q).0 == ap::PIECE));
                 // Les aimants et les rotors se sentent d'un peu plus loin.
                 for dy in -3..=3 {
                     for dz in -3..=3 {
@@ -763,6 +848,7 @@ impl Server {
             }
         }
         ch.m.rotors = rotors.to_vec();
+        ch.m.courroies = self.world.science.courroies.iter().filter(|c| ch.arts.contains_key(&c.0) && ch.arts.contains_key(&c.1)).copied().collect();
         ch.milieux = self.milieux(ch.m.pieces.keys().copied());
         ch.pression = ch.m.pieces.keys().next().map_or(sc::eau::ATM, |p| self.air_ici(*p).pression);
         // Un premier pas nul relie tout ; les rotors d'une sauvegarde retrouvent leur elan.
@@ -788,7 +874,7 @@ impl Server {
     }
 
     /// L'air a l'air libre, au-dessus de ce bloc.
-    fn air_ici(&self, p: P3) -> Milieu {
+    pub(crate) fn air_ici(&self, p: P3) -> Milieu {
         if self.dim == shared::terre::GLOBE {
             let a = self.air_terre(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5));
             Milieu { temperature: a.temps.degres as f64 + 273.15, vitesse: [a.vent[0] as f64, 0.0, -a.vent[1] as f64], densite: 1.225 * (a.pression as f64 / 1013.25).clamp(0.0, 2.0), pression: a.pression as f64 * 100.0, oxygene: a.pression > 50.0 }
@@ -861,7 +947,7 @@ impl Server {
     }
 
     /// La vitesse de l'eau qui coule dans cette case : vers la case plus basse, ou droit en bas.
-    fn courant_ici(&self, p: P3, m: u8) -> [f64; 3] {
+    pub(crate) fn courant_ici(&self, p: P3, m: u8) -> [f64; 3] {
         let hauteur = |q: P3| self.world.liquid(q).filter(|x| x.0 == blocks::WATER).map(|x| if x.1 & 8 != 0 { 0 } else { x.1 & 7 } as f64);
         if m & 8 != 0 {
             // Une chute : la vitesse d'un metre de chute libre.
@@ -882,6 +968,18 @@ impl Server {
         if n < 1e-6 { [0.0; 3] } else { [v[0] / n * 2.0, 0.0, v[2] / n * 2.0] }
     }
 
+    /// La part du plein soleil qui tombe la : rien sous un toit, moins sous les nuages.
+    pub(crate) fn soleil_sur(&self, p: [f64; 3]) -> f64 {
+        if !self.dehors(p[0], p[1], p[2]) {
+            0.0
+        } else if self.dim == shared::terre::GLOBE {
+            let d = shared::planete::globe::direction(p[0], p[2]);
+            self.ciel_terre().hauteur(d).max(0.0) * (1.0 - 0.75 * self.temps_terre(p.map(|x| x.floor() as i32)).nuages as f64)
+        } else {
+            ((self.time * std::f64::consts::TAU).sin()).max(0.0) * if self.weather.rain { 0.3 } else { 1.0 }
+        }
+    }
+
     /// Une fois par seconde : le soleil sur les panneaux, la charge ecrite sur les batteries.
     fn soleil_et_batteries(&mut self, k: u32) {
         let Some(ch) = self.world.science.chantiers.get(&k) else { return };
@@ -897,16 +995,7 @@ impl Server {
                     }
                 }
                 Some(blocks::SUNDIAL) => {
-                    let ciel = self.dehors(p[0] as f64 + 0.5, p[1] as f64 + 1.0, p[2] as f64 + 0.5);
-                    let e = if !ciel {
-                        0.0
-                    } else if self.dim == shared::terre::GLOBE {
-                        let d = shared::planete::globe::direction(p[0] as f64 + 0.5, p[2] as f64 + 0.5);
-                        self.ciel_terre().hauteur(d).max(0.0) * (1.0 - 0.75 * self.temps_terre(*p).nuages as f64)
-                    } else {
-                        ((self.time * std::f64::consts::TAU).sin()).max(0.0) * if self.weather.rain { 0.3 } else { 1.0 }
-                    };
-                    soleils.push((*p, e));
+                    soleils.push((*p, self.soleil_sur([p[0] as f64 + 0.5, p[1] as f64 + 1.0, p[2] as f64 + 0.5])));
                 }
                 _ => {}
             }
@@ -917,15 +1006,8 @@ impl Server {
             b.energie = b.energie.min(sc::BATTERIE_KJ as f64 * 1000.0);
         }
         for (p, e) in soleils {
-            let b = ch.m.blocs.get_mut(&p).unwrap();
-            if let Role::Source { tension, resistance, .. } = &mut b.role {
-                // La puissance qu'un panneau peut donner suit le soleil : U2 / 4R.
-                let r = sc::PANNEAU_VOLTS * sc::PANNEAU_VOLTS / (4.0 * sc::PANNEAU_WATTS * e.max(1e-7));
-                let u = if e > 0.01 { sc::PANNEAU_VOLTS } else { 0.0 };
-                if (r / *resistance - 1.0).abs() > 0.02 || u != *tension {
-                    (*tension, *resistance) = (u, r);
-                    ch.m.calme = false;
-                }
+            if sc::ensoleiller(ch.m.blocs.get_mut(&p).unwrap(), e) {
+                ch.m.calme = false;
             }
         }
         for (p, art) in arts {
@@ -1043,6 +1125,7 @@ impl Server {
             self.dire_ecrans(k);
         }
         self.lever_les_mains();
+        self.dire_courroies();
     }
 
     /// Ce que les pieces ont laisse couler dans un bloc d'air : des eclaboussures, un nuage, et au bout d'un metre cube, de
@@ -1154,24 +1237,7 @@ impl Server {
     /// Montre aux joueurs des alentours ce que font les pieces : leur rotation, leur chaleur, ce qui y a cede.
     pub(crate) fn dire_pieces(&self, k: u32, tout: bool) {
         let Some(ch) = self.world.science.chantiers.get(&k) else { return };
-        let mut list = Vec::new();
-        let ordre: Vec<P3> = ch.m.pieces.keys().copied().collect();
-        let mut glisses: HashMap<P3, Vec<(u16, u8, f32, f32)>> = HashMap::new();
-        for c in &ch.m.fluides.coulisseaux {
-            for (k, m) in &c.membres {
-                glisses.entry(ordre[*k]).or_default().push((*m as u16, c.axe as u8, c.s as f32, c.v as f32));
-            }
-        }
-        for (p, x) in &ch.m.pieces {
-            let r = ch.m.rotor(*p).filter(|r| r.bloque.is_none());
-            let chaud: Vec<u16> = x.temperature.iter().zip(&x.casse).map(|(t, c)| if *c { 0 } else { t.clamp(1.0, 60000.0) as u16 }).collect();
-            let glisses: Vec<(u16, u8, f32, f32)> = glisses.get(p).cloned().unwrap_or_default();
-            let eaux: Vec<(u16, f32)> = ch.m.fluides.eaux(*p).into_iter().map(|(c, h)| (c, h as f32)).collect();
-            let tas: Vec<TasVu> = ch.m.fluides.tas(*p).into_iter().map(|t| TasVu { case: t.case, morceaux: t.morceaux as f32, bain: t.bain as f32, t: t.t.clamp(1.0, 6e4) as u16, solide: t.solide.map_or(0, |k| k as u8 + 1), fondu: t.fondu.map_or(0, |k| k as u8 + 1), feu: t.feu }).collect();
-            if tout || !glisses.is_empty() || !eaux.is_empty() || !tas.is_empty() || r.is_some_and(|r| r.vitesse != 0.0 || r.angle != 0.0) || chaud.iter().any(|t| *t == 0 || *t > 600) {
-                list.push(PieceVue { pos: *p, rotor: r.map(|r| (r.axe as u8, [0, 1, 2].map(|k| (r.centre[k] - p[k] as f64) as f32), r.angle as f32, (r.vitesse * ch.vite) as f32)), chaud, glisses, eaux, tas });
-            }
-        }
+        let list = vues(&ch.m, ch.vite, tout, |p| p);
         for l in list.chunks(256) {
             let p = l[0].pos;
             self.broadcast_near(ServerMsg::Pieces { list: l.to_vec() }, [p[0] as f64, p[1] as f64, p[2] as f64]);
@@ -1200,31 +1266,26 @@ impl Server {
     /// Les doigts d'un joueur sur le clavier d'une piece.
     pub(crate) fn toucher_clavier(&mut self, id: u32, pos: P3, bits: u64, fini: bool) {
         let Some(c) = self.clients.get(&id) else { return };
-        let bits = if (0..3).any(|k| (c.pos[k] - pos[k] as f64).abs() > 8.0) || fini { 0 } else { bits };
+        let bits = if self.loin_de_la_case(c, pos) > 8.0 || fini { 0 } else { bits };
+        self.avec_machine(pos, |m, p, _, _| m.toucher(p, bits));
         let s = &mut self.world.science;
-        if let Some(ch) = s.de.get(&pos).and_then(|k| s.chantiers.get_mut(k)) {
-            ch.m.toucher(pos, bits);
-        }
         if fini { s.mains.remove(&id) } else { s.mains.insert(id, pos) };
     }
     /// Qui s'en va retire ses mains du clavier.
     fn lever_les_mains(&mut self) {
-        let partis: Vec<(u32, P3)> = self.world.science.mains.iter().filter(|(id, p)| self.clients.get(id).is_none_or(|c| c.dim != self.dim || (0..3).any(|k| (c.pos[k] - p[k] as f64).abs() > 8.0))).map(|(id, p)| (*id, *p)).collect();
+        let partis: Vec<(u32, P3)> = self.world.science.mains.iter().filter(|(id, p)| self.clients.get(id).is_none_or(|c| c.dim != self.dim || self.loin_de_la_case(c, **p) > 8.0)).map(|(id, p)| (*id, *p)).collect();
         for (id, p) in partis {
             self.toucher_clavier(id, p, 0, true);
             // (Un joueur parti n'est plus dans la liste.)
-            let s = &mut self.world.science;
-            s.mains.remove(&id);
-            if let Some(ch) = s.de.get(&p).and_then(|k| s.chantiers.get_mut(k)) {
-                ch.m.toucher(p, 0);
-            }
+            self.world.science.mains.remove(&id);
+            self.avec_machine(p, |m, p, _, _| m.toucher(p, 0));
         }
     }
 
     /// L'instrument tenu : ce que mesure le bloc vise.
     pub(crate) fn mesurer(&self, id: u32, pos: P3) {
         let Some(c) = self.clients.get(&id).filter(|c| c.held().is_some_and(instrument)) else { return };
-        if (0..3).any(|k| (c.pos[k] - pos[k] as f64).abs() > 12.0) {
+        if self.loin_de_la_case(c, pos) > 12.0 {
             return;
         }
         if c.held() == Some(ap::ANALYSEUR) {
@@ -1239,10 +1300,11 @@ impl Server {
         let mut l: Vec<String> = Vec::new();
         let mut trace = [0.0f32; 2];
         let nb = |x: f64| nombre(x);
-        if let Some(ch) = self.world.science.de.get(&pos).and_then(|k| self.world.science.chantiers.get(k)) {
-            if let Some(x) = ch.m.pieces.get(&pos) {
+        if let Some(ch) = self.tenue(pos) {
+            let ici = ch.p;
+            if let Some(x) = ch.m.pieces.get(&ici) {
                 l.push(x.analyse.plan.nom.clone());
-                let v = ch.m.tensions(pos);
+                let v = ch.m.tensions(ici);
                 let (bas, haut) = v.iter().fold((f64::MAX, f64::MIN), |a, x| (a.0.min(*x), a.1.max(*x)));
                 let i = x.courant.iter().fold(0.0f64, |a, b| a.max(*b));
                 let u = if v.is_empty() { 0.0 } else { haut - bas };
@@ -1251,10 +1313,10 @@ impl Server {
                 if x.lumens() > 0.1 {
                     l.push(format!("{} lm", nb(x.lumens())));
                 }
-                if let Some(c) = ch.m.courbe(pos, None).filter(|c| c.periode > 0.0) {
+                if let Some(c) = ch.m.courbe(ici, None).filter(|c| c.periode > 0.0) {
                     l.push(dit("Alternatif : {} efficaces, {}", &[&sc::grandeur(c.moyenne().1, "V"), &sc::grandeur(1.0 / c.periode, "Hz")]));
                 }
-                for v in ch.m.puces().filter(|v| v.ou == pos) {
+                for v in ch.m.puces().filter(|v| v.ou == ici) {
                     let g = sc::grandeur;
                     l.push(dit("{} : {} sous {}", &[&v.dessin.puce.nom, &g(v.watts, "W"), &g(v.volts, "V")]));
                     if v.volts > 0.1 && v.volts < v.dessin.procede.depart() {
@@ -1269,7 +1331,7 @@ impl Server {
                     }
                 }
                 l.extend(sc::mesures(&x.analyse).into_iter().take(2));
-                if let Some(r) = ch.m.rotor(pos) {
+                if let Some(r) = ch.m.rotor(ici) {
                     match r.bloque {
                         Some(_) => l.push(dit("Bloqué : quelque chose le touche", &[])),
                         None => {
@@ -1280,16 +1342,16 @@ impl Server {
                 }
                 // Ses creux, le plus plein d'abord ; ce qui y passe ; ce qui y coulisse.
                 let f = &ch.m.fluides;
-                let mut creux: Vec<_> = f.volumes_de(pos).iter().filter(|v| v.vif && (v.cases > 8 || v.eau > 0.01)).collect();
+                let mut creux: Vec<_> = f.volumes_de(ici).iter().filter(|v| v.vif && (v.cases > 8 || v.eau > 0.01)).collect();
                 creux.sort_by(|a, b| b.eau.total_cmp(&a.eau).then(b.cases.cmp(&a.cases)));
                 for v in creux.iter().take(3) {
                     l.push(dit("{} bar   {} °C   {} L d'eau", &[&nb(v.pression() / 1e5), &nb(v.etat.t - 273.15), &nb(v.etat.liquide * v.etat.vl * 1e3)]));
                 }
-                let (eau, gaz) = f.debit(pos);
+                let (eau, gaz) = f.debit(ici);
                 if eau.max(gaz) > 1e-3 {
                     l.push(dit("Il y passe {} kg d'eau et {} kg de gaz par seconde", &[&nb(eau), &nb(gaz)]));
                 }
-                if let Some(c) = f.coulisseau(pos) {
+                if let Some(c) = f.coulisseau(ici) {
                     l.push(dit("Coulisse de {} cm, à {} m/s ; poussée : {} N", &[&nb(c.s * 100.0), &nb(c.v), &nb(c.force)]));
                 }
                 for (k, m) in x.analyse.morceaux.iter().enumerate() {
@@ -1303,8 +1365,8 @@ impl Server {
                 if let Some(v) = creux.first().filter(|_| u.abs() + i.abs() < 1e-6) {
                     trace = [((v.pression() - ch.pression) / 1e5) as f32, eau.max(gaz) as f32];
                 }
-            } else if let Some(b) = ch.m.blocs.get(&pos).or_else(|| ch.m.blocs.values().find(|b| matches!(&b.role, Role::Recepteur { lieux, .. } if lieux.contains(&pos)))) {
-                l.push(self.world.get(pos).map_or(String::new(), |x| items::name(x.0 as items::Id)));
+            } else if let Some(b) = ch.m.blocs.get(&ici).or_else(|| ch.m.blocs.values().find(|b| matches!(&b.role, Role::Recepteur { lieux, .. } if lieux.contains(&ici)))) {
+                l.push(self.bloc_en(pos).map_or(String::new(), |x| items::name(x.0 as items::Id)));
                 match b.role {
                     Role::Fil { .. } => l.push(format!("{} A   {} °C", nb(b.courant), nb(b.temperature - 273.15))),
                     Role::Masse => l.push(dit("Du métal : le courant passe", &[])),
@@ -1327,10 +1389,10 @@ impl Server {
     pub(crate) fn osciller(&self, pos: P3) -> (Vec<String>, f32, Vec<[f32; 2]>) {
         let dit = shared::usa::dits::dit;
         let g = sc::grandeur;
-        let Some(ch) = self.world.science.de.get(&pos).and_then(|k| self.world.science.chantiers.get(k)) else { return (vec![dit("Aucun courant ici", &[])], 0.0, Vec::new()) };
-        let mut l = vec![ch.m.pieces.get(&pos).map_or_else(|| self.world.get(pos).map_or(String::new(), |x| items::name(x.0 as items::Id)), |x| x.analyse.plan.nom.clone())];
+        let Some(ch) = self.tenue(pos) else { return (vec![dit("Aucun courant ici", &[])], 0.0, Vec::new()) };
+        let mut l = vec![ch.m.pieces.get(&ch.p).map_or_else(|| self.bloc_en(pos).map_or(String::new(), |x| items::name(x.0 as items::Id)), |x| x.analyse.plan.nom.clone())];
         let (siennes, recues) = self.ondes_ici(pos);
-        let c = ch.m.courbe(pos, None).filter(|c| !c.points.is_empty()).unwrap_or_default();
+        let c = ch.m.courbe(ch.p, None).filter(|c| !c.points.is_empty()).unwrap_or_default();
         let mut points: Vec<[f32; 2]> = c.points.iter().map(|p| [(p.0 - c.points[0].0) as f32, p.1 as f32]).collect();
         if c.periode > 0.0 {
             let ((bas, haut), (moyenne, efficace)) = (c.bornes(), c.moyenne());
@@ -1367,14 +1429,14 @@ impl Server {
         let nom = |k: usize| dit(substances::SUBSTANCES[k].nom, &[]);
         let mut l: Vec<String> = Vec::new();
         let mut trace = [0.0f32; 2];
-        let ch = self.world.science.de.get(&pos).and_then(|k| self.world.science.chantiers.get(k));
-        if let Some((ch, x)) = ch.and_then(|ch| Some((ch, ch.m.pieces.get(&pos)?))) {
+        let ch = self.tenue(pos);
+        if let Some((ch, x)) = ch.and_then(|ch| Some((ch, ch.m.pieces.get(&ch.p)?))) {
             l.push(x.analyse.plan.nom.clone());
             if ch.vite > 1.05 {
                 l.push(dit("Son horloge va {} fois plus vite que toi", &[&nb(ch.vite)]));
             }
             let f = &ch.m.fluides;
-            let mut creux: Vec<_> = f.volumes_de(pos).iter().filter(|v| v.vif && (v.cases > 8 || v.charge.is_some())).collect();
+            let mut creux: Vec<_> = f.volumes_de(ch.p).iter().filter(|v| v.vif && (v.cases > 8 || v.charge.is_some())).collect();
             creux.sort_by_key(|v| (v.charge.is_none(), std::cmp::Reverse(v.cases)));
             for v in creux.iter().take(2) {
                 // Les gaz, en volume : comme les donne un vrai analyseur de fumee.
@@ -1407,14 +1469,14 @@ impl Server {
                     l.push(dit("Déposé sur {} : {} g de {}", &[x.analyse.morceaux[*m].corps.m().nom, &nb(d.masse() * 1e3), &d.present().max_by(|a, b| a.1.total_cmp(&b.1)).map_or(String::new(), |x| nom(x.0))]));
                 }
             }
-            for t in ch.m.electrodes(pos) {
+            for t in ch.m.electrodes(ch.p) {
                 let i: f64 = t.courants.iter().sum();
                 if i.abs() > 1e-4 {
                     l.push(dit("Électrode de {} : {} V, {} A", &[x.analyse.morceaux[t.morceau].corps.m().nom, &nb(t.u), &nb(i)]));
                 }
             }
-        } else if let Some((kg, c)) = self.world.get(pos).and_then(|b| lots::brut(b.0 as items::Id)) {
-            l.push(self.world.get(pos).map_or(String::new(), |b| items::name(b.0 as items::Id)));
+        } else if let Some((kg, c)) = self.bloc_en(pos).and_then(|b| lots::brut(b.0 as items::Id)) {
+            l.push(self.bloc_en(pos).map_or(String::new(), |b| items::name(b.0 as items::Id)));
             l.push(format!("{} kg", nb(kg)));
             let mut s = (*c).clone();
             s.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -1433,6 +1495,7 @@ impl Server {
         if !self.world.science.lu {
             return;
         }
+        self.save_engins();
         let mut l: Vec<(P3, Etat)> = self.world.science.etats.iter().map(|(p, e)| (*p, e.clone())).collect();
         for ch in self.world.science.chantiers.values_mut() {
             l.retain(|x| !ch.arts.contains_key(&x.0));
@@ -1479,7 +1542,7 @@ impl Server {
     /// Aide au developpement : EPICUBE_VITRINE=<secondes> batit, tant de secondes apres le lancement, une vitrine devant le premier
     /// joueur : une lampe sur sa batterie, un rechaud rouge, une ampoule de 120 volts, un moteur, une helice, un atelier. Avec
     /// EPICUBE_VITRINE_EAU, celle de l'eau et de la vapeur ; avec EPICUBE_VITRINE_CHIMIE, celle des fours et des bacs ; avec
-    /// EPICUBE_VITRINE_ELEC, celle de l'electronique et de la radio.
+    /// EPICUBE_VITRINE_ELEC, celle de l'electronique et de la radio ; avec EPICUBE_VITRINE_ENGINS, celle des vehicules.
     fn vitrine_science(&mut self, rt: u64) {
         static QUAND: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
         let Some(q) = QUAND.get_or_init(|| std::env::var("EPICUBE_VITRINE").ok()?.parse().ok()) else { return };
@@ -1496,13 +1559,15 @@ impl Server {
             self.batir_vitrine_elec(o);
         } else if std::env::var_os("EPICUBE_VITRINE_INFO").is_some() {
             self.batir_vitrine_info(o);
+        } else if let Ok(part) = std::env::var("EPICUBE_VITRINE_ENGINS") {
+            self.batir_vitrine_engins(o, part.parse().ok().filter(|p| (3.0..=100.0).contains(p)).unwrap_or(40.0) / 100.0);
         } else {
             self.batir_vitrine(o);
         }
     }
 
     /// Pose des pieces ensemble, a partir de `o`.
-    fn poser_montage(&mut self, o: P3, l: sc::exemples::Montage) {
+    pub(crate) fn poser_montage(&mut self, o: P3, l: sc::exemples::Montage) {
         for (q, plan, tour) in l {
             let p = add(o, q);
             self.connaitre(&plan);
@@ -1531,6 +1596,8 @@ impl Server {
             self.world.set(add(o, *p), blocks::VOLT_BLOCK, *plus as u8);
         }
         self.poser_montage(o, c.montage());
+        self.world.science.courroies.extend(c.courroies.iter().map(|x| (add(o, x.0), add(o, x.1), x.2)));
+        self.world.science.courroies_dites = false;
         for (l, b) in [(&c.lampes, blocks::SIGTORCH), (&c.boutons, blocks::BUTTON), (&c.leviers, blocks::LEVER)] {
             for p in l {
                 self.world.set(add(o, *p), b, 0);
@@ -1586,6 +1653,53 @@ impl Server {
         self.poser_cablage(add(o, [-6, 1, 0]), &ex::clignotant_grave());
         self.world.set(add(o, [0, 0, 12]), ap::ATELIER, 1);
         self.relier_circuits();
+    }
+
+    /// Une charrette, une voiture electrique, une autre a pedales ; un voilier dans son bassin ; un planeur sur ses treteaux, une
+    /// fusee sur ses ailerons, une montgolfiere dont le feu est pris.
+    pub(crate) fn batir_vitrine_engins(&mut self, o: P3, gonflee: f64) {
+        use sc::exemples as ex;
+        for z in -6..=46 {
+            for x in -24..=24 {
+                let p = add(o, [x, 0, z]);
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                for y in -5..0 {
+                    self.world.set(add(p, [0, y, 0]), blocks::STONE, 0);
+                }
+                for y in 0..20 {
+                    self.world.set(add(p, [0, y, 0]), AIR, 0);
+                }
+            }
+        }
+        for z in 9..=25 {
+            for x in -21..=-5 {
+                for y in -4..0 {
+                    self.world.set(add(o, [x, y, z]), blocks::WATER, 0);
+                }
+            }
+        }
+        self.poser_montage(add(o, [-14, 0, 3]), ex::charrette(4, ex::roue_de_bois()));
+        self.poser_cablage(add(o, [-3, 0, 3]), &ex::voiture_electrique(12.0));
+        self.poser_cablage(add(o, [8, 0, 3]), &ex::voiture_a_pedales());
+        self.poser_montage(add(o, [-16, -1, 17]), ex::voilier(true));
+        for x in [-4, 0, 3] {
+            self.world.set(add(o, [7 + x, 0, 17]), blocks::PLANKS, 0);
+        }
+        self.poser_montage(add(o, [7, 0, 17]), ex::planeur());
+        self.poser_montage(add(o, [18, 0, 10]), ex::fusee(4, 1.6, 1.9));
+        let (ballon, feu) = (add(o, [3, 0, 30]), add(o, [9, 1, 36]));
+        self.poser_montage(ballon, ex::montgolfiere(13));
+        self.garnir_piece(feu, &[("carbone", 40.0)], 1000.0, true);
+        self.world.set(o, ap::ATELIER, 1);
+        for p in [[-14, 1, 3], [-3, 1, 3], [8, 1, 3], [-14, -1, 17]] {
+            self.detacher(0, add(o, p));
+        }
+        if let Some(id) = self.detacher(0, feu) {
+            if let Some(v) = self.world.science.engins.iter_mut().find(|v| v.id == id) {
+                // Le feu brule deja depuis quelques minutes : elle finit de se gonfler, puis elle s'en va.
+                v.engin.vie.coque.poches.iter_mut().for_each(|p| (p.temperature, p.plein) = (385.0, gonflee * p.volume));
+            }
+        }
     }
 
     /// Une machine a vapeur sous pression, que son volant attend ; une pompe dans un bassin, tournee par un moulin ; une cuve, un
@@ -1806,12 +1920,35 @@ impl Server {
 }
 
 /// Un instrument de mesure ?
-fn instrument(id: items::Id) -> bool {
+pub(crate) fn instrument(id: items::Id) -> bool {
     matches!(id, ap::MULTIMETRE | ap::ANALYSEUR | ap::OSCILLOSCOPE)
 }
 
-fn etat_de(art: u64, x: &sc::Posee, (angle, vitesse): (f32, f32)) -> Etat {
+pub(crate) fn etat_de(art: u64, x: &sc::Posee, (angle, vitesse): (f32, f32)) -> Etat {
     Etat { art, temperature: x.temperature.iter().map(|t| *t as f32).collect(), reste: x.reste.iter().map(|t| *t as f32).collect(), casse: x.casse.clone(), angle, vitesse, reprise: x.pleine.then(|| x.reprise.clone()) }
+}
+
+/// Ce que font ces pieces : toutes, ou celles ou il se passe quelque chose ; `nom` : la case ou le client les range.
+pub(crate) fn vues(m: &Machine, vite: f64, tout: bool, nom: impl Fn(P3) -> P3) -> Vec<PieceVue> {
+    let mut list = Vec::new();
+    let ordre: Vec<P3> = m.pieces.keys().copied().collect();
+    let mut glisses: HashMap<P3, Vec<(u16, u8, f32, f32)>> = HashMap::new();
+    for c in &m.fluides.coulisseaux {
+        for (k, n) in &c.membres {
+            glisses.entry(ordre[*k]).or_default().push((*n as u16, c.axe as u8, c.s as f32, c.v as f32));
+        }
+    }
+    for (p, x) in &m.pieces {
+        let r = m.rotor(*p).filter(|r| r.bloque.is_none());
+        let chaud: Vec<u16> = x.temperature.iter().zip(&x.casse).map(|(t, c)| if *c { 0 } else { t.clamp(1.0, 60000.0) as u16 }).collect();
+        let glisses: Vec<(u16, u8, f32, f32)> = glisses.get(p).cloned().unwrap_or_default();
+        let eaux: Vec<(u16, f32)> = m.fluides.eaux(*p).into_iter().map(|(c, h)| (c, h as f32)).collect();
+        let tas: Vec<TasVu> = m.fluides.tas(*p).into_iter().map(|t| TasVu { case: t.case, morceaux: t.morceaux as f32, bain: t.bain as f32, t: t.t.clamp(1.0, 6e4) as u16, solide: t.solide.map_or(0, |k| k as u8 + 1), fondu: t.fondu.map_or(0, |k| k as u8 + 1), feu: t.feu }).collect();
+        if tout || !glisses.is_empty() || !eaux.is_empty() || !tas.is_empty() || r.is_some_and(|r| r.vitesse != 0.0 || r.angle != 0.0) || chaud.iter().any(|t| *t == 0 || *t > 600) {
+            list.push(PieceVue { pos: nom(*p), rotor: r.map(|r| (r.axe as u8, [0, 1, 2].map(|k| (r.centre[k] - p[k] as f64) as f32), r.angle as f32, (r.vitesse * vite) as f32)), chaud, glisses, eaux, tas });
+        }
+    }
+    list
 }
 
 /// Un nombre lisible, a trois chiffres.

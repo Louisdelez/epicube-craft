@@ -126,6 +126,12 @@ pub(crate) fn traduire(msg: &mut ServerMsg, vers: Piece) {
         }
         return;
     }
+    if let ServerMsg::EnginPos { pose, .. } = msg {
+        return tourner_la_pose(pose, vers);
+    }
+    if let ServerMsg::Engin(e) = msg {
+        return tourner_la_pose(&mut e.pose, vers);
+    }
     let Some((pos, vel, yaw)) = msg.lieu() else { return };
     let Some(t) = passage(Vec3::from(*pos), vers) else { return };
     *pos = t.pos.to_array();
@@ -134,6 +140,22 @@ pub(crate) fn traduire(msg: &mut ServerMsg, vers: Piece) {
     }
     if let Some(y) = yaw {
         *y = t.lacet(*y);
+    }
+}
+
+/// Un engin, lu dans la grille d'une autre piece : sa place, son orientation et ses vitesses.
+fn tourner_la_pose(pose: &mut shared::proto::PoseVue, vers: Piece) {
+    let Some(t) = passage(Vec3::from(pose.ou), vers) else { return };
+    pose.ou = t.pos.to_array();
+    // Les deux grilles ne sont pas tout a fait d'equerre l'une pour l'autre : on n'en garde que la rotation.
+    let y = t.m.y_axis.normalize();
+    let x = (t.m.x_axis - y * t.m.x_axis.dot(y)).normalize();
+    let m = glam::DMat3::from_cols(x, y, x.cross(y));
+    let [w, a, b, c] = pose.q.map(|v| v as f64);
+    let q = glam::DQuat::from_mat3(&m) * glam::DQuat::from_xyzw(a, b, c, w);
+    pose.q = [q.w as f32, q.x as f32, q.y as f32, q.z as f32];
+    for v in [&mut pose.v, &mut pose.w] {
+        *v = (m * Vec3::new(v[0] as f64, v[1] as f64, v[2] as f64)).to_array().map(|x| x as f32);
     }
 }
 

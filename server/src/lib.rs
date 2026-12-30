@@ -52,6 +52,7 @@ mod toro;
 mod sasayaki;
 mod radio;
 mod science;
+mod engins;
 mod celeste;
 mod hagoromo;
 mod hanabi;
@@ -3094,6 +3095,7 @@ impl Server {
                 | ClientMsg::Hinagata { .. }
                 | ClientMsg::Atelier { .. }
                 | ClientMsg::Touches { .. }
+                | ClientMsg::Engin { .. }
                 | ClientMsg::Kumiki { .. }
                 | ClientMsg::Kensa { .. }
                 | ClientMsg::Shiken { .. }
@@ -3355,7 +3357,7 @@ impl Server {
             // Les touches d'un passager : elles conduisent son vehicule (voir `bateau`).
             ClientMsg::Steer { keys } => {
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| c.riding.is_some()) {
-                    c.steer = keys & 15;
+                    c.steer = keys & 63;
                 }
             }
             ClientMsg::Sneak(on) => {
@@ -3379,7 +3381,11 @@ impl Server {
                     c.exhaustion += if c.sprinting { 0.2 } else { 0.05 };
                 }
             }
+            ClientMsg::Interact { id: mob } if mob >= shared::science::ENGIN => {
+                self.quitter_engin(id, mob);
+            }
             ClientMsg::Interact { id: mob } => self.interact(id, mob),
+            ClientMsg::Engin { id: engin, piece, face, ou, coup } => self.engin_use(id, engin, piece, face, ou, coup),
             ClientMsg::AnvilName { name } => {
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| matches!(c.window, Win::Anvil(_))) {
                     c.anvil_name = Some(shared::nafuda::clean(&name));
@@ -3647,7 +3653,8 @@ impl Server {
             .iter()
             .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art })
             .collect();
-        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.attrs_msgs()).chain(self.seat_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
+        let courroies = std::iter::once(ServerMsg::Courroies { list: self.world.science.courroies.clone() });
+        let drops: Vec<ServerMsg> = drops.into_iter().chain(courroies).chain(self.mob_msgs()).chain(self.attrs_msgs()).chain(self.seat_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
         let (seed, time, rules) = (self.world.seed, self.time, self.rules);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.dim = dim;
@@ -3941,6 +3948,11 @@ impl Server {
         // La Terre : loin au-dela d'une arete, le joueur passe sur la face voisine, la ou il est deja. Son client recoit
         // tout de nouveau autour de cette place (comme pour `Rebase`) et tourne avec elle ; ce qu'il avait envoye avant se
         // lit encore sur l'ancienne face.
+        // Sur un engin, c'est lui qui l'emmene (`engins`) : il ne dit que son regard.
+        if let Some(c) = self.clients.get_mut(&id).filter(|c| c.riding.is_some_and(|v| v >= shared::science::ENGIN)) {
+            (c.yaw, c.pitch, c.moved) = (yaw, pitch, true);
+            return;
+        }
         let pos = match self.clients.get(&id).filter(|c| shared::terre::globe(c.dim)).map(|c| Vec3::from(c.pos)) {
             None => pos,
             Some(a) => {
@@ -5691,8 +5703,10 @@ impl Server {
         c.toits.clear();
         c.sphere = None;
         c.forget_far();
+        self.world.science.engins.iter_mut().for_each(|v| v.oublier(id));
         c.fenetre = shared::cube::fenetre(self.world.cubique && !shared::terre::planete(dim), c.pos[1]);
         c.send(ServerMsg::Dimension { dim, pos: c.pos });
+        c.send(ServerMsg::Courroies { list: self.world.science.courroies.clone() });
         for m in msgs {
             c.send(m);
         }
@@ -5736,6 +5750,8 @@ impl Server {
         c.send(ServerMsg::Time { time: self.time, day: self.day });
         c.send(self.weather.msg());
         c.send(ServerMsg::Boss { hp: None, kind: 0 });
+        c.send(ServerMsg::Courroies { list: self.world.science.courroies.clone() });
+        self.world.science.engins.iter_mut().for_each(|v| v.oublier(id));
         for m in msgs {
             c.send(m);
         }
@@ -8141,6 +8157,8 @@ impl Server {
         self.mener_les_corteges();
         self.tick_mobs();
         crate::chrono::mark("tick_mobs");
+        self.tick_engins();
+        crate::chrono::mark("tick_engins");
         self.place_attelages();
         self.tick_horaires();
         self.tick_trains();

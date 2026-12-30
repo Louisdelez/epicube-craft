@@ -144,9 +144,13 @@ impl Fluides {
         let s = self.sorties.entry(ou).or_default();
         s.fumee += substances::total(g);
         s.chaud = s.chaud.max(t);
+        let mut chaleur = 1100.0 * substances::total(g) * (t - 288.0);
         if t > 800.0 {
-            s.flamme += 10.1e6 * g[CO] + 120e6 * g[H2] + 50e6 * g[CH4];
+            let reste = 10.1e6 * g[CO] + 120e6 * g[H2] + 50e6 * g[CH4];
+            s.flamme += reste;
+            chaleur += reste;
         }
+        *self.chaleurs.entry(ou).or_default() += chaleur;
     }
 
     /// Ce qu'un tas oppose aux gaz qui passent par cette ouverture (Ergun) : pour mu / rho m, et pour m2 / rho.

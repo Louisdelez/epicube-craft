@@ -236,6 +236,13 @@ pub fn cable_vers(faces: &[usize]) -> (Plan, u8) {
     }).unwrap_or_else(|| (cable("Croix de câbles", L[8].1), 0))
 }
 
+/// Le meme cable, en quatre brins nus d'un centimetre : trois kilos au lieu de cent quatre-vingts.
+pub fn allege(lourd: Plan) -> Plan {
+    let mut p = Plan::nouveau(&lourd.nom.replacen("âble", "âble fin", 1).replacen("Croix de câble fins", "Croix de câbles fins", 1));
+    p.remplir(fil("cuivre", 10_000), |q| lourd.corps_de(rang(q)).is_some_and(|c| c.m().mot == "cuivre"));
+    p
+}
+
 /// Des pieces, des cables, des blocs de metal et des piles, relies : de quoi monter tout un appareil.
 #[derive(Clone, Default)]
 pub struct Cablage {
@@ -250,6 +257,10 @@ pub struct Cablage {
     pub lampes: Vec<P3>,
     pub boutons: Vec<P3>,
     pub leviers: Vec<P3>,
+    /// D'une poulie a l'autre ; croisee, elle les fait tourner a l'envers l'une de l'autre.
+    pub courroies: Vec<(P3, P3, bool)>,
+    /// Des cables de quatre brins d'un centimetre, pour ce qui doit rouler ou voler.
+    pub leger: bool,
 }
 fn chemin(l: &[P3], dans: &mut Vec<P3>) {
     dans.extend(l.first());
@@ -307,7 +318,7 @@ impl Cablage {
         for p in &fils {
             let faces: Vec<usize> = (0..6).filter(|f| prend([p[0] + FACES[*f][0], p[1] + FACES[*f][1], p[2] + FACES[*f][2]], FACES[*f].map(|x| -x))).collect();
             let (plan, t) = cable_vers(&faces);
-            l.push((*p, plan, t));
+            l.push((*p, if self.leger { allege(plan) } else { plan }, t));
         }
         l
     }

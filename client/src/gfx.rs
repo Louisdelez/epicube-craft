@@ -1323,6 +1323,8 @@ pub struct Gfx {
     ms_pipes: Option<MsPipes>,
     ent_buf: Dyn,
     over_buf: Dyn,
+    /// Ce qui cache l'eau sans se voir : le dessus du creux d'une coque.
+    mask_buf: Dyn,
     glow_buf: Dyn,
     through_buf: Dyn,
     ui_buf: Dyn,
@@ -2860,7 +2862,7 @@ impl Gfx {
         let cmd_buf = Dyn::with_usage(&device, 1 << 16, wgpu::BufferUsages::INDIRECT | if occ.is_some() { wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::empty() });
         let trans_ib = crate::terrain::Arena::new(&device, "terrain : indices translucides", 4, 1 << 18, wgpu::BufferUsages::INDEX);
         let timer = device.features().contains(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS).then(|| GpuTimer::new(&device, &queue));
-        let (ent_buf, over_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
+        let (ent_buf, over_buf, mask_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
         let box_buf = dynbuf();
         let quad_buf = dynbuf();
         let kept = [(); 3].map(|_| KeptBuf { buf: dynbuf(), ver: u64::MAX, n: 0, parts: Vec::new(), shift: 0.0 });
@@ -2985,6 +2987,7 @@ impl Gfx {
             ms_pipes,
             ent_buf,
             over_buf,
+            mask_buf,
             glow_buf,
             through_buf,
             ui_buf,
@@ -4527,6 +4530,7 @@ impl Gfx {
         ent_boxes: &[BoxInst],
         ent_quads: &[QuadInst],
         overlay: &[Vtx],
+        masks: &[Vtx],
         glow: &[Vtx],
         through: &[Vtx],
         ui: &[V2],
@@ -4853,6 +4857,7 @@ impl Gfx {
         let box_n = self.box_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ent_boxes);
         let quad_n = self.quad_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ent_quads);
         let over_n = self.over_buf.fill_belt(&self.device, &mut self.belt, &mut enc, overlay);
+        let mask_n = self.mask_buf.fill_belt(&self.device, &mut self.belt, &mut enc, masks);
         let glow_n = self.glow_buf.fill_belt(&self.device, &mut self.belt, &mut enc, glow);
         let through_n = self.through_buf.fill_belt(&self.device, &mut self.belt, &mut enc, through);
         let ui_n = if self.pano.as_ref().is_some_and(|p| !p.ui) { 0 } else { self.ui_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ui) };
@@ -5008,6 +5013,13 @@ impl Gfx {
             }
             if let Some(h) = self.horizon.as_ref().filter(|_| self.pano.as_ref().is_none_or(|p| p.shown.is_some())) {
                 h.dessiner_nuages(&mut pass, ms.is_some());
+            }
+
+            // Le dessus du creux d'une coque : il n'ecrit que sa profondeur, ou presque, et l'eau n'y passe pas.
+            if mask_n > 0 {
+                pass.set_pipeline(ms.map_or(&self.pipe_trans_depth, |m| &m.trans_depth));
+                pass.set_vertex_buffer(0, self.mask_buf.buf.slice(..));
+                pass.draw(0..mask_n, 0..1);
             }
 
             // G21 : transparence amelioree : particules et meteo avant les blocs translucides, en ecrivant la

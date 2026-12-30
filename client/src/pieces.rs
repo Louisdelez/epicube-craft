@@ -20,6 +20,8 @@ pub struct Carre {
     morceau: u16,
     /// Une matiere transparente : une piece posee la montre a part, a travers.
     pub verre: bool,
+    /// De l'etoffe : sur un engin, elle se plie (`toile`).
+    toile: bool,
     /// De l'eau dessinee : une piece posee ne la montre pas, elle montre celle qui s'y trouve vraiment.
     pub eau: bool,
     verre_couleur: [u8; 3],
@@ -273,7 +275,7 @@ fn carre(f: usize, mn: Vec3, mx: Vec3, x: &Corps, morceau: u16, _n: [i32; 3]) ->
         Forme::Imprime => (shared::apport::T_SCIENCE + shared::apport::S_CARTE, [255; 3]),
         _ => (shared::apport::T_SCIENCE + x.matiere as Tile, [255; 3]),
     };
-    Carre { p, face: f, tuile, uv, couleur, morceau, verre: x.m().transparente && x.forme == Forme::Massif, eau: eau(x), verre_couleur: rgb }
+    Carre { p, face: f, tuile, uv, couleur, morceau, verre: x.m().transparente && x.forme == Forme::Massif, toile: x.toile(), eau: eau(x), verre_couleur: rgb }
 }
 
 /// La rotation d'une piece posee.
@@ -284,7 +286,7 @@ pub fn tour(k: u8) -> Mat3 {
 }
 
 /// L'ombrage d'une face tournee n'importe comment.
-fn ombre(n: Vec3) -> f32 {
+pub(crate) fn ombre(n: Vec3) -> f32 {
     let k = [n.x, n.y, n.z];
     (0..3).map(|a| k[a] * k[a] * SHADE[a * 2 + (k[a] < 0.0) as usize] as f32).sum::<f32>() / 255.0
 }
@@ -473,12 +475,19 @@ pub fn pousser_lot(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32
 }
 
 /// Dessine une piece : `m` et `o` la placent (un point p de la piece va en o + m p).
-pub fn pousser(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, (chaud, glisses): (&[u16], &[Glisse]), lumiere: [u8; 4], verre: bool) {
+pub fn pousser(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, etat: (&[u16], &[Glisse]), lumiere: [u8; 4], verre: bool) {
+    pousser_sauf(out, v, m, o, etat, lumiere, |c| c.verre && !verre)
+}
+/// De meme, sans l'etoffe.
+pub fn pousser_sans_toile(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, etat: (&[u16], &[Glisse]), lumiere: [u8; 4]) {
+    pousser_sauf(out, v, m, o, etat, lumiere, |c| c.verre || c.toile)
+}
+fn pousser_sauf(out: &mut Vec<Vtx>, v: &Vue, m: Mat3, o: Vec3, (chaud, glisses): (&[u16], &[Glisse]), lumiere: [u8; 4], sauf: impl Fn(&Carre) -> bool) {
     let blanc = crate::ui::Ui::white();
     // Une base en miroir (la main en vue subjective) retourne chaque carre.
     let ordre: [usize; 6] = if m.determinant() < 0.0 { [0, 2, 1, 0, 3, 2] } else { [0, 1, 2, 0, 2, 3] };
     let echelle = m.x_axis.length().max(1e-6);
-    for c in v.carres().iter().filter(|c| verre || !c.verre) {
+    for c in v.carres().iter().filter(|c| !sauf(c)) {
         let t = chaud.get(c.morceau as usize).copied().unwrap_or(293);
         // Ce qui a cede n'est plus la.
         if t == 0 {

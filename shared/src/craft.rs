@@ -663,6 +663,9 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["WGW", "III"], &[('I', IRON_INGOT), ('W', WIRE as Id), ('G', GLASS as Id)], crate::apport::MULTIMETRE, 1);
         add(&mut v, &["WGW", "CIC"], &[('I', IRON_INGOT), ('C', COPPER_INGOT), ('W', WIRE as Id), ('G', GLASS as Id)], crate::apport::ANALYSEUR, 1);
         add(&mut v, &["WGG", "CIC"], &[('I', IRON_INGOT), ('C', COPPER_INGOT), ('W', WIRE as Id), ('G', GLASS as Id)], crate::apport::OSCILLOSCOPE, 1);
+        // La cle qui detache un engin du monde ; une courroie de cuir d'une poulie a l'autre.
+        add(&mut v, &["I I", "III", " I "], &[('I', IRON_INGOT)], crate::apport::CLE_MECANICIEN, 1);
+        add(&mut v, &["CCC", "C C", "CCC"], &[('C', LEATHER)], crate::apport::COURROIE, 4);
         add(&mut v, &["XSX", "SXS", "XSX"], &[('X', SPORE), ('S', SAND as Id)], EXPLOSIVE as Id, 1);
         // Les relais : une bobine de fil sur du fer, un contact. Un moteur, un electroaimant : du fil aussi.
         let (st, d) = (STONE as Id, WIRE as Id);

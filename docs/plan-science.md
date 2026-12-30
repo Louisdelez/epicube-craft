@@ -23,7 +23,7 @@ Tout est dans le paquet `science` : aucune dépendance, unités SI, comparé à 
 | Audit | Tous les objets, blocs, recettes et machines suivent le vrai système ([fiche](plan-science/04-audit.md)) | fait |
 | S5 | Électronique : transistors, logique, radio et ses interférences ([fiche](plan-science/05-electronique.md)) | fait |
 | S6 | Informatique : circuits écrits et gravés, mémoires, processeur, assembleur, langage, écran et clavier ([fiche](plan-science/06-informatique.md)) | fait |
-| S7 | Véhicules libres : roues, coques, ailes, fusées, orbites | à faire |
+| S7 | Véhicules libres : roues, coques, ailes, voiles et ballons de vrai tissu, fusées, orbites ([fiche](plan-science/07-vehicules.md)) | fait |
 | S8 | Vivant et société : croissance, écosystèmes, santé, savoirs | à faire |
 
 Chaque étape a sa fiche dans `docs/plan-science/`, avec ses approximations et ce qui manque. Un corpus de machines vraies
