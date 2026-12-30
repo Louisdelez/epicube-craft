@@ -48,7 +48,7 @@ pub fn lire(plan: &Plan, morceaux: &[Morceau], touches: &Touches) -> Result<Vec<
         let pr = Procede { trait_: m.corps.mesure as f64 * 1e-9, verre };
         let dessin = super::graver(g, pr)?;
         // Un panneau n'est qu'un seul exemplaire, aussi grand que sa vitre ; une plaquette en porte autant qu'il y tient.
-        let plaque = m.cases.len() as f64 * H * H;
+        let plaque = m.cases.len() as f64 * cube() * cube();
         let (part, nombre) = rendement(&dessin.bilan, &pr, plaque);
         let nombre = if verre { nombre.min(1.0) } else { nombre };
         if nombre < 1.0 {

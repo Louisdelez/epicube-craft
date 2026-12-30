@@ -19,6 +19,9 @@ pub struct Ui {
     pub dials: Option<Dials>,
     /// C18 : les sommets qui lisent la page des images de la galerie des captures plutot que l'atlas (`photo`).
     pub photos: Vec<std::ops::Range<u32>>,
+    /// Les vues en trois dimensions a dessiner, et les sommets qui lisent leur image (`vues`).
+    pub demandes: Vec<crate::vues::Demande>,
+    pub vues: Vec<std::ops::Range<u32>>,
 }
 
 /// Ce que lisent les aiguilles (voir `shared::hoiban::needle`) : ou l'on est, ou l'on regarde, dans quel monde, le
@@ -67,7 +70,7 @@ pub fn contrast() -> bool {
 
 impl Ui {
     pub fn new(w: f32, h: f32) -> Ui {
-        Ui { v: Vec::new(), w, h, dials: None, photos: Vec::new() }
+        Ui { v: Vec::new(), w, h, dials: None, photos: Vec::new(), demandes: Vec::new(), vues: Vec::new() }
     }
 
     fn ndc(&self, p: [f32; 2]) -> [f32; 2] {
@@ -120,6 +123,80 @@ impl Ui {
         match self.photos.last_mut() {
             Some(r) if r.end == start => r.end = end,
             _ => self.photos.push(start..end),
+        }
+    }
+
+    /// Une vue en trois dimensions, sur ce rectangle. L'image des vues a la taille de l'ecran : chacune s'y dessine la ou elle se montre.
+    pub fn vue(&mut self, x: f32, y: f32, w: f32, h: f32, mut d: crate::vues::Demande) {
+        // (Le carre visible seulement : la camera a deja compte ce qui deborde.)
+        let (x, y) = (x.floor().max(0.0), y.floor().max(0.0));
+        let (w, h) = (w.floor().min(self.w - x), h.floor().min(self.h - y));
+        if w < 2.0 || h < 2.0 {
+            return;
+        }
+        d.rect = [x as u32, y as u32, w as u32, h as u32];
+        let start = self.v.len() as u32;
+        self.quad(x, y, w, h, [x / self.w, y / self.h, (x + w) / self.w, (y + h) / self.h], [1.0; 4]);
+        self.vues.push(start..self.v.len() as u32);
+        self.demandes.push(d);
+    }
+
+    /// Ajoute un autre dessin par-dessus celui-ci, avec ses images et ses vues.
+    pub fn poser(&mut self, u: Ui) {
+        let n = self.v.len() as u32;
+        self.v.extend(u.v);
+        self.photos.extend(u.photos.into_iter().map(|r| r.start + n..r.end + n));
+        self.vues.extend(u.vues.into_iter().map(|r| r.start + n..r.end + n));
+        self.demandes.extend(u.demandes);
+    }
+
+    /// Coupe a ce rectangle tout ce qui a ete dessine depuis `mark` : une fenetre ne deborde pas de son cadre.
+    pub fn rogner(&mut self, mark: usize, [x, y, w, h]: [f32; 4]) {
+        let (a, b) = (self.ndc([x, y]), self.ndc([x + w, y + h]));
+        let (bas, haut) = ([a[0], b[1]], [b[0], a[1]]);
+        let dedans = |v: &V2| v.pos[0] >= bas[0] && v.pos[0] <= haut[0] && v.pos[1] >= bas[1] && v.pos[1] <= haut[1];
+        if self.v[mark..].iter().all(dedans) {
+            return;
+        }
+        let vieux = self.v.split_off(mark);
+        // Ce que deviennent les plages qui lisent une autre image.
+        let mut debuts: Vec<u32> = Vec::with_capacity(vieux.len() / 3 + 1);
+        let mut poly: Vec<V2> = Vec::with_capacity(8);
+        for t in vieux.chunks_exact(3) {
+            debuts.push(self.v.len() as u32);
+            if t.iter().all(dedans) {
+                self.v.extend_from_slice(t);
+                continue;
+            }
+            poly.clear();
+            poly.extend_from_slice(t);
+            for (k, borne, sens) in [(0, bas[0], 1.0), (0, haut[0], -1.0), (1, bas[1], 1.0), (1, haut[1], -1.0f32)] {
+                let l = std::mem::take(&mut poly);
+                let d = |v: &V2| (v.pos[k] - borne) * sens;
+                for i in 0..l.len() {
+                    let (p, q) = (&l[i], &l[(i + 1) % l.len()]);
+                    let (dp, dq) = (d(p), d(q));
+                    if dp >= 0.0 {
+                        poly.push(*p);
+                    }
+                    if (dp > 0.0 && dq < 0.0) || (dp < 0.0 && dq > 0.0) {
+                        let f = dp / (dp - dq);
+                        let m = |a: f32, b: f32| a + (b - a) * f;
+                        let mut n = V2 { pos: [m(p.pos[0], q.pos[0]), m(p.pos[1], q.pos[1])], uv: [m(p.uv[0], q.uv[0]), m(p.uv[1], q.uv[1])], color: std::array::from_fn(|c| m(p.color[c], q.color[c])) };
+                        n.pos[k] = borne;
+                        poly.push(n);
+                    }
+                }
+            }
+            for i in 2..poly.len() {
+                self.v.extend([poly[0], poly[i - 1], poly[i]]);
+            }
+        }
+        debuts.push(self.v.len() as u32);
+        let mark = mark as u32;
+        let neuf = |i: u32| if i < mark { i } else { debuts[((i - mark) / 3) as usize] };
+        for r in self.photos.iter_mut().chain(&mut self.vues) {
+            *r = neuf(r.start)..neuf(r.end);
         }
     }
 
@@ -329,7 +406,7 @@ impl Ui {
     pub fn item(&mut self, x: f32, y: f32, size: f32, st: &Stack) {
         match self.dials.and_then(|d| d.needle(st)) {
             Some(a) => self.dial(x, y, size, st.id, a),
-            None if st.id == shared::apport::PIECE as shared::items::Id => self.tile(x, y, size, crate::pieces::tuile(st.art), 1.0, [1.0; 4]),
+            None if st.id == shared::apport::PIECE as shared::items::Id || st.id == shared::apport::OUVRAGE => self.tile(x, y, size, crate::pieces::tuile(st.art), 1.0, [1.0; 4]),
             None if st.id == shared::apport::LOT => {
                 let c = shared::lots::compo(st.art);
                 let tint = c.as_ref().map_or([1.0; 4], |c| {

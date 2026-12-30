@@ -1502,6 +1502,10 @@ pub struct Gfx {
     /// dessiner.
     photos: Option<(wgpu::Texture, wgpu::TextureView)>,
     pub ui_photos: Vec<std::ops::Range<u32>>,
+    /// Les vues en trois dimensions de l'interface (`vues`), et les sommets qui lisent leur image.
+    vues: Option<crate::vues::Vues>,
+    pub demandes: Vec<crate::vues::Demande>,
+    pub ui_vues: Vec<std::ops::Range<u32>>,
     /// Premiere erreur signalee par le moteur graphique depuis la derniere lecture.
     fault: Arc<Mutex<Option<String>>>,
     atlas_tex: wgpu::Texture,
@@ -3100,6 +3104,9 @@ impl Gfx {
             saved_rx,
             photos: None,
             ui_photos: Vec::new(),
+            vues: None,
+            demandes: Vec::new(),
+            ui_vues: Vec::new(),
         }
     }
 
@@ -4863,6 +4870,15 @@ impl Gfx {
         let ui_n = if self.pano.as_ref().is_some_and(|p| !p.ui) { 0 } else { self.ui_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ui) };
         // C18 : les images de la galerie des captures se lisent dans leur page, a la place de l'atlas.
         let photo_bind = self.photos.as_ref().filter(|_| !self.ui_photos.is_empty() && ui_n > 0).map(|(_, v)| scene_group_with(&self.device, &self.layout, &self.ubuf, &self.views, v));
+        // Les vues en trois dimensions de l'interface, dans leur image.
+        let demandes = std::mem::take(&mut self.demandes);
+        if !demandes.is_empty() && ui_n > 0 {
+            let v = self.vues.get_or_insert_with(|| crate::vues::Vues::neuves(&self.device));
+            v.dessiner(&self.device, &self.queue, &mut enc, (&self.views.atlas, &self.views.sampler), (self.config.width, self.config.height), &demandes);
+        } else if let Some(v) = &mut self.vues {
+            v.vider();
+        }
+        let vue_bind = self.vues.as_ref().and_then(|v| v.image()).map(|v| scene_group_with(&self.device, &self.layout, &self.ubuf, &self.views, v));
         let color = |c: [f32; 3]| wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 };
         let scaled = self.targets.ink.is_some();
 
@@ -5111,13 +5127,15 @@ impl Gfx {
                 pass.set_vertex_buffer(0, self.ui_buf.buf.slice(..));
                 // Dans l'ordre : l'interface ordinaire, les images de la galerie, l'interface par-dessus...
                 let mut at = 0;
-                for r in &self.ui_photos {
+                let mut autres: Vec<(&std::ops::Range<u32>, &Option<wgpu::BindGroup>)> = self.ui_photos.iter().map(|r| (r, &photo_bind)).chain(self.ui_vues.iter().map(|r| (r, &vue_bind))).collect();
+                autres.sort_by_key(|r| r.0.start);
+                for (r, groupe) in autres {
                     let (a, b) = (r.start.clamp(at, ui_n), r.end.min(ui_n));
                     if a > at {
                         pass.set_bind_group(0, &self.bind, &[]);
                         pass.draw(at..a, 0..1);
                     }
-                    if let Some(bind) = photo_bind.as_ref().filter(|_| b > a) {
+                    if let Some(bind) = groupe.as_ref().filter(|_| b > a) {
                         pass.set_bind_group(0, bind, &[]);
                         pass.draw(a..b, 0..1);
                     }

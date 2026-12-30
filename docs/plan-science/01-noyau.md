@@ -11,7 +11,8 @@
 | Des plans tout faits | `science/src/exemples.rs` |
 | Ce que chaque bloc du jeu est pour le noyau, le prix d'une pièce | `shared/src/science.rs` |
 | Les circuits du monde, leur sauvegarde, l'atelier, le multimètre | `server/src/science.rs` |
-| L'écran de l'atelier et son banc d'essai, le multimètre | `client/src/atelier.rs` |
+| Le bureau de l'atelier : ses fenêtres, la 3D et son banc d'essai, le code, la bibliothèque ([plan](../plan-ateliers.md)) | `client/src/{bureau,fenetres,batir,code,bibli}.rs` |
+| Le multimètre et l'oscilloscope | `client/src/atelier.rs` |
 | Le dessin des pièces, leurs icônes | `client/src/pieces.rs`, `client/src/pixel_science.rs` |
 
 ## Les lois
@@ -47,13 +48,13 @@ Aucun nom n'intervient : le noyau ne sait pas ce qu'est un moteur, une ampoule o
 
 ## En jeu
 
-1. **Atelier de montage** : deux lingots de fer, un de cuivre, un établi. Clic droit : l'écran de dessin.
-   - à gauche les outils (pinceau, zone, remplir, miroir, annuler), la matière et sa forme (massif, fil, feuille, bobine,
-     aimant), ce qu'est chaque face (fixe, pivot, libre) ;
-   - au milieu la couche qu'on peint, celle du dessous en ombre ; la molette change de couche ;
-   - à droite la pièce en volume, sa masse, sa résistance, ses avertissements ; « Essayer » y fait passer du courant pendant six
-     secondes et dit les ampères, la température, la lumière et ce qui a cédé ;
-   - « Plans » donne les plans tout faits et ceux du dossier `plans/`. Un plan est un petit fichier : on le copie, on le partage.
+1. **Atelier de montage** : deux lingots de fer, un de cuivre, un établi. Clic droit : un bureau de trois applications, dans des fenêtres que l'on
+   déplace et que l'on met en plein écran ([plan des ateliers](../plan-ateliers.md)).
+   - **Atelier** : on bâtit en cubes sur un sol quadrillé, en volant comme dans le monde ou à la souris ; un cube vaut de treize
+     nanomètres à un mètre. Le banc y fait passer du courant, tourner les axes et chauffer, et dit ce qui cède ;
+   - **Code** : les circuits des puces et leurs programmes ;
+   - **Bibliothèque** : les schémas de chacun, à monter cube par cube, étape par étape. Un ouvrage est aussi un petit fichier du dossier
+     `ouvrages/` ; les anciens plans du dossier `plans/` s'ouvrent encore.
 2. **Fabriquer** coûte la matière exacte : il se paie au kilo, en lots ou en lingots d'un kilo ([la pesée](04-audit.md)).
 3. **Multimètre** (deux fils, un verre, trois lingots de fer) : tenu en main, il lit le bloc visé.
 

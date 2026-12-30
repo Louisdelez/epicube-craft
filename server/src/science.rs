@@ -177,6 +177,8 @@ pub struct Science {
     coulees: HashMap<P3, (Charge, u64)>,
     /// Le temps de calcul des fours a chaque battement (ms).
     pub budget: f64,
+    /// Ce que fabriquent les machines des ateliers (voir `ateliers`).
+    pub(crate) travaux: BTreeMap<P3, super::ateliers::Travail>,
     pub(crate) radio: super::radio::Radio,
     /// Ce que chaque joueur voit de chaque ecran (sa `peau`), et qui a les mains sur quel clavier.
     ecrans: HashMap<(u32, P3), u64>,
@@ -186,7 +188,7 @@ pub struct Science {
 
 impl Default for Science {
     fn default() -> Science {
-        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), engins: Vec::new(), courroies: Vec::new(), courroies_dites: true, bouts: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, radio: Default::default(), ecrans: HashMap::new(), mains: HashMap::new(), lu: false }
+        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), engins: Vec::new(), courroies: Vec::new(), courroies_dites: true, bouts: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, travaux: BTreeMap::new(), radio: Default::default(), ecrans: HashMap::new(), mains: HashMap::new(), lu: false }
     }
 }
 
@@ -302,41 +304,14 @@ impl Server {
         }
     }
 
-    /// L'atelier fabrique `n` pieces de ce plan, si le joueur en a la matiere (en creatif, toujours).
+    /// Une piece faite a l'etabli, comme le fait `ouvrage_msg`.
+    #[cfg(test)]
     pub(crate) fn atelier_msg(&mut self, id: u32, pos: P3, plan: &[u8], n: u8) {
-        let dit = shared::usa::dits::dit;
-        if self.world.get(pos).is_none_or(|x| x.0 != ap::ATELIER) {
-            return;
-        }
-        let n = n.clamp(1, 64);
-        let Some(p) = Plan::lire(plan) else { return self.info(id, &dit("Ce plan ne se lit pas.", &[])) };
-        let a = match Analyse::de(&p) {
-            Ok(a) => a,
-            Err(e) => return self.info(id, &e),
-        };
-        let cle = sc::cle(&p);
-        if !self.plans.contains_key(&cle) && self.plans.len() >= PLANS_MAX {
-            return self.info(id, &dit("Ce monde a trop de plans.", &[]));
-        }
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        if c.mode != shared::rules::CREATIVE {
-            match sc::payer(&mut c.inv, &p, n as u32) {
-                Err(manque) => {
-                    let l: Vec<String> = manque.iter().map(|(m, kg)| format!("{} {}", lots::kilos(*kg), dit(sc::matieres::matiere(*m).nom, &[]))).collect();
-                    return self.info(id, &dit("Il manque : {}", &[&l.join(", ")]));
-                }
-                Ok(chutes) => {
-                    c.inv_dirty = true;
-                    chutes.into_iter().for_each(|s| self.donner_lot(id, s));
-                }
-            }
-        }
-        if self.plans.insert(cle, Arc::new(a)).is_none() {
-            self.save_plans();
-            self.tell_plans();
-        }
-        self.give(id, sc::objet(cle, n));
-        self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
+        let o = Plan::lire(plan).map_or_else(Vec::new, |p| sc::ouvrage::Ouvrage::de_plan(&p).ecrire());
+        // Il s'approche, et revient.
+        let ici = std::mem::replace(&mut self.clients.get_mut(&id).unwrap().pos, [pos[0] as f64 + 0.5, pos[1] as f64 + 1.0, pos[2] as f64 + 0.5]);
+        self.ouvrage_msg(id, pos, shared::ateliers::Ordre::Fabriquer { ouvrage: o, n });
+        self.clients.get_mut(&id).unwrap().pos = ici;
     }
 
     /// La machine qui tient cette case : d'un circuit, ou d'un engin.
@@ -538,7 +513,7 @@ impl Server {
         true
     }
     /// Un lot rejoint celui de meme matiere que le joueur porte deja.
-    fn donner_lot(&mut self, id: u32, st: Stack) {
+    pub(crate) fn donner_lot(&mut self, id: u32, st: Stack) {
         let kg = lots::masse(st.art);
         let Some(c) = self.clients.get_mut(&id) else { return };
         let meme = c.inv.iter_mut().flatten().find(|s| s.id == ap::LOT && lots::cle_de(s.art) == lots::cle_de(st.art) && lots::masse(s.art) + kg <= lots::PLEIN);
@@ -610,6 +585,7 @@ impl Server {
                 }
             }
             self.load_engins();
+            self.load_machines();
         }
         if self.world.fige() {
             self.world.science.sales.clear();
@@ -1024,7 +1000,9 @@ impl Server {
         let l: Vec<u32> = self.world.science.chantiers.keys().copied().collect();
         // Un four, une meule, un bac prennent des heures : leur circuit va a l'heure du soleil de ce monde, tant que le calcul suit.
         let soleil = 1440.0 / self.game.get(shared::gamerules::DUREE_DU_JOUR).max(1) as f64;
-        let mut lents = self.world.science.chantiers.values().filter(|c| !c.m.calme && c.m.procede()).count();
+        // Une machine d'atelier qui travaille aussi : ce qu'elle prend au courant, elle le prend plus vite, et les piles se vident d'autant.
+        let presses: std::collections::HashSet<u32> = self.world.science.travaux.keys().filter_map(|p| self.world.science.de.get(p).copied()).collect();
+        let mut lents = self.world.science.chantiers.iter().filter(|(k, c)| !c.m.calme && c.m.procede() || presses.contains(k)).count();
         // Chacun a sa part du temps de calcul ; ce qu'il n'en prend pas va aux suivants.
         let mut budget = self.world.science.budget;
         // Un circuit qui bat tres vite vit au ralenti plutot que de retenir le monde : ceux qui coutent se partagent trente millisecondes.
@@ -1051,13 +1029,18 @@ impl Server {
             let mut ch = self.world.science.chantiers.remove(&k).unwrap();
             let vrai = ((rt - ch.dernier).clamp(1, 10)) as f64 * PAS;
             ch.dernier = rt;
-            let lent = ch.m.procede();
+            let lent = ch.m.procede() || presses.contains(&k);
             let part = budget / lents.max(1) as f64;
             let dt = if lent { (vrai * soleil).min(ch.m.foulee()).min(part / ch.cout.max(1e-3)).max(vrai) } else { vrai };
             ch.vite = dt / vrai;
             let debut = std::time::Instant::now();
             ch.m.avancer(dt, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
             let ms = debut.elapsed().as_secs_f64() * 1e3;
+            if presses.contains(&k) {
+                for (p, t) in &mut self.world.science.travaux {
+                    t.fait += ch.m.blocs.get(p).map_or(0.0, |b| b.puissance) * dt;
+                }
+            }
             ch.cout += 0.2 * (ms / dt - ch.cout);
             if ms > ms_vifs {
                 ch.m.effort = ((ch.m.effort_max() as f64 * (ms_vifs / ms).max(0.3)) as usize).max(200);
@@ -1496,6 +1479,7 @@ impl Server {
             return;
         }
         self.save_engins();
+        self.save_machines();
         let mut l: Vec<(P3, Etat)> = self.world.science.etats.iter().map(|(p, e)| (*p, e.clone())).collect();
         for ch in self.world.science.chantiers.values_mut() {
             l.retain(|x| !ch.arts.contains_key(&x.0));
@@ -1580,10 +1564,22 @@ impl Server {
     }
 
     /// Un plan que le monde ne connait pas encore y entre.
-    fn connaitre(&mut self, plan: &Plan) {
-        if let std::collections::btree_map::Entry::Vacant(e) = self.plans.entry(sc::cle(plan)) {
+    pub(crate) fn connaitre(&mut self, plan: &Plan) -> bool {
+        let k = sc::cle(plan);
+        if !self.plans.contains_key(&k) && self.plans.len() < PLANS_MAX {
             if let Ok(a) = Analyse::de(plan) {
-                e.insert(Arc::new(a));
+                self.plans.insert(k, Arc::new(a));
+            }
+        }
+        self.plans.contains_key(&k)
+    }
+    /// Un ouvrage qui se pose : ses plans partent tout de suite, tous.
+    pub(crate) fn dire_tous_les_plans(&mut self) {
+        for _ in 0..64 {
+            let avant: usize = self.clients.values().map(|c| c.plans_connus.len()).sum();
+            self.tell_plans();
+            if self.clients.values().map(|c| c.plans_connus.len()).sum::<usize>() == avant {
+                break;
             }
         }
     }
@@ -2607,7 +2603,7 @@ mod tests {
         assert_eq!(ecran(&rx, &mut vu), 0);
         assert!(vu.iter().any(|l| l.contains("PRET")), "{vu:?}");
         let noms = Analyse::de(&sc::exemples::ordinateur()[6]).unwrap().puces[0].dessin.puce.touches[0].noms.clone();
-        let mut tape = |srv: &mut Server, t: &str| {
+        let tape = |srv: &mut Server, t: &str| {
             for x in t.chars() {
                 let n = match x { '\n' => "Ent".to_string(), ' ' => "Esp".into(), x => x.to_string() };
                 srv.toucher_clavier(1, clavier, 1 << noms.iter().position(|q| *q == n).unwrap(), false);
@@ -2621,6 +2617,13 @@ mod tests {
         ecran(&rx, &mut vu);
         println!("{}", vu.join("\n").trim_end());
         assert!(vu.iter().any(|l| l == "42"), "{vu:?}");
+        // Un ordinateur de jeu charge laisse moins de pas a la machine : la lampe peut suivre d'un peu plus loin.
+        for _ in 0..30 {
+            if meta(&srv, lampe) & 15 > 0 {
+                break;
+            }
+            vivre(&mut srv, 1);
+        }
         assert!(meta(&srv, lampe) & 15 > 0, "la lampe est eteinte");
         // Un instrument sur le processeur.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(ap::MULTIMETRE, 1));

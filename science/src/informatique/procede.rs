@@ -5,8 +5,9 @@ use super::portes::{self, BASCULE, GARDE};
 use super::puce::*;
 use crate::electronique::EPS0;
 
-/// Le trait le plus fin et le plus large qu'on sache graver (nm). La lumiere d'une lampe a mercure ne fait pas mieux que le micron.
-pub const FINESSES: (u16, u16) = (1000, 40_000);
+/// Le trait le plus fin et le plus large qu'on sache graver (nm). La lumiere d'une lampe a mercure ne fait pas mieux que le micron ; le
+/// laser a 193 nm sous l'eau descend a quarante, la lumiere de 13,5 nm a treize.
+pub const FINESSES: (u16, u16) = (13, 40_000);
 /// L'aire d'un transistor de logique avec ses fils, en carres d'un trait de cote. Les vraies puces des annees 1970 vont de cinquante
 /// (le 4004) a cent trente (le Z80).
 const CARRES: f64 = 80.0;
@@ -33,11 +34,14 @@ impl Procede {
     }
     /// La tension ou ses transistors s'ouvrent (V).
     pub fn seuil(&self) -> f64 {
-        if self.verre { 2.0 } else { 0.6 + 0.1 * (self.trait_ * 1e6).min(12.0) }
+        let t = self.trait_ * 1e6;
+        // Sous le micron, la tension d'une puce baisse avec son trait : 5 V a un micron, 3 a 250 nanometres, 1 a treize.
+        if self.verre { 2.0 } else if t < 1.0 { 0.7 * t.powf(0.2) } else { 0.6 + 0.1 * t.min(12.0) }
     }
     /// Au-dela, l'isolant finit par se percer (V).
     pub fn tient(&self) -> f64 {
-        2e8 * self.oxyde()
+        // Un isolant de quelques atomes d'epaisseur tient un champ plus fort.
+        2e8 * (self.trait_ * 1e6).min(1.0).powf(-0.35) * self.oxyde()
     }
     /// En dessous, plus rien ne bascule (V).
     pub fn depart(&self) -> f64 {
@@ -144,6 +148,8 @@ fn largeur_de_sortie(pr: &Procede, r: f64) -> f64 {
 /// La part des puces qui sortent sans defaut (Poisson), et combien on en grave sur `plaque` metres carres. Un trait plus fin craint des
 /// poussieres plus petites, donc plus nombreuses.
 pub fn rendement(b: &Bilan, pr: &Procede, plaque: f64) -> (f64, f64) {
-    let d = DEFAUTS * (3e-6 / pr.trait_).powi(2);
+    // Sous le micron, des salles toujours plus propres ont plus que rattrape cela : un defaut par dix centimetres carres a treize nanometres.
+    let fin = (pr.trait_ * 1e6).min(1.0);
+    let d = DEFAUTS * (3e-6 / pr.trait_.max(1e-6)).powi(2) * fin.powf(1.04);
     ((-b.fragile * d).exp(), (plaque / b.aire.max(1e-9)).floor())
 }

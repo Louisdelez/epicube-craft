@@ -4,7 +4,7 @@
 use super::*;
 use crate::analyse::{filets, Analyse, Jonction as Contact, Ou};
 use crate::matieres::{matiere, Matiere, Nature};
-use crate::plan::{milieu, place, rang, voisine, Forme, CASES, H, N};
+use crate::plan::{milieu, place, rang, voisine, Forme, CASES, cube, pave, N};
 use std::collections::BTreeMap;
 
 /// Ce qui passe sur la peau d'un isolant, dans l'air de tous les jours (S) : dix milliards d'ohms.
@@ -135,10 +135,10 @@ fn aimants(a: &Analyse, p: crate::geometrie::V3) -> crate::geometrie::V3 {
     let mut b = [0.0; 3];
     for m in a.morceaux.iter().filter(|m| m.corps.forme == Forme::Aimant && m.corps.m().remanence > 0.0) {
         let u = FACES[m.corps.axe as usize % 6].map(|x| x as f64);
-        let k = m.corps.m().remanence * H.powi(3) / (4.0 * std::f64::consts::PI);
+        let k = m.corps.m().remanence * cube().powi(3) / (4.0 * std::f64::consts::PI);
         for c in &m.cases {
             let v = moins(p, milieu(*c as usize));
-            let r2 = scalaire(v, v).max(H * H);
+            let r2 = scalaire(v, v).max(cube() * cube());
             b = plus(b, fois(moins(fois(v, 3.0 * scalaire(u, v) / r2), u), k / (r2 * r2.sqrt())));
         }
     }
@@ -156,33 +156,33 @@ fn membranes(a: &Analyse, c: &mut Composants) {
         let lame = a.contacts.iter().filter_map(|x| [(x.a, x.b), (x.b, x.a)].into_iter().find(|c| a.prises[c.0].morceau == k).map(|c| a.prises[c.1].morceau)).find(|l| a.morceaux[*l].corps.mince());
         if let Some(l) = lame {
             let l = &a.morceaux[l];
-            c.membranes.push(Membrane { moteur: Moteur::Grains([p, q]), morceau: k, force: 0.0, aire: l.cases.len() as f64 * H * H, epais: l.corps.d(), densite: l.corps.m().densite, raide: 0.0 });
+            c.membranes.push(Membrane { moteur: Moteur::Grains([p, q]), morceau: k, force: 0.0, aire: l.cases.len() as f64 * cube() * cube(), epais: l.corps.d(), densite: l.corps.m().densite, raide: 0.0 });
         }
     }
     if a.dipoles.is_empty() {
         return;
     }
     for (k, m) in a.morceaux.iter().enumerate() {
-        let (Some(n), true) = (m.normale, m.corps.d() < 3e-3 && m.cases.len() >= 4 && m.corps.m().nature == Nature::Metal) else { continue };
+        let (Some(n), true) = (m.normale, m.corps.d() < 3e-3 * pave() && m.cases.len() >= 4 && m.corps.m().nature == Nature::Metal) else { continue };
         let n = n as usize;
         let mut pose = |moteur, force: f64, raide| {
-            if force > 1e-3 {
-                c.membranes.push(Membrane { moteur, morceau: k, force, aire: m.cases.len() as f64 * H * H, epais: m.corps.d(), densite: m.corps.m().densite, raide });
+            if force > 1e-3 * pave() {
+                c.membranes.push(Membrane { moteur, morceau: k, force, aire: m.cases.len() as f64 * cube() * cube(), epais: m.corps.d(), densite: m.corps.m().densite, raide });
             }
         };
         let champs: Vec<(V3, V3)> = m.cases.iter().map(|i| (milieu(*i as usize), aimants(a, milieu(*i as usize)))).collect();
         if m.corps.m().mu < 1.5 {
             if let [p, q] = m.prises[..] {
-                let force = filets(a, k).iter().zip(&champs).map(|(i, (_, b))| vectoriel(*i, *b)[n] * H).sum::<f64>().abs();
+                let force = filets(a, k).iter().zip(&champs).map(|(i, (_, b))| vectoriel(*i, *b)[n] * cube()).sum::<f64>().abs();
                 pose(Moteur::Ruban([p, q]), force, 0.0);
             }
             continue;
         }
         for (b, bob) in a.bobines.iter().enumerate() {
             let (libre, sature) = champs.iter().map(|(p, aimant)| {
-                let vers = |s: f64| crate::analyse::champ(&bob.bouts, plus(*p, fois(axe(n), s * H)))[n] * bob.noyau;
-                let pente = (vers(0.5) - vers(-0.5)) / H * aimant[n].signum();
-                (H * H * aimant[n] * vers(0.0) / crate::unites::MU0, H * H * m.corps.d() * m.corps.m().saturation / crate::unites::MU0 * pente)
+                let vers = |s: f64| crate::analyse::champ(&bob.bouts, plus(*p, fois(axe(n), s * cube())))[n] * bob.noyau;
+                let pente = (vers(0.5) - vers(-0.5)) / cube() * aimant[n].signum();
+                (cube() * cube() * aimant[n] * vers(0.0) / crate::unites::MU0, cube() * cube() * m.corps.d() * m.corps.m().saturation / crate::unites::MU0 * pente)
             }).fold((0.0, 0.0), |a: (f64, f64), x| (a.0 + x.0, a.1 + x.1));
             let (libre, sature) = (libre.abs(), sature.abs());
             // Le fer : son module d'Young sur 1 - nu2.
@@ -210,7 +210,7 @@ fn condensateurs(a: &Analyse, c: &mut Composants) {
                 let x: &Matiere = a.plan.corps_de(k).map_or(matiere(0), |c| c.m());
                 let seul = |k: Option<usize>| k.is_some_and(|k| conduit(k).is_some());
                 let corps = a.plan.corps_de(k).filter(|c| c.mince() && seul(voisine(k, f)) && seul(voisine(k, f ^ 1)));
-                let d = corps.map_or(H, |c| c.d());
+                let d = corps.map_or(cube(), |c| c.d());
                 epais += d / x.epsilon;
                 fuite += d * x.resistivite;
                 // Le champ se partage comme les permittivites : le plus faible cede d'abord.
@@ -282,7 +282,7 @@ fn bipolaires(a: &Analyse, c: &mut Composants) {
             let bout = |k: Option<usize>| en(a, k?).filter(|m| semi(a, *m).is_some_and(|x| x.n != s.n));
             let (Some(x), Some(y)) = (bout(voisine(i, 2 * axe + 1)), bout(voisine(k, 2 * axe))) else { continue };
             let corps = &a.morceaux[b].corps;
-            let large = n as f64 * if corps.mince() { corps.d() } else { H };
+            let large = n as f64 * if corps.mince() { corps.d() } else { cube() };
             if x == y || large > 6.0 * s.portee() {
                 continue;
             }
@@ -342,7 +342,7 @@ fn champs(a: &Analyse, c: &mut Composants) {
                 if forme < 1e-6 {
                     continue;
                 }
-                let x = Champ { sens: if s.n { -1.0 } else { 1.0 }, corps: s, cox, sortie: a.morceaux[g].corps.m().sortie, aire: cases.len() as f64 * H * H, forme };
+                let x = Champ { sens: if s.n { -1.0 } else { 1.0 }, corps: s, cox, sortie: a.morceaux[g].corps.m().sortie, aire: cases.len() as f64 * cube() * cube(), forme };
                 c.poses.push(Pose { genre: Genre::Champ(x), bornes: vec![pd, pg, ps, pb], morceau: b });
             }
         }
@@ -430,7 +430,7 @@ fn lampes(a: &Analyse, c: &mut Composants) {
         }
         for k in electrodes.iter().copied() {
             let m = &a.morceaux[k];
-            if m.corps.forme != Forme::Fil || m.corps.d() > 2e-3 || m.corps.m().fusion < 1900.0 || m.prises.len() < 2 {
+            if m.corps.forme != Forme::Fil || m.corps.d() > 2e-3 * pave() || m.corps.m().fusion < 1900.0 || m.prises.len() < 2 {
                 continue;
             }
             let mut autres: Vec<usize> = groupe.values().copied().filter(|g| *g != groupe[&k]).collect();
@@ -462,7 +462,7 @@ fn lampe(a: &Analyse, lot: &[usize], bords: &[(usize, usize, usize)], groupe: &B
     for (r, i) in lot.iter().enumerate() {
         if let Some(m) = en(a, *i) {
             let rayon = 0.5 * a.morceaux[m].corps.d();
-            tenus[r].push((groupe[&m], std::f64::consts::TAU / (0.208 * H / rayon).max(1.2).ln()));
+            tenus[r].push((groupe[&m], std::f64::consts::TAU / (0.208 * cube() / rayon).max(1.2).ln()));
         }
     }
     let diag: Vec<f64> = (0..n).map(|r| voisins[r].len() as f64 + tenus[r].iter().map(|t| t.1).sum::<f64>()).collect();
@@ -482,12 +482,12 @@ fn lampe(a: &Analyse, lot: &[usize], bords: &[(usize, usize, usize)], groupe: &B
                 break;
             }
         }
-        influence.push((0..n).map(|r| tenus[r].iter().filter(|t| t.0 == cathode).map(|t| t.1).sum::<f64>() * x[r]).sum::<f64>() * EPS0 * H);
+        influence.push((0..n).map(|r| tenus[r].iter().filter(|t| t.0 == cathode).map(|t| t.1).sum::<f64>() * x[r]).sum::<f64>() * EPS0 * cube());
     }
     // Ce que voient les electrons en partant de chaque case du filament, dans trente-deux directions.
     let m = &a.morceaux[k];
     let grille = |g: usize| groupe.iter().filter(|x| *x.1 == g).all(|x| a.morceaux[*x.0].corps.forme == Forme::Fil);
-    let long = m.cases.len() as f64 * H;
+    let long = m.cases.len() as f64 * cube();
     let axe = (0..3).max_by_key(|x| {
         let l: Vec<usize> = m.cases.iter().map(|c| place(*c as usize)[*x]).collect();
         l.iter().max().unwrap() - l.iter().min().unwrap()
@@ -502,9 +502,9 @@ fn lampe(a: &Analyse, lot: &[usize], bords: &[(usize, usize, usize)], groupe: &B
             let angle = (d as f64 + 0.5) / 32.0 * std::f64::consts::TAU;
             let mut u = [0.0; 3];
             (u[(axe + 1) % 3], u[(axe + 2) % 3]) = (angle.cos(), angle.sin());
-            let (mut r, mut vu) = (0.5 * H, None);
+            let (mut r, mut vu) = (0.5 * cube(), None);
             while r < 1.0 && vu.is_none() {
-                r += 0.1 * H;
+                r += 0.1 * cube();
                 let q = std::array::from_fn::<f64, 3, _>(|x| (p[x] + u[x] * r + 0.5) * N as f64);
                 if q.iter().any(|x| *x < 0.0 || *x >= N as f64) {
                     break;
@@ -516,7 +516,7 @@ fn lampe(a: &Analyse, lot: &[usize], bords: &[(usize, usize, usize)], groupe: &B
                         let l = &a.morceaux[m].corps;
                         if l.forme == Forme::Fil {
                             if let Some(t) = autres.iter().position(|x| *x == g) {
-                                touche[t] += 0.1 * l.d() / H;
+                                touche[t] += 0.1 * l.d() / cube();
                             }
                         } else {
                             vu = Some(g);
@@ -528,7 +528,7 @@ fn lampe(a: &Analyse, lot: &[usize], bords: &[(usize, usize, usize)], groupe: &B
             }
             if let Some(t) = vu.and_then(|g| autres.iter().position(|x| *x == g)) {
                 touche[t] += 1.0;
-                perveance += 2.33e-6 * H / 32.0 * std::f64::consts::TAU / r.min(pres);
+                perveance += 2.33e-6 * cube() / 32.0 * std::f64::consts::TAU / r.min(pres);
             }
         }
     }

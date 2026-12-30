@@ -27,6 +27,31 @@ fn un_compteur_compte() {
     assert!(m.sur, "un compteur de huit bits passe a 1 MHz en trois microns : {} ps", m.pire);
 }
 
+/// Sous le micron : la tension, le retard d'une porte et la place d'un transistor, contre ce que l'on sait des vraies puces. Une puce de
+/// 45 nm (2008) vit sous un volt, bat en une quinzaine de picosecondes et porte de trois a sept millions de transistors par mm2 ; une
+/// de la generation de treize nanometres de trait (2018) sous 0,75 V, en cinq environ, et en porte de cinquante a cent millions.
+#[test]
+fn les_traits_les_plus_fins() {
+    for (nm, volts, ps, millions) in [(1000.0, 5.0, 300.0, 0.012), (250.0, 2.5, 70.0, 0.1), (40.0, 1.0, 15.0, 5.0), (13.0, 0.75, 5.0, 75.0)] {
+        let pr = Procede { trait_: nm * 1e-9, verre: false };
+        let d = Dessin::neuf(lire(ex::PROCESSEUR), pr);
+        let b = &d.bilan;
+        let serre = 1e-12 / (80.0 * pr.trait_ * pr.trait_);
+        let porte = pr.porte(volts, 300.0) * 1e12;
+        println!("{nm:5} nm : de {:.2} a {:.2} V, porte {porte:.1} ps sous {volts} V, {serre:.3} millions par mm2, processeur de {:.2e} mm2 a {:.1} MHz ; rendement {:.4}", pr.depart(), pr.tient(), b.aire * 1e6, 1e6 / (b.chemin as f64 * porte), science::informatique::procede::rendement(b, &pr, 1e-4).0);
+        assert!(pr.depart() < volts && volts <= pr.tient() * 1.001 && pr.tient() < 2.2 * volts);
+        assert!((0.3..3.0).contains(&(porte / ps)), "{porte} ps");
+        assert!((0.3..3.5).contains(&(serre / millions)) || nm > 100.0);
+        assert!(b.aire > 0.0 && science::informatique::procede::rendement(b, &pr, 1e-4).0 > 0.5);
+    }
+    // Le compteur du plus fin des scanners compte encore juste.
+    let mut m = Moteur::neuf(vec![Arc::new(Dessin::neuf(lire("puce Compteur\nplus @ 1\nmoins @ 2\nsortie q[8]\noscillateur h 1 GHz\néveil r\nregistre n[8] à h\nn <- r ? 0 : n + 1\nq = n"), Procede { trait_: 13e-9, verre: false }))], &[], 7);
+    m.alimenter(0, 0.8, 300.0);
+    m.avancer(1e-3 + 1e-6, u64::MAX);
+    println!("un milliard de battements par seconde : pire chemin {} ps, sur : {}", m.pire, m.sur);
+    assert!(m.sur && m.valeur(0, "n").is_some());
+}
+
 const PUCES: [(&str, &str); 8] = [("horloge", ex::HORLOGE), ("processeur", ex::PROCESSEUR), ("vive", ex::VIVE), ("morte", ex::MORTE), ("durable", ex::DURABLE), ("ecran", ex::ECRAN), ("clavier", ex::CLAVIER), ("ports", ex::PORTS)];
 
 #[test]

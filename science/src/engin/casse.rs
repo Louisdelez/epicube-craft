@@ -47,7 +47,7 @@ impl Carcasse {
         let mut c = Carcasse::default();
         let centres: Vec<V3> = m.corps.membres.iter().map(|x| x.inertie.centre).collect();
         for (k, p) in m.ordre.iter().enumerate() {
-            c.cotes.push(if m.membre[k] == 0 { p.map(|x| x as f64 + 0.5) } else { centres[m.membre[k]] });
+            c.cotes.push(if m.membre[k] == 0 { au_milieu(p) } else { centres[m.membre[k]] });
             c.tient.push(machine.pieces.get(p).map_or(20.0 * 640.0, |q| q.analyse.morceaux.iter().enumerate().filter(|(n, _)| !q.casse[*n]).map(|(n, x)| x.masse * q.reste[n] * ecrasement(x.corps.m())).sum()));
         }
         // De chaque piece du chassis, ce que tient chacune de ses cases ; puis chaque joint entre deux couches de cases.
@@ -63,7 +63,7 @@ impl Carcasse {
             tient.insert(*p, (0..CASES).map(|i| (q.analyse.cases[vers_piece(&t, place(i))] as usize).checked_sub(1).filter(|n| !q.casse[*n])
                 .map_or((0.0, false), |n| {
                 let x = q.analyse.morceaux[n].corps;
-                let part = if x.plate() || x.forme == Forme::Film { (x.d() / H).min(1.0) } else { (x.volume() / H.powi(3)).min(1.0) };
+                let part = if x.plate() || x.forme == Forme::Film { (x.d() / cube()).min(1.0) } else { (x.volume() / cube().powi(3)).min(1.0) };
                 // Un metal rouge ne tient plus grand-chose.
                 let mou = if x.m().nature == Nature::Metal { (1.0 - (q.temperature[n] / x.m().fusion - 0.35) / 0.26).clamp(0.02, 1.0) } else { 1.0 };
                 ((x.m().traction * part * q.reste[n] * mou) as f32, x.m().souple())
@@ -89,9 +89,9 @@ impl Carcasse {
                     let t = a[i].0.min(b.0) as f64;
                     if t > 0.0 {
                         let l = place(i);
-                        let mut c: V3 = std::array::from_fn(|k| p[k] as f64 + (l[k] as f64 + 0.5) * H);
-                        c[axe] += 0.5 * H;
-                        sections.entry((axe, p[axe] * n + l[axe] as i32 + 1)).or_default().push((c, t * H * H, t, a[i].1 || b.1));
+                        let mut c: V3 = std::array::from_fn(|k| p[k] as f64 * pave() + (l[k] as f64 + 0.5) * cube());
+                        c[axe] += 0.5 * cube();
+                        sections.entry((axe, p[axe] * n + l[axe] as i32 + 1)).or_default().push((c, t * cube() * cube(), t, a[i].1 || b.1));
                     }
                 }
             }
@@ -104,8 +104,8 @@ impl Carcasse {
             for (c, f, ..) in l {
                 let d = moins(*c, centre);
                 for k in 0..3 {
-                    s.i[k] += f * (d[k] * d[k] + H * H / 12.0);
-                    s.bord[k] = s.bord[k].max(d[k].abs() + 0.5 * H);
+                    s.i[k] += f * (d[k] * d[k] + cube() * cube() / 12.0);
+                    s.bord[k] = s.bord[k].max(d[k].abs() + 0.5 * cube());
                 }
             }
             s
@@ -172,11 +172,11 @@ impl Mouvement {
                     continue;
                 }
                 let m = moins(m, vectoriel(moins(x.centre, c.origine), f));
-                let plie = m[a].abs() * x.bord[b] / x.i[b].max(1e-9) + m[b].abs() * x.bord[a] / x.i[a].max(1e-9);
+                let plie = m[a].abs() * x.bord[b] / x.i[b].max(1e-9 * pave3() * pave()) + m[b].abs() * x.bord[a] / x.i[a].max(1e-9 * pave3() * pave());
                 let tire = -f[*axe] / x.n;
                 // Ce qui le cisaille et le tord : le metal et le bois y tiennent un peu moins des trois cinquiemes de ce qu'ils tiennent tires.
                 let j = x.i[a] + x.i[b];
-                let coupe = (f[a].hypot(f[b]) / x.n + m[*axe].abs() * x.bord[a].hypot(x.bord[b]) / j.max(1e-9)) / 0.577;
+                let coupe = (f[a].hypot(f[b]) / x.n + m[*axe].abs() * x.bord[a].hypot(x.bord[b]) / j.max(1e-9 * pave3() * pave())) / 0.577;
                 let t = (plie + tire).max((plie - tire) / x.serre).max(0.0).hypot(coupe);
                 if pire.is_none_or(|p| t > p.2) {
                     pire = Some((*axe, *p, t));
@@ -271,7 +271,7 @@ impl Engin {
             let lests: BTreeMap<P3, Lest> = lot.iter().filter_map(|p| self.lests.get(p).map(|l| (*p, *l))).collect();
             if machine.pieces.is_empty() {
                 // Une batterie arrachee toute seule : elle tombe.
-                self.tombes.extend(lests.keys().map(|p| Tombe { ou: *p, place: plus(ou, par(&matrice(q), p.map(|x| x as f64 + 0.5))), vitesse: par(&matrice(q), coupe(&v).1), entiere: true }));
+                self.tombes.extend(lests.keys().map(|p| Tombe { ou: *p, place: plus(ou, par(&matrice(q), au_milieu(p))), vitesse: par(&matrice(q), coupe(&v).1), entiere: true }));
                 continue;
             }
             machine.libre = Some(chef.unwrap());
@@ -309,7 +309,7 @@ impl Engin {
         for k in std::mem::take(&mut self.vie.brises) {
             let p = self.vie.ordre[k];
             let place = self.vie.corps.places()[self.vie.membre[k]];
-            let c = place.point(p.map(|x| x as f64 + 0.5));
+            let c = place.point(au_milieu(p));
             let r = matrice(self.vie.corps.q);
             self.tombes.push(Tombe { ou: p, place: plus(self.vie.corps.ou, par(&r, c)), vitesse: par(&r, self.vie.corps.vitesse(self.vie.membre[k], c)), entiere: false });
             if self.lests.remove(&p).is_some() {
@@ -337,6 +337,6 @@ impl Engin {
 
 /// Le lot dont ce point est le plus pres.
 fn proche(lots: &[BTreeSet<P3>], p: V3) -> usize {
-    let d = |l: &BTreeSet<P3>| l.iter().map(|q| norme(moins(q.map(|x| x as f64 + 0.5), p))).fold(f64::INFINITY, f64::min);
+    let d = |l: &BTreeSet<P3>| l.iter().map(|q| norme(moins(au_milieu(q), p))).fold(f64::INFINITY, f64::min);
     (0..lots.len()).min_by(|a, b| d(&lots[*a]).total_cmp(&d(&lots[*b]))).unwrap_or(0)
 }

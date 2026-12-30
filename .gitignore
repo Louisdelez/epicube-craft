@@ -34,5 +34,7 @@ wgpu_pipeline_cache_*
 /captures/
 # Tuiles d'horizon gardees chez le joueur
 /cache/
-# Plans de pieces du joueur
+# Plans, ouvrages et puces du joueur
 /plans/
+/ouvrages/
+/puces/

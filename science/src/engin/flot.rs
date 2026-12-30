@@ -12,7 +12,7 @@ use super::{cases, Mouvement};
 use crate::geometrie::*;
 use crate::machine::Machine;
 use crate::grille::Grille;
-use crate::plan::{H, N};
+use crate::plan::{cube, pave, pave3, N};
 use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::{PI, TAU};
 
@@ -197,14 +197,14 @@ impl Flot {
         }
         let n = N as i32;
         f.grille = Grille::autour(&m.ordre);
-        f.taille = f.grille.dim.map(|x| (x - 2) as f64 * H);
+        f.taille = f.grille.dim.map(|x| (x - 2) as f64 * cube());
         // Les cases, groupe par groupe.
         let mut par_membre: Vec<Vec<([i32; 3], usize)>> = vec![Vec::new(); m.corps.membres.len()];
         for (e, p) in m.ordre.iter().enumerate() {
             match machine.pieces.get(p) {
                 Some(q) => {
                     for (c, _) in cases(*p, q) {
-                        let c = c.map(|x| (x / H).floor() as i32);
+                        let c = c.map(|x| (x / cube()).floor() as i32);
                         f.grille.remplir(c);
                         par_membre[m.membre[e]].push((c, e));
                     }
@@ -227,7 +227,7 @@ impl Flot {
             }
         }
         // Ce qui est rond et tourne ne porte pas : l'air le freine comme un corps plein.
-        let rond = |g: usize| g > 0 && machine.rotors[g - 1].butees.is_none() && m.roues.iter().any(|w| w.membre == g && machine.rotors[g - 1].rayon < w.rayon + 1.5 * H);
+        let rond = |g: usize| g > 0 && machine.rotors[g - 1].butees.is_none() && m.roues.iter().any(|w| w.membre == g && machine.rotors[g - 1].rayon < w.rayon + 1.5 * cube());
         // Les blocs dont la surface est de toile, tenue par ce qui l'entoure.
         let souples: Vec<bool> = m.ordre.iter().map(|p| machine.pieces.get(p).is_some_and(|q| q.analyse.morceaux.iter().any(|x| x.corps.toile()))).collect();
         let mut maille = 4;
@@ -252,7 +252,7 @@ impl Flot {
             match machine.pieces.get(p) {
                 Some(q) => {
                     for (o, _) in cases(*p, q) {
-                        let c = o.map(|x| (x / H).floor() as i32);
+                        let c = o.map(|x| (x / cube()).floor() as i32);
                         let montre: Vec<[i32; 3]> = FACES.iter().copied().filter(|d| !f.grille.plein(std::array::from_fn(|k| c[k] + d[k]))).collect();
                         if montre.is_empty() {
                             continue;
@@ -272,10 +272,10 @@ impl Flot {
                             if cos.abs() < 0.1 {
                                 continue;
                             }
-                            let aire = fois(n, cos * H * H);
+                            let aire = fois(n, cos * cube() * cube());
                             let k = (0..3).max_by(|a, b| aire[*a].abs().total_cmp(&aire[*b].abs())).unwrap();
                             if f.grille.dehors(&bouts, std::array::from_fn(|k| c[k] + d[k]), k, aire[k] > 0.0) {
-                                l.push((plus(o, fois(e, 0.5 * H)), aire));
+                                l.push((plus(o, fois(e, 0.5 * cube())), aire));
                             }
                         }
                     }
@@ -285,15 +285,15 @@ impl Flot {
                         let voisin: P3 = std::array::from_fn(|i| p[i] * n + n / 2 + d[i] * (n / 2 + 1));
                         if f.grille.dehors(&bouts, voisin, k / 2, d[k / 2] > 0) {
                             let d = d.map(|x| x as f64);
-                            l.push((plus(p.map(|x| x as f64 + 0.5), fois(d, 0.5)), d));
+                            l.push((plus(au_milieu(p), fois(d, 0.5 * pave())), fois(d, pave() * pave())));
                         }
                     }
                 }
             }
             for (ou, aire) in l {
-                let mince = f.panneaux.iter().enumerate().filter(|(_, x)| x.element == e || norme(moins(x.milieu, ou)) < 1.0).find(|(_, x)| {
+                let mince = f.panneaux.iter().enumerate().filter(|(_, x)| x.element == e || norme(moins(x.milieu, ou)) < pave()).find(|(_, x)| {
                     let v = moins(ou, x.milieu);
-                    x.membre == m.membre[e] && scalaire(v, x.normale).abs() < 0.5 * x.epais + 1.2 * H && norme(v) < 0.75 * x.aire.sqrt() + 0.5 * maille as f64 * H && scalaire(unite(aire), x.normale).abs() > 0.5
+                    x.membre == m.membre[e] && scalaire(v, x.normale).abs() < 0.5 * x.epais + 1.2 * cube() && norme(v) < 0.75 * x.aire.sqrt() + 0.5 * maille as f64 * cube() && scalaire(unite(aire), x.normale).abs() > 0.5
                 }).map(|x| x.0);
                 faces.push((e, ou, aire, mince));
             }
@@ -304,7 +304,7 @@ impl Flot {
             let mut g: BTreeMap<(usize, [i32; 3], [i8; 3], Option<usize>), (V3, V3, f64, V3, V3, usize)> = BTreeMap::new();
             for (e, ou, aire, mince) in &faces {
                 // (Les panneaux portent d'ordinaire a leur place : on ne les distingue qu'un par un.)
-                let q = g.entry((m.membre[*e], [0, 1, 2].map(|k| (ou[k] * [2.0, 4.0, 2.0][k] / gros - 1e-9).floor() as i32), unite(*aire).map(|x| (x * 2.2).round() as i8), *mince)).or_insert(([0.0; 3], [0.0; 3], 0.0, [f64::INFINITY; 3], [f64::NEG_INFINITY; 3], *e));
+                let q = g.entry((m.membre[*e], [0, 1, 2].map(|k| (ou[k] / pave() * [2.0, 4.0, 2.0][k] / gros - 1e-9).floor() as i32), unite(*aire).map(|x| (x * 2.2).round() as i8), *mince)).or_insert(([0.0; 3], [0.0; 3], 0.0, [f64::INFINITY; 3], [f64::NEG_INFINITY; 3], *e));
                 let s = norme(*aire);
                 q.3 = std::array::from_fn(|k| q.3[k].min(ou[k]));
                 q.4 = std::array::from_fn(|k| q.4[k].max(ou[k]));
@@ -338,7 +338,7 @@ impl Flot {
         let mut portent = vec![false; self.panneaux.len()];
         self.noyes.resize(self.panneaux.len(), false);
         for (n, p) in self.noyes.iter_mut().zip(&self.panneaux) {
-            *n = eau.is_some_and(|(_, y)| scalaire(places[p.membre].point(p.milieu), haut) < y + if *n { 0.03 } else { -0.03 });
+            *n = eau.is_some_and(|(_, y)| scalaire(places[p.membre].point(p.milieu), haut) < y + if *n { 0.03 * pave() } else { -0.03 * pave() });
         }
         self.freins = vec![0.0; corps.membres.len()];
         for (dans_l_eau, c) in [(false, Some(air)), (true, eau.map(|e| e.0))] {
@@ -372,9 +372,9 @@ impl Flot {
             let s = norme(aire);
             // Au ras de l'eau, une part de la facette est dedans.
             let u = retour(&p.r, haut);
-            let e = (0..3).map(|k| (u[k] * x.demi[k]).abs()).sum::<f64>() + 0.01;
+            let e = (0..3).map(|k| (u[k] * x.demi[k]).abs()).sum::<f64>() + 0.01 * pave();
             let mut part = eau.map_or(0.0, |(_, y)| (0.5 + 0.5 * (y - scalaire(centre, haut)) / e).clamp(0.0, 1.0));
-            if part > 0.0 && seche(plus(x.ou, fois(x.aire, 0.5 * H / s))) {
+            if part > 0.0 && seche(plus(x.ou, fois(x.aire, 0.5 * cube() / s))) {
                 part = 0.0;
             }
             let prise = self.prise.get(&x.element).copied().unwrap_or(1.0);
@@ -390,7 +390,7 @@ impl Flot {
                 let mut force = if cos < 0.0 { fois(aire, -0.75 * q * cos * cos) } else { fois(aire, 0.33 * q * lisse(0.15, 0.5, cos)) };
                 let glisse = moins(v, fois(aire, scalaire(v, aire) / (s * s)));
                 let long = (0..3).map(|k| (v[k] * self.taille[k]).abs()).sum::<f64>() / n;
-                force = plus(force, fois(glisse, frottement(n, long.max(0.3), c.nu) * x.peau * q / n));
+                force = plus(force, fois(glisse, frottement(n, long.max(0.3 * pave()), c.nu) * x.peau * q / n));
                 pleins.push((x.element, x.membre, force_en(ou, force), 2.0 * norme(force) / n));
             }
         }
@@ -404,7 +404,7 @@ impl Flot {
             let mut k = retenue(h * somme / tout);
             if g > 0 {
                 let r = corps.membres[g].inertie.masse;
-                k = k.min(retenue(h * cede[g] / r.max(1e-3)));
+                k = k.min(retenue(h * cede[g] / r.max(1e-3 * pave())));
             }
             for (a, b) in recus[e].iter_mut().zip(w) {
                 *a += k * b;
@@ -513,23 +513,23 @@ impl Helice {
 fn helice(membre: usize, k: usize, centre: V3, l: &[([i32; 3], usize)]) -> Option<Helice> {
     let (u, v) = ((k + 1) % 3, (k + 2) % 3);
     let en: Vec<(f64, f64, f64)> = l.iter().map(|(c, _)| {
-        let p: V3 = std::array::from_fn(|i| (c[i] as f64 + 0.5) * H - centre[i]);
+        let p: V3 = std::array::from_fn(|i| (c[i] as f64 + 0.5) * cube() - centre[i]);
         (p[u].hypot(p[v]), p[v].atan2(p[u]), p[k])
     }).collect();
-    let rayon = en.iter().map(|x| x.0).fold(0.0, f64::max) + 0.4 * H;
-    let n = ((rayon / (2.0 * H)) as usize).clamp(2, 14);
+    let rayon = en.iter().map(|x| x.0).fold(0.0, f64::max) + 0.4 * cube();
+    let n = ((rayon / (2.0 * cube())) as usize).clamp(2, 14);
     let dr = rayon / n as f64;
     let mut anneaux = Vec::new();
     let (mut penche, mut poids) = (0.0, 0.0);
     for i in 0..n {
         let r = (i as f64 + 0.5) * dr;
-        let mut pts: Vec<(f64, f64, f64)> = en.iter().filter(|x| (x.0 - r).abs() <= 0.5 * dr.max(H)).copied().collect();
+        let mut pts: Vec<(f64, f64, f64)> = en.iter().filter(|x| (x.0 - r).abs() <= 0.5 * dr.max(cube())).copied().collect();
         if pts.is_empty() || r < 0.12 * rayon {
             continue;
         }
         pts.sort_by(|a, b| a.1.total_cmp(&b.1));
         // Les lames : des paquets que des vides separent.
-        let vide = (1.6 * H / r).min(0.8);
+        let vide = (1.6 * cube() / r).min(0.8);
         let trou = (0..pts.len()).find(|i| {
             let a = pts[(i + pts.len() - 1) % pts.len()].1;
             (pts[*i].1 - a).rem_euclid(TAU) > vide || pts.len() == 1
@@ -563,8 +563,8 @@ fn helice(membre: usize, k: usize, centre: V3, l: &[([i32; 3], usize)]) -> Optio
                 let (le, tr) = ((x - mx) * c + (z - mz) * s, -(x - mx) * s + (z - mz) * c);
                 (bas, haut, bt, ht) = (bas.min(le), haut.max(le), bt.min(tr), ht.max(tr));
             }
-            let corde = haut - bas + H;
-            let epais = (n * H * H / (corde * (dr / H).round().max(1.0))).max(0.2 * H).min(ht - bt + H);
+            let corde = haut - bas + cube();
+            let epais = (n * cube() * cube() / (corde * (dr / cube()).round().max(1.0))).max(0.2 * cube()).min(ht - bt + cube());
             if corde < 2.2 * epais || q.last().unwrap().0 / r > 2.6 {
                 continue;
             }
@@ -573,9 +573,9 @@ fn helice(membre: usize, k: usize, centre: V3, l: &[([i32; 3], usize)]) -> Optio
                 let l: Vec<f64> = q.iter().map(|(x, z)| ((x - mx) * c + (z - mz) * s, -(x - mx) * s + (z - mz) * c)).filter(|x| x.0 >= bas + a * (haut - bas) - 1e-9 && x.0 <= bas + b * (haut - bas) + 1e-9).map(|x| x.1).collect();
                 l.iter().sum::<f64>() / l.len().max(1) as f64
             };
-            let cambre = if corde > 5.0 * H { ((moyen(0.35, 0.65) - 0.5 * (moyen(0.0, 0.2) + moyen(0.8, 1.0))) / corde).clamp(-0.12, 0.12) } else { 0.0 };
+            let cambre = if corde > 5.0 * cube() { ((moyen(0.35, 0.65) - 0.5 * (moyen(0.0, 0.2) + moyen(0.8, 1.0))) / corde).clamp(-0.12, 0.12) } else { 0.0 };
             // En dessous d'une demi-case, c'est l'escalier du dessin.
-            let cambre = if cambre.abs() * corde < 0.45 * H { 0.0 } else { cambre };
+            let cambre = if cambre.abs() * corde < 0.45 * cube() { 0.0 } else { cambre };
             pales.push([corde, calage, cambre, epais]);
             let w = corde * r * r;
             penche += w * (2.0 * calage).sin();
@@ -588,7 +588,7 @@ fn helice(membre: usize, k: usize, centre: V3, l: &[([i32; 3], usize)]) -> Optio
     if anneaux.len() < 2 || poids <= 0.0 || (penche / poids).abs() < 0.5 || penche.abs() < 0.05 * anneaux.iter().flat_map(|a| a.pales.iter().map(move |p| p[0] * a.r * a.r)).sum::<f64>() {
         return None;
     }
-    Some(Helice { membre, element: l[0].1, centre: { let mut c = centre; c[k] = l.iter().map(|x| (x.0[k] as f64 + 0.5) * H).sum::<f64>() / l.len() as f64; c }, axe: axe(k), rayon, anneaux, poussee: 0.0, couple: 0.0 })
+    Some(Helice { membre, element: l[0].1, centre: { let mut c = centre; c[k] = l.iter().map(|x| (x.0[k] as f64 + 0.5) * cube()).sum::<f64>() / l.len() as f64; c }, axe: axe(k), rayon, anneaux, poussee: 0.0, couple: 0.0 })
 }
 
 /// Les surfaces minces d'un groupe : par carreaux de `maille` cases, ce qui n'a que quelques cases d'epaisseur.
@@ -739,13 +739,13 @@ fn nappes(membre: usize, l: &[([i32; 3], usize)], souples: &[bool], maille: i32,
                 l.extend(vus.iter().filter(|j| *j != i).map(|j| hauteur(&pieces[*j], u, w)));
                 let moyenne = l.iter().sum::<f64>() / l.len() as f64;
                 let mut p = [0.0; 3];
-                (p[ku], p[kv], p[k]) = (u * H, w * H, moyenne * H);
+                (p[ku], p[kv], p[k]) = (u * cube(), w * cube(), moyenne * cube());
                 p
             };
             let coins = [coin(0, 3, u0, v0), coin(0, 1, u1, v0), coin(2, 1, u1, v1), coin(2, 3, u0, v1)];
             let x = vectoriel(moins(coins[2], coins[0]), moins(coins[3], coins[1]));
             sortie.push(Panneau {
-                membre, element: c.e, coins, normale: unite(x), milieu: fois(coins.iter().fold([0.0; 3], |a, b| plus(a, *b)), 0.25), aire: 0.5 * norme(x), epais: c.t * H, souple: souples[c.e], nappe: deja + nappe[*i],
+                membre, element: c.e, coins, normale: unite(x), milieu: fois(coins.iter().fold([0.0; 3], |a, b| plus(a, *b)), 0.25), aire: 0.5 * norme(x), epais: c.t * cube(), souple: souples[c.e], nappe: deja + nappe[*i],
                 voisins: std::array::from_fn(|b| v[b].filter(|j| nappe[*j] < usize::MAX - 1).map(|j| pieces[j].rang)),
             });
         }
@@ -776,13 +776,13 @@ impl Filet {
                 return true;
             }
             if let Some(s) = seche {
-                if s(plus(p.milieu, fois(p.normale, 0.5 * p.epais + H))) || s(moins(p.milieu, fois(p.normale, 0.5 * p.epais + H))) {
+                if s(plus(p.milieu, fois(p.normale, 0.5 * p.epais + cube()))) || s(moins(p.milieu, fois(p.normale, 0.5 * p.epais + cube()))) {
                     return false;
                 }
             }
             // (Une aile creuse se cache un peu a elle-meme : il faut aussi un mur en face.)
             let cache = [1.0, -1.0].map(|s| {
-                let (d, pres) = (fois(p.normale, s), 0.5 * p.epais + 3.0 * H);
+                let (d, pres) = (fois(p.normale, s), 0.5 * p.epais + 3.0 * cube());
                 let ou = plus(p.milieu, fois(d, pres));
                 grille.portee(ou, amont, 60.0).is_finite() && grille.portee(ou, d, 60.0).is_finite()
             });
@@ -939,7 +939,7 @@ impl Filet {
             let premier = (0..n).find(|j| panneaux[self.actifs[*j]].nappe == p.nappe).unwrap();
             let travers = unite(vectoriel(self.normales[premier], longs[premier].1));
             let large = p.aire / longs[i].0;
-            let x = (scalaire(moins(self.milieux[i], self.milieux[premier]), travers) / large.max(1e-6)).round() as i64;
+            let x = (scalaire(moins(self.milieux[i], self.milieux[premier]), travers) / large.max(1e-6 * pave())).round() as i64;
             let suivant = cles.len();
             self.bande[i] = *cles.entry((p.nappe, x)).or_insert(suivant);
         }
@@ -1024,7 +1024,7 @@ impl Filet {
             }
             tout.push((p.element, force_en(self.milieux[i], f)));
         }
-        let k = retenue(h * cede / corps.masse()).min(retenue(h * tourne / corps.membres[0].inertie.i.iter().enumerate().map(|(k, l)| l[k]).fold(f64::INFINITY, f64::min).max(1e-6)));
+        let k = retenue(h * cede / corps.masse()).min(retenue(h * tourne / corps.membres[0].inertie.i.iter().enumerate().map(|(k, l)| l[k]).fold(f64::INFINITY, f64::min).max(1e-6 * pave3() * pave() * pave())));
         for (e, w) in tout {
             for (a, b) in recus[e].iter_mut().zip(w) {
                 *a += k * b;

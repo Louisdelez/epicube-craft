@@ -110,11 +110,11 @@ impl Volume {
         // (Le sodium et le lithium flottent sur leur sel fondu.)
         let lourd = if nature == Bain::Aqueux { 1000.0 } else { 2100.0 };
         let mut place: f64 = c.present().filter(|x| matches!(SUBSTANCES[x.0].groupe, Groupe::Fer | Groupe::Metal) && SUBSTANCES[x.0].densite > lourd).map(|(k, m)| m / SUBSTANCES[k].densite * (1.0 + (1.0 - c.fondu(k)) * VIDES / (1.0 - VIDES))).sum();
-        let y0 = self.ou[1] as f64;
+        let y0 = pave() * self.ou[1] as f64;
         for (j, n) in self.couches.iter().enumerate().filter(|c| *c.1 > 0) {
-            let v = *n as f64 * H.powi(3);
+            let v = *n as f64 * cube().powi(3);
             if place < v {
-                return y0 + (j as f64 + place / v) * H;
+                return y0 + (j as f64 + place / v) * cube();
             }
             place -= v;
         }
@@ -191,11 +191,11 @@ impl Fluides {
 
     /// Ce qui separe chacune de ces electrodes (piece, morceau, noeud) des autres, a travers ce creux (m).
     pub(crate) fn ecarts(&self, ou: P3, graine: u16, l: &[(usize, usize, usize)]) -> Vec<(f64, f64)> {
-        let Some(n) = self.cuve(&Cuve { ou, graine, trempes: Vec::new() }) else { return vec![(H, 0.0); l.len()] };
+        let Some(n) = self.cuve(&Cuve { ou, graine, trempes: Vec::new() }) else { return vec![(cube(), 0.0); l.len()] };
         let v = &self.volumes[n];
         let site = &self.sites[v.site];
         let moi = (n - site.base + 1) as u16;
-        let large = 0.25 * (v.etendue[0] as f64 + v.etendue[2] as f64) * H;
+        let large = 0.25 * (v.etendue[0] as f64 + v.etendue[2] as f64) * cube();
         // Les cases du bain qui touchent chaque electrode.
         let peaux: Vec<Vec<usize>> = l.iter().map(|(k, m, _)| {
             if site.piece != Some(*k) {
@@ -221,14 +221,14 @@ impl Fluides {
                 }
             }
             // Chaque case de sa peau laisse passer d'autant plus qu'elle est pres.
-            let s: f64 = peaux[e].iter().filter(|i| loin[**i] != u16::MAX).map(|i| 1.0 / ((loin[*i] as f64 + 1.0) * H)).sum();
+            let s: f64 = peaux[e].iter().filter(|i| loin[**i] != u16::MAX).map(|i| 1.0 / ((loin[*i] as f64 + 1.0) * cube())).sum();
             // Un bloc pendu au-dessus du fond ne touche ce qui monte que par sa face du bas.
             let bas = peaux[e].iter().map(|i| {
                 let y = place(*i)[1];
                 let pendu = (0..6).filter(|f| voisine(*i, *f).is_some_and(|j| site.fixe[j] as usize == l[e].1 + 1)).all(|f| f == 2) && !site.fils.iter().any(|f| f.0 as usize == *i);
                 y + pendu as usize
             }).min().unwrap_or(0);
-            (if s > 0.0 { peaux[e].len() as f64 / s } else { large.max(H) }, v.ou[1] as f64 + bas as f64 * H)
+            (if s > 0.0 { peaux[e].len() as f64 / s } else { large.max(cube()) }, pave() * v.ou[1] as f64 + bas as f64 * cube())
         }).collect()
     }
 
@@ -250,23 +250,23 @@ impl Fluides {
                 let c = v.charge.as_deref().unwrap();
                 let fonte = v.niveaux().0;
                 let haut = if nature == Bain::Aqueux { v.niveau } else { fonte };
-                let y0 = v.ou[1] as f64;
-                let sous = |h: f64| v.murs.iter().filter(|m| m.0 == (e.piece, e.morceau)).flat_map(|m| m.1.iter().enumerate()).map(|(j, a)| *a as f64 * ((h - y0) / H - j as f64).clamp(0.0, 1.0)).sum::<f64>();
+                let y0 = pave() * v.ou[1] as f64;
+                let sous = |h: f64| v.murs.iter().filter(|m| m.0 == (e.piece, e.morceau)).flat_map(|m| m.1.iter().enumerate()).map(|(j, a)| *a as f64 * ((h - y0) / cube() - j as f64).clamp(0.0, 1.0)).sum::<f64>();
                 let aire = sous(haut);
-                if aire < 1e-5 {
+                if aire < 1e-5 * pave() * pave() {
                     continue;
                 }
                 e.g = 2.0 * sigma * aire / e.ecart;
                 // Ce qui se trouve a sa surface : ce qui s'y est depose, le metal du tas qui la touche, ou elle-meme.
                 let mo = &p.analyse.morceaux[e.morceau];
                 let metal = |k: usize| matches!(SUBSTANCES[k].groupe, Groupe::Fer | Groupe::Metal) && k != de("carbone_dissous");
-                let touche = v.lit_de_metal(nature) > e.bas + 1e-4;
-                let du_tas: Vec<usize> = if touche { (H2O + 1..SUBSTANCES.len()).filter(|k| c.kg[*k] > 1e-4 && metal(*k)).collect() } else { Vec::new() };
+                let touche = v.lit_de_metal(nature) > e.bas + 1e-4 * pave();
+                let du_tas: Vec<usize> = if touche { (H2O + 1..SUBSTANCES.len()).filter(|k| c.kg[*k] > 1e-4 * pave3() && metal(*k)).collect() } else { Vec::new() };
                 if !du_tas.is_empty() {
                     e.tas = 1e3;
                 }
                 let depot = p.depots.get(&e.morceau);
-                let pose = depot.map_or(Vec::new(), |d| (H2O + 1..SUBSTANCES.len()).filter(|k| d.kg[*k] > 1e-6).collect::<Vec<usize>>());
+                let pose = depot.map_or(Vec::new(), |d| (H2O + 1..SUBSTANCES.len()).filter(|k| d.kg[*k] > 1e-6 * pave3()).collect::<Vec<usize>>());
                 let mot = pose.iter().chain(&du_tas).max_by(|a, b| {
                     let m = |k: usize| depot.map_or(0.0, |d| d.kg[k]) * 1e3 + c.kg[k];
                     m(**a).total_cmp(&m(**b))
@@ -315,7 +315,7 @@ impl Fluides {
                             let max = offre(v.dissous(r.acide), r.acide, 0.5);
                             let seuil = e0 + nernst(mol(sel).max(1e-4));
                             let bain = vec![(r.acide, -0.5), (sel, 0.5), (H2O, 0.5)];
-                            if let Some(d) = depot.filter(|d| d.kg[m] > 1e-9) {
+                            if let Some(d) = depot.filter(|d| d.kg[m] > 1e-9 * pave3()) {
                                 voie(seuil, max.min(offre(d.kg[m] * combien, m, 0.5)), 1.0, bain, Some((m, -0.5, Ou::Depot)));
                             } else if du_tas.contains(&m) {
                                 voie(seuil, max.min(offre(c.kg[m], m, 0.5)), 1.0, bain, Some((m, -0.5, Ou::Tas)));
@@ -368,8 +368,8 @@ impl Fluides {
         let haut = |v: &Volume, b: Bain| if b == Bain::Aqueux { v.niveau } else { v.niveaux().0 };
         let y_ = haut(vx, bx).min(haut(vy, by));
         self.liens.iter().filter(|l| matches!((l.a, l.b), (Bout::Volume(a), Bout::Volume(b)) if (a, b) == (x, y) || (a, b) == (y, x))).map(|l| {
-            let mouille: f64 = l.couches.iter().map(|(ya, _, aire)| aire * if l.dessus != 0 { (y_ > *ya) as u8 as f64 } else { ((y_ - ya) / H).clamp(0.0, 1.0) }).sum();
-            sx.min(sy) * mouille / l.longueur.max(H)
+            let mouille: f64 = l.couches.iter().map(|(ya, _, aire)| aire * if l.dessus != 0 { (y_ > *ya) as u8 as f64 } else { ((y_ - ya) / cube()).clamp(0.0, 1.0) }).sum();
+            sx.min(sy) * mouille / l.longueur.max(cube())
         }).sum()
     }
 
@@ -428,7 +428,7 @@ impl Fluides {
                     chaleur += i * i / e.g * dt;
                 }
             }
-            pieces.iter_mut().for_each(|p| p.depots.retain(|_, d| d.masse() > 1e-12));
+            pieces.iter_mut().for_each(|p| p.depots.retain(|_, d| d.masse() > 1e-12 * pave3()));
             let v = &mut self.volumes[n];
             let mut parti: Gaz = [0.0; NG];
             for (k, x) in change.iter().enumerate().filter(|x| *x.1 != 0.0) {
@@ -502,14 +502,14 @@ impl Fluides {
         let mut calme = true;
         for n in 0..self.volumes.len() {
             let v = &self.volumes[n];
-            if !v.vif || v.etat.liquide < 0.01 || v.dissous(acide) < 1e-6 {
+            if !v.vif || v.etat.liquide < 0.01 * pave3() || v.dissous(acide) < 1e-6 {
                 continue;
             }
             let (t, litres) = (v.etat.t, v.etat.liquide * v.etat.vl);
             for (k, a, produits) in l {
                 let v = &mut self.volumes[n];
                 let Some(c) = v.charge.as_deref_mut() else { break };
-                if c.kg[*k] < 1e-9 || c.kg[acide] < 1e-9 {
+                if c.kg[*k] < 1e-9 * pave3() || c.kg[acide] < 1e-9 * pave3() {
                     continue;
                 }
                 // La surface des grains, et ce que l'acide en ronge : 0,1 mm par heure dans un acide molaire, plus s'il est chaud.
@@ -517,7 +517,7 @@ impl Fluides {
                 let mol = c.kg[acide] / molaire(acide) / litres / 1000.0;
                 let vite = 2.8e-8 * mol.min(3.0) * (4000.0 * (1.0 / 298.0 - 1.0 / t)).exp() * 6.0 / s.grain;
                 let x = (c.kg[*k] / molaire(*k) * (1.0 - (-vite * dt).exp())).min(0.9 * c.kg[acide] / molaire(acide) / a);
-                calme &= x < 1e-9 * dt;
+                calme &= x < 1e-9 * pave3() * dt;
                 let (fk, fa) = (x * molaire(*k) / c.kg[*k], x * a * molaire(acide) / c.kg[acide]);
                 let mut q = x * enthalpie(*k, t, true) + x * a * enthalpie(acide, t, true);
                 c.prend(|i| if i == *k { fk } else if i == acide { fa } else { 0.0 });

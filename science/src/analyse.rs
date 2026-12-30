@@ -50,13 +50,13 @@ impl Morceau {
     /// et par sa seule tranche de cote.
     pub fn montre(&self, axe: usize) -> f64 {
         match self.normale {
-            Some(n) if n as usize == axe => H * H,
-            _ => H * H * self.corps.section(),
+            Some(n) if n as usize == axe => cube() * cube(),
+            _ => cube() * cube() * self.corps.section(),
         }
     }
     /// De son milieu a ce bord, le long de cet axe (m).
     pub fn demi(&self, axe: usize) -> f64 {
-        0.5 * if self.normale == Some(axe as u8) { self.corps.d() } else { H }
+        0.5 * if self.normale == Some(axe as u8) { self.corps.d() } else { cube() }
     }
     /// La chaleur qui passe d'une de ses cases a une case voisine de `b`, le long de cet axe (W/K).
     pub fn chaleur_vers(&self, axe: usize, b: &Morceau, axe_b: usize) -> f64 {
@@ -215,6 +215,7 @@ impl Analyse {
 
     /// Etudie un plan ; en erreur, pourquoi il ne peut pas exister.
     pub fn de(plan: &Plan) -> Result<Analyse, String> {
+        let _e = plan.echelle();
         let mut plan = plan.clone();
         plan.ranger();
         if plan.vide() {
@@ -261,7 +262,7 @@ impl Analyse {
                     }
                 }
             }
-            let volume = lot.len() as f64 * H.powi(3) * corps.volume();
+            let volume = lot.len() as f64 * cube().powi(3) * corps.volume();
             let masse = volume * corps.m().densite;
             morceaux.push(Morceau { corps, cases: lot, volume, masse, capacite: masse * corps.m().chaleur, a_l_air: 0.0, enfermee: 0.0, au_vide: 0.0, au_bord: [0.0; 6], prises: Vec::new(), y: Vec::new(), fuit: 0, normale: None });
         }
@@ -379,8 +380,8 @@ impl Analyse {
                 centre = plus(centre, fois(p, par));
                 for k in 0..3 {
                     let r2 = p[(k + 1) % 3].powi(2) + p[(k + 2) % 3].powi(2);
-                    inertie[k] += par * (r2 + H * H / 6.0);
-                    rayon[k] = rayon[k].max(r2.sqrt() + 0.35 * H);
+                    inertie[k] += par * (r2 + cube() * cube() / 6.0);
+                    rayon[k] = rayon[k].max(r2.sqrt() + 0.35 * cube());
                 }
             }
         }
@@ -403,7 +404,7 @@ impl Analyse {
             }
             let sens = FACES[m.corps.axe as usize % 6].map(|x| x as f64);
             for (ou, k) in grouper(&m.cases, 2) {
-                dipoles.push(Dipole { ou, moment: fois(sens, m.corps.m().remanence / MU0 * k * H.powi(3)), morceau: n });
+                dipoles.push(Dipole { ou, moment: fois(sens, m.corps.m().remanence / MU0 * k * cube().powi(3)), morceau: n });
             }
         }
         for m in &morceaux {
@@ -417,7 +418,7 @@ impl Analyse {
             composants: Composants::default(),
             puces: Vec::new(),
             cle: plan.cle(), cases, prises, contacts, chaleurs: chaleurs.into_iter().map(|((a, b), g)| (a, b, g)).collect(), bobines, dipoles, surfaces, coulisses, eau, pompe: (0..CASES).filter(|i| pompe(*i)).map(|i| i as u16).collect(), masse,
-            centre: fois(centre, 1.0 / masse.max(1e-12)), inertie, rayon, traction, transparente, avis, morceaux, plan,
+            centre: fois(centre, 1.0 / masse.max(1e-12 * pave3())), inertie, rayon, traction, transparente, avis, morceaux, plan,
         };
         a.composants = composants::lire(&a);
         a.puces = puces.into_iter().map(|(morceau, dessin, broches, rendement)| {
@@ -438,7 +439,7 @@ impl Analyse {
             v[m.corps.matiere as usize] += m.volume;
         }
         for i in &self.eau {
-            v[self.plan.corps_de(*i as usize).unwrap().matiere as usize] += H.powi(3);
+            v[self.plan.corps_de(*i as usize).unwrap().matiere as usize] += cube().powi(3);
         }
         v.into_iter().enumerate().filter(|x| x.1 > 0.0).map(|(k, x)| (k as u8, x)).collect()
     }
@@ -451,7 +452,7 @@ pub fn jonction(a: usize, ma: &Matiere, b: usize, mb: &Matiere, aire: f64) -> Op
         (_, Nature::Electrolyte) if !bain(ma) => {
             // Un metal noble laisse au bain le soin de se reduire ; un autre s'y dissout, a son propre potentiel.
             let r = mb.potentiel.unwrap_or(0.0);
-            Contact { a, b, genre: Jonction::Bain { tension: ma.potentiel.unwrap_or(r).min(r), resistance: polarisation(mb) / aire.max(1e-9) } }
+            Contact { a, b, genre: Jonction::Bain { tension: ma.potentiel.unwrap_or(r).min(r), resistance: polarisation(mb) / aire.max(1e-9 * pave() * pave()) } }
         }
         (Nature::Electrolyte, _) if !bain(mb) => return jonction(b, mb, a, ma, aire),
         (Nature::SemiP, Nature::SemiN) => Contact { a, b, genre: Jonction::Diode { aire } },
@@ -554,7 +555,7 @@ pub fn filets(a: &Analyse, morceau: usize) -> Vec<V3> {
         };
         m.cases.iter().flat_map(|c| (0..6).map(move |f| (*c as usize, f))).filter(|x| contre(x.0, x.1)).map(|x| (x.0, x.1 / 2)).collect()
     }).collect();
-    let g = m.corps.section() * H / m.corps.m().resistivite;
+    let g = m.corps.section() * cube() / m.corps.m().resistivite;
     let mut v = Vec::new();
     let y = laplace_vu(m, &l, &mut |x| v = x.to_vec());
     let place_de: std::collections::BTreeMap<u16, usize> = m.cases.iter().enumerate().map(|(k, c)| (*c, k)).collect();
@@ -577,7 +578,7 @@ fn laplace_vu(m: &Morceau, prises: &[Vec<(usize, usize)>], vu: &mut dyn FnMut(&[
         place_de[*c as usize] = k as u16;
     }
     let n = m.cases.len();
-    let g = m.corps.section() * H / m.corps.m().resistivite;
+    let g = m.corps.section() * cube() / m.corps.m().resistivite;
     let voisins: Vec<[u16; 6]> = m.cases.iter().map(|c| std::array::from_fn(|f| voisine(*c as usize, f).map_or(RIEN, |j| place_de[j]))).collect();
     // Une prise touche le milieu d'une case par une demi-case, ou par la moitie d'une couche mince prise de face.
     let entre = |axe: usize| m.montre(axe) / (m.demi(axe) * m.corps.m().resistivite);
@@ -715,17 +716,17 @@ fn bobiner(n: usize, m: &Morceau, bouts_du_fil: &[usize], prises: &[Prise], plan
         let r = moins(p, centre);
         let (x, y) = (r[u], r[v]);
         let d = (x * x + y * y).sqrt();
-        if d < 0.3 * H {
+        if d < 0.3 * cube() {
             continue;
         }
         octants |= 1 << ((x > 0.0) as u8 + 2 * (y > 0.0) as u8 + 4 * (x.abs() > y.abs()) as u8);
-        tours += spires * H.powi(3) / (std::f64::consts::TAU * d);
+        tours += spires * cube().powi(3) / (std::f64::consts::TAU * d);
         rmoy += d / nb;
         let mut radial = [0.0; 3];
         (radial[u], radial[v]) = (x / d, y / d);
         let e = groupes.entry(place(*c as usize).map(|x| x / gros)).or_insert(([0.0; 3], [0.0; 3], 0.0));
         e.0 = plus(e.0, p);
-        e.1 = plus(e.1, fois(vectoriel(axe_v, radial), spires * H.powi(3)));
+        e.1 = plus(e.1, fois(vectoriel(axe_v, radial), spires * cube().powi(3)));
         e.2 += 1.0;
     }
     let nom = m.corps.m().nom;
@@ -740,7 +741,7 @@ fn bobiner(n: usize, m: &Morceau, bouts_du_fil: &[usize], prises: &[Prise], plan
         [(scalaire(x, axe_v) * 1e6).round(), (x[u] * 1e6).round(), (x[v] * 1e6).round()]
     };
     let prises = if ordre(p) <= ordre(q) { [p, q] } else { [q, p] };
-    let bouts: Vec<Bout> = groupes.into_values().map(|(p, dl, n)| Bout { ou: fois(p, 1.0 / n), dl, cote: H * n.cbrt() }).collect();
+    let bouts: Vec<Bout> = groupes.into_values().map(|(p, dl, n)| Bout { ou: fois(p, 1.0 / n), dl, cote: cube() * n.cbrt() }).collect();
     let inductance = mutuelle(&bouts, &bouts, true);
     // Le noyau : le fer au milieu des spires.
     let (mut fer, mut bas, mut haut, mut mu, mut saturation, mut dans) = (0.0, f64::MAX, f64::MIN, 1.0, 0.0, 0.0);
@@ -762,15 +763,15 @@ fn bobiner(n: usize, m: &Morceau, bouts_du_fil: &[usize], prises: &[Prise], plan
     }
     let mut noyau = 1.0;
     if fer > 0.0 && dans > 0.0 {
-        let longueur = haut - bas + H;
-        let aire = fer * H.powi(3) / longueur;
+        let longueur = haut - bas + cube();
+        let aire = fer * cube().powi(3) / longueur;
         let p = longueur / (4.0 * aire / std::f64::consts::PI).sqrt();
         let apparente = mu / (1.0 + demagnetisant(p) * (mu - 1.0));
-        noyau = 1.0 + (aire / (std::f64::consts::PI * rmoy * rmoy)).min(1.0) * (apparente - 1.0) * (dans * H.powi(3) / aire / (ch - cb + H)).min(1.0);
+        noyau = 1.0 + (aire / (std::f64::consts::PI * rmoy * rmoy)).min(1.0) * (apparente - 1.0) * (dans * cube().powi(3) / aire / (ch - cb + cube())).min(1.0);
     }
-    let au_milieu = norme(champ(&bouts, centre));
+    let au_centre = norme(champ(&bouts, centre));
     let section = std::f64::consts::FRAC_PI_4 * (m.corps.mesure.max(1) as f64 * 1e-6).powi(2);
-    Ok(Bobine { morceau: n, axe: axe_v, centre, tours, longueur: spires * nb * H.powi(3), section, bouts, inductance, noyau, champ: au_milieu * noyau, saturation, prises })
+    Ok(Bobine { morceau: n, axe: axe_v, centre, tours, longueur: spires * nb * cube().powi(3), section, bouts, inductance, noyau, champ: au_centre * noyau, saturation, prises })
 }
 
 /// Les bouts de surface a l'air : la vraie pente se lit dans les cases d'alentour, pas dans l'escalier qu'elles font.
@@ -798,11 +799,11 @@ fn surfaces(plan: &Plan, cases: &[u16], libre: &[bool]) -> Vec<Surface> {
             let e = FACES[f].map(|x| x as f64);
             let c = scalaire(e, n);
             // Une face que la pente ne regarde pas garde sa propre normale, pour ce qu'elle depasse.
-            let (dir, aire) = if c.abs() < 0.2 { (e, 0.0) } else { (fois(n, c.signum()), H * H * c.abs()) };
+            let (dir, aire) = if c.abs() < 0.2 { (e, 0.0) } else { (fois(n, c.signum()), cube() * cube() * c.abs()) };
             if aire <= 0.0 {
                 continue;
             }
-            let ou = plus(milieu(i), fois(e, H / 2.0));
+            let ou = plus(milieu(i), fois(e, cube() / 2.0));
             let gros = (0..3).max_by(|a, b| dir[*a].abs().total_cmp(&dir[*b].abs())).unwrap() as u8;
             let e = g.entry((p.map(|x| x / 4), dir.map(|x| x > 0.05), gros)).or_insert(([0.0; 3], [0.0; 3], 0.0));
             e.0 = plus(e.0, fois(ou, aire));
@@ -810,5 +811,5 @@ fn surfaces(plan: &Plan, cases: &[u16], libre: &[bool]) -> Vec<Surface> {
             e.2 += aire;
         }
     }
-    g.into_values().filter(|x| norme(x.1) > 1e-6).map(|(p, a, s)| Surface { ou: fois(p, 1.0 / s), aire: a }).collect()
+    g.into_values().filter(|x| norme(x.1) > 1e-6 * pave() * pave()).map(|(p, a, s)| Surface { ou: fois(p, 1.0 / s), aire: a }).collect()
 }

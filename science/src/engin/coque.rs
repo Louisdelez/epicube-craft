@@ -8,13 +8,15 @@ use super::{cases, Mouvement};
 use crate::geometrie::*;
 use crate::grille::Grille;
 use crate::machine::Machine;
-use crate::plan::{H, N};
+use crate::plan::{cube, pave, N};
 use crate::unites::G;
 use std::collections::{BTreeMap, VecDeque};
 use std::f64::consts::PI;
 
 /// Le cote d'un paquet de cases (m).
-const PAQUET: f64 = 4.0 * H;
+fn paquet() -> f64 {
+    4.0 * cube()
+}
 /// Ce que garde d'air une toile qui vient de retomber, sur ce qu'elle tient gonflee.
 const FROISSEE: f64 = 0.03;
 /// Ce que l'air chaud d'une enveloppe perd par metre carre et par kelvin : il chauffe la toile, qui rayonne et que l'air lave.
@@ -37,7 +39,7 @@ impl Paquet {
     /// La part de lui sous une surface qui passe a `d` metres au-dessus de son milieu, et ce que ce milieu descend.
     fn sous(&self, r: &M3, haut: V3, d: f64) -> (f64, f64) {
         let u = retour(r, haut);
-        let e = (0..3).map(|k| (u[k] * self.demi[k]).abs()).sum::<f64>().max(1e-4);
+        let e = (0..3).map(|k| (u[k] * self.demi[k]).abs()).sum::<f64>().max(1e-4 * pave());
         let part = (0.5 + 0.5 * d / e).clamp(0.0, 1.0);
         (part, e * (1.0 - part))
     }
@@ -55,14 +57,14 @@ impl Etendue {
     const VIDE: Etendue = Etendue { somme: [0.0; 3], poids: 0.0, bas: [i32::MAX; 3], haut: [i32::MIN; 3] };
     fn case(&mut self, q: [i32; 3], poids: f64) {
         for k in 0..3 {
-            self.somme[k] += (q[k] as f64 + 0.5) * H * poids;
+            self.somme[k] += (q[k] as f64 + 0.5) * cube() * poids;
             self.bas[k] = self.bas[k].min(q[k]);
             self.haut[k] = self.haut[k].max(q[k] + 1);
         }
         self.poids += poids;
     }
     fn paquet(&self, membre: usize, element: usize, cale: Option<usize>) -> Paquet {
-        Paquet { membre, element, cale, volume: self.poids * H.powi(3), ou: fois(self.somme, 1.0 / self.poids), demi: std::array::from_fn(|k| 0.5 * (self.haut[k] - self.bas[k]) as f64 * H) }
+        Paquet { membre, element, cale, volume: self.poids * cube().powi(3), ou: fois(self.somme, 1.0 / self.poids), demi: std::array::from_fn(|k| 0.5 * (self.haut[k] - self.bas[k]) as f64 * cube()) }
     }
 }
 
@@ -136,12 +138,12 @@ impl Coque {
         let element: BTreeMap<P3, usize> = m.ordre.iter().enumerate().map(|(k, p)| (*p, k)).collect();
         let bloc = |q: [i32; 3]| element.get(&q.map(|x| x.div_euclid(N as i32))).copied();
         let mut paquets: BTreeMap<(usize, [i32; 3]), (Etendue, usize)> = BTreeMap::new();
-        let v1 = H.powi(3);
+        let v1 = cube().powi(3);
         let (dx, dy, dz) = (g.dim[0], g.dim[1], g.dim[2]);
         let en = |x: usize, y: usize, z: usize| (y * dz + z) * dx + x;
         let plein = |i: usize| g.plein[i / 64] >> (i % 64) & 1 == 1;
         let place = |i: usize| [(i % dx) as i32 + g.min[0], (i / (dx * dz)) as i32 + g.min[1], (i / dx % dz) as i32 + g.min[2]];
-        let milieu = |q: [i32; 3]| q.map(|x| (x as f64 + 0.5) * H);
+        let milieu = |q: [i32; 3]| q.map(|x| (x as f64 + 0.5) * cube());
         if creuse {
             for envers in [false, true] {
                 // De proche en proche depuis le dehors, par le plus bas passage (par le plus haut, a l'envers) : `niveau` dit la hauteur
@@ -242,12 +244,12 @@ impl Coque {
                         let (etoffe, raide) = parois.values().fold((0.0, 0.0), |a, x| (a.0 + x.0, a.1 + if x.0 > 0.0 { 0.0 } else { x.1 }));
                         let toiles: Vec<usize> = parois.iter().filter(|x| x.1 .0 > 0.0).map(|x| *x.0).collect();
                         let etoffe = if etoffe > raide { etoffe } else { 0.0 };
-                        let large = bords.values().map(|b| { let d = moins(fois(b.0, 1.0 / b.1), bouche); d[0].hypot(d[2]) }).fold(0.0, f64::max) + 0.15;
-                        c.poches.push(Poche { volume, centre, toile: toile.values().map(|v| norme(*v)).sum::<f64>() * H * H, bouche, large, element: proche(plus(centre, [0.0, 0.5 * volume.cbrt(), 0.0])), temperature: 0.0, plein: if etoffe > 0.0 { FROISSEE * volume } else { volume }, etoffe, toiles });
+                        let large = bords.values().map(|b| { let d = moins(fois(b.0, 1.0 / b.1), bouche); d[0].hypot(d[2]) }).fold(0.0, f64::max) + 0.15 * pave();
+                        c.poches.push(Poche { volume, centre, toile: toile.values().map(|v| norme(*v)).sum::<f64>() * cube() * cube(), bouche, large, element: proche(plus(centre, [0.0, 0.5 * volume.cbrt(), 0.0])), temperature: 0.0, plein: if etoffe > 0.0 { FROISSEE * volume } else { volume }, etoffe, toiles });
                         continue;
                     }
                     let cale = c.cales.len();
-                    let mut bords: Vec<(V3, f64)> = bords.into_values().map(|(p, w)| (moins(fois(p, 1.0 / w), [0.0, 0.5 * H, 0.0]), PAQUET)).collect();
+                    let mut bords: Vec<(V3, f64)> = bords.into_values().map(|(p, w)| (moins(fois(p, 1.0 / w), [0.0, 0.5 * cube(), 0.0]), paquet())).collect();
                     // Du plus loin au milieu : seul le tour compte.
                     if bords.len() > 40 {
                         let mi = fois(bords.iter().fold([0.0; 3], |a, b| plus(a, b.0)), 1.0 / bords.len() as f64);
@@ -287,7 +289,7 @@ impl Coque {
                 Some(q) => {
                     for (o, k) in cases(*p, q) {
                         let corps = q.analyse.morceaux[k].corps;
-                        let r = o.map(|x| (x / H).floor() as i32);
+                        let r = o.map(|x| (x / cube()).floor() as i32);
                         let mut part = corps.volume();
                         if corps.plate() {
                             // Une tole ne prend que son epaisseur ; mais au bord d'un creux sec, l'eau s'arrete a elle, et une double peau
@@ -324,7 +326,7 @@ impl Coque {
 
     /// Ce point est-il dans un creux que l'eau n'a pas rempli ?
     pub fn seche(&self, p: V3) -> bool {
-        self.sec.plein(p.map(|x| (x / H).floor() as i32)) && self.cales.iter().all(|c| c.eau < 900.0 * c.volume)
+        self.sec.plein(p.map(|x| (x / cube()).floor() as i32)) && self.cales.iter().all(|c| c.eau < 900.0 * c.volume)
     }
 
     /// Au debut d'un battement : l'eau entre par-dessus les bords et s'amasse au plus bas, l'air chaud des poches se refroidit.
@@ -364,10 +366,10 @@ impl Coque {
             // Ce qui brule sous sa bouche, ou dedans, lui donne sa chaleur.
             let (mut q, mut loin) = (0.0, 0.0);
             for (ou, j) in chaleurs {
-                let d = moins(ou.map(|x| x as f64 + 0.5), p.bouche);
-                if d[0].hypot(d[2]) < p.large + 0.7 && d[1] > -4.0 && d[1] < p.volume.cbrt() * 1.5 {
+                let d = moins(au_milieu(ou), p.bouche);
+                if d[0].hypot(d[2]) < p.large + 0.7 * pave() && d[1] > -4.0 * pave() && d[1] < p.volume.cbrt() * 1.5 {
                     q += j;
-                    loin += j * (-d[1]).max(0.5);
+                    loin += j * (-d[1]).max(0.5 * pave());
                 }
             }
             // La toile se gonfle. Le panache du feu entraine l'air qu'il traverse, d'autant plus qu'il monte (Zukoski, Heskestad) : c'est
@@ -511,14 +513,14 @@ pub fn michell(l: &[(f64, f64, f64, f64)], v: f64, rho: f64, g: f64) -> f64 {
         let t = (i as f64 + 0.5) / PAS as f64 * 0.5 * PI;
         let lambda = 1.0 / t.cos();
         let k = k0 * lambda * lambda;
-        if k * 0.5 * PAQUET > 25.0 {
+        if k * 0.5 * paquet() > 25.0 {
             break;
         }
         for sens in [1.0, -1.0] {
             let (mut re, mut im) = (0.0, 0.0);
             let (kx, ky) = (k0 * lambda, sens * k * t.sin());
             // Un paquet n'est pas un point.
-            let fin = |k: f64| { let a = 0.5 * k * PAQUET; if a.abs() < 1e-6 { 1.0 } else { a.sin() / a } };
+            let fin = |k: f64| { let a = 0.5 * k * paquet(); if a.abs() < 1e-6 { 1.0 } else { a.sin() / a } };
             let forme = fin(kx) * fin(ky);
             for (x, y, z, w) in l {
                 let a = w * (-k * z.max(0.0)).exp();

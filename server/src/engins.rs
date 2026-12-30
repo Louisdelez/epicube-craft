@@ -67,6 +67,8 @@ pub(crate) struct Vehicule {
     /// Le point de sa grille dont on dit la place : son centre de gravite, la derniere fois qu'on l'a montre en entier. Depuis, il a pu
     /// changer (l'air d'une enveloppe, du charbon brule), et ceux qui le regardent n'en savent rien.
     repere: V3,
+    /// La cle de l'ouvrage dont il sort : il se reprend a la main.
+    pub(crate) ouvrage: Option<u64>,
     pub(crate) cout: f64,
 }
 
@@ -108,6 +110,14 @@ fn case(p: V3) -> P3 {
 }
 fn milieu(p: P3) -> V3 {
     p.map(|x| x as f64 + 0.5)
+}
+/// Le milieu d'une piece dans la grille d'un engin dont les pieces ont ce cote (m).
+fn milieu_de(p: P3, cote: f64) -> V3 {
+    fois(milieu(p), cote)
+}
+/// Le cote d'une piece de cet engin (m) : un metre, sauf s'il sort d'un atelier plus fin.
+fn cote_de(e: &Engin) -> f64 {
+    e.machine.pas() as f64 / sc::plan::PAS as f64
 }
 
 /// Le repere d'un point de la Terre, en metres : l'est de sa grille, le haut, le sud de sa grille, a angle droit.
@@ -321,14 +331,23 @@ fn sens(mode: u8, a: V3, f: V3, r: V3) -> f64 {
 impl Vehicule {
     fn neuf(engin: Engin, arts: BTreeMap<P3, u64>, blocs: BTreeMap<P3, (blocks::B, u8)>) -> Vehicule {
         let id = SUIVANT.fetch_add(1, Ordering::Relaxed);
-        Vehicule { id, engin, arts, blocs, commandes: BTreeMap::new(), gens: Vec::new(), coups: Vec::new(), pousses: Vec::new(), relaches: Vec::new(), sommeil: 0, bouge: true, change: true, vus: HashMap::new(), air: Milieu::default(), repere: [0.0; 3], cout: 0.0 }
+        Vehicule { id, engin, arts, blocs, commandes: BTreeMap::new(), gens: Vec::new(), coups: Vec::new(), pousses: Vec::new(), relaches: Vec::new(), sommeil: 0, bouge: true, change: true, vus: HashMap::new(), air: Milieu::default(), repere: [0.0; 3], ouvrage: None, cout: 0.0 }
     }
     /// Ou est son centre de gravite.
     pub(crate) fn ou(&self) -> V3 {
         self.engin.vie.corps.ou
     }
     fn rayon(&self) -> f64 {
-        self.engin.vie.ordre.iter().map(|p| norme(moins(milieu(*p), self.engin.vie.corps.origine)) + 0.87).fold(1.0, f64::max)
+        let c = self.cote();
+        self.engin.vie.ordre.iter().map(|p| norme(moins(milieu_de(*p, c), self.engin.vie.corps.origine)) + 0.87 * c).fold(1.0, f64::max)
+    }
+    /// Le cote de ses pieces (m).
+    pub(crate) fn cote(&self) -> f64 {
+        cote_de(&self.engin)
+    }
+    /// Le milieu d'une de ses pieces, dans sa grille (m).
+    fn milieu(&self, p: P3) -> V3 {
+        milieu_de(p, self.cote())
     }
     /// Un point du monde, dans sa grille.
     fn grille(&self, p: V3) -> V3 {
@@ -362,6 +381,9 @@ impl Vehicule {
     }
     fn vue(&self) -> EnginVu {
         let e = &self.engin;
+        // Tout se dit en pieces : qui le regarde n'a qu'a multiplier par leur cote.
+        let cote = self.cote();
+        let en = |x: V3| x.map(|x| (x / cote) as f32);
         let membre: BTreeMap<P3, u16> = e.vie.ordre.iter().zip(&e.vie.membre).map(|(p, m)| (*p, *m as u16)).collect();
         // Les cases d'un metre dont sa coque chasse l'eau.
         let mut seches = Vec::new();
@@ -374,7 +396,7 @@ impl Vehicule {
                 for y in a[1]..=b[1] {
                     for z in a[2]..=b[2] {
                         // Une case ou l'eau n'entre nulle part, ou presque.
-                        let n = (0..27).filter(|k| e.vie.coque.seche([x as f64 + 0.2 + 0.3 * (k % 3) as f64, y as f64 + 0.2 + 0.3 * (k / 3 % 3) as f64, z as f64 + 0.2 + 0.3 * (k / 9) as f64])).count();
+                        let n = (0..27).filter(|k| e.vie.coque.seche([x as f64 + 0.2 + 0.3 * (k % 3) as f64, y as f64 + 0.2 + 0.3 * (k / 3 % 3) as f64, z as f64 + 0.2 + 0.3 * (k / 9) as f64].map(|x| x * cote))).count();
                         if n >= 5 {
                             seches.push([x, y, z]);
                         }
@@ -386,12 +408,13 @@ impl Vehicule {
             id: self.id,
             pieces: e.machine.pieces.keys().filter_map(|p| Some((*p, *self.arts.get(p)?, membre.get(p).copied().unwrap_or(0)))).collect(),
             blocs: self.blocs.iter().map(|(p, b)| (*p, b.0, b.1, membre.get(p).copied().unwrap_or(0))).collect(),
-            centre: self.repere.map(|x| x as f32),
-            groupes: e.machine.rotors.iter().map(|r| (r.porteur.map_or(0, |p| p as u16 + 1), r.axe as u8, r.centre.map(|x| x as f32))).collect(),
+            cote: cote as f32,
+            centre: en(self.repere),
+            groupes: e.machine.rotors.iter().map(|r| (r.porteur.map_or(0, |p| p as u16 + 1), r.axe as u8, en(r.centre))).collect(),
             courroies: e.machine.courroies.clone(),
             commandes: self.commandes.iter().map(|(p, c)| (*p, c.mode)).collect(),
-            gens: self.gens.iter().map(|g| (g.0, g.1.map(|x| x as f32), g.2)).collect(),
-            poches: self.toiles().map(|p| (p.bouche.map(|x| x as f32), p.volume as f32)).collect(),
+            gens: self.gens.iter().map(|g| (g.0, en(g.1), g.2)).collect(),
+            poches: self.toiles().map(|p| (en(p.bouche), (p.volume / cote.powi(3)) as f32)).collect(),
             seches,
             pose: self.pose(),
         }
@@ -698,6 +721,23 @@ impl Server {
         true
     }
 
+    /// Un engin de plus dans ce monde.
+    pub(crate) fn nouvel_engin(&mut self, e: Engin, arts: BTreeMap<P3, u64>, ouvrage: Option<u64>) -> u32 {
+        let mut v = Vehicule::neuf(e, arts, BTreeMap::new());
+        v.ouvrage = ouvrage;
+        let id = v.id;
+        self.world.science.engins.push(v);
+        id
+    }
+    /// Il s'en va tout entier ; ceux qui y etaient assis se levent.
+    pub(crate) fn retirer_engin(&mut self, k: usize) {
+        let mut v = self.world.science.engins.remove(k);
+        for g in std::mem::take(&mut v.gens) {
+            self.lever_du_siege(g.0, &v, g.1);
+        }
+        self.oublier_engin(&v);
+    }
+
     /// Dit a qui le connaissait qu'il n'est plus la.
     fn oublier_engin(&self, v: &Vehicule) {
         for c in v.vus.keys().filter_map(|k| self.clients.get(k)) {
@@ -717,11 +757,15 @@ impl Server {
         if !v.engin.machine.pieces.contains_key(&piece) && !v.blocs.contains_key(&piece) || !ou.iter().all(|x| x.is_finite()) {
             return;
         }
-        if c.chez_lui(Vec3::from(v.engin.monde(milieu(piece)))).distance(oeil) > BRAS {
+        if c.chez_lui(Vec3::from(v.engin.monde(v.milieu(piece)))).distance(oeil) > BRAS {
             return;
         }
+        let ou = ou.map(|x| x * v.cote() as f32);
         self.world.science.engins[k].reveiller();
         let case_ = sc::case_d_engin(eid, piece);
+        if coup && self.world.science.engins[k].ouvrage.is_some() {
+            return self.reprendre_ouvrage(id, k);
+        }
         if coup {
             // La cle en defait une piece ; les autres outils n'y peuvent rien.
             if tenu.is_some_and(|s| s.id == ap::CLE_MECANICIEN) {
@@ -730,6 +774,7 @@ impl Server {
             return;
         }
         match tenu.map(|s| s.id) {
+            Some(ap::CLE_MECANICIEN) if self.world.science.engins[k].ouvrage.is_some() => return self.reprendre_ouvrage(id, k),
             Some(ap::CLE_MECANICIEN) => {
                 self.reposer(id, eid);
                 return;
@@ -750,7 +795,9 @@ impl Server {
             if b != blocks::LEVER {
                 v.relaches.push((piece, tick + 20));
             }
-            self.sound(case(self.world.science.engins[k].engin.monde(milieu(piece))), if b == blocks::LEVER { shared::proto::sound::LEVER } else { shared::proto::sound::BUTTON }, 0);
+            let v = &self.world.science.engins[k];
+            let au = case(v.engin.monde(v.milieu(piece)));
+            self.sound(au, if b == blocks::LEVER { shared::proto::sound::LEVER } else { shared::proto::sound::BUTTON }, 0);
             return;
         }
         let tick = self.tick;
@@ -759,7 +806,7 @@ impl Server {
         if accroupi && !(assis && rotor.is_some()) {
             // Un homme qui marche n'en pousse plus autant.
             let d = geometrie::unite([regard[0], 0.0, regard[2]]);
-            let vite = scalaire(v.vitesse_en(milieu(piece)), d).max(0.0);
+            let vite = scalaire(v.vitesse_en(v.milieu(piece)), d).max(0.0);
             let f = EPAULE.min(300.0 / vite.max(0.1));
             v.pousses.push((ou.map(|x| x as f64), fois(d, f), tick + 8));
             return;
@@ -816,7 +863,7 @@ impl Server {
     /// La cle defait cette piece : elle va dans le sac de qui la tient, le reste se relie de nouveau.
     fn defaire_une_piece(&mut self, id: u32, k: usize, piece: P3) {
         let v = &mut self.world.science.engins[k];
-        let au = v.engin.monde(milieu(piece));
+        let au = v.engin.monde(v.milieu(piece));
         v.engin.machine.retirer(piece);
         v.engin.machine.secouer();
         v.engin.lests.remove(&piece);
@@ -1030,7 +1077,8 @@ impl Server {
             let au = Vec3::from(t.place);
             self.puffs("nuage", t.place, [0.3; 3], 0.05, 12);
             self.sound(case(t.place), shared::proto::sound::BLOC, shared::proto::sound::BLOC_BALANCE);
-            let objet = match (v.arts.get(&t.ou), v.blocs.get(&t.ou)) {
+            // (La miette d'un ouvrage fin ne se ramasse pas : son plan ne fait pas un bloc.)
+            let objet = match (v.arts.get(&t.ou).filter(|_| v.ouvrage.is_none()), v.blocs.get(&t.ou)) {
                 (Some(a), _) => Some(sc::objet(sc::cle_de(*a), 1)),
                 (_, Some(b)) => Some(Stack::new(b.0 as items::Id, 1)),
                 _ => None,
@@ -1048,8 +1096,9 @@ impl Server {
             let commandes: BTreeMap<P3, Commande> = v.commandes.iter().filter(|x| siennes(x.0)).map(|(p, c)| (*p, *c)).collect();
             let mut n = Vehicule::neuf(e, arts, blocs);
             n.commandes = commandes;
+            n.ouvrage = v.ouvrage;
             // Chacun reste sur le morceau ou il est assis.
-            let pres = |e: &Engin, p: V3| e.vie.ordre.iter().map(|q| norme(moins(milieu(*q), p))).fold(f64::INFINITY, f64::min);
+            let pres = |e: &Engin, p: V3| e.vie.ordre.iter().map(|q| norme(moins(milieu_de(*q, cote_de(e)), p))).fold(f64::INFINITY, f64::min);
             let (partent, restent): (Vec<_>, Vec<_>) = std::mem::take(&mut v.gens).into_iter().partition(|g| pres(&n.engin, g.1) < pres(&v.engin, g.1));
             (v.gens, n.gens) = (restent, partent);
             for g in &n.gens {
@@ -1072,7 +1121,7 @@ impl Server {
     /// Le soleil sur ses panneaux ; ses batteries pleines ne prennent plus rien.
     fn soleil_d_engin(&mut self, v: &mut Vehicule) {
         for (p, (b, _)) in &v.blocs {
-            let e = if *b == blocks::SUNDIAL { self.soleil_sur(v.engin.monde(plus(milieu(*p), [0.0, 0.5, 0.0]))) } else { 0.0 };
+            let e = if *b == blocks::SUNDIAL { self.soleil_sur(v.engin.monde(plus(v.milieu(*p), [0.0, 0.5, 0.0]))) } else { 0.0 };
             let Some(x) = v.engin.machine.blocs.get_mut(p) else { continue };
             match b {
                 b if *b == blocks::SUNDIAL => {
@@ -1090,6 +1139,7 @@ impl Server {
     fn effets_d_engin(&mut self, v: &mut Vehicule) {
         use shared::proto::sound as so;
         let tick = self.tick;
+        let cote = v.cote();
         let e = &mut v.engin;
         let evenements = std::mem::take(&mut e.machine.evenements);
         let sorties = std::mem::take(&mut e.machine.fluides.sorties);
@@ -1111,7 +1161,7 @@ impl Server {
             }
         }
         for (p, s) in sorties {
-            let au = e.monde(milieu(p));
+            let au = e.monde(milieu_de(p, cote));
             if s.fumee / DT > 5e-4 && s.chaud > 330.0 && tick % 6 == 0 {
                 self.puffs("fumee", au, [0.15; 3], 0.01, 2);
             }
@@ -1127,7 +1177,7 @@ impl Server {
         }
         let mut dire = tick % 10 == 0;
         for x in evenements {
-            let place = |p: P3| e.monde(milieu(p));
+            let place = |p: P3| e.monde(milieu_de(p, cote));
             match x {
                 Evenement::Claque { ou, .. } => self.sound(case(place(ou)), so::LEVER, 0),
                 Evenement::PrendFeu { ou, .. } => self.puffs("flamme", place(ou), [0.3; 3], 0.02, 12),
@@ -1226,20 +1276,23 @@ impl Server {
             return;
         }
         let l: Vec<EnginGarde> = self.world.science.engins.iter_mut().map(garder).collect();
-        if let Ok(b) = bincode::serialize(&(l, &self.world.science.courroies)) {
+        if let Ok(b) = bincode::serialize(&(l, &self.world.science.courroies, self.world.science.engins.iter().map(|v| v.ouvrage).collect::<Vec<_>>())) {
             disque::ecrire_en_gardant_plus_tard(f, b);
         }
     }
 
     pub(crate) fn load_engins(&mut self) {
         let Some(b) = self.world.dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(ENGINS))) else { return };
-        let Ok((l, courroies)) = bincode::deserialize::<(Vec<EnginGarde>, Vec<(P3, P3, bool)>)>(&b) else {
+        // (Avant les ouvrages, il n'y avait que deux listes.)
+        type Vieux = (Vec<EnginGarde>, Vec<(P3, P3, bool)>);
+        let lu = bincode::deserialize::<(Vec<EnginGarde>, Vec<(P3, P3, bool)>, Vec<Option<u64>>)>(&b).or_else(|_| bincode::deserialize::<Vieux>(&b).map(|(l, c)| (l, c, Vec::new())));
+        let Ok((l, courroies, ouvrages)) = lu else {
             eprintln!("engins.bin ne se lit pas : les engins de ce monde sont laisses de cote");
             return;
         };
         self.world.science.courroies = courroies;
         self.world.science.courroies_dites = false;
-        for g in l {
+        for (rang, g) in l.into_iter().enumerate() {
             let mut m = Machine::default();
             m.a_part = true;
             let (mut arts, mut blocs, mut lests, mut tournent) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), Vec::new());
@@ -1292,6 +1345,7 @@ impl Server {
             e.refaire(g.ou, g.q, g.v);
             let mut v = Vehicule::neuf(e, arts, blocs);
             v.commandes = g.commandes.into_iter().collect();
+            v.ouvrage = ouvrages.get(rang).copied().flatten();
             self.world.science.engins.push(v);
         }
     }

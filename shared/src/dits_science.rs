@@ -460,7 +460,7 @@ pub static DITS: &[Dit] = &[
     ["La puce n'est pas alimentée : dites « plus @ 1 » et « moins @ 2 ».", "The chip has no power: say “plus @ 1” and “moins @ 2”.", "チップに電源がありません：「plus @ 1」と「moins @ 2」を書いてください。"],
     ["La fonction {} a trop de variables.", "The function {} has too many variables.", "関数 {} の変数が多すぎます。"],
     ["La broche {} sert déjà, ou n'existe pas.", "Pin {} is already used, or does not exist.", "ピン {} は使用済みか、存在しません。"],
-    ["L'unité {} n'existe pas : Hz, kHz ou MHz.", "The unit {} does not exist: Hz, kHz or MHz.", "単位 {} はありません：Hz、kHz、MHz。"],
+    ["L'unité {} n'existe pas : Hz, kHz, MHz ou GHz.", "The unit {} does not exist: Hz, kHz, MHz or GHz.", "単位 {} はありません：Hz、kHz、MHz、GHz。"],
     ["L'adresse {} est déjà prise.", "The address {} is already taken.", "アドレス {} は使用済みです。"],
     ["Il manque un « sinon ».", "A “sinon” is missing.", "「sinon」がありません。"],
     ["Il manque un guillemet.", "A quotation mark is missing.", "引用符がありません。"],

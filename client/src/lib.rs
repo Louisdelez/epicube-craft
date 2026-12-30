@@ -51,6 +51,12 @@ mod browser;
 mod demarrage;
 mod carte;
 mod atelier;
+mod batir;
+mod bibli;
+mod bureau;
+mod code;
+mod fenetres;
+mod scene;
 mod ecrans;
 mod editeur;
 mod pieces;
@@ -60,6 +66,7 @@ mod pixel_science;
 mod carte_ciel;
 mod encyclopedie;
 mod vue_globe;
+mod vues;
 mod frontieres;
 mod chatbox;
 mod langue;
@@ -2824,8 +2831,8 @@ pub struct App {
     meirei: Option<meirei::Screen>,
     /// L'ecran d'un kumiki ouvert.
     kumiki: Option<kumiki::Screen>,
-    /// L'atelier de montage ouvert (docs/plan-science/01-noyau.md).
-    atelier: Option<Box<atelier::Screen>>,
+    /// Le bureau de l'atelier : ses fenetres, tant qu'on y est (docs/plan-ateliers.md).
+    bureau: Box<bureau::Bureau>,
     /// Ce que font les pieces des alentours (sa case sur le serveur), et quand on l'a su.
     pieces: HashMap<[i32; 3], (shared::proto::PieceVue, f32)>,
     /// Les engins des alentours (voir `engins`), celui que l'on vise, celui sur lequel on se tient ; les courroies du monde.
@@ -3262,7 +3269,7 @@ impl App {
             hinagata: None,
             meirei: None,
             kumiki: None,
-            atelier: None,
+            bureau: Default::default(),
             pieces: HashMap::new(),
             engins: HashMap::new(),
             engin_vise: None,
@@ -3341,12 +3348,12 @@ impl App {
 
     /// La souris doit-elle etre capturee (mode jeu) ?
     fn want_grab(&self) -> bool {
-        self.joined && self.lost.is_none() && !self.relecture.as_ref().is_some_and(|v| v.souris_libre) && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && !self.ext_screen_open() && self.dialog.is_none() && self.boite.is_none()
+        self.joined && self.lost.is_none() && !self.relecture.as_ref().is_some_and(|v| v.souris_libre) && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && !self.ext_screen_open() && self.dialog.is_none() && self.boite.is_none() || self.joined && self.lost.is_none() && self.bureau.tient_la_souris()
     }
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
     fn typing(&self) -> bool {
-        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.meirei.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some() || self.atelier.is_some() || self.mains.is_some()
+        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.meirei.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some() || self.bureau.ouvert || self.mains.is_some()
     }
 
     /// Ce que demande l'ecran du livre : le fermer, envoyer les pages ou la signature.
@@ -3415,19 +3422,6 @@ impl App {
     fn lacher_le_clavier(&mut self) {
         if let Some(m) = self.mains.take() {
             self.net.send(ClientMsg::Touches { pos: m.pos, bits: 0, fini: true });
-        }
-    }
-
-    /// Ce que demande l'atelier : le fermer, ou fabriquer la piece dessinee.
-    fn atelier_outcome(&mut self, out: atelier::Outcome) {
-        match out {
-            atelier::Outcome::Stay => {}
-            atelier::Outcome::Close => self.atelier = None,
-            atelier::Outcome::Fabriquer(plan, n) => {
-                if let Some(sc) = &self.atelier {
-                    self.net.send(ClientMsg::Atelier { pos: self.abs_cell(sc.pos), plan, n });
-                }
-            }
         }
     }
 
@@ -3831,12 +3825,21 @@ impl App {
                 ServerMsg::Courroies { list } => self.courroies = list,
                 ServerMsg::Atelier { pos } => {
                     if self.window == WindowKind::None && !self.dead() {
-                        // Une piece a la main : l'atelier reprend son plan.
-                        let plan = self.inv.get(self.sel).copied().flatten().filter(|s| s.id == shared::apport::PIECE as shared::items::Id).and_then(|s| pieces::vue(s.art)).map(|v| v.plan.clone());
-                        self.atelier = Some(Box::new(atelier::Screen::open(self.loc_cell(pos), plan)));
+                        // Une piece ou un ouvrage a la main : l'atelier reprend son dessin.
+                        let tenu = self.inv.get(self.sel).copied().flatten().and_then(|s| match s.id {
+                            shared::apport::OUVRAGE => shared::ateliers::connu(s.art).map(|o| (*o).clone()),
+                            id if id == shared::apport::PIECE as shared::items::Id => pieces::vue(s.art).map(|v| shared::science::ouvrage::Ouvrage::de_plan(&v.plan)),
+                            _ => None,
+                        });
+                        let p = self.loc_cell(pos);
+                        self.bureau.ouvrir(p, tenu);
                         self.chat.open = false;
                     }
                 }
+                m @ (ServerMsg::Machine(_) | ServerMsg::Schemas { .. } | ServerMsg::Schema { .. }) => self.bureau.recevoir(m),
+                ServerMsg::Ouvrages { list } => list.iter().filter_map(|o| shared::science::ouvrage::Ouvrage::lire(o)).for_each(|o| {
+                    pieces::apprendre_ouvrage(o);
+                }),
                 ServerMsg::Ecran { pos, mots } => self.ecrans.entry(pos).or_default().recevoir(mots),
                 ServerMsg::Mesures { pos, lignes, trace } => {
                     let mut m = self.mesure.take().filter(|m| m.pos == pos).unwrap_or(Mesure { pos, lignes: Vec::new(), courbe: Default::default(), quand: 0.0 });
@@ -4535,7 +4538,7 @@ impl App {
                     self.book = None;
                     self.hinagata = None;
                     self.kumiki = None;
-                    self.atelier = None;
+                    self.bureau.ferme_net();
                     self.pieces.clear();
                     // Celui qui l'emmene reste la jusqu'a la prochaine nouvelle.
                     self.engins.retain(|id, _| self.riding == Some(*id));
@@ -6535,9 +6538,8 @@ impl App {
             self.hinagata_outcome(out);
             return false;
         }
-        if let Some(sc) = self.atelier.as_mut() {
-            let out = sc.keys(inp);
-            self.atelier_outcome(out);
+        // Le bureau de l'atelier : tout est a ses fenetres.
+        if self.bureau.ouvert {
             return false;
         }
         if let Some(m) = self.mains.as_mut() {
@@ -8400,7 +8402,7 @@ impl App {
             gfx.capture = Some(p.into());
         }
         // La souris du script : la fenetre du jeu, sans le focus, garde le curseur capture ; on suit ce que le jeu veut.
-        let grabbed = if self.demo_mouse.is_some() { grabbed && self.want_grab() } else { grabbed };
+        let grabbed = (if self.demo_mouse.is_some() { grabbed && self.want_grab() } else { grabbed }) && !self.bureau.ouvert;
         // Vague 5 des extensions : leurs actions en file, au rythme d'un joueur, et leurs gestes de cette image (des
         // touches et des clics du joueur, que le jeu traite comme les siens).
         self.ext_run_actions();
@@ -8695,10 +8697,14 @@ impl App {
                 self.hinagata = None;
             }
         }
-        if let Some(sc) = &self.atelier {
-            if self.dead() || self.world.block(sc.pos[0], sc.pos[1], sc.pos[2]).0 != shared::apport::ATELIER {
-                self.atelier = None;
+        if self.bureau.ouvert {
+            let p = self.bureau.pos;
+            if self.dead() || shared::ateliers::machine(self.world.block(p[0], p[1], p[2]).0).is_none() {
+                self.bureau.fermer();
             }
+        }
+        for m in std::mem::take(&mut self.bureau.commun.envois) {
+            self.net.send(m);
         }
         // Trop loin de son clavier, ou il n'est plus la : on le lache.
         if let Some(m) = &self.mains {
@@ -8762,9 +8768,11 @@ impl App {
             if self.sign_edit.is_some() && inp.lmb_click && kanban::Editor::done_hit(inp.mouse, w, h, s) {
                 self.sign_done();
             }
-            if let Some(sc) = self.atelier.as_mut() {
-                let out = sc.souris(inp, w, h, s);
-                self.atelier_outcome(out);
+            if self.bureau.ouvert {
+                let c = &mut self.bureau.commun;
+                self.bureau.ecran = (w, h);
+                (c.creatif, c.inv) = (self.mode == shared::rules::CREATIVE, self.inv.clone());
+                self.bureau.image(inp, (w, h), self.clock, dt);
             }
             // Les champs et les boutons de l'ecran du hinagata.
             if inp.lmb_click {
@@ -12147,7 +12155,7 @@ impl App {
             }
             if m.ready && self.joined {
                 let screen = m.screen_open();
-                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && self.meirei.is_none() && self.kumiki.is_none() && self.kensa.is_none() && self.shiken.is_none() && self.atelier.is_none() && (grabbed || screen) {
+                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && self.meirei.is_none() && self.kumiki.is_none() && self.kensa.is_none() && self.shiken.is_none() && !self.bureau.ouvert && (grabbed || screen) {
                     for k in inp.pressed.iter().filter(|k| **k != KeyCode::Escape) {
                         m.key(&format!("{k:?}"));
                     }
@@ -13266,8 +13274,8 @@ impl Shell {
         }
         if playing && !self.friends.open && !closing && raw.pressed.contains(&friends_key) {
             self.friends.toggle();
-        } else if !(playing && !self.friends.open && self.game.as_ref().is_some_and(|g| g.hide_hud)) {
-            // F1 masque aussi le bouton des amis.
+        } else if self.friends.open || !self.game.as_ref().is_some_and(|g| self.screen == Screen::Game && (playing && g.hide_hud || g.bureau.ouvert)) {
+            // F1 masque aussi le bouton des amis ; les fenetres d'un atelier prennent tout l'ecran.
             menu::draw_friends(&mut self.friends, &mut ui, raw, s, self.t, !grabbed);
         }
         // Sans clavier : celui de l'ecran monte des qu'un champ attend du texte. Et le curseur de la manette.
@@ -13310,6 +13318,8 @@ impl Shell {
             }
         }
         gfx.ui_photos = std::mem::take(&mut ui.photos);
+        gfx.ui_vues = std::mem::take(&mut ui.vues);
+        gfx.demandes = std::mem::take(&mut ui.demandes);
         prof::mark("rendu");
         match &out {
             Some(o) => {

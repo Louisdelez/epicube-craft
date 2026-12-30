@@ -3,6 +3,8 @@
 #![recursion_limit = "512"]
 pub mod cables;
 pub mod apport;
+pub mod ateliers;
+pub mod departs;
 pub mod ferme;
 pub mod account;
 pub mod tranches;
@@ -52,6 +54,7 @@ pub mod science;
 pub mod vivant_jeu;
 pub mod aliments;
 pub mod lots;
+pub mod dits_ateliers;
 pub mod dits_science;
 pub mod hanabi;
 pub mod shakujo;

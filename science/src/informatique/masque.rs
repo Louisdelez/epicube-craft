@@ -520,7 +520,8 @@ impl Lecteur {
                         "hz" => 1.0,
                         "khz" => 1e3,
                         "mhz" => 1e6,
-                        u => return erreur(ligne, "L'unité {} n'existe pas : Hz, kHz ou MHz.", u),
+                        "ghz" => 1e9,
+                        u => return erreur(ligne, "L'unité {} n'existe pas : Hz, kHz, MHz ou GHz.", u),
                     };
                     return Ok(Phrase::Bat(nom, v as f64 * k));
                 }
@@ -1204,7 +1205,7 @@ impl Fait<'_> {
                 }
                 Phrase::Bat(nom, f) => {
                     self.neuf(p, nom, n)?;
-                    if !(1.0..=2e8).contains(f) {
+                    if !(1.0..=5e9).contains(f) {
                         return erreur(n, "Il faut un nombre connu d'avance ici.", "");
                     }
                     let net = self.net(1);

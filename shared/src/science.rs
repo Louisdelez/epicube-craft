@@ -8,7 +8,7 @@ use crate::signal::{self as sg, add, facing4, facing6, Get, DIRS4, DIRS6, P3};
 pub use ::science::analyse::Analyse;
 pub use ::science::machine::{Bloc, Evenement, Machine, Milieu, Posee, Reprise, Role};
 pub use ::science::plan::Plan;
-pub use ::science::{analyse, chimie, eau, electronique, engin, exemples, flotte, fluides, geometrie, informatique, machine, matieres, plan, substances, unites};
+pub use ::science::{analyse, chimie, eau, electronique, engin, exemples, flotte, fluides, geometrie, informatique, machine, matieres, ouvrage, plan, substances, unites};
 pub use ::science::vivant;
 
 /// Une piece libre : un bloc d'un metre dont chaque case de 6,25 cm a sa matiere. Sa parure est la cle de son plan et son
@@ -107,6 +107,7 @@ pub fn recepteur(b: B) -> Option<(f64, f64)> {
         _ if ap::machine_de(b) && crate::usa::machines::a_bras(b) => (1.4, 40.0),
         DROPPER | DISPENSER | ARTISAN | EXPLOSIVE | HOPPER | NOTE | ap::AUTOMATE_FIGURE => (24.0, 1.5),
         _ if crate::copper::is_bulb(b) => (6.0, 5.0),
+        _ if crate::ateliers::machine(b).is_some_and(|k| k.watts > 0.0) => (crate::ateliers::machine(b)?.ohms(), 1.0),
         _ if matches!(shape(b), Shape::Door | Shape::Trapdoor | Shape::Gate) => (12.0, 3.0),
         _ if crate::bonsho::est(b) || crate::woods::is_shelf(b) || crate::dokuro::is(b) || crate::meirei::is(b) || b == crate::hinagata::HINAGATA || (b == crate::kensa::KENSA) => (24.0, 1.5),
         _ => return None,
@@ -170,6 +171,8 @@ pub fn role(get: Get, p: P3) -> Option<Role> {
         REPEATER | COMPARATOR => Role::Relais { avant: face(facing4(m)), repos: b == COMPARATOR },
         _ if contact(b) => Role::Contact { ferme: actionne(b, m) },
         _ if masse(b) => Role::Masse,
+        // Une machine d'atelier ne prend de courant que quand elle travaille.
+        _ if crate::ateliers::machine(b).is_some() => Role::Recepteur { resistance: if m & crate::ateliers::TRAVAILLE != 0 { recepteur(b)?.0 } else { 1e9 }, lieux: vec![p] },
         _ => {
             let (r, _) = recepteur(b)?;
             let l = lieux(get, p);
@@ -237,9 +240,10 @@ pub fn vaut(m: u8, s: &items::Stack) -> Option<f64> {
 
 /// Le volume de chaque matiere dans une piece de ce plan (m3) ; un fil, une feuille ne remplissent qu'un peu leur case.
 pub fn volumes(p: &Plan) -> Vec<(u8, f64)> {
+    let _e = p.echelle();
     let mut v: Vec<(u8, f64)> = Vec::new();
     for c in p.cases.iter().filter_map(|c| p.corps.get((*c as usize).checked_sub(1)?)) {
-        let x = c.volume() * plan::H.powi(3);
+        let x = c.volume() * plan::cube().powi(3);
         match v.iter_mut().find(|y| y.0 == c.matiere) {
             Some(y) => y.1 += x,
             None => v.push((c.matiere, x)),
@@ -268,9 +272,13 @@ pub fn convient(voulu: Id, id: Id) -> bool {
 /// Paie `n` pieces de ce plan, au kilo : d'abord les lots de matiere qui conviennent, puis les lingots, les blocs et ce qui en
 /// tient lieu ; rend les chutes. S'il en manque, rien n'est pris, et l'on dit quoi : chaque matiere, et combien de kilos.
 pub fn payer(inv: &mut [Option<items::Stack>], p: &Plan, n: u32) -> Result<Vec<items::Stack>, Vec<(u8, f64)>> {
+    payer_matiere(inv, cout(p, n))
+}
+/// La meme chose, pour une liste de matieres et de kilos.
+pub fn payer_matiere(inv: &mut [Option<items::Stack>], voulu: Vec<(u8, f64)>) -> Result<Vec<items::Stack>, Vec<(u8, f64)>> {
     let mut neuf = inv.to_vec();
     let (mut manque, mut chutes) = (Vec::new(), Vec::new());
-    for (m, mut kg) in cout(p, n) {
+    for (m, mut kg) in voulu {
         for lots in [true, false] {
             for s in &mut neuf {
                 let Some(st) = s.filter(|s| kg > crate::lots::GRAIN && (s.id == ap::LOT) == lots) else { continue };
@@ -304,6 +312,45 @@ pub fn payer(inv: &mut [Option<items::Stack>], p: &Plan, n: u32) -> Result<Vec<i
     } else {
         Err(manque)
     }
+}
+
+/// De quoi est fait un kilo de cette matiere, pour les substances du four ; None si elle n'en vient pas (du bois, du coton).
+pub fn alliage(k: u8) -> Option<crate::lots::Compo> {
+    let l: &[(&str, f64)] = match matieres::matiere(k).mot {
+        "fonte" => &[("fer", 0.96), ("carbone_dissous", 0.04)],
+        "acier" => &[("fer", 0.995), ("carbone_dissous", 0.005)],
+        "bronze" => &[("cuivre", 0.9), ("etain", 0.1)],
+        "laiton" => &[("cuivre", 0.7), ("zinc", 0.3)],
+        "nichrome" => &[("nickel", 0.8), ("chrome", 0.2)],
+        "alnico" => &[("fer", 0.53), ("aluminium", 0.08), ("nickel", 0.14), ("cobalt", 0.25)],
+        "neodyme" => &[("fer", 0.7), ("neodyme", 0.3)],
+        "silicium_n" | "silicium_p" | "silicium_n_leger" | "silicium_p_leger" | "silicium_n_moyen" | "silicium_p_moyen" => &[("silicium", 1.0)],
+        "ferrite_douce" => &[("hematite", 0.7), ("oxyde_manganese", 0.15), ("oxyde_zinc", 0.15)],
+        "magnesium" => &[("magnesium", 1.0)],
+        _ => return (0..substances::SUBSTANCES.len() as u8).map(|s| vec![(s, 1.0)]).find(|c| crate::lots::convient(c, k)),
+    };
+    Some(l.iter().map(|(m, x)| (substances::de(m) as u8, *x)).collect())
+}
+/// Ce que l'on retire de `kg` kilos d'une matiere cassee : un lot, ou les objets entiers qui la valent ; les miettes se perdent.
+pub fn morceaux(k: u8, kg: f64) -> Vec<items::Stack> {
+    if let Some(c) = alliage(k) {
+        return crate::lots::objet(crate::lots::apprendre(c), kg).into_iter().collect();
+    }
+    let mot = matieres::matiere(k).mot;
+    let (id, un) = match (mot, tenant_lieu(mot)) {
+        // L'eau s'en va.
+        (_, None) | ("eau" | "eau_salee", _) => return Vec::new(),
+        ("chene" | "pin", Some((_, un))) => (PLANKS as Id, un),
+        (_, Some(x)) => x,
+    };
+    let mut n = (kg / un + 1e-6) as u32;
+    let mut l = Vec::new();
+    while n > 0 {
+        let q = n.min(items::max_stack(id) as u32);
+        l.push(items::Stack::new(id, q as u8));
+        n -= q;
+    }
+    l
 }
 
 /// Une grandeur et son unite, a trois chiffres : 0,000 000 35 F s'ecrit 350 nF.
@@ -365,23 +412,7 @@ mod tests {
     fn chaque_matiere_se_fournit_et_chaque_modele_a_son_prix() {
         // Chaque matiere de l'atelier s'obtient : par ce qui en tient lieu, d'un lingot, ou d'un lot que le four sait faire.
         let de_lingot = |k: u8| crate::commands::all_items().into_iter().any(|id| vaut(k, &items::Stack::new(id, 1)).is_some());
-        let alliage = |k: u8| {
-            let l: &[(&str, f64)] = match matieres::matiere(k).mot {
-                "fonte" => &[("fer", 0.96), ("carbone_dissous", 0.04)],
-                "acier" => &[("fer", 0.995), ("carbone_dissous", 0.005)],
-                "bronze" => &[("cuivre", 0.9), ("etain", 0.1)],
-                "laiton" => &[("cuivre", 0.7), ("zinc", 0.3)],
-                "nichrome" => &[("nickel", 0.8), ("chrome", 0.2)],
-                "alnico" => &[("fer", 0.53), ("aluminium", 0.08), ("nickel", 0.14), ("cobalt", 0.25)],
-                "neodyme" => &[("fer", 0.7), ("neodyme", 0.3)],
-                "silicium_n" | "silicium_p" | "silicium_n_leger" | "silicium_p_leger" | "silicium_n_moyen" | "silicium_p_moyen" => &[("silicium", 1.0)],
-                "ferrite_douce" => &[("hematite", 0.7), ("oxyde_manganese", 0.15), ("oxyde_zinc", 0.15)],
-                "lame_d_air" => return true,
-                "magnesium" => &[("magnesium", 1.0)],
-                _ => return false,
-            };
-            crate::lots::convient(&l.iter().map(|(m, x)| (substances::de(m) as u8, *x)).collect(), k)
-        };
+        let alliage = |k: u8| alliage(k).is_some_and(|c| crate::lots::convient(&c, k)) || matieres::matiere(k).mot == "lame_d_air";
         for k in 2..matieres::MATIERES.len() as u8 {
             assert!(de_lingot(k) || alliage(k), "{} ne se trouve nulle part", matieres::matiere(k).mot);
         }

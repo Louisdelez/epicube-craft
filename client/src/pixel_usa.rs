@@ -899,6 +899,9 @@ fn objet(id: u32) -> Art {
     if id == ap::COURROIE {
         return crate::pixel_science::courroie();
     }
+    if id == ap::OUVRAGE {
+        return crate::pixel_science::ouvrage();
+    }
     if id == ap::LOT {
         return crate::pixel_science::lot(false);
     }

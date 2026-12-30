@@ -267,8 +267,66 @@ pub fn bloc(b: u32, f: Tile) -> Option<Art> {
             }
             pxh(if (6..=9).contains(&i) && (6..=9).contains(&j) { 0x8E969E } else if (i + j) % 5 == 0 { 0x8A5A3A } else if (a && i == 7) || (b && j == 7) { 0x7A828A } else { 0x565E66 }, G::Flat, 0.5, 0.2)
         })),
-        _ => None,
+        _ => machine(b, f),
     }
+}
+
+/// Les couleurs communes aux machines : tole claire, tole, ombre, joint, verre sombre, ecran, voyants.
+const TOLE: &[(char, u32)] = &[
+    ('w', 0xE8ECF0), ('a', 0xC2C9D0), ('b', 0x9AA3AC), ('c', 0x6E7882), ('k', 0x2A2F36), ('n', 0x434B55), ('s', 0x16324A), ('e', 0x4FC3E8), ('g', 0x58E078), ('r', 0xE0523E), ('y', 0xF2C23A),
+    ('o', 0xE08A3A), ('u', 0xC47A45), ('m', 0x7E5A3A), ('v', 0x7A4FC0), ('V', 0xB48CF0), ('B', 0x2F6FB8), ('t', 0x1C1E22), ('T', 0x34373D), ('G', 0x3E7A4A),
+];
+
+/// Les machines de l'atelier : leur facade (3), leur dessus (0) ; leurs flancs et leur dessous se ressemblent.
+fn machine(b: u32, f: Tile) -> Option<Art> {
+    let facade: [&str; 16] = match b {
+        // La poupee et sa pince, le chariot, une piece de laiton qui tourne.
+        TOUR_HORLOGER => ["cccccccccccccccc", "caaaaaaaaaaaaaac", "ckkkkkkkkkkkkkkc", "cknnnnnnnnnnnnkc", "cknccnnnnnnncnkc", "cknccbnnnnncbnkc", "cknccbyyyyubbnkc", "cknccbyyuuubbnkc", "cknccbnnbnncbnkc", "cknccnnnbbnncnkc", "ckbbbbbbbbbbbbkc", "ckccccccccccccck", "cmmmmmmmmmmmmmmc", "cmmmwwmmmmwwmmmc", "cmmmmmmmmmmmmmmc", "cccccccccccccccc"],
+        // Une broche derriere sa vitre, un ecran, un bouton rouge.
+        CENTRE_USINAGE => ["wwwwwwwwwwwwwwwc", "waaaaaaaaaaaaabc", "wakkkkkkkkkabbbc", "waksssbssskabeec", "wakssbbbsskabeec", "wakssbbbsskabbbc", "wakssswssskabgbc", "wakssswssskabybc", "waksscccsskabrbc", "wakcccccccksabbc", "wakkkkkkkkkabbbc", "waaaaaaaaaaaaabc", "wBBBBBBBBBBBBBBc", "wBBBBBBBBBBBBBBc", "bccccccccccccccc", "cccccccccccccccc"],
+        // Une carte verte et ses pistes de cuivre sous le capot.
+        GRAVEUSE_CARTES => ["wwwwwwwwwwwwwwwc", "waaaaaaaaaaaaabc", "waakkkkkkkkkkabc", "waakGGGGGGGGkabc", "waakGuuuGGuGkabc", "waakGuGuuuuGkabc", "waakGuGGGGuGkabc", "waakGuuGkkuGkabc", "waakGGuGkkuGkabc", "waakGGuuuuuGkabc", "waakkkkkkkkkkabc", "waaaaaaaaaaaaabc", "wabggbybbeeeebbc", "wabbbbbbbeeeebbc", "bccccccccccccccc", "cccccccccccccccc"],
+        // Des binoculaires, une lampe violette, une plaquette ronde.
+        ALIGNEUR => ["cccccckkkkcccccc", "cwwwwckVVkcwwwwc", "caaaackVVkcaaaac", "caaaaakvvkaaaaac", "caakkkkvvkkkkaac", "caaakkaVVaakkaac", "caaaaaaVVaaaaaac", "caaaaccVVccaaaac", "caaacBBVVBBcaaac", "caaccBeeeeBccaac", "caacBBBBBBBBcaac", "caaaccccccccaaac", "cabbbbbbbbbbbbbc", "cabgbybbbbeeeebc", "cabbbbbbbbbbbbbc", "cccccccccccccccc"],
+        // Une longue machine blanche, une fenetre d'eau bleue, un trait de laser.
+        SCANNER_DUV => ["wwwwwwwwwwwwwwww", "waaaaaaaaaaaaaaw", "waBBBBBBBBBBBBaw", "waaaaaaaaaaaaaaw", "wakkkkkkkkkkkkaw", "wakssssVVsssskaw", "wakssssVVsssskaw", "waksssaVVassskaw", "waksseeVVeesskaw", "wakBBBBBBBBBBkaw", "wakkkkkkkkkkkkaw", "waaaaaaaaaaaaaaw", "wabbbbbbbbbbgbaw", "wabbbbbbbbbbybaw", "waaaaaaaaaaaaaaw", "cccccccccccccccc"],
+        // La goutte d'etain et son eclair, les miroirs courbes, dans le noir du vide.
+        SCANNER_EUV => ["wwwwwwwwwwwwwwww", "wkkkkkkkkkkkkkkw", "wktttttttttttVkw", "wktbbtttttttVbkw", "wkttbbtttttVtbkw", "wktttbttttVttbkw", "wktVVbVVVVtttbkw", "wktttbtttttttbkw", "wkttbbtttVttbtkw", "wktbbttttVttttkw", "wkttttttVVVtttkw", "wktttttBBBBBttkw", "wkkkkkkkkkkkkkkw", "waaagaayaaeeeeaw", "waaaaaaaaaeeeeaw", "cccccccccccccccc"],
+        // Un moule rond et ses sculptures, deux verins.
+        PRESSE_PNEUS => ["cbcccccccccccbcc", "cbckkkkkkkkkcbcc", "cbkkTtTtTtTkkbcc", "ckkTtTtTtTtTkkcc", "ckTtTkkkkkTtTkcc", "ckTtkkbbbkkTtkcc", "ckTTkbbccbkTTkcc", "ckttkbcwcbkttkcc", "ckTTkbccbbkTTkcc", "ckTtkkbbbkkTtkcc", "ckTtTkkkkkTtTkcc", "ckkTtTtTtTtTkkcc", "cbkkTtTtTtTkkbcc", "cbckkkkkkkkkcbcc", "yyyyyyyyyyyyyyyy", "tytytytytytytyty"],
+        // Un creuset, le metal qui coule, le sable.
+        FONDERIE => ["nnnnnnnnnnnnnnnn", "nbkkkbnnnnnnnnnn", "nbkkkbbbbbnnnnnn", "nTkkkTnnnnnnnnnn", "nTyyyTnnnnnnnnnn", "nTyyyyyynnnnnnnn", "nTTooTTyynnnnnnn", "nnTTTTnnyynnnnnn", "nnnnnnnnoynnnnnn", "nnnnnnnnoynnnnnn", "nmmmmmmmoymmmmmn", "nmuuuuuuooyuuumn", "nmuyyooooooyyumn", "nmuuuuuuuuuuuumn", "nmmmmmmmmmmmmmmn", "nnnnnnnnnnnnnnnn"],
+        // Un portique jaune, un bloc de coque pendu.
+        CHANTIER_NAVAL => ["eeeeeeeeeeeeeeee", "eyyyyyyyyyyyyyye", "eoyoyoyoyoyoyoye", "eyeeeeeekeeeeeye", "eoeeeeeekeeeeeoe", "eyeeeekkkkkeeeye", "eoeerrrrrrrreeoe", "eyeerrrrrrrreeye", "eoeeerrrrrreeeoe", "eyeeeecccceeeeye", "eoeeeeeeeeeeeeoe", "eyecccccccccceye", "eobbbbbbbbbbbboe", "BBBBBBBBBBBBBBBB", "BsBBBBsBBBsBBBBs", "ssssssssssssssss"],
+        CHASSIS => ["yccccccccccccccy", "caaaaaaaaaaaaaab", "cabkkkkkkkkkkbab", "cakbkkkkkkkkbkab", "cakkbkkkkkkbkkab", "cakkkbkkkkbkkkab", "cakkkkbkkbkkkkab", "cakkkkkbbkkkkkab", "cakkkkkbbkkkkkab", "cakkkkbkkbkkkkab", "cakkkbkkkkbkkkab", "cakkbkkkkkkbkkab", "cakbkkkkkkkkbkab", "cabkkkkkkkkkkbab", "caaaaaaaaaaaaaab", "ybbbbbbbbbbbbbby"],
+        _ => return None,
+    };
+    let facade = facade.map(|l| &l[..16.min(l.len())]);
+    let clair = matches!(b, SCANNER_DUV | SCANNER_EUV | CENTRE_USINAGE | GRAVEUSE_CARTES);
+    let (haut, corps, bas) = if b == FONDERIE { ('b', 'n', 'T') } else if clair { ('w', 'a', 'b') } else { ('a', 'b', 'c') };
+    let dessine = |d: &dyn Fn(i32, i32) -> char| {
+        let l: Vec<String> = (0..16).map(|j| (0..16).map(|i| d(i, j)).collect()).collect();
+        let l: Vec<&str> = l.iter().map(|x| x.as_str()).collect();
+        image(&l, TOLE)
+    };
+    if b == CHASSIS || f == 3 {
+        return Some(image(&facade, TOLE));
+    }
+    Some(match f {
+        // Le dessus : la tole, ses vis, et une grille ou un hublot de la couleur de la machine.
+        0 => {
+            let vif = match b { TOUR_HORLOGER => 'y', CENTRE_USINAGE => 'B', GRAVEUSE_CARTES => 'G', ALIGNEUR => 'V', SCANNER_DUV => 'e', SCANNER_EUV => 'v', PRESSE_PNEUS => 'T', FONDERIE => 'o', _ => 'r' };
+            dessine(&move |i, j| {
+                let bord = i.min(j).min(15 - i).min(15 - j);
+                if bord == 0 { if i == 0 || j == 0 { haut } else { bas } } else if bord == 1 && (i + j == 2 || i + j == 28 || (i - j).abs() == 13 && bord == 1 && (i == 1 || j == 1)) { 'k' } else if (4..=11).contains(&i) && (4..=11).contains(&j) { if bord == 4 { 'k' } else if j % 2 == 0 { vif } else { 'n' } } else { corps }
+            })
+        }
+        2 => dessine(&|i, j| if i % 5 == 0 || j % 5 == 0 { 'c' } else { 'n' }),
+        // Les flancs : des ouies, une bande.
+        _ => dessine(&move |i, j| {
+            if j == 0 || i == 0 { haut } else if j == 15 || i == 15 { bas } else if (3..=8).contains(&j) && (4..=11).contains(&i) { if j % 2 == 1 { 'k' } else { corps } } else if j == 12 { if b == CHANTIER_NAVAL || b == PRESSE_PNEUS { if i % 4 < 2 { 'y' } else { 'k' } } else { 'B' } } else { corps }
+        }),
+    })
 }
 
 /// Le multimetre : un boitier jaune, son ecran, son bouton rond, ses deux cordons.
@@ -287,6 +345,10 @@ pub fn oscilloscope() -> Art {
 /// La cle du mecanicien : une cle plate, sa machoire ouverte, l'autre bout en anneau.
 pub fn cle() -> Art {
     image(&["..........kk.kk", ".........kwk.kbk", ".........kwk.kbk", ".........kwakabk", ".........kaaaabk", "........kwaabbk", ".......kwaabkk", "......kwaabk", ".....kwaabk", "....kwaabk", ".kkkwaabk", "kwaaaabk", "kwak.kabk", "kak...kbk", "kabk.kabk", ".kabbbbk", "..kkkkk"], &[('k', 0x22262E), ('w', 0xF0F4F8), ('a', 0xB4BEC8), ('b', 0x7C8894)])
+}
+/// Un ouvrage dont on ne connait pas encore les cubes : une caisse et son plan.
+pub fn ouvrage() -> Art {
+    image(&["", ".kkkkkkkkkkkkkk", ".kmmmmmmmmmmmmk", ".kmBBBBBBBBBBmk", ".kmBwwwwBwBwBmk", ".kmBwBBwBwBwBmk", ".kmBwBBwBwwwBmk", ".kmBwwwwBBBwBmk", ".kmBBBBBBBBwBmk", ".kmBwwwwwwwwBmk", ".kmBBBBBBBBBBmk", ".kmmmmmmmmmmmmk", ".kkkkkkkkkkkkkk"], &[('k', 0x2E2018), ('m', 0xA8794A), ('B', 0x2E5A8E), ('w', 0xBFD8F0)])
 }
 /// Une courroie de cuir, repliee en boucle.
 pub fn courroie() -> Art {
@@ -321,6 +383,11 @@ mod tests {
         }
         for f in 0..4 {
             assert!(bloc(ATELIER, f).is_some());
+        }
+        let mut faces = std::collections::HashSet::new();
+        for b in TOUR_HORLOGER..=CHASSIS {
+            assert!((0..4).all(|f| bloc(b, f).is_some()));
+            assert!(faces.insert(bloc(b, 3).unwrap().px.clone()));
         }
     }
 }

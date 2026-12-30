@@ -57,6 +57,7 @@ mod toro;
 mod sasayaki;
 mod radio;
 mod science;
+mod ateliers;
 mod engins;
 mod celeste;
 mod hagoromo;
@@ -995,6 +996,8 @@ struct Client {
     hanabi_known: usize,
     /// Les plans de pieces qu'il connait (voir `science`).
     plans_connus: HashSet<u64>,
+    /// Les ouvrages des ateliers qu'il connait deja (voir `ateliers`).
+    ouvrages_connus: HashSet<u64>,
     /// Les compositions de lots qu'il connait.
     lots_connus: HashSet<u64>,
     /// Le lieu de la derniere mort (x, y, z, monde).
@@ -1226,6 +1229,10 @@ struct Server {
     books: HashMap<u64, shared::soshi::Book>,
     /// Les plans des pieces libres, sous leur cle (voir `science`).
     plans: std::collections::BTreeMap<u64, std::sync::Arc<shared::science::Analyse>>,
+    /// Les ouvrages des ateliers, la machine que chacun a ouverte, la bibliotheque (voir `ateliers`).
+    ouvrages: std::collections::BTreeSet<u64>,
+    postes: HashMap<u32, [i32; 3]>,
+    biblio: ateliers::Biblio,
     /// Le contenu des jūbako-objets, sous leur cle (voir `jubako`).
     jubako: HashMap<u64, Vec<Slot>>,
     /// Les noms donnes aux objets, sous leur cle (voir `nafuda`).
@@ -1589,6 +1596,9 @@ impl Server {
             pvp: true,
             books: soshi::load(&save_dir_for_rules),
             plans: science::load(&save_dir_for_rules),
+            ouvrages: ateliers::load(&save_dir_for_rules),
+            postes: HashMap::new(),
+            biblio: Default::default(),
             jubako: jubako::load(&save_dir_for_rules),
             names: nafuda::load(&save_dir_for_rules),
             bags: kinchaku::load(&save_dir_for_rules),
@@ -2226,6 +2236,7 @@ impl Client {
                         glide_acc: 0.0,
                         hanabi_known: 0,
                         plans_connus: HashSet::new(),
+                        ouvrages_connus: HashSet::new(),
                         lots_connus: HashSet::new(),
                         death: None,
                         bearings: None,
@@ -3107,7 +3118,8 @@ impl Server {
                 | ClientMsg::Toro { .. }
                 | ClientMsg::SignText { .. }
                 | ClientMsg::Hinagata { .. }
-                | ClientMsg::Atelier { .. }
+                | ClientMsg::Ouvrage { .. }
+                | ClientMsg::Schema(_)
                 | ClientMsg::Touches { .. }
                 | ClientMsg::Engin { .. }
                 | ClientMsg::Kumiki { .. }
@@ -3301,7 +3313,8 @@ impl Server {
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
             ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
             ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
-            ClientMsg::Atelier { pos, plan, n } => self.atelier_msg(id, pos, &plan, n),
+            ClientMsg::Ouvrage { pos, ordre } => self.ouvrage_msg(id, pos, ordre),
+            ClientMsg::Schema(d) => self.schema_msg(id, d),
             ClientMsg::Mesure { pos } => self.mesurer(id, pos),
             ClientMsg::Touches { pos, bits, fini } => self.toucher_clavier(id, pos, bits, fini),
             ClientMsg::Hinagata { pos, mode, data, action } => self.hinagata_msg(id, pos, mode, &data, action),
@@ -5268,6 +5281,10 @@ impl Server {
         if !busy && self.don_held(id) {
             return true;
         }
+        // Un ouvrage de l'atelier se pose, a sa vraie taille.
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(shared::apport::OUVRAGE)) && self.ouvrage_use(id, target) {
+            return true;
+        }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
         if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CANOE_LAQUE | shared::mobs::LUGE | shared::mobs::BOB | shared::mobs::MONTGOLFIERE | shared::mobs::CHARIOT)))) {
@@ -5425,10 +5442,8 @@ impl Server {
                     return true;
                 }
                 // L'atelier s'ouvre ; une piece se tourne, ou son rotor (voir `science`).
-                shared::apport::ATELIER => {
-                    if let Some(c) = self.clients.get(&id) {
-                        c.send(ServerMsg::Atelier { pos });
-                    }
+                _ if shared::ateliers::machine(b).is_some() => {
+                    self.ouvrir_machine(id, pos);
                     return true;
                 }
                 shared::apport::PIECE if self.piece_use(id, pos, [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]]) => return true,
@@ -8064,6 +8079,7 @@ impl Server {
         if self.tick % TPS as u64 == 7 {
             self.tell_hanabi();
             self.tell_plans();
+            self.tell_ouvrages();
             self.tell_lots();
             crate::chrono::mark("tell_hanabi");
             self.tell_bearings();
@@ -8196,6 +8212,7 @@ impl Server {
         self.tick_mobs();
         crate::chrono::mark("tick_mobs");
         self.tick_engins();
+        self.tick_machines();
         crate::chrono::mark("tick_engins");
         self.place_attelages();
         self.tick_horaires();
@@ -8967,6 +8984,7 @@ impl Server {
         }
         self.save_books();
         self.save_plans();
+        self.save_ouvrages();
         self.save_lots();
         self.save_jubako();
         self.save_names();

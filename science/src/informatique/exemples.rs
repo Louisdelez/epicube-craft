@@ -18,13 +18,14 @@ pub fn jeu() -> &'static super::assembleur::Jeu {
 pub const SYSTEME: &str = include_str!("textes/systeme.plume");
 
 pub const CLIGNOTANT: &str = include_str!("textes/clignotant.puce");
+pub const COMPTEUR: &str = include_str!("textes/compteur.puce");
 
 /// Les textes que l'atelier propose pour commencer : leur nom, et ce qui s'ecrit. Des circuits, puis des programmes.
 pub const CIRCUITS: [(&str, &str); 13] = [
     ("Clignotant", CLIGNOTANT),
     ("Portes NON-ET", include_str!("textes/portes.puce")),
     ("Additionneur", include_str!("textes/additionneur.puce")),
-    ("Compteur", include_str!("textes/compteur.puce")),
+    ("Compteur", COMPTEUR),
     ("Guirlande", include_str!("textes/guirlande.puce")),
     ("Horloge", HORLOGE),
     ("Processeur", PROCESSEUR),

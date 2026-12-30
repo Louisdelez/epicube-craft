@@ -666,6 +666,26 @@ fn builtin() -> &'static [Recipe] {
         // La cle qui detache un engin du monde ; une courroie de cuir d'une poulie a l'autre.
         add(&mut v, &["I I", "III", " I "], &[('I', IRON_INGOT)], crate::apport::CLE_MECANICIEN, 1);
         add(&mut v, &["CCC", "C C", "CCC"], &[('C', LEATHER)], crate::apport::COURROIE, 4);
+        // Les machines de l'atelier (`ateliers`) : chacune se fait de celles qui la precedent.
+        {
+            use crate::apport as ap;
+            let (i, g, w) = (('I', IRON_INGOT), ('G', GLASS as Id), ('W', WIRE as Id));
+            let (c, k) = (('C', ap::CHASSIS as Id), ('K', IRON_BLOCK as Id));
+            add(&mut v, &["I I", " I ", "I I"], &[i], ap::CHASSIS as Id, 2);
+            add(&mut v, &["GWI", "IBI", " T "], &[i, g, w, ('B', COPPER_INGOT), ('T', CRAFT as Id)], ap::TOUR_HORLOGER as Id, 1);
+            add(&mut v, &["GWG", "KTK", "CCC"], &[g, w, k, c, ('T', ap::TOUR_HORLOGER as Id)], ap::CENTRE_USINAGE as Id, 1);
+            add(&mut v, &["GWG", "BTB", "ICI"], &[g, w, i, c, ('B', COPPER_INGOT), ('T', ap::TOUR_HORLOGER as Id)], ap::GRAVEUSE_CARTES as Id, 1);
+            // Une lampe a mercure, des lentilles de quartz.
+            add(&mut v, &["GMG", "WVW", "CCC"], &[('G', ap::CRISTAL_ROCHE), ('M', ap::MERCURE), w, c, ('V', ap::GRAVEUSE_CARTES as Id)], ap::ALIGNEUR as Id, 1);
+            // A 193 nanometres, les lentilles sont en fluorine.
+            add(&mut v, &["FMF", "WAW", "CVC"], &[('F', ap::FLUORITE), ('M', WATER_BUCKET), w, c, ('A', ap::ALIGNEUR as Id), ('V', ap::CENTRE_USINAGE as Id)], ap::SCANNER_DUV as Id, 1);
+            // De l'etain que frappe un laser, des miroirs de molybdene et de silicium.
+            add(&mut v, &["MSM", "EDE", "CVC"], &[('M', ap::LINGOT_MOLYBDENE), ('S', crate::yomi::SEKIEI), ('E', ap::LINGOT_ETAIN), c, ('D', ap::SCANNER_DUV as Id), ('V', ap::CENTRE_USINAGE as Id)], ap::SCANNER_EUV as Id, 1);
+            add(&mut v, &["KKK", "WVW", "CCC"], &[k, w, c, ('V', ap::CENTRE_USINAGE as Id)], ap::PRESSE_PNEUS as Id, 1);
+            // Deux electrodes de graphite, un creuset de briques.
+            add(&mut v, &["GWG", "BKB", "CCC"], &[('G', ap::GRAPHITE), w, ('B', BRICK as Id), k, c], ap::FONDERIE as Id, 1);
+            add(&mut v, &["KCK", "WVW", "CFC"], &[k, w, c, ('V', ap::CENTRE_USINAGE as Id), ('F', ap::FONDERIE as Id)], ap::CHANTIER_NAVAL as Id, 1);
+        }
         add(&mut v, &["XSX", "SXS", "XSX"], &[('X', SPORE), ('S', SAND as Id)], EXPLOSIVE as Id, 1);
         // Les relais : une bobine de fil sur du fer, un contact. Un moteur, un electroaimant : du fil aussi.
         let (st, d) = (STONE as Id, WIRE as Id);

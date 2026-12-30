@@ -436,7 +436,7 @@ pub fn push_item_cloth(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size:
         return;
     }
     // Une piece de l'atelier se montre telle qu'elle est.
-    if id == shared::apport::PIECE as shared::items::Id {
+    if id == shared::apport::PIECE as shared::items::Id || id == shared::apport::OUVRAGE {
         return crate::pieces::pousser_objet(out, origin, basis, size, art, light);
     }
     if id == shared::apport::LOT {

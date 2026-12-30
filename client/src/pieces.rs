@@ -69,6 +69,13 @@ pub fn apprendre(plan: Plan) -> u64 {
     avec(|r| r.ajoute(k, plan));
     k
 }
+/// Un ouvrage que le serveur nous apprend : reduit a seize cubes, il a son icone et se tient a la main.
+pub fn apprendre_ouvrage(o: shared::science::ouvrage::Ouvrage) -> u64 {
+    let p = o.en_petit();
+    let k = shared::ateliers::apprendre(o);
+    avec(|r| r.ajoute(sc::cle_de(k), p));
+    k
+}
 pub fn recevoir(list: &[Vec<u8>]) {
     for p in list.iter().filter_map(|o| Plan::lire(o)) {
         apprendre(p);

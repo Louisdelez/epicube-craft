@@ -4,7 +4,7 @@ use super::corps::*;
 use super::Monde;
 use crate::geometrie::*;
 use crate::matieres::{Matiere, Nature};
-use crate::plan::H;
+use crate::plan::{cube, pave};
 
 /// Ce qu'est le sol, pour ce qui s'y appuie.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
@@ -256,7 +256,7 @@ impl Autour<'_> {
                 let v = moins(c, q);
                 let Some(e) = radial(v) else { continue };
                 let r = scalaire(v, e);
-                if r >= rayon || norme(moins(v, fois(e, r))) > 0.02 + 0.3 * rayon {
+                if r >= rayon || norme(moins(v, fois(e, r))) > 0.02 * pave() + 0.3 * rayon {
                     continue;
                 }
                 let couverte = hors.iter().any(|k| {
@@ -309,17 +309,17 @@ pub fn appuis(corps: &Corps, roues: &[Roue], coins: &[Coin], proches: &[usize], 
         let p = corps.places()[w.membre];
         let (c, u) = (p.point(w.centre), par(&p.r, w.axe));
         let (cm, um) = (plus(corps.ou, par(&r, c)), par(&r, u));
-        let bords: &[f64] = if w.demi > 1.2 * H { &[-1.0, 1.0] } else { &[0.0] };
+        let bords: &[f64] = if w.demi > 1.2 * cube() { &[-1.0, 1.0] } else { &[0.0] };
         for (k, b) in bords.iter().enumerate() {
             touche.clear();
-            autour.cercle(plus(cm, fois(um, b * (w.demi - 0.5 * H))), um, w.rayon, &mut touche);
+            autour.cercle(plus(cm, fois(um, b * (w.demi - 0.5 * cube()))), um, w.rayon, &mut touche);
             let m = matiere(w.matiere);
             for (i, (ou, normale, fond, sol, mouille)) in touche.iter().enumerate() {
                 let (mu, cr) = prise(m, *sol, *mouille);
                 // Une roue qui avance se laisse braquer : sa trace tourne avec elle au lieu de racler.
                 let v = norme(corps.vitesse(w.membre, c));
                 let pivote = if bords.len() > 1 { 0.5 * w.demi / (1.0 + (v / 0.3).powi(2)) } else { 0.0 };
-                let tient = retour(&r, moins(moins(*ou, fois(um, b * (w.demi - 0.5 * H))), corps.ou));
+                let tient = retour(&r, moins(moins(*ou, fois(um, b * (w.demi - 0.5 * cube()))), corps.ou));
                 l.push(Appui {
                     membre: w.membre, element: w.element, ou: retour(&r, moins(*ou, corps.ou)), normale: retour(&r, *normale), fond: *fond, prise: mu, roule: Some((u, cr * (w.rayon - 0.5 * fond).max(0.3 * w.rayon))), tient, pivote: mu * pivote,
                     // Un pneu de vingt centimetres de large s'ecrase d'un centimetre sous deux cent cinquante kilos.

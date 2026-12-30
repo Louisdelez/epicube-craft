@@ -2591,8 +2591,10 @@ impl App {
         if let Some(sc) = &self.kumiki {
             sc.draw(ui, s, self.clock, inp.mouse);
         }
-        if let Some(sc) = &self.atelier {
-            sc.draw(ui, s, self.clock, inp.mouse);
+        if self.bureau.ouvert {
+            if let Some(u) = self.bureau.dessin.borrow_mut().take() {
+                ui.poser(u);
+            }
         } else if self.mains.is_some() {
             let l = crate::redire(shared::usa::dits::dit("Tape sur ton clavier. Tab : Esc de l'ordinateur. Échap : lâcher.", &[]));
             let (lw, y) = (crate::ui::Ui::text_width(&l, s), (h - 48.0 * s).floor());
@@ -2720,7 +2722,7 @@ impl App {
         self.draw_exploit_toasts(ui, s);
         // G16 : l'indicateur de sauvegarde, en bas a droite : un petit eventail qui tourne, puis s'efface
         // (showAutosaveIndicator).
-        if self.saving_t > 0.0 && self.joined {
+        if self.saving_t > 0.0 && self.joined && !self.bureau.ouvert {
             let a = self.saving_t.min(0.5) / 0.5;
             let (cx, cy) = (w - 14.0 * s - self.ext_gear_size(s).1, h - 14.0 * s);
             let turn = self.clock * 6.0;

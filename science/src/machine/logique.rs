@@ -391,7 +391,7 @@ impl Logique {
             (p.volts, p.kelvins) = (v, x.temperature[p.morceau]);
             let allume = if p.ecran.is_empty() { 0.0 } else {
                 let points = p.ecran.len() as f64 * 16.0;
-                p.ecran.iter().map(|m| m.count_ones() as f64).sum::<f64>() / points * x.analyse.morceaux[p.morceau].cases.len() as f64 * H * H
+                p.ecran.iter().map(|m| m.count_ones() as f64).sum::<f64>() / points * x.analyse.morceaux[p.morceau].cases.len() as f64 * cube() * cube()
             };
             x.lueur = AMBRE * RENDU * allume;
             let g = if v > 0.5 { ((p.watts + AMBRE * allume) / (v * v)).max(1e-9) } else { 1e-9 };

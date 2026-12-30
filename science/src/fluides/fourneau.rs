@@ -21,7 +21,9 @@ pub struct Tas {
 }
 
 /// Une ouverture plus etroite que cela retient les morceaux (m2).
-const PASSE: f64 = 4.0 * H * H;
+fn passe() -> f64 {
+    4.0 * cube() * cube()
+}
 /// L'ordre ou se rangent les bains, du plus lourd au plus leger.
 const BAINS: [Groupe; 5] = [Groupe::Metal, Groupe::Fer, Groupe::Matte, Groupe::Scorie, Groupe::Sel];
 
@@ -52,7 +54,7 @@ pub(crate) fn epaisseur(p: &Posee, m: usize) -> f64 {
         return 0.0;
     }
     let aire = mo.a_l_air + mo.enfermee + mo.au_vide + mo.au_bord.iter().sum::<f64>();
-    mo.volume / aire.max(H * H) / c.conduction
+    mo.volume / aire.max(cube() * cube()) / c.conduction
 }
 
 impl Volume {
@@ -63,20 +65,20 @@ impl Volume {
         let vapeur = (self.eau - self.rosee).max(0.0);
         let h = self.u - self.rosee * eau::eau(self.etat.t).ul + pression * self.place();
         let t = a_pression(&mel, vapeur, h);
-        ((self.gaz, vapeur), h, t, ((mel.nr + vapeur * R_VAPEUR) * t / pression).max(1e-9))
+        ((self.gaz, vapeur), h, t, ((mel.nr + vapeur * R_VAPEUR) * t / pression).max(1e-9 * pave3()))
     }
     /// Y brule-t-il quelque chose, ou un gaz peut-il y bruler ?
     pub(super) fn brule(&self) -> bool {
         self.remue > 0.0 || self.flambe()
     }
     pub(super) fn flambe(&self) -> bool {
-        self.charge.as_ref().is_some_and(|c| c.vif()) || self.gaz[CO] + self.gaz[H2] + self.gaz[CH4] > 1e-6
+        self.charge.as_ref().is_some_and(|c| c.vif()) || self.gaz[CO] + self.gaz[H2] + self.gaz[CH4] > 1e-6 * pave3()
     }
     /// Le milieu de sa hauteur (m).
     pub(super) fn milieu(&self) -> f64 {
         let haut = (0..N).rev().find(|j| self.couches[*j] > 0).unwrap_or(0) + 1;
         let bas = (0..N).find(|j| self.couches[*j] > 0).unwrap_or(0);
-        self.ou[1] as f64 + 0.5 * (haut + bas) as f64 * H
+        pave() * self.ou[1] as f64 + 0.5 * (haut + bas) as f64 * cube()
     }
     pub(super) fn entasser(&mut self, c: &Charge) {
         self.charge.get_or_insert_with(Default::default).verse(c);
@@ -101,19 +103,19 @@ impl Volume {
     }
     /// Jusqu'ou montent le bain et les morceaux (m, dans le monde).
     pub(super) fn niveaux(&self) -> (f64, f64) {
-        let y0 = self.ou[1] as f64;
+        let y0 = pave() * self.ou[1] as f64;
         let fond = (0..N).find(|j| self.couches[*j] > 0).unwrap_or(0);
-        let bas = y0 + fond as f64 * H;
+        let bas = y0 + fond as f64 * cube();
         let Some(c) = &self.charge else { return (bas, bas) };
         let (s, l) = c.place();
         let monte = |mut v: f64, creux: &dyn Fn(f64) -> f64| {
             let mut y = bas;
             for j in fond..N {
-                let place = self.couches[j] as f64 * H.powi(3) * creux(y0 + (j as f64 + 0.5) * H);
+                let place = self.couches[j] as f64 * cube().powi(3) * creux(y0 + (j as f64 + 0.5) * cube());
                 if place <= 0.0 {
                     continue;
                 }
-                y = y0 + (j as f64 + (v / place).min(1.0)) * H;
+                y = y0 + (j as f64 + (v / place).min(1.0)) * cube();
                 v -= place;
                 if v <= 0.0 {
                     break;
@@ -121,14 +123,14 @@ impl Volume {
             }
             y
         };
-        let tas = if s > 1e-9 { monte(s / (1.0 - VIDES), &|_| 1.0) } else { bas };
-        let bain = if l > 1e-9 { monte(l, &|y| if y < tas { VIDES } else { 1.0 }) } else { bas };
+        let tas = if s > 1e-9 * pave3() { monte(s / (1.0 - VIDES), &|_| 1.0) } else { bas };
+        let bain = if l > 1e-9 * pave3() { monte(l, &|y| if y < tas { VIDES } else { 1.0 }) } else { bas };
         (bain, tas)
     }
     /// L'aire d'une tranche a cette hauteur (m2).
     fn dalle(&self, y: f64) -> f64 {
-        let j = (((y - self.ou[1] as f64) / H - 1e-6).max(0.0) as usize).min(N - 1);
-        (0..N).map(|d| self.couches[(j + d).min(N - 1)]).find(|c| *c > 0).unwrap_or(1) as f64 * H * H
+        let j = (((y - pave() * self.ou[1] as f64) / cube() - 1e-6).max(0.0) as usize).min(N - 1);
+        (0..N).map(|d| self.couches[(j + d).min(N - 1)]).find(|c| *c > 0).unwrap_or(1) as f64 * cube() * cube()
     }
 }
 
@@ -161,12 +163,12 @@ impl Fluides {
             let v = &self.volumes[v];
             let Some(c) = &v.charge else { continue };
             let (_, tas) = v.niveaux();
-            let bas = v.ou[1] as f64;
+            let bas = pave() * v.ou[1] as f64;
             let (long, section) = if l.dessus != 0 {
                 (0.5 * (tas - bas).max(0.0), v.section(1))
             } else if l.couches[0].0 < tas {
                 let axe = l.face.unwrap_or(0) / 2;
-                (0.5 * v.etendue[axe] as f64 * H, v.section(axe))
+                (0.5 * v.etendue[axe] as f64 * cube(), v.section(axe))
             } else {
                 continue;
             };
@@ -199,10 +201,10 @@ impl Fluides {
                 }
                 0.055 * l.aire.powf(1.25) * g_.sqrt()
             } else {
-                if ra.en(y + 0.5 * H).1 || rb.en(y + 0.5 * H).1 {
+                if ra.en(y + 0.5 * cube()).1 || rb.en(y + 0.5 * cube()).1 {
                     continue;
                 }
-                0.1 * l.aire * (g_ * l.couches.len() as f64 * H).sqrt()
+                0.1 * l.aire * (g_ * l.couches.len() as f64 * cube()).sqrt()
             };
             // Un courant franc les emporte dans le meme sens.
             let net = l.gaz.abs() / if l.gaz > 0.0 { ga } else { gb };
@@ -221,12 +223,12 @@ impl Fluides {
 
     /// Un pas de tous les tas : ils reagissent, chauffent, fondent, coulent et descendent. Vrai si rien n'y change.
     pub(super) fn fourneaux(&mut self, pieces: &mut [Posee], dt: f64) -> bool {
-        if self.volumes.iter().all(|v| v.charge.is_none() && !v.brule() && v.gaz[ZN_VAPEUR] + v.gaz[HG_VAPEUR] < 1e-9) {
+        if self.volumes.iter().all(|v| v.charge.is_none() && !v.brule() && v.gaz[ZN_VAPEUR] + v.gaz[HG_VAPEUR] < 1e-9 * pave3()) {
             return true;
         }
         let mut calme = true;
         for n in 0..self.volumes.len() {
-            let vapeurs = self.volumes[n].gaz[ZN_VAPEUR] + self.volumes[n].gaz[HG_VAPEUR] > 1e-7;
+            let vapeurs = self.volumes[n].gaz[ZN_VAPEUR] + self.volumes[n].gaz[HG_VAPEUR] > 1e-7 * pave3();
             if !self.volumes[n].vif || (self.volumes[n].charge.is_none() && !self.volumes[n].brule() && !vapeurs) {
                 continue;
             }
@@ -244,23 +246,23 @@ impl Fluides {
                 }
                 let e = v.etat;
                 let (_, tas) = v.niveaux();
-                let bas = v.ou[1] as f64 + (0..N).find(|j| v.couches[*j] > 0).unwrap_or(0) as f64 * H;
-                let noye = if e.liquide - v.rosee > 1e-3 { ((v.niveau - bas) / (tas - bas).max(1e-3)).clamp(0.0, 1.0) } else { 0.0 };
+                let bas = pave() * v.ou[1] as f64 + (0..N).find(|j| v.couches[*j] > 0).unwrap_or(0) as f64 * cube();
+                let noye = if e.liquide - v.rosee > 1e-3 * pave3() { ((v.niveau - bas) / (tas - bas).max(1e-3 * pave())).clamp(0.0, 1.0) } else { 0.0 };
                 let aire = v.dalle(v.niveaux().0);
                 let mut vapeur = e.vapeur;
-                let mut air = Air { gaz: &mut v.gaz, vapeur: &mut vapeur, u: &mut v.u, volume: e.gaz.max(1e-4), t: e.t };
+                let mut air = Air { gaz: &mut v.gaz, vapeur: &mut vapeur, u: &mut v.u, volume: e.gaz.max(1e-4 * pave3()), t: e.t };
                 reagir(v.charge.as_deref_mut(), &mut air, aire, dt, etincelle);
                 v.eau += vapeur - e.vapeur;
                 v.encombrer();
                 if let Some(c) = v.charge.as_deref_mut() {
                     // Les gaz passent entre les morceaux, et prennent leur chaleur.
                     let gaz = Melange::de(&v.gaz);
-                    let e = eau::etat(&gaz, v.eau, v.u, (v.geom + v.ecart + v.delta - v.encombre).max(0.02 * v.geom + 1e-6), e.t);
+                    let e = eau::etat(&gaz, v.eau, v.u, (v.geom + v.ecart + v.delta - v.encombre).max(0.02 * v.geom + 1e-6 * pave3()), e.t);
                     let (s, l) = c.place();
                     let peau = 6.0 * s / c.grain() + if l > 0.0 { aire } else { 0.0 };
                     let q = partage(e.t, gaz.cv(e.t) + e.vapeur * 1600.0, c.t, c.capacite(), 40.0 * peau, dt);
                     // L'eau qui touche un tas brulant bout.
-                    let q = q + if e.liquide > 1e-6 { partage(e.t, e.liquide * 4186.0, c.t, c.capacite(), 800.0 * peau, dt) } else { 0.0 };
+                    let q = q + if e.liquide > 1e-6 * pave3() { partage(e.t, e.liquide * 4186.0, c.t, c.capacite(), 800.0 * peau, dt) } else { 0.0 };
                     // Ce qui est sous l'eau ne brule plus.
                     c.braise = c.braise.min(1.0 - noye);
                     v.u -= q;
@@ -286,7 +288,7 @@ impl Fluides {
     /// Un creux ou il n'y a que des gaz et un tas : l'air qui vient d'arriver y brule, et passe sa chaleur aux morceaux.
     pub(super) fn bruler(&mut self, n: usize, pression: f64, dt: f64) {
         let v = &mut self.volumes[n];
-        let vapeurs = v.gaz[ZN_VAPEUR] + v.gaz[HG_VAPEUR] > 1e-7;
+        let vapeurs = v.gaz[ZN_VAPEUR] + v.gaz[HG_VAPEUR] > 1e-7 * pave3();
         v.fait = true;
         if v.charge.is_none() && !v.brule() && !vapeurs {
             return;
@@ -325,7 +327,7 @@ impl Fluides {
             return true;
         };
         let x = self.exterieurs[v.exterieur].1;
-        let aire = v.couches.iter().rev().find(|k| **k > 0).map_or(H * H, |k| *k as f64 * H * H);
+        let aire = v.couches.iter().rev().find(|k| **k > 0).map_or(cube() * cube(), |k| *k as f64 * cube() * cube());
         let sous_l_eau = x.densite > 100.0 || v.eau > 1.0;
         if c.vif() && !sous_l_eau {
             // L'air qui descend vers un feu, le long de ses bords.
@@ -340,7 +342,7 @@ impl Fluides {
             u += h;
         }
         let mel = Melange::de(&gaz);
-        if mel.kg + vapeur > 1e-9 {
+        if mel.kg + vapeur > 1e-9 * pave3() {
             // `u` compte leur enthalpie : a pression constante, l'air du dehors leur fait place.
             let nr = mel.nr + vapeur * R_VAPEUR;
             let place = |t: f64| nr * t / x.pression.max(1e3);
@@ -368,7 +370,7 @@ impl Fluides {
         let q = partage(t, cap, x.temperature, 1e12, aire * (0.8 * rayonne(t, x.temperature) + 10.0), dt);
         c.u -= q;
         self.bilan.energie -= q;
-        if v.eau > 1e-3 {
+        if v.eau > 1e-3 * pave3() {
             let q = partage(v.etat.t, v.eau * 4186.0, c.t, cap, 2000.0 * aire, dt);
             v.u -= q;
             c.u += q;
@@ -382,7 +384,7 @@ impl Fluides {
     fn cuire(&mut self, n: usize, pieces: &mut [Posee], dt: f64) {
         let v = &mut self.volumes[n];
         let (bain, tas) = v.niveaux();
-        let (haut, y0) = (bain.max(tas), v.ou[1] as f64);
+        let (haut, y0) = (bain.max(tas), pave() * v.ou[1] as f64);
         let dalle = v.dalle(haut);
         let Some(c) = v.charge.as_deref_mut() else { return };
         let cap = c.capacite();
@@ -390,14 +392,14 @@ impl Fluides {
             return;
         }
         let (depart, t0) = (c.u, c.t);
-        let sec: f64 = v.murs.iter().map(|(_, a)| a.iter().enumerate().map(|(j, a)| *a as f64 * (1.0 - ((haut - y0) / H - j as f64).clamp(0.0, 1.0))).sum::<f64>()).sum();
+        let sec: f64 = v.murs.iter().map(|(_, a)| a.iter().enumerate().map(|(j, a)| *a as f64 * (1.0 - ((haut - y0) / cube() - j as f64).clamp(0.0, 1.0))).sum::<f64>()).sum();
         for ((k, m), aires) in &v.murs {
             let p = &mut pieces[*k];
             if p.casse[*m] {
                 continue;
             }
-            let touche: f64 = aires.iter().enumerate().map(|(j, a)| *a as f64 * ((haut - y0) / H - j as f64).clamp(0.0, 1.0)).sum();
-            let vu = (aires.iter().map(|a| *a as f64).sum::<f64>() - touche) / sec.max(H * H) * dalle;
+            let touche: f64 = aires.iter().enumerate().map(|(j, a)| *a as f64 * ((haut - y0) / cube() - j as f64).clamp(0.0, 1.0)).sum();
+            let vu = (aires.iter().map(|a| *a as f64).sum::<f64>() - touche) / sec.max(cube() * cube()) * dalle;
             let (tm, tc) = (p.temperature[*m], c.t);
             let r = rayonne(tm, tc);
             let h = touche * (40.0 + 0.4 * r + if bain > tas { 300.0 } else { 0.0 }) + vu.min(dalle) * 0.7 * r;
@@ -444,12 +446,12 @@ impl Fluides {
                     _ => f64::NEG_INFINITY,
                 };
                 let charge = bain - seuil.max(en_face);
-                if charge > 1e-4 {
-                    let haut = l.couches.len() as f64 * H;
+                if charge > 1e-4 * pave3() {
+                    let haut = l.couches.len() as f64 * cube();
                     let passage = if dessus { l.aire } else { l.aire * (charge / haut).min(1.0) };
                     let q = 0.6 * passage * (2.0 * G * charge).sqrt() * dt;
                     // Les bains s'etagent du plus lourd au plus leger.
-                    let mut y = self.volumes[d].ou[1] as f64 + (0..N).find(|j| self.volumes[d].couches[*j] > 0).unwrap_or(0) as f64 * H;
+                    let mut y = pave() * self.volumes[d].ou[1] as f64 + (0..N).find(|j| self.volumes[d].couches[*j] > 0).unwrap_or(0) as f64 * cube();
                     let place = |g: Groupe| (0..SUBSTANCES.len()).filter(|k| c.kg[*k] > 0.0 && c.groupe_de(*k) == g).map(|k| c.kg[k] / SUBSTANCES[k].densite * c.fondu(k)).sum::<f64>();
                     let total: f64 = BAINS.iter().map(|g| place(*g)).sum();
                     let profond = bain - y;
@@ -460,7 +462,7 @@ impl Fluides {
                             continue;
                         }
                         y += profond * v / total;
-                        if y > seuil + 1e-4 {
+                        if y > seuil + 1e-4 * pave() {
                             choix = Some((g, v));
                             break;
                         }
@@ -480,7 +482,7 @@ impl Fluides {
                 let l = &self.liens[n];
                 let (sort, aire, recoit) = (l.sort, l.aire, l.recoit);
                 let plein = self.volumes[d].foison();
-                if dessus && aire >= PASSE && plein > 1e-6 {
+                if dessus && aire >= passe() && plein > 1e-6 * pave3() {
                     let place = match (vers, recoit) {
                         (Bout::Volume(w), _) | (Bout::Dehors(_), Some(w)) => (0.97 * self.volumes[w].geom - self.volumes[w].foison()).max(0.0),
                         (Bout::Dehors(_), None) => f64::INFINITY,
@@ -613,7 +615,7 @@ impl Fluides {
         let mut lots: Vec<(u8, Vec<(usize, f64)>)> = Vec::new();
         for (k, m) in c.present() {
             let m = m - vol.dissous(k);
-            if m < 1e-6 {
+            if m < 1e-6 * pave3() {
                 continue;
             }
             if c.fondu(k) > 0.1 {
@@ -653,10 +655,10 @@ impl Fluides {
         let mut pris = false;
         for v in lot {
             let v = &mut self.volumes[v];
-            if v.gaz[CO] + v.gaz[H2] + v.gaz[CH4] > 1e-6 {
+            if v.gaz[CO] + v.gaz[H2] + v.gaz[CH4] > 1e-6 * pave3() {
                 pris = true;
             }
-            if v.eau > 1e-3 {
+            if v.eau > 1e-3 * pave3() {
                 continue;
             }
             if let Some(c) = v.charge.as_deref_mut().filter(|c| chimie::combustible(c)) {
@@ -677,10 +679,10 @@ impl Fluides {
         self.volumes_de(ou).iter().filter(|v| !self.sites[v.site].tourne).filter_map(|v| {
             let c = v.charge.as_deref()?;
             let (bain, tas) = v.niveaux();
-            let y0 = ou[1] as f64;
-            let bas = y0 + (0..N).find(|j| v.couches[*j] > 0).unwrap_or(0) as f64 * H;
-            let gros = |fondu: bool| (0..SUBSTANCES.len()).filter(|k| c.kg[*k] > 1e-6).map(|k| (k, c.kg[k] / SUBSTANCES[k].densite * if fondu { c.fondu(k) } else { 1.0 - c.fondu(k) })).filter(|x| x.1 > 1e-9).max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
-            let dessus = BAINS.iter().rev().find_map(|g| (0..SUBSTANCES.len()).filter(|k| c.kg[*k] * c.fondu(*k) > 1e-3 && c.groupe_de(*k) == *g).max_by(|a, b| c.kg[*a].total_cmp(&c.kg[*b])));
+            let y0 = pave() * ou[1] as f64;
+            let bas = y0 + (0..N).find(|j| v.couches[*j] > 0).unwrap_or(0) as f64 * cube();
+            let gros = |fondu: bool| (0..SUBSTANCES.len()).filter(|k| c.kg[*k] > 1e-6 * pave3()).map(|k| (k, c.kg[k] / SUBSTANCES[k].densite * if fondu { c.fondu(k) } else { 1.0 - c.fondu(k) })).filter(|x| x.1 > 1e-9).max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
+            let dessus = BAINS.iter().rev().find_map(|g| (0..SUBSTANCES.len()).filter(|k| c.kg[*k] * c.fondu(*k) > 1e-3 * pave3() && c.groupe_de(*k) == *g).max_by(|a, b| c.kg[*a].total_cmp(&c.kg[*b])));
             Some(Tas { case: v.graine, morceaux: if tas > bas { tas - y0 } else { 0.0 }, bain: if bain > bas { bain - y0 } else { 0.0 }, t: c.t, solide: gros(false), fondu: dessus, feu: c.braise > 0.5 && c.t > 800.0 })
         }).collect()
     }

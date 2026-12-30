@@ -71,6 +71,19 @@ pub fn tour(k: u8) -> Tour {
     [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]]
 }
 
+/// Le milieu d'un bloc de la grille (m), a l'echelle du moment (`plan::pave`).
+#[inline]
+pub fn au_milieu(p: impl std::borrow::Borrow<P3>) -> V3 {
+    let c = crate::plan::pave();
+    p.borrow().map(|x| (x as f64 + 0.5) * c)
+}
+/// Le bloc de la grille ou tombe ce point (m).
+#[inline]
+pub fn bloc_en(p: V3) -> P3 {
+    let c = crate::plan::pave();
+    p.map(|x| (x / c).floor() as i32)
+}
+
 #[inline]
 pub fn tourne(t: &Tour, v: V3) -> V3 {
     [0, 1, 2].map(|i| t[i][0] as f64 * v[0] + t[i][1] as f64 * v[1] + t[i][2] as f64 * v[2])

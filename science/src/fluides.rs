@@ -160,7 +160,7 @@ impl Volume {
     }
     /// La place qu'il fait (m3).
     pub fn place(&self) -> f64 {
-        (self.geom + self.ecart + self.delta - self.encombre).max(0.02 * self.geom + 1e-6)
+        (self.geom + self.ecart + self.delta - self.encombre).max(0.02 * self.geom + 1e-6 * pave3())
     }
     /// Tous ses gaz secs (kg).
     pub fn air(&self) -> f64 {
@@ -170,17 +170,17 @@ impl Volume {
         Melange::de(&self.gaz)
     }
     fn section(&self, axe: usize) -> f64 {
-        self.geom / (self.etendue[axe].max(1) as f64 * H)
+        self.geom / (self.etendue[axe].max(1) as f64 * cube())
     }
     fn diametre(&self) -> f64 {
-        4.0 * self.geom / self.paroi.max(H * H)
+        4.0 * self.geom / self.paroi.max(cube() * cube())
     }
 }
 
 impl Coulisseau {
     /// De combien ses bouts sont plus haut que la case ou on les range (m).
     fn monte(&self) -> f64 {
-        if self.axe == 1 { self.s - self.k as f64 * H } else { 0.0 }
+        if self.axe == 1 { self.s - self.k as f64 * cube() } else { 0.0 }
     }
 }
 
@@ -347,7 +347,7 @@ fn idelchik(avant: f64, apres: f64) -> f64 {
 }
 /// Le frottement d'un tuyau d'acier lisse, tout a fait turbulent (Haaland ; rugosite : 0,05 mm).
 fn darcy(d: f64) -> f64 {
-    (1.8 * (5e-5 / d.max(1e-4) / 3.7).powf(1.11).log10()).powi(-2)
+    (1.8 * (5e-5 * pave() / d.max(1e-4 * pave()) / 3.7).powf(1.11).log10()).powi(-2)
 }
 /// Le debit d'un gaz a la vitesse du son, par metre carre et par pascal (kg/s), pour r T.
 fn sonique(rt: f64) -> f64 {
@@ -373,7 +373,7 @@ impl Regard {
     fn en(&self, y: f64) -> (f64, bool) {
         if self.noye {
             (self.p + self.rho * G * (self.niveau - y), true)
-        } else if y < self.niveau + 1e-7 {
+        } else if y < self.niveau + 1e-7 * pave() {
             (self.p + self.rho * G * (self.niveau - y), true)
         } else {
             (self.p - self.lourd * G * (y - self.y0), false)
@@ -482,7 +482,7 @@ impl Fluides {
     /// L'eau qui se voit dans ce bloc : une case de chaque creux qui en tient (dans le sens du monde), et sa hauteur au-dessus du
     /// bas du bloc (m).
     pub fn eaux(&self, ou: P3) -> Vec<(u16, f64)> {
-        self.volumes_de(ou).iter().filter(|v| v.eau > 0.05 && !self.sites[v.site].tourne).map(|v| (v.graine, (v.niveau - ou[1] as f64).min(1.0))).filter(|x| x.1 > 0.0).collect()
+        self.volumes_de(ou).iter().filter(|v| v.eau > 0.05 && !self.sites[v.site].tourne).map(|v| (v.graine, (v.niveau - pave() * ou[1] as f64).min(1.0))).filter(|x| x.1 > 0.0).collect()
     }
     /// Ce que contient chaque creux vivant de ce bloc, pour le sauver.
     pub fn contenus(&self, ou: P3) -> Vec<Contenu> {
@@ -650,7 +650,7 @@ impl Fluides {
                 }
             };
             let mut course = |bouts: &[C3], sens: i32| (0..COURSE).find(|n| bouts.iter().any(|c| plein(pousse(*c, axe, sens * n)))).unwrap_or(COURSE);
-            let bornes = (-(course(&arriere, -1) as f64) * H, course(&avant, 1) as f64 * H);
+            let bornes = (-(course(&arriere, -1) as f64) * cube(), course(&avant, 1) as f64 * cube());
             let premier = (vue.ordre[lots[membres[0]].piece], lots[membres[0]].morceaux[0]);
             let mut pieces: Vec<P3> = membres.iter().map(|k| vue.ordre[lots[*k].piece]).collect();
             pieces.dedup();
@@ -660,7 +660,7 @@ impl Fluides {
             let membres_: Vec<(usize, usize)> = membres.iter().flat_map(|k| lots[*k].morceaux.iter().map(|m| (lots[*k].piece, *m))).collect();
             let mut c = Coulisseau {
                 pieces, membres: membres_, cle: premier, axe, masse: membres.iter().map(|k| lots[*k].masse).sum(), jeu: membres.iter().map(|k| lots[*k].jeu).fold(f64::INFINITY, f64::min),
-                s, v, bornes, cases, avant, arriere, flancs, k: (s / H).round() as i32, appuis: Vec::new(), cames: Vec::new(), force: 0.0,
+                s, v, bornes, cases, avant, arriere, flancs, k: (s / cube()).round() as i32, appuis: Vec::new(), cames: Vec::new(), force: 0.0,
             };
             for (r, rotor) in rotors.iter().enumerate().filter(|r| r.1.axe != axe) {
                 c.cames.extend(came(&c, r, rotor, vue, rotor_de));
@@ -830,9 +830,9 @@ impl Fluides {
     fn volumes_du_site(&mut self, s: usize) {
         self.sites[s].base = self.volumes.len();
         let site = &self.sites[s];
-        let y0 = site.ou[1] as f64;
+        let y0 = pave() * site.ou[1] as f64;
         let mut l: Vec<Volume> = site.esquisses.iter().map(|e| Volume {
-            site: s, ou: site.ou, graine: 0, cases: 0, couches: [0; N], fines: [0.0; N], etendue: [0; 3], paroi: 0.0, murs: Vec::new(), electrodes: false, tranches: [[0; N]; 3], ouverte: e.ouverte, bord: y0 + e.bord as f64 * H, vif: false,
+            site: s, ou: site.ou, graine: 0, cases: 0, couches: [0; N], fines: [0.0; N], etendue: [0; 3], paroi: 0.0, murs: Vec::new(), electrodes: false, tranches: [[0; N]; 3], ouverte: e.ouverte, bord: y0 + e.bord as f64 * cube(), vif: false,
             geom: 0.0, ecart: 0.0, delta: 0.0, voulu: f64::NAN, gaz: [0.0; NG], eau: 0.0, u: 0.0, charge: None, encombre: 0.0, regime: 0.0, rosee: 0.0, remue: 0.0, fait: false, souffle: Default::default(), etat: Etat { t: self.exterieurs[site.exterieur].1.temperature, ..Default::default() }, niveau: y0, exterieur: site.exterieur,
         }).collect();
         for i in 0..CASES {
@@ -863,9 +863,9 @@ impl Fluides {
                     },
                 };
                 let Some((piece, m)) = mur else { continue };
-                v.paroi += H * H;
+                v.paroi += cube() * cube();
                 if let (Some(k), Some(m)) = (piece, m.checked_sub(1).filter(|m| *m < u16::MAX - 1)) {
-                    touche(&mut v.murs, (k, m as usize), p[1], (H * H) as f32);
+                    touche(&mut v.murs, (k, m as usize), p[1], (cube() * cube()) as f32);
                 }
             }
         }
@@ -876,7 +876,7 @@ impl Fluides {
             }
         }
         for v in &mut l {
-            v.geom = v.cases as f64 * H.powi(3);
+            v.geom = v.cases as f64 * cube().powi(3);
             v.etendue = v.tranches.map(|t| t.iter().filter(|x| **x > 0).count() as u8);
         }
         self.volumes.extend(l);
@@ -907,7 +907,7 @@ impl Fluides {
                     let q = tourne_i(t, place(*c as usize).map(|x| 2 * x as i32 - 15)).map(|x| ((x + 15) / 2) as usize);
                     let n = site.vol[rang(q)];
                     if n != 0 && n != DEHORS {
-                        eau[n as usize - 1] += H.powi(3);
+                        eau[n as usize - 1] += cube().powi(3);
                     }
                 }
             }
@@ -935,8 +935,8 @@ impl Fluides {
                 continue;
             }
             let v = &lot[o as usize - 1];
-            let y = v.ou[1] as f64 + place(i)[1] as f64 * H;
-            let mouille = ((v.niveau - y) / H).clamp(0.0, 1.0);
+            let y = pave() * v.ou[1] as f64 + place(i)[1] as f64 * cube();
+            let mouille = ((v.niveau - y) / cube()).clamp(0.0, 1.0);
             // 0 : recouvert ; 1 : le dehors ; ensuite, les neufs.
             let n = match site.vol[i] {
                 0 => 0,
@@ -1121,16 +1121,16 @@ impl Fluides {
                         }
                     }
                 }
-                let y0 = site.ou[1] as f64;
+                let y0 = pave() * site.ou[1] as f64;
                 for (a, b, k, h, somme) in trous {
                     let couche = f / 2 == 1;
-                    let y = y0 + if f == 2 { 1.0 } else { 0.0 };
-                    let aire = h.iter().map(|x| *x as f64).sum::<f64>() * H * H;
-                    let couches = if couche { vec![(y, y, aire)] } else { h.iter().enumerate().filter(|x| *x.1 > 0).map(|(j, n)| (y0 + j as f64 * H, y0 + j as f64 * H, *n as f64 * H * H)).collect() };
+                    let y = y0 + if f == 2 { pave() } else { 0.0 };
+                    let aire = h.iter().map(|x| *x as f64).sum::<f64>() * cube() * cube();
+                    let couches = if couche { vec![(y, y, aire)] } else { h.iter().enumerate().filter(|x| *x.1 > 0).map(|(j, n)| (y0 + j as f64 * cube(), y0 + j as f64 * cube(), *n as f64 * cube() * cube())).collect() };
                     let de_a = matches!(a, Bout::Volume(v) if self.volumes[v].site == s);
                     // Le plus haut des deux est de l'autre cote de la face du dessus.
                     let dessus = if !couche { 0 } else if (f == 2) == de_a { -1 } else { 1 };
-                    let mut l = Lien { a, b, couches, dessus, aire, longueur: 0.0, zeta: 0.0, lisse: 0.0, face: Some(if de_a { f } else { f ^ 1 }), gros: true, cle: (case_du_monde(site.ou, rang(du_plat(f, k))), f as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: None, sort: site.ou, milieu: fois(somme, H / h.iter().map(|x| *x as f64).sum::<f64>()), vers: FACES[if de_a { f } else { f ^ 1 }].map(|x| x as f64) };
+                    let mut l = Lien { a, b, couches, dessus, aire, longueur: 0.0, zeta: 0.0, lisse: 0.0, face: Some(if de_a { f } else { f ^ 1 }), gros: true, cle: (case_du_monde(site.ou, rang(du_plat(f, k))), f as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: None, sort: site.ou, milieu: fois(somme, cube() / h.iter().map(|x| *x as f64).sum::<f64>()), vers: FACES[if de_a { f } else { f ^ 1 }].map(|x| x as f64) };
                     if let Bout::Dehors(e) = b {
                         l.sort = self.exterieurs[e].0;
                         let sous = du_plat(f, k);
@@ -1168,7 +1168,7 @@ impl Fluides {
         // Ce qui vit : ce que de l'eau, un coulisseau ou l'eau du monde touchent, de proche en proche.
         let nv = self.volumes.len();
         for v in &mut self.volumes {
-            v.vif = v.eau > 1e-9 || v.brule();
+            v.vif = v.eau > 1e-9 * pave3() || v.brule();
         }
         for (b, _) in self.coulisseaux.iter().flat_map(|c| &c.appuis) {
             if let Bout::Volume(v) = b {
@@ -1233,7 +1233,7 @@ impl Fluides {
             let v = &self.volumes[n];
             // Un conduit coude est plus long que sa boite : son creux sur sa section, d'apres ses parois.
             let d = v.diametre();
-            let droit = v.etendue[axe].max(1) as f64 * H / 2.0;
+            let droit = v.etendue[axe].max(1) as f64 * cube() / 2.0;
             let long = (0.5 * v.geom / (d * d)).clamp(droit, 2.0 * droit);
             let s = v.geom / (2.0 * long);
             l.longueur += long * (l.aire / s).min(1.0) + 0.25 * l.aire.sqrt() * (1.0 - l.aire / s).max(0.0);
@@ -1241,7 +1241,7 @@ impl Fluides {
             l.lisse += 32.0 * long / (d * d * s);
             // De la face au milieu, tranche par tranche : ce qui s'etrangle et s'elargit perd de son elan (Borda et Carnot).
             let face = if k == 0 { f } else { f ^ 1 };
-            let pleines: Vec<f64> = (0..N).map(|j| v.tranches[axe][if face % 2 == 0 { N - 1 - j } else { j }] as f64 * H * H).skip_while(|a| *a <= 0.0).take_while(|a| *a > 0.0).collect();
+            let pleines: Vec<f64> = (0..N).map(|j| v.tranches[axe][if face % 2 == 0 { N - 1 - j } else { j }] as f64 * cube() * cube()).skip_while(|a| *a <= 0.0).take_while(|a| *a > 0.0).collect();
             part[k] = (l.aire / pleines.first().copied().unwrap_or(s)).min(1.0);
             if tout_droit(n, face) {
                 for w in pleines[..pleines.len() / 2 + 1].windows(2) {
@@ -1294,9 +1294,9 @@ impl Fluides {
                 };
                 let (ca, cb) = (pousse(c, *axe, -1), pousse(c, *axe, n));
                 let (Some(mut a), Some(mut b)) = (vers(ca), vers(cb)) else { continue };
-                let y = |c: C3| (c[1] as f64 + 0.5) * H;
+                let y = |c: C3| (c[1] as f64 + 0.5) * cube();
                 let debout = *axe == 1;
-                let (mut ya, mut yb) = if debout { (c[1] as f64 * H, (c[1] + n) as f64 * H) } else { (y(c), y(c)) };
+                let (mut ya, mut yb) = if debout { (c[1] as f64 * cube(), (c[1] + n) as f64 * cube()) } else { (y(c), y(c)) };
                 let mut bas = 1;
                 let (mut haut_de_b, mut dehors) = (cb, cb);
                 if let (Bout::Dehors(_), Bout::Volume(_)) = (a, b) {
@@ -1309,11 +1309,11 @@ impl Fluides {
                     continue;
                 }
                 let aire = FRAC_PI_4 * fin * fin;
-                let long = n as f64 * H;
+                let long = n as f64 * cube();
                 liens.push(Lien {
                     a, b, couches: vec![(ya, yb, aire)], dessus: if debout { -bas } else { 0 }, aire, longueur: long + 0.5 * fin, zeta: 1.5 + darcy(fin) * long / fin, lisse: 32.0 * long / (fin * fin * aire),
                     face: None, gros: false, cle: (c, 6 + *axe as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: if matches!(b, Bout::Dehors(_)) { self.tombe(haut_de_b) } else { None }, sort: bloc(dehors).0,
-                    milieu: plus(c.map(|x| (x as f64 + 0.5) * H), fois(crate::geometrie::axe(*axe), 0.5 * (n - 1) as f64 * H)), vers: fois(crate::geometrie::axe(*axe), bas as f64),
+                    milieu: plus(c.map(|x| (x as f64 + 0.5) * cube()), fois(crate::geometrie::axe(*axe), 0.5 * (n - 1) as f64 * cube())), vers: fois(crate::geometrie::axe(*axe), bas as f64),
                 });
             }
         }
@@ -1333,7 +1333,7 @@ impl Fluides {
         for (cote, cases) in [&c.avant, &c.arriere].into_iter().enumerate() {
             for q in cases {
                 let q = pousse(*q, c.axe, c.k);
-                let y = if debout { (q[1] + cote as i32) as f64 * H } else { (q[1] as f64 + 0.5) * H };
+                let y = if debout { (q[1] + cote as i32) as f64 * cube() } else { (q[1] as f64 + 0.5) * cube() };
                 let Some(b) = vers(q) else {
                     siege[cote] = (siege[cote].0 + 1, siege[cote].1 + y);
                     continue;
@@ -1344,8 +1344,8 @@ impl Fluides {
                 });
                 let a = &mut l[k].1;
                 let (aire, haut) = if cote == 0 { (&mut a.avant, &mut a.y_avant) } else { (&mut a.arriere, &mut a.y_arriere) };
-                *haut += (y - *haut) * H * H / (*aire + H * H);
-                *aire += H * H;
+                *haut += (y - *haut) * cube() * cube() / (*aire + cube() * cube());
+                *aire += cube() * cube();
             }
         }
         let ici = self.sites[self.place[&c.pieces[0]]].ou;
@@ -1377,16 +1377,16 @@ impl Fluides {
             }
         }
         let gros = |avant: bool| l.iter().filter(|x| if avant { x.1.avant > 0.0 } else { x.1.arriere > 0.0 }).max_by(|x, y| if avant { x.1.avant.total_cmp(&y.1.avant) } else { x.1.arriere.total_cmp(&y.1.arriere) }).map(|x| (x.0, if avant { x.1.y_avant } else { x.1.y_arriere }));
-        let hauteur = c.cases.iter().map(|q| q[1] as f64 + 0.5).sum::<f64>() / c.cases.len() as f64 * H;
+        let hauteur = c.cases.iter().map(|q| q[1] as f64 + 0.5).sum::<f64>() / c.cases.len() as f64 * cube();
         if let (Some(a), Some(b), true) = (gros(true), gros(false), serre > 0) {
             if a.0 != b.0 && (matches!(a.0, Bout::Volume(_)) || matches!(b.0, Bout::Volume(_))) {
-                let long = tranches.len() as f64 * H;
-                let perimetre = serre as f64 * H * H / long;
+                let long = tranches.len() as f64 * cube();
+                let perimetre = serre as f64 * cube() * cube() / long;
                 liens.push(fuite(a.0, b.0, hauteur, perimetre * c.jeu, long, 12.0 * long / (perimetre * c.jeu.powi(3)), 10));
             }
         }
         // La levee : a peine decolle de son siege, un clapet laisse passer tout autour de son bout.
-        let part = c.s / H - c.k as f64;
+        let part = c.s / cube() - c.k as f64;
         for cote in 0..2 {
             let leve = if cote == 0 { -part } else { part };
             if siege[cote].0 == 0 || leve <= 1e-3 {
@@ -1396,8 +1396,8 @@ impl Fluides {
                 let (aire, y) = if cote == 0 { (x.avant, x.y_avant) } else { (x.arriere, x.y_arriere) };
                 let Some(a) = autour.iter().filter(|a| a.2[cote] > 0 && a.0 != *b).max_by_key(|a| a.2[cote]) else { continue };
                 if matches!(a.0, Bout::Volume(_)) || matches!(b, Bout::Volume(_)) {
-                    let trou = (4.0 * aire.sqrt() * leve * H).min(aire);
-                    liens.push(fuite(*b, a.0, y, trou, H, 0.0, 11 + cote as u8));
+                    let trou = (4.0 * aire.sqrt() * leve * cube()).min(aire);
+                    liens.push(fuite(*b, a.0, y, trou, cube(), 0.0, 11 + cote as u8));
                 }
             }
         }
@@ -1406,7 +1406,7 @@ impl Fluides {
             if siege[cote].0 == 0 {
                 continue;
             }
-            let (aire, y) = (siege[cote].0 as f64 * H * H, siege[cote].1 / siege[cote].0 as f64);
+            let (aire, y) = (siege[cote].0 as f64 * cube() * cube(), siege[cote].1 / siege[cote].0 as f64);
             let a_cote = autour.iter().filter(|a| a.2[cote] > 0).max_by_key(|a| a.2[cote]).map(|a| a.0);
             let trou = l.iter().filter(|x| if cote == 0 { x.1.avant > 0.0 } else { x.1.arriere > 0.0 }).max_by(|x, y| (x.1.avant + x.1.arriere).total_cmp(&(y.1.avant + y.1.arriere))).map(|x| x.0);
             let qui: Vec<Bout> = [a_cote, trou].into_iter().flatten().collect();
@@ -1433,7 +1433,7 @@ impl Fluides {
         }
         for n in 0..self.coulisseaux.len() {
             let c = &self.coulisseaux[n];
-            let x = (c.s / H - c.k as f64) as f32;
+            let x = (c.s / cube() - c.k as f64) as f32;
             if x != 0.0 {
                 // Devant, il couvre ; derriere, il decouvre ; ou l'inverse s'il recule.
                 let mut fines: Vec<(usize, usize, f32)> = Vec::new();
@@ -1454,7 +1454,7 @@ impl Fluides {
         for c in &self.coulisseaux {
             for (b, a) in &c.appuis {
                 if let Bout::Volume(v) = b {
-                    self.volumes[*v].delta += (a.arriere - a.avant) * (c.s - c.k as f64 * H);
+                    self.volumes[*v].delta += (a.arriere - a.avant) * (c.s - c.k as f64 * cube());
                 }
             }
         }
@@ -1467,7 +1467,7 @@ impl Fluides {
             let t0 = if v.etat.t.is_finite() && v.etat.t > 1.0 { v.etat.t } else { T20 };
             if v.ouverte {
                 let p = self.exterieurs[v.exterieur].1.pression;
-                if v.eau < 1e-7 {
+                if v.eau < 1e-7 * pave3() {
                     v.eau = v.eau.max(0.0);
                     v.etat = Etat { t: t0, p, vl: 1e-3, liquide: v.eau, ..Default::default() };
                     v.u = v.eau * eau::eau(t0).ul;
@@ -1484,7 +1484,7 @@ impl Fluides {
                 // Un creux qui a de l'air n'a pas besoin que les cases tombent juste.
                 if v.ecart != 0.0 && v.etat.gaz > 10.0 * v.ecart.abs() {
                     v.ecart *= 0.8;
-                    if v.ecart.abs() < 1e-9 {
+                    if v.ecart.abs() < 1e-9 * pave3() {
                         v.ecart = 0.0;
                     }
                 }
@@ -1494,21 +1494,21 @@ impl Fluides {
             // Le niveau : couche par couche.
             let mut reste = v.etat.liquide * v.etat.vl;
             let plein = !v.ouverte && v.etat.gaz < 1e-6 * v.geom;
-            let y0 = v.ou[1] as f64;
+            let y0 = pave() * v.ou[1] as f64;
             let couche = |j: usize| (v.couches[j] as f64 + v.fines[j] as f64).max(0.0);
             let fond = (0..N).find(|j| couche(*j) > 1e-3).unwrap_or(0);
-            v.niveau = y0 + fond as f64 * H;
-            if v.etat.liquide - v.rosee < 1e-7 {
+            v.niveau = y0 + fond as f64 * cube();
+            if v.etat.liquide - v.rosee < 1e-7 * pave3() {
                 // A sec : pas meme une flaque.
-                v.niveau -= 1e-3;
+                v.niveau -= 1e-3 * pave();
                 continue;
             }
             for j in fond..N {
-                let place = couche(j) * H.powi(3);
-                if place <= 1e-3 * H.powi(3) {
+                let place = couche(j) * cube().powi(3);
+                if place <= 1e-3 * cube().powi(3) {
                     continue;
                 }
-                v.niveau = y0 + (j as f64 + if plein { 1.0 } else { (reste / place).min(1.0) }) * H;
+                v.niveau = y0 + (j as f64 + if plein { 1.0 } else { (reste / place).min(1.0) }) * cube();
                 reste -= place;
                 if reste <= 0.0 && !plein {
                     break;
@@ -1530,9 +1530,9 @@ impl Fluides {
                 // La chaleur du dernier pas serre encore les gaz d'un foyer : ils pesent ce qu'ils peseront une fois detendus.
                 let detend = if v.flambe() && m.densite < 100.0 { (m.pression / e.p.max(1e3)).powf(1.0 / 1.4) } else { 1.0 };
                 let gaz = if e.gaz > 0.0 { (air.kg + e.vapeur) / e.gaz * detend } else { 0.0 };
-                let rt = (air.nr + e.vapeur * R_VAPEUR) / (air.kg + e.vapeur).max(1e-12) * e.t;
+                let rt = (air.nr + e.vapeur * R_VAPEUR) / (air.kg + e.vapeur).max(1e-12 * pave3()) * e.t;
                 // Avec de l'eau, la pression est celle de sa surface ; sinon, celle du milieu.
-                let (y0, dehors) = (if e.liquide > 1e-6 { v.niveau } else { v.milieu() }, if m.densite > 100.0 { 1.2 } else { m.pression / (R_AIR * m.temperature) });
+                let (y0, dehors) = (if e.liquide > 1e-6 * pave3() { v.niveau } else { v.milieu() }, if m.densite > 100.0 { 1.2 } else { m.pression / (R_AIR * m.temperature) });
                 // Au-dessus d'un coin de braises monte une colonne chaude, dans un tas encore froid.
                 let coin = v.charge.as_ref().filter(|c| c.t < BRAISES).map_or(0.0, |c| c.braise.sqrt());
                 let colonne = gaz * (1.0 - coin * (1.0 - e.t / BRAISES).max(0.0));
@@ -1541,7 +1541,7 @@ impl Fluides {
             Bout::Dehors(e) => {
                 let (ou, m) = &self.exterieurs[e];
                 let noye = m.densite > 100.0;
-                Regard { p: m.pression, niveau: ou[1] as f64 + 0.5, rho: m.densite, noye, gaz: m.pression / (R_AIR * m.temperature), rt: R_AIR * m.temperature, y0: 0.0, lourd: 0.0 }.sec()
+                Regard { p: m.pression, niveau: pave() * (ou[1] as f64 + 0.5), rho: m.densite, noye, gaz: m.pression / (R_AIR * m.temperature), rt: R_AIR * m.temperature, y0: 0.0, lourd: 0.0 }.sec()
             }
         }
     }
@@ -1566,7 +1566,7 @@ impl Fluides {
             let mut part = [[0.0f64; 2]; 2];
             let mut retour = [[false; 2]; 2];
             for (ya, yb, aire) in &li.couches {
-                let milieu = if li.dessus == 0 && li.gros { 0.5 * H } else { 0.0 };
+                let milieu = if li.dessus == 0 && li.gros { 0.5 * cube() } else { 0.0 };
                 // Le poids de l'eau dans un trou qui descend, ou la legerete des gaz.
                 let chute = |liquide: bool| if liquide { a.rho.max(b.rho) * G * (ya - yb) } else { 0.5 * (a.lourd + b.lourd) * G * (ya - yb) };
                 let ((pa, la), (pb, lb)) = (a.en(ya + milieu), b.en(yb + milieu));
@@ -1579,11 +1579,11 @@ impl Fluides {
                 // Une couche a demi mouillee : l'eau en bas, les gaz en haut.
                 let mouille = if niveau.noye { 1.0 } else if !li.gros { eau as u8 as f64 } else if li.dessus != 0 {
                     // Couchee : une flaque qui passe toute avant la fin du pas laisse la place aux gaz ; un reste de gaz, a l'eau.
-                    let file = (li.vite.abs() * dt).max(1e-9);
+                    let file = (li.vite.abs() * dt).max(1e-9 * pave());
                     let dessus = (li.dessus > 0) == (donne == 0);
-                    if dessus { if eau { ((niveau.niveau - y) / file).min(1.0) } else { 0.0 } } else if eau { 1.0 } else if niveau.niveau > y - H { (1.0 - (y - niveau.niveau) / file).clamp(0.0, 1.0) } else { 0.0 }
-                } else { ((niveau.niveau - y) / H).clamp(0.0, 1.0) };
-                for (phase, w, h) in [(0, mouille, 0.5 * mouille * H), (1, 1.0 - mouille, (1.0 - 0.5 * (1.0 - mouille)) * H)] {
+                    if dessus { if eau { ((niveau.niveau - y) / file).min(1.0) } else { 0.0 } } else if eau { 1.0 } else if niveau.niveau > y - cube() { (1.0 - (y - niveau.niveau) / file).clamp(0.0, 1.0) } else { 0.0 }
+                } else { ((niveau.niveau - y) / cube()).clamp(0.0, 1.0) };
+                for (phase, w, h) in [(0, mouille, 0.5 * mouille * cube()), (1, 1.0 - mouille, (1.0 - 0.5 * (1.0 - mouille)) * cube())] {
                     if w <= 1e-9 {
                         continue;
                     }
@@ -1668,7 +1668,7 @@ impl Fluides {
         // Newton : la place que prend ce que chaque volume garde doit faire celle qu'il a.
         let mut a = vec![0.0; self.motif.termes()];
         let mut b = vec![0.0; nu];
-        let des_gaz = mobiles.is_empty() && self.volumes.iter().all(|v| !v.vif || v.etat.liquide - v.rosee < 1e-6);
+        let des_gaz = mobiles.is_empty() && self.volumes.iter().all(|v| !v.vif || v.etat.liquide - v.rosee < 1e-6 * pave3());
         let mut faute = self.fautes(&p0, &p, &mut brins, &mobiles, dt, !des_gaz, &mut a, &mut b);
         for _ in 0..60 {
             if nu == 0 || (faute.1 < 1e-7 && !(des_gaz && brins.iter_mut().fold(false, |f, r| r.etrangler(&p) | f))) || !self.motif.resoudre(&mut a, &mut b) {
@@ -1727,7 +1727,7 @@ impl Fluides {
             for (phase, a_lui) in [v.etat.liquide, v.air() + v.etat.vapeur].into_iter().enumerate() {
                 if s[phase] > 0.0 && !(phase == 1 && v.ouverte) {
                     k[phase] = (0.9 * a_lui / s[phase]).min(1.0);
-                    if phase == 1 && v.etat.gaz > 1e-4 {
+                    if phase == 1 && v.etat.gaz > 1e-4 * pave3() {
                         presse = presse.max(s[1] / a_lui.max(1e-9) / dt);
                     }
                 }
@@ -1739,7 +1739,7 @@ impl Fluides {
         }
         // Les creux ou il n'y a que des gaz se traitent le long du courant : ce qui y entre s'y mele, y brule, y laisse sa chaleur au
         // tas, et seulement alors en repart.
-        let secs: Vec<bool> = self.volumes.iter().map(|v| des_gaz && v.vif && !v.ouverte && v.etat.liquide - v.rosee < 1e-9 && (v.charge.is_some() || v.eau * R_VAPEUR < 0.4 * v.melange().nr)).collect();
+        let secs: Vec<bool> = self.volumes.iter().map(|v| des_gaz && v.vif && !v.ouverte && v.etat.liquide - v.rosee < 1e-9 * pave3() && (v.charge.is_some() || v.eau * R_VAPEUR < 0.4 * v.melange().nr)).collect();
         let mut attend = vec![0usize; self.volumes.len()];
         let mut partent: Vec<Vec<usize>> = vec![Vec::new(); self.volumes.len()];
         for (n, r) in brins.iter().enumerate().filter(|x| x.1.gaz && x.1.m != 0.0) {
@@ -1875,10 +1875,10 @@ impl Fluides {
         self.pencher();
         let mut touches: BTreeSet<usize> = BTreeSet::new();
         for c in &mut self.coulisseaux {
-            let x = c.s / H - c.k as f64;
+            let x = c.s / cube() - c.k as f64;
             // Un peu d'hesitation : une case ne s'ouvre et ne se ferme pas dix fois au meme endroit.
             if x.abs() > 0.55 {
-                let neuf = (c.s / H).round() as i32;
+                let neuf = (c.s / cube()).round() as i32;
                 for q in &c.cases {
                     for k in [c.k, neuf] {
                         touches.extend(self.place.get(&bloc(pousse(*q, c.axe, k)).0));
@@ -1909,15 +1909,15 @@ impl Fluides {
         self.crever(pieces, evenements);
         // Le pas suivant : un creux ne se vide pas de ses gaz d'un coup, un coulisseau ne saute pas un quart de case.
         // De l'eau ou un coulisseau veulent des pas courts ; un feu qui tire se contente de demi-secondes.
-        let mut pas: f64 = if self.coulisseaux.is_empty() && self.volumes.iter().all(|v| !v.vif || v.etat.liquide - v.rosee < 1e-6) { 0.5 } else { 0.02 };
+        let mut pas: f64 = if self.coulisseaux.is_empty() && self.volumes.iter().all(|v| !v.vif || v.etat.liquide - v.rosee < 1e-6 * pave3()) { 0.5 } else { 0.02 };
         if presse > 0.0 {
             pas = pas.min(if des_gaz { 0.3 } else { 0.35 } / presse);
         }
         for c in &self.coulisseaux {
-            pas = pas.min(0.25 * H / c.v.abs().max(1e-9));
+            pas = pas.min(0.25 * cube() / c.v.abs().max(1e-9));
         }
         self.pas = pas.min(1.5 * self.pas.max(1e-3)).max(1e-3);
-        agite < 1e-3 && !bouge && chauffe && deborde
+        agite < 1e-3 * pave() * pave() && !bouge && chauffe && deborde
     }
 
     /// De combien chaque volume deborde ou manque sous ces pressions (m3, dans `b`), et ce que cela change avec elles (`a`). Rend
@@ -1995,7 +1995,7 @@ impl Fluides {
                 let q = pousse(*q, c.axe, c.k - 1);
                 let j = q[c.axe] - v_.ou[c.axe] * N as i32;
                 (0..N as i32).contains(&j).then(|| v_.tranches[c.axe][j as usize])
-            }).min().unwrap_or(0) as f64 * H * H;
+            }).min().unwrap_or(0) as f64 * cube() * cube();
             if libre <= 0.0 {
                 continue;
             }
@@ -2003,7 +2003,7 @@ impl Fluides {
             let k = 1.0 + aire / libre;
             let w = flots[*v][c.axe] / libre - c.v * k;
             let r = self.regard(*b);
-            let rho = |y: f64| if y + c.monte() < v_.niveau && v_.etat.liquide > 1e-6 { r.rho } else { r.gaz };
+            let rho = |y: f64| if y + c.monte() < v_.niveau && v_.etat.liquide > 1e-6 * pave3() { r.rho } else { r.gaz };
             let q = 0.25 * (rho(a.y_avant) + rho(a.y_arriere)) * aire * w.abs();
             f = (f.0 + q * w, f.1 + 2.0 * q * k);
         }
@@ -2037,7 +2037,7 @@ impl Fluides {
                 continue;
             }
             // Ce qui frole sa came la suit.
-            let colle = |b: &(f64, Option<(usize, f64)>)| b.1.is_some() && (c.s - b.0).abs() < 2e-3;
+            let colle = |b: &(f64, Option<(usize, f64)>)| b.1.is_some() && (c.s - b.0).abs() < 2e-3 * pave();
             let s = if colle(&bas) { bas.0 } else if colle(&haut) { haut.0 } else { c.s.clamp(bas.0, haut.0) };
             let recule = s - c.s;
             if recule != 0.0 {
@@ -2071,7 +2071,7 @@ impl Fluides {
             let (traine, amorti) = self.entrainer(c, flots);
             force += traine;
             let libre = c.v + dt / c.masse * (force + deja);
-            let contact = |borne: &(f64, Option<(usize, f64)>), signe: f64| (s - borne.0).abs() < 1e-6 && {
+            let contact = |borne: &(f64, Option<(usize, f64)>), signe: f64| (s - borne.0).abs() < 1e-6 * pave() && {
                 let mur = borne.1.map_or(0.0, |(r, g)| rotors[r].vitesse * g);
                 signe * (mur - libre) >= 0.0
             };
@@ -2108,7 +2108,7 @@ impl Fluides {
     fn lever(&mut self) {
         let leves = self.liens.iter().any(|l| l.cle.1 >= 11);
         let concerne = self.coulisseaux.iter().any(|c| {
-            let part = c.s / H - c.k as f64;
+            let part = c.s / cube() - c.k as f64;
             part.abs() > 1e-3
         });
         if !concerne && !leves {
@@ -2176,7 +2176,7 @@ impl Fluides {
             Bout::Dehors(e) => {
                 let x = &self.exterieurs[e].1;
                 let t = x.temperature;
-                let r = if gaz { let (g, u) = du_dehors(x, m); (g, 0.0, u, 0.0) } else { ([0.0; NG], m, m * (eau::eau(t).ul + x.pression / x.densite), self.exterieurs[e].0[1] as f64 + 0.5) };
+                let r = if gaz { let (g, u) = du_dehors(x, m); (g, 0.0, u, 0.0) } else { ([0.0; NG], m, m * (eau::eau(t).ul + x.pression / x.densite), pave() * (self.exterieurs[e].0[1] as f64 + 0.5)) };
                 self.bilan.souffle(&r.0, 1.0);
                 self.bilan.eau += r.1;
                 self.bilan.energie += r.2;
@@ -2201,7 +2201,7 @@ impl Fluides {
                 }
                 if v.ouverte && gaz {
                     // Il fait des bulles, et s'en va ; la vapeur se condense dans l'eau froide.
-                    let froid = v.eau > 1e-6 && v.etat.t < eau::ebullition(v.etat.p) - 1.0;
+                    let froid = v.eau > 1e-6 * pave3() && v.etat.t < eau::ebullition(v.etat.p) - 1.0;
                     if froid && eau > 0.0 {
                         let part = eau * eau::eau(v.etat.t).uv(v.etat.t, 0.1);
                         v.eau += eau;
@@ -2249,7 +2249,7 @@ impl Fluides {
             let (haut, bas) = if l.dessus > 0 { (l.a, l.b) } else { (l.b, l.a) };
             let y = l.couches[0].0;
             let (rh, rb) = (self.regard(haut), self.regard(bas));
-            if !rh.en(y + 1e-6).1 || rb.en(y - 1e-6).1 {
+            if !rh.en(y + 1e-6 * pave()).1 || rb.en(y - 1e-6 * pave()).1 {
                 continue;
             }
             // Wallis : ce que deux courants contraires laissent passer.
@@ -2276,13 +2276,13 @@ impl Fluides {
     fn chauffer(&mut self, pieces: &mut [Posee], dt: f64) -> bool {
         let mut calme = true;
         for v in self.volumes.iter_mut().filter(|v| v.vif) {
-            if v.air() + v.eau < 1e-9 {
+            if v.air() + v.eau < 1e-9 * pave3() {
                 continue;
             }
             let e = v.etat;
             let bout = eau::ebullition(e.p);
             let capacite = if v.ouverte { v.eau * 4186.0 } else { { let air = v.melange(); (eau::energie_a(&air, v.eau, v.place(), e.t + 0.1) - eau::energie_a(&air, v.eau, v.place(), e.t)) / 0.1 } }.max(1e-3);
-            let y0 = v.ou[1] as f64;
+            let y0 = pave() * v.ou[1] as f64;
             for ((k, m), aires) in &v.murs {
                 let p = &mut pieces[*k];
                 if p.casse[*m] {
@@ -2291,13 +2291,13 @@ impl Fluides {
                 let mut mouille = 0.0;
                 let mut sec = 0.0;
                 for (j, a) in aires.iter().enumerate().filter(|x| *x.1 > 0.0) {
-                    let w = ((v.niveau - y0) / H - j as f64).clamp(0.0, 1.0);
+                    let w = ((v.niveau - y0) / cube() - j as f64).clamp(0.0, 1.0);
                     mouille += *a as f64 * w;
                     sec += *a as f64 * (1.0 - w);
                 }
                 let tm = p.temperature[*m];
                 let ecart = tm - e.t;
-                if e.liquide < 1e-6 {
+                if e.liquide < 1e-6 * pave3() {
                     (mouille, sec) = (0.0, mouille + sec);
                 }
                 // L'eau tiede circule d'elle-meme ; au-dela de l'ebullition, les bulles l'arrachent (jusqu'au flux critique).
@@ -2328,20 +2328,20 @@ impl Fluides {
         let mut calme = true;
         for n in 0..self.volumes.len() {
             let v = &self.volumes[n];
-            if !v.ouverte || !v.vif || v.eau < 1e-7 {
+            if !v.ouverte || !v.vif || v.eau < 1e-7 * pave3() {
                 continue;
             }
             let x = self.exterieurs[v.exterieur].1;
             let (te, pe, geom) = (v.etat.t, v.etat.p, v.geom);
             let e = eau::eau(te);
             let (ou, site) = (v.ou, v.site);
-            let surface = v.couches[(((v.niveau - ou[1] as f64) / H - 1e-6).max(0.0) as usize).min(N - 1)] as f64 * H * H;
+            let surface = v.couches[(((v.niveau - pave() * ou[1] as f64) / cube() - 1e-6).max(0.0) as usize).min(N - 1)] as f64 * cube() * cube();
             let trop = (v.eau / e.rl - geom) * e.rl;
             let (mut u, mut reste) = (v.u, v.eau);
             if trop > 0.0 {
                 let part = trop / reste * u;
                 (reste, u) = (reste - trop, u - part);
-                calme &= trop < 1e-3 * dt;
+                calme &= trop < 1e-3 * pave3() * dt;
                 // Ce qui deborde tombe plus bas, dans une autre cuve s'il y en a une.
                 let bas = self.sites[site].vol.iter().position(|c| *c == DEHORS).map(|i| case_du_monde(ou, i)).and_then(|c| self.tombe(c)).filter(|w| *w != n);
                 match bas {
@@ -2386,7 +2386,7 @@ impl Fluides {
                 let site = &self.sites[v.site];
                 let (true, Some(k)) = (site.tourne, site.piece) else { continue };
                 let plein = v.etat.liquide * v.etat.vl > 0.5 * v.place();
-                let rho = if plein { 1.0 / v.etat.vl } else { ((v.air() + v.etat.vapeur) / v.etat.gaz.max(1e-6)).max(0.01) };
+                let rho = if plein { 1.0 / v.etat.vl } else { ((v.air() + v.etat.vapeur) / v.etat.gaz.max(1e-6 * pave3())).max(0.01) };
                 // Ce qui sort par la face + va vers +.
                 let q = if plein { l.eau } else { l.gaz } * sens * if f % 2 == 0 { 1.0 } else { -1.0 };
                 let e = self.courants.entry(k).or_insert(([0.0; 3], rho));
@@ -2399,7 +2399,7 @@ impl Fluides {
     pub(crate) fn jaillir(&self, jets: &mut Vec<Jet>) {
         for l in &self.liens {
             let (Bout::Volume(v), Bout::Dehors(e)) = (l.a, l.b) else { continue };
-            if l.eau + l.gaz <= 1e-9 || l.vers == [0.0; 3] {
+            if l.eau + l.gaz <= 1e-9 * pave3() || l.vers == [0.0; 3] {
                 continue;
             }
             let (v, dehors) = (&self.volumes[v], &self.exterieurs[e].1);
@@ -2413,7 +2413,7 @@ impl Fluides {
             }
             if l.gaz > 0.0 && p > pa {
                 const GAMMA: f64 = 1.35;
-                let rt = p * v.etat.gaz.max(1e-9) / (v.air() + v.etat.vapeur).max(1e-9);
+                let rt = p * v.etat.gaz.max(1e-9 * pave3()) / (v.air() + v.etat.vapeur).max(1e-9 * pave3());
                 // Un trou sans evasement : le gaz en sort au plus a la vitesse du son, et pousse encore de sa pression.
                 let seuil = (2.0 / (GAMMA + 1.0)).powf(GAMMA / (GAMMA - 1.0));
                 let sortie = (pa / p).max(seuil);
@@ -2432,9 +2432,9 @@ impl Fluides {
         self.volumes.iter().filter_map(|v| {
             let charge = v.charge.as_ref().map_or(0.0, |c| c.masse());
             let kg = v.eau + charge + if v.ouverte { 0.0 } else { v.air() - v.place() * dehors };
-            let bas = v.ou[1] as f64;
+            let bas = pave() * v.ou[1] as f64;
             let y = if v.eau > v.air() { bas + 0.5 * (v.niveau - bas).clamp(0.0, 1.0) } else { bas + 0.5 };
-            (kg.abs() > 1e-3).then_some((v.ou, [v.ou[0] as f64 + 0.5, y, v.ou[2] as f64 + 0.5], kg))
+            (kg.abs() > 1e-3 * pave3()).then_some((v.ou, [pave() * (v.ou[0] as f64 + 0.5), y, pave() * (v.ou[2] as f64 + 0.5)], kg))
         }).collect()
     }
 
@@ -2452,7 +2452,7 @@ impl Fluides {
                 .map(|(m, t)| (1.0 - (t / m.corps.m().fusion - 0.35) / 0.26).clamp(0.02, 1.0)).fold(1.0, f64::min);
             for k in 0..3 {
                 for j in 0..N {
-                    let pousse: f64 = lot.iter().map(|v| trop(v).max(0.0) * v.tranches[k][j] as f64 * H * H * plat(v, site.tenue[k][j].1, v.tranches[k][j])).sum();
+                    let pousse: f64 = lot.iter().map(|v| trop(v).max(0.0) * v.tranches[k][j] as f64 * cube() * cube() * plat(v, site.tenue[k][j].1, v.tranches[k][j])).sum();
                     if pousse > mou * site.tenue[k][j].0 && site.tenue[k][j].1 > 0 {
                         let p = lot.iter().map(|v| v.pression()).fold(0.0, f64::max);
                         // Ce que la detente libere : les gaz, et l'eau qui bout d'un coup.
@@ -2482,11 +2482,11 @@ impl Fluides {
         v.u += m * e.ul;
         if let Some(c) = v.charge.as_deref_mut() {
             // L'eau qu'on jette sur des braises prend leur chaleur : il en faut assez.
-            c.braise = (c.braise - m * 2.6e6 / (c.capacite() * 700.0).max(1.0)).max(0.0);
+            c.braise = (c.braise - m * 2.6e6 / (c.capacite() * 700.0).max(pave3())).max(0.0);
         }
         // L'air que l'eau chasse sort par ou elle entre.
         if !v.ouverte && libre > 0.0 {
-            let k = m / e.rl / libre.max(1e-9);
+            let k = m / e.rl / libre.max(1e-9 * pave3());
             let da = v.gaz.map(|g| g * k);
             let du = Melange::de(&da).u(v.etat.t);
             v.gaz = v.gaz.map(|g| g * (1.0 - k));
@@ -2609,10 +2609,10 @@ fn contenance(v: &Volume, p0: f64, p: f64) -> (f64, f64) {
     let e = &v.etat;
     let eau = e.liquide * e.vl;
     let g = e.gaz.max(0.0);
-    if e.liquide - v.rosee <= 1e-9 {
+    if e.liquide - v.rosee <= 1e-9 * pave3() {
         // Rien que des gaz : serres d'un coup, ils chauffent (Laplace).
         let w = g * (p0 / p).powf(1.0 / 1.4);
-        return (eau + w, w / (1.4 * p) + 1e-16);
+        return (eau + w, w / (1.4 * p) + 1e-16 * pave3());
     }
     // L'eau cede un peu. L'air suit Boyle ; la vapeur garde sa pression tant que l'eau en rend : `c` metres cubes par pascal, ce
     // que sa chaleur permet. Soit W la place des gaz : p = n / W + pv - (W - g) / c.
@@ -2653,7 +2653,7 @@ fn exterieure(c: &Coulisseau, exterieurs: &[(P3, Milieu)]) -> f64 {
     c.appuis.iter().map(|(b, a)| {
         let Bout::Dehors(e) = b else { return 0.0 };
         let (ou, m) = &exterieurs[*e];
-        let p = |y: f64| m.pression + if m.densite > 100.0 { m.densite * G * (ou[1] as f64 + 0.5 - y - c.monte()) } else { 0.0 };
+        let p = |y: f64| m.pression + if m.densite > 100.0 { m.densite * G * (pave() * (ou[1] as f64 + 0.5) - y - c.monte()) } else { 0.0 };
         a.arriere * p(a.y_arriere) - a.avant * p(a.y_avant)
     }).sum()
 }
@@ -2705,17 +2705,17 @@ impl Site {
             match c.forme {
                 Forme::Coulisse if !s.tourne => continue,
                 Forme::Fil => {
-                    s.fils.push((i as u16, m as u16, (std::f64::consts::PI * c.mesure.max(1) as f64 * 1e-6 * H) as f32));
+                    s.fils.push((i as u16, m as u16, (std::f64::consts::PI * c.mesure.max(1) as f64 * 1e-6 * cube()) as f32));
                     continue;
                 }
-                Forme::Perce => s.perces.push((i as u16, tourne_i(&vue.tours[k], FACES[c.axe as usize]).iter().position(|x| *x != 0).unwrap(), (c.mesure.max(1) as f64 * 1e-6).min(H))),
+                Forme::Perce => s.perces.push((i as u16, tourne_i(&vue.tours[k], FACES[c.axe as usize]).iter().position(|x| *x != 0).unwrap(), (c.mesure.max(1) as f64 * 1e-6).min(cube()))),
                 _ => {}
             }
             s.fixe[i] = m as u16 + 1;
             let q = place(i);
             for a in 0..3 {
                 let t = &mut s.tenue[a][q[a]];
-                t.0 += c.m().traction * c.section() * H * H;
+                t.0 += c.m().traction * c.section() * cube() * cube();
                 t.1 += 1;
             }
         }
@@ -2741,14 +2741,14 @@ fn came(c: &Coulisseau, n: usize, r: &Rotor, vue: &Vue, rotor_de: &[Option<usize
             _ => l.push((q[a], q[a])),
         }
     }
-    let loin = cases.iter().map(|q| (((q[t] as f64 + 0.5) * H - r.centre[t]).powi(2) + (((q[a] as f64 + 0.5) * H - r.centre[a]).abs() - COURSE as f64 * H).max(0.0).powi(2)).sqrt()).fold(f64::INFINITY, f64::min);
-    if loin > r.rayon + 2.0 * H {
+    let loin = cases.iter().map(|q| (((q[t] as f64 + 0.5) * cube() - r.centre[t]).powi(2) + (((q[a] as f64 + 0.5) * cube() - r.centre[a]).abs() - COURSE as f64 * cube()).max(0.0).powi(2)).sqrt()).fold(f64::INFINITY, f64::min);
+    if loin > r.rayon + 2.0 * cube() {
         return None;
     }
     let mut dents: Vec<(i32, f64, f64)> = Vec::new();
     for k in (0..rotor_de.len()).filter(|k| rotor_de[*k] == Some(n)) {
         for (_, p) in cases_du_monde(vue, k) {
-            dents.push(((p[w] / H).floor() as i32, p[a] - r.centre[a], p[t] - r.centre[t]));
+            dents.push(((p[w] / cube()).floor() as i32, p[a] - r.centre[a], p[t] - r.centre[t]));
         }
     }
     let tranches: BTreeSet<i32> = files.keys().map(|k| k.0).collect();
@@ -2764,15 +2764,15 @@ fn came(c: &Coulisseau, n: usize, r: &Rotor, vue: &Vue, rotor_de: &[Option<usize
         let mut pris: Vec<(f64, f64)> = Vec::new();
         for (tr, x, y) in &dents {
             let (x, y) = (r.centre[a] + x * co - sens * y * si, r.centre[t] + y * co + sens * x * si);
-            let j = (y / H - 0.5).floor() as i32;
+            let j = (y / cube() - 0.5).floor() as i32;
             for q in j - 1..=j + 2 {
-                let ecart = (y - (q as f64 + 0.5) * H).abs();
-                if ecart >= H {
+                let ecart = (y - (q as f64 + 0.5) * cube()).abs();
+                if ecart >= cube() {
                     continue;
                 }
-                let d = (H * H - ecart * ecart).sqrt();
+                let d = (cube() * cube() - ecart * ecart).sqrt();
                 for (de, a) in files.get(&(*tr, q)).into_iter().flatten() {
-                    pris.push((x - d - (*a as f64 + 0.5) * H, x + d - (*de as f64 + 0.5) * H));
+                    pris.push((x - d - (*a as f64 + 0.5) * cube(), x + d - (*de as f64 + 0.5) * cube()));
                 }
             }
         }
@@ -2791,16 +2791,16 @@ fn came(c: &Coulisseau, n: usize, r: &Rotor, vue: &Vue, rotor_de: &[Option<usize
         mieux
     };
     let mut l = vec![(0.0, 0.0); ANGLES];
-    l[depart] = libre(depart, (c.s - 0.2 * H, c.s + 0.2 * H));
+    l[depart] = libre(depart, (c.s - 0.2 * cube(), c.s + 0.2 * cube()));
     for sens in [1i32, -1] {
         let mut pres = l[depart];
         for i in 1..=ANGLES as i32 / 2 {
             let k = (depart as i32 + sens * i).rem_euclid(ANGLES as i32) as usize;
-            pres = libre(k, (pres.0.max(c.bornes.0 - H), pres.1.min(c.bornes.1 + H)));
+            pres = libre(k, (pres.0.max(c.bornes.0 - cube()), pres.1.min(c.bornes.1 + cube())));
             l[k] = pres;
         }
     }
-    let marge = 0.5 * H;
+    let marge = 0.5 * cube();
     if l.iter().all(|x| x.0 <= c.bornes.0 && x.1 >= c.bornes.1) {
         return None;
     }

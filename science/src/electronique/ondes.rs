@@ -5,6 +5,7 @@
 //! Terre, UIT-R P.526), l'onde du ciel que renvoie l'ionosphere, et que sa couche basse mange le jour (UIT-R P.533), et le bruit
 //! naturel (UIT-R P.372).
 use super::EPS0;
+use crate::plan::pave;
 use std::f64::consts::{PI, TAU};
 
 /// La lumiere (m/s).
@@ -46,8 +47,8 @@ impl Fouet {
     /// Des conducteurs relies : leurs hauteurs au-dessus du sol (m), le chemin jusqu'au plus lointain (m), et leur rayon (m).
     pub fn de(hauteurs: &[f64], pied: f64, chemin: f64, rayon: f64) -> Fouet {
         let n = hauteurs.len() as f64;
-        let grand = chemin.max(1.0);
-        let c = TAU * EPS0 * n / (2.0 * grand / rayon).ln().max(1.0);
+        let grand = chemin.max(pave());
+        let c = TAU * EPS0 * n * pave() / (2.0 * grand / rayon).ln().max(1.0);
         // Il resonne quand le chemin vaut un quart d'onde.
         let w0 = TAU * C / (4.0 * grand);
         Fouet { c, l: 1.0 / (w0 * w0 * c), haut: hauteurs.iter().map(|h| (h - pied).max(0.0)).sum::<f64>() / n }

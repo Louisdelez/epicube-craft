@@ -5,8 +5,50 @@ use crate::matieres::{matiere, Matiere, MATIERES};
 
 pub const N: usize = 16;
 pub const CASES: usize = N * N * N;
-/// Le cote d'une case (m).
+/// Le cote d'une case ordinaire (m), et le meme en nanometres.
 pub const H: f64 = 1.0 / N as f64;
+pub const PAS: u32 = 62_500_000;
+/// Les cases les plus fines et les plus grosses qu'un plan puisse avoir (nm). Plus grand qu'un seizieme de metre, on assemble des blocs.
+pub const PAS_PERMIS: (u32, u32) = (10, PAS);
+
+thread_local! {
+    /// L'echelle du moment : le cote d'une case (m), et celui d'une piece de seize cases.
+    static ECHELLE: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((H, 1.0)) };
+}
+/// Le cote d'une case (m), a l'echelle du moment. Tout le noyau compte avec lui.
+#[inline]
+pub fn cube() -> f64 {
+    ECHELLE.with(|e| e.get().0)
+}
+/// Le cote d'une piece (m) : un bloc du monde, ou bien moins.
+#[inline]
+pub fn pave() -> f64 {
+    ECHELLE.with(|e| e.get().1)
+}
+/// Ce qu'une masse, un volume ou une chaleur devient a cette echelle ; un aussi pour les pieces d'un metre. Les seuils sous lesquels on
+/// ne compte plus rien en dependent : un milligramme est beaucoup dans une montre.
+#[inline]
+pub fn pave3() -> f64 {
+    let c = pave();
+    c * c * c
+}
+/// Le cote d'une case de tant de nanometres (m).
+pub fn metres(pas: u32) -> f64 {
+    if pas == PAS { H } else { pas as f64 * 1e-9 }
+}
+/// Tant que cette garde vit, ce fil de calcul compte a cette echelle.
+pub struct Echelle((f64, f64));
+impl Echelle {
+    pub fn de(pas: u32) -> Echelle {
+        let h = metres(pas);
+        Echelle(ECHELLE.with(|e| e.replace((h, if pas == PAS { 1.0 } else { h * N as f64 }))))
+    }
+}
+impl Drop for Echelle {
+    fn drop(&mut self) {
+        ECHELLE.with(|e| e.set(self.0));
+    }
+}
 /// Combien de corps differents une piece peut avoir.
 pub const CORPS_MAX: usize = 32;
 pub const NOM_MAX: usize = 40;
@@ -69,7 +111,7 @@ impl Corps {
             Forme::Grave => PLAQUETTE,
             Forme::Imprime => CARTE,
             Forme::Film => self.mesure.max(1) as f64 * 1e-9,
-            _ => (self.mesure.max(1) as f64 * 1e-6).min(H),
+            _ => (self.mesure.max(1) as f64 * 1e-6).min(cube()),
         }
     }
     /// Une couche mince, qui touche des deux cotes ce qui la borde.
@@ -86,15 +128,15 @@ impl Corps {
     }
     /// L'aire qu'elle offre de face (m2) : une couche mince s'y montre en entier, un fil seulement son bout.
     pub fn de_face(&self) -> f64 {
-        H * H * if self.plate() { 1.0 } else { self.section() }
+        cube() * cube() * if self.plate() { 1.0 } else { self.section() }
     }
     /// La part de la case que la matiere traverse, vue d'une face.
     pub fn section(&self) -> f64 {
         match self.forme {
             Forme::Massif | Forme::Aimant | Forme::Coulisse => 1.0,
-            Forme::Perce => 1.0 - (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(0.8),
-            Forme::Fil => (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (H * H)).min(1.0),
-            Forme::Feuille | Forme::Film | Forme::Grave | Forme::Imprime => (self.d() / H).min(1.0),
+            Forme::Perce => 1.0 - (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (cube() * cube())).min(0.8),
+            Forme::Fil => (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (cube() * cube())).min(1.0),
+            Forme::Feuille | Forme::Film | Forme::Grave | Forme::Imprime => (self.d() / cube()).min(1.0),
             Forme::Bobine => REMPLI,
         }
     }
@@ -105,9 +147,9 @@ impl Corps {
     /// L'aire que la case montre a l'air, pour `faces` faces libres sur six.
     pub fn aire(&self, faces: usize) -> f64 {
         match self.forme {
-            Forme::Fil => std::f64::consts::PI * self.d() * H * if faces == 0 { 0.0 } else { 1.0 },
-            Forme::Feuille | Forme::Film | Forme::Grave | Forme::Imprime => 2.0 * H * H * if faces == 0 { 0.0 } else { 1.0 },
-            _ => faces as f64 * H * H,
+            Forme::Fil => std::f64::consts::PI * self.d() * cube() * if faces == 0 { 0.0 } else { 1.0 },
+            Forme::Feuille | Forme::Film | Forme::Grave | Forme::Imprime => 2.0 * cube() * cube() * if faces == 0 { 0.0 } else { 1.0 },
+            _ => faces as f64 * cube() * cube(),
         }
     }
     /// Les spires par metre carre de bobinage.
@@ -145,11 +187,13 @@ pub struct Plan {
     pub cases: Vec<u8>,
     pub liaisons: [Liaison; 6],
     pub gravure: Option<Gravure>,
+    /// Le cote d'une de ses cases (nm).
+    pub pas: u32,
 }
 
 impl Default for Plan {
     fn default() -> Plan {
-        Plan { nom: String::new(), corps: Vec::new(), cases: vec![0; CASES], liaisons: [Liaison::Soudee; 6], gravure: None }
+        Plan { nom: String::new(), corps: Vec::new(), cases: vec![0; CASES], liaisons: [Liaison::Soudee; 6], gravure: None, pas: PAS }
     }
 }
 
@@ -164,7 +208,8 @@ pub fn place(i: usize) -> [usize; 3] {
 /// Le milieu de cette case, depuis le milieu de la piece (m).
 #[inline]
 pub fn milieu(i: usize) -> [f64; 3] {
-    place(i).map(|k| (k as f64 + 0.5) * H - 0.5)
+    let (h, c) = ECHELLE.with(|e| e.get());
+    place(i).map(|k| (k as f64 + 0.5) * h - 0.5 * c)
 }
 /// La case d'a cote, s'il y en a une dans la piece.
 #[inline]
@@ -185,6 +230,21 @@ pub fn voisine(i: usize, f: usize) -> Option<usize> {
 impl Plan {
     pub fn nouveau(nom: &str) -> Plan {
         Plan { nom: nom.into(), ..Default::default() }
+    }
+    /// Compter a l'echelle de ce plan, tant que la garde vit.
+    pub fn echelle(&self) -> Echelle {
+        Echelle::de(self.pas)
+    }
+    /// Le meme dessin a une autre echelle : ses fils et ses toles maigrissent avec lui.
+    pub fn reduit(&self, pas: u32) -> Plan {
+        let k = pas as f64 / self.pas as f64;
+        let mut p = Plan { pas, ..self.clone() };
+        for c in &mut p.corps {
+            if !matches!(c.forme, Forme::Massif | Forme::Aimant | Forme::Grave) {
+                c.mesure = (c.mesure as f64 * k).round().clamp(1.0, 65_535.0) as u16;
+            }
+        }
+        p
     }
     pub fn corps_de(&self, i: usize) -> Option<&Corps> {
         self.cases[i].checked_sub(1).and_then(|k| self.corps.get(k as usize))
@@ -240,7 +300,12 @@ impl Plan {
     }
 
     pub fn ecrire(&self) -> Vec<u8> {
-        let mut v = vec![1 + self.gravure.is_some() as u8];
+        // Une piece ordinaire s'ecrit comme avant qu'il y ait des echelles : sa cle n'a pas change.
+        let fine = self.pas != PAS;
+        let mut v = vec![1 + self.gravure.is_some() as u8 + 2 * fine as u8];
+        if fine {
+            v.extend(self.pas.to_le_bytes());
+        }
         let nom: String = self.nom.chars().take(NOM_MAX).collect();
         v.push(nom.len() as u8);
         v.extend(nom.as_bytes());
@@ -272,10 +337,13 @@ impl Plan {
     /// Relit un plan ; None s'il est abime. Un plan vient aussi des joueurs : tout y est verifie.
     pub fn lire(o: &[u8]) -> Option<Plan> {
         let mut it = o.iter().copied();
-        let grave = match it.next()? {
-            1 => false,
-            2 => true,
-            _ => return None,
+        let genre = it.next()?.checked_sub(1).filter(|g| *g < 4)?;
+        let grave = genre & 1 == 1;
+        let pas = if genre & 2 == 2 {
+            let p = u32::from_le_bytes([it.next()?, it.next()?, it.next()?, it.next()?]);
+            (p >= PAS_PERMIS.0 && p < PAS).then_some(p)?
+        } else {
+            PAS
         };
         let n = it.next()? as usize;
         let nom = String::from_utf8((0..n).map(|_| it.next()).collect::<Option<Vec<u8>>>()?).ok()?;
@@ -316,7 +384,7 @@ impl Plan {
             t.chars().all(|c| c == '\n' || !c.is_control()).then_some(t)
         };
         let gravure = if grave { Some(Gravure { circuit: texte(CIRCUIT_MAX)?, programme: texte(PROGRAMME_MAX)? }) } else { None };
-        it.next().is_none().then_some(Plan { nom, corps, cases, liaisons, gravure })
+        it.next().is_none().then_some(Plan { nom, corps, cases, liaisons, gravure, pas })
     }
 
     /// La cle du plan : deux plans pareils ont la meme. Jamais nulle.

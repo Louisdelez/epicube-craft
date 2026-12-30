@@ -527,6 +527,9 @@ pub fn kilos(s: &it::Stack) -> f64 {
     if s.id == ap::LOT {
         return crate::lots::masse(s.art);
     }
+    if let Some(o) = (s.id == ap::OUVRAGE).then(|| crate::ateliers::connu(s.art)).flatten() {
+        return crate::ateliers::masse(&o);
+    }
     fiche(s.id).map_or(if bl::is_block_item(s.id) { TRONC } else { 0.25 }, |f| f.kg)
 }
 

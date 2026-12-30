@@ -11,6 +11,7 @@
 //! - `electronique` : jonctions, transistors, lampes, condensateurs, et les ondes ;
 //! - `informatique` : des puces gravees, leurs portes, leurs memoires et leurs programmes ;
 //! - `fluides` : ce qui remplit les creux des pieces et y coule, et ce que sa pression pousse ;
+//! - `ouvrage` : ce que l'on batit a l'atelier, a toutes les echelles, et ses etapes ;
 //! - `grille` : des cases sur plusieurs blocs ;
 //! - `engin` : une machine qui n'est plus fixee : elle roule, flotte, vole ou tombe, d'apres sa forme et ses masses ;
 //! - `vivant` : la plante et sa terre, la bete, le corps, les germes, l'heredite et les populations ;
@@ -28,6 +29,7 @@ pub mod grille;
 pub mod informatique;
 pub mod machine;
 pub mod matieres;
+pub mod ouvrage;
 pub mod plan;
 pub mod substances;
 pub mod systeme;

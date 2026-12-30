@@ -81,7 +81,7 @@ pub fn tab_of(id: Id) -> u8 {
     }
     match items::place_block(id) {
         Some(b) if b as Id == id => {
-            if is_signal(b) || matches!(b, WIRE | crate::apport::ATELIER) || matches!(b, RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL) {
+            if is_signal(b) || matches!(b, WIRE | crate::apport::ATELIER) || (crate::apport::TOUR_HORLOGER..=crate::apport::CHASSIS).contains(&b) || matches!(b, RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL) {
                 KARAKURI
             } else if crate::dyes::of(b).is_some() {
                 COLORED

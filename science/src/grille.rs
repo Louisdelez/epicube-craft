@@ -1,6 +1,6 @@
 //! Une grande grille de cases d'un seizieme de metre : ce qui y est plein, ce qui cache quoi, ce qui est dehors.
 use crate::geometrie::*;
-use crate::plan::{H, N};
+use crate::plan::{cube, N};
 
 /// Des cases sur plusieurs blocs, pleines ou vides : un engin entier, un moteur.
 #[derive(Default)]
@@ -68,14 +68,14 @@ impl Grille {
     pub fn portee(&self, p: V3, d: V3, max: f64) -> f64 {
         let mut s = 0.0;
         while s < max {
-            let q = plus(p, fois(d, s)).map(|x| (x / H).floor() as i32);
+            let q = plus(p, fois(d, s)).map(|x| (x / cube()).floor() as i32);
             if (0..3).any(|k| (q[k] < self.min[k] && d[k] <= 0.0) || (q[k] >= self.min[k] + self.dim[k] as i32 && d[k] >= 0.0)) {
                 return f64::INFINITY;
             }
             if self.plein(q) {
                 return s;
             }
-            s += 0.8 * H;
+            s += 0.8 * cube();
         }
         f64::INFINITY
     }

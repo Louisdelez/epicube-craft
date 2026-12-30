@@ -11,7 +11,7 @@
 use crate::geometrie::*;
 use crate::machine::*;
 use crate::matieres::{Matiere, Nature};
-use crate::plan::{milieu, place, Forme, Liaison, CASES, H, N};
+use crate::plan::{cube, milieu, pave, pave3, place, Forme, Liaison, CASES, N};
 use crate::unites::*;
 use std::collections::BTreeMap;
 
@@ -162,6 +162,7 @@ impl Engin {
 
     /// Relit ses pieces : sa grille est a `ou`, tournee de `q`, au mouvement `v` (celui du coin de la grille, dans ses axes).
     pub fn refaire(&mut self, ou: V3, q: Q, v: V6) {
+        let _e = self.machine.echelle();
         self.machine.prete(&Nulle);
         let rotor_de = self.machine.rotor_de().to_vec();
         let pieces: Vec<P3> = self.machine.pieces.keys().copied().collect();
@@ -179,7 +180,7 @@ impl Engin {
             let (p, l) = reste.remove(k);
             let g = voisin(p, &m).unwrap_or(0);
             m.ordre.push(p);
-            m.masses.push(Inertie::boite(l.kg, p.map(|x| x as f64 + 0.5), [0.9; 3]));
+            m.masses.push(Inertie::boite(l.kg, au_milieu(p), [0.9 * pave(); 3]));
             m.membre.push(g);
         }
         let mut membres = vec![Membre::default()];
@@ -197,11 +198,11 @@ impl Engin {
         m.butees = self.machine.rotors.iter().map(|r| r.butees).collect();
         m.portes = vec![[0.0; 3]; self.machine.rotors.len()];
         m.recus = vec![[0.0; 6]; m.ordre.len()];
-        m.rayon = m.ordre.iter().map(|p| norme(moins(p.map(|x| x as f64 + 0.5), o)) + 0.87).fold(0.0, f64::max);
+        m.rayon = m.ordre.iter().map(|p| norme(moins(au_milieu(p), o)) + 0.87 * pave()).fold(0.0, f64::max);
         let mut c = Corps::neuf(membres, o, plus(ou, par(&matrice(q), o)), q);
         let (w, u) = coupe(&v);
         c.v = joint(w, plus(u, vectoriel(w, o)));
-        m.bras = self.machine.rotors.iter().map(|r| r.rayon.clamp(0.2, 1.5)).collect();
+        m.bras = self.machine.rotors.iter().map(|r| r.rayon.clamp(0.2 * pave(), 1.5)).collect();
         for (k, r) in self.machine.rotors.iter().enumerate() {
             c.vitesses[k] = r.vitesse;
             c.angles[k] = match r.butees {
@@ -260,6 +261,7 @@ impl Engin {
     }
     /// Ce que recoit chaque bloc, autour de l'origine du chassis.
     pub fn soufflerie_par_bloc(&mut self, vent: V3, tour: V3, densite: f64) -> Vec<(P3, V6)> {
+        let _e = self.machine.echelle();
         let mut l = vec![[0.0; 6]; self.vie.ordre.len()];
         let c = &mut self.vie.corps;
         c.placer();
@@ -276,6 +278,7 @@ impl Engin {
 
     /// Fait passer `dt` secondes.
     pub fn avancer(&mut self, dt: f64, monde: &dyn Monde) {
+        let _e = self.machine.echelle();
         let vu = Vu::de(&self.vie.corps, monde);
         let avant = self.machine.reliee;
         self.machine.prete(&vu);
@@ -331,7 +334,7 @@ impl<'a> Vu<'a> {
         Vu { monde, r, coin: moins(c.ou, par(&r, c.origine)), w, u: moins(u, vectoriel(w, c.origine)) }
     }
     fn en(&self, p: P3) -> (V3, V3) {
-        let c = p.map(|x| x as f64 + 0.5);
+        let c = au_milieu(p);
         (plus(self.coin, par(&self.r, c)), plus(self.u, vectoriel(self.w, c)))
     }
 }
@@ -358,7 +361,7 @@ impl Dehors for Vu<'_> {
 /// La masse d'une piece posee la, son centre et son inertie, case par case.
 fn peser(ou: P3, p: &Posee) -> Inertie {
     let t = tour(p.tour);
-    let base = ou.map(|x| x as f64 + 0.5);
+    let base = au_milieu(ou);
     let (mut m, mut c, mut i) = (0.0, [0.0; 3], [[0.0; 3]; 3]);
     let mut points = Vec::new();
     for (k, x) in p.analyse.morceaux.iter().enumerate() {
@@ -373,23 +376,23 @@ fn peser(ou: P3, p: &Posee) -> Inertie {
             points.push((r, un));
         }
     }
-    let c = fois(c, 1.0 / m.max(1e-9));
+    let c = fois(c, 1.0 / m.max(1e-9 * pave3()));
     for (r, un) in points {
         let d = moins(r, c);
-        let d2 = scalaire(d, d) + H * H / 6.0;
+        let d2 = scalaire(d, d) + cube() * cube() / 6.0;
         for a in 0..3 {
             for b in 0..3 {
                 i[a][b] += un * (if a == b { d2 } else { 0.0 } - d[a] * d[b]);
             }
         }
     }
-    Inertie { masse: m.max(1e-6), centre: plus(base, c), i }
+    Inertie { masse: m.max(1e-6 * pave3()), centre: plus(base, c), i }
 }
 
 /// Les cases pleines d'une piece, dans la grille : leur milieu, et leur morceau.
 fn cases(ou: P3, p: &Posee) -> impl Iterator<Item = (V3, usize)> + '_ {
     let t = tour(p.tour);
-    let base = ou.map(|x| x as f64 + 0.5);
+    let base = au_milieu(ou);
     p.analyse.cases.iter().enumerate().filter_map(move |(i, m)| {
         let m = (*m as usize).checked_sub(1)?;
         (!p.casse[m]).then(|| (plus(base, tourne(&t, milieu(i))), m))
@@ -410,9 +413,9 @@ fn toucher(machine: &Machine, lests: &BTreeMap<P3, Lest>, m: &mut Mouvement) {
             for (c, k) in cases(*p, piece) {
                 let (x, y) = (c[u] - r.centre[u], c[v] - r.centre[v]);
                 let d = x.hypot(y);
-                let l = tranches.entry((c[r.axe] / H).floor() as i32).or_insert([(0.0, 0, 0); TOUR]);
+                let l = tranches.entry((c[r.axe] / cube()).floor() as i32).or_insert([(0.0, 0, 0); TOUR]);
                 // Une case pres du moyeu couvre plusieurs directions.
-                let large = (0.6 * H / d.max(0.5 * H)).min(3.2);
+                let large = (0.6 * cube() / d.max(0.5 * cube())).min(3.2);
                 let (a, demi) = (y.atan2(x), (large / std::f64::consts::TAU * TOUR as f64).ceil() as i32);
                 let milieu = (a.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * TOUR as f64) as i32;
                 for i in -demi..=demi {
@@ -428,11 +431,11 @@ fn toucher(machine: &Machine, lests: &BTreeMap<P3, Lest>, m: &mut Mouvement) {
         let mut roues = Vec::new();
         for (t, l) in &tranches {
             let (bas, haut) = l.iter().fold((f64::INFINITY, 0.0f64), |a, x| (a.0.min(x.0), a.1.max(x.0)));
-            let moyen = l.iter().map(|x| x.0).sum::<f64>() / TOUR as f64 + 0.35 * H;
-            let est = haut - bas < 1.5 * H && moyen > 1.5 * H;
+            let moyen = l.iter().map(|x| x.0).sum::<f64>() / TOUR as f64 + 0.35 * cube();
+            let est = haut - bas < 1.5 * cube() && moyen > 1.5 * cube();
             let bord = l.iter().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
             match &mut roue {
-                Some(w) if est && w.1 == t - 1 && (moyen - w.2).abs() < 0.7 * H => w.1 = *t,
+                Some(w) if est && w.1 == t - 1 && (moyen - w.2).abs() < 0.7 * cube() => w.1 = *t,
                 _ => {
                     roues.extend(roue.take());
                     if est {
@@ -444,18 +447,18 @@ fn toucher(machine: &Machine, lests: &BTreeMap<P3, Lest>, m: &mut Mouvement) {
         roues.extend(roue);
         let grand = roues.iter().map(|w| w.2).fold(0.0, f64::max);
         // Un essieu mince entre ses roues ne touche rien ; mais une forme qui n'est pas ronde a son bord racle.
-        rond[n + 1] = grand > 0.0 && r.rayon < grand + 1.5 * H;
+        rond[n + 1] = grand > 0.0 && r.rayon < grand + 1.5 * cube();
         for (a, b, rayon, matiere, element) in roues.into_iter().filter(|w| w.2 > 0.5 * grand) {
             let mut centre = r.centre;
-            centre[r.axe] = (a + b + 1) as f64 * 0.5 * H;
-            m.roues.push(Roue { membre: n + 1, element, centre, axe: axe(r.axe), rayon, demi: (b - a + 1) as f64 * 0.5 * H, matiere });
+            centre[r.axe] = (a + b + 1) as f64 * 0.5 * cube();
+            m.roues.push(Roue { membre: n + 1, element, centre, axe: axe(r.axe), rayon, demi: (b - a + 1) as f64 * 0.5 * cube(), matiere });
         }
     }
     // Les coins : de chaque piece, ce qui avance le plus dans chaque direction, si rien ne le couvre.
     let plein = |p: V3| {
-        let b = p.map(|x| x.floor() as i32);
+        let b = bloc_en(p);
         machine.pieces.get(&b).is_some_and(|q| {
-            let c: [usize; 3] = std::array::from_fn(|i| (((p[i] - b[i] as f64) * N as f64) as usize).min(N - 1));
+            let c: [usize; 3] = std::array::from_fn(|i| (((p[i] / pave() - b[i] as f64) * N as f64) as usize).min(N - 1));
             q.analyse.cases[vers_piece(&inverse(&tour(q.tour)), c)] != 0
         }) || lests.contains_key(&b)
     };
@@ -477,17 +480,17 @@ fn toucher(machine: &Machine, lests: &BTreeMap<P3, Lest>, m: &mut Mouvement) {
         let mut pris: Vec<V3> = Vec::new();
         let l: Vec<(V3, u8)> = match machine.pieces.get(p) {
             Some(q) => cases(*p, q).map(|(c, x)| (c, q.analyse.morceaux[x].corps.matiere)).collect(),
-            None => vers.iter().filter(|d| d.iter().all(|x| *x != 0.0)).map(|d| (plus(p.map(|x| x as f64 + 0.5), fois(*d, 0.47)), crate::matieres::rang("chene").unwrap_or(0) as u8)).collect(),
+            None => vers.iter().filter(|d| d.iter().all(|x| *x != 0.0)).map(|d| (plus(au_milieu(p), fois(*d, 0.47 * pave())), crate::matieres::rang("chene").unwrap_or(0) as u8)).collect(),
         };
         for d in &vers {
             // (Un rien d'ecart entre les axes choisit toujours le meme coin d'une face plate.)
             let e = plus(*d, [0.011 * d[1] + 0.003, 0.007 * d[2] + 0.001, 0.013 * d[0] + 0.002]);
             let Some((c, matiere)) = l.iter().max_by(|a, b| scalaire(a.0, e).total_cmp(&scalaire(b.0, e))) else { continue };
-            if (0..3).any(|i| d[i] != 0.0 && plein(plus(*c, fois(axe(i), d[i] * H)))) {
+            if (0..3).any(|i| d[i] != 0.0 && plein(plus(*c, fois(axe(i), d[i] * cube())))) {
                 continue;
             }
-            let ou = plus(*c, fois(*d, 0.5 * H));
-            if pris.iter().all(|q| norme(moins(*q, ou)) > 0.5 * H) {
+            let ou = plus(*c, fois(*d, 0.5 * cube()));
+            if pris.iter().all(|q| norme(moins(*q, ou)) > 0.5 * cube()) {
                 pris.push(ou);
                 m.coins.push(Coin { membre: g, element: k, ou, matiere: *matiere });
             }
@@ -688,7 +691,7 @@ impl Porte<'_> {
             let c = 2.0 * (k * masse).sqrt() * if k < dur { 0.3 } else { 1.0 };
             x.mou = 1.0 / (h * (c + h * k));
             // Cinq millimetres d'enfoncement ne comptent pas : l'appui ne clignote pas.
-            x.vise = (if k < dur { a.fond } else { (a.fond - 0.004).max(0.0) } * h * k * x.mou).min(4.0);
+            x.vise = (if k < dur { a.fond } else { (a.fond - 0.004 * pave()).max(0.0) } * h * k * x.mou).min(4.0);
             let entre = -m.corps.lit_vitesse(&x.j);
             if let Some((e, n, tout)) = heurts.get(&a.element).filter(|_| entre > 1.5) {
                 let tient = m.tenue.tient[a.element];
@@ -730,7 +733,7 @@ impl Porte<'_> {
         for k in 0..nm - 1 {
             let mut j = m.corps.vide();
             j[6 + k] = 1.0;
-            let f = PALIER * TOURILLON * norme(m.portes[k]) * h;
+            let f = PALIER * TOURILLON * pave() * norme(m.portes[k]) * h;
             lignes.push(Ligne { j: j.clone(), min: -f, max: f, ..Default::default() });
             if let Some((bas, haut)) = m.butees[k] {
                 let a = m.corps.angles[k];

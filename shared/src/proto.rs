@@ -21,7 +21,8 @@ pub const PLANTED: u32 = 1 << 31;
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
 /// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
-pub const PROTOCOL_VERSION: u32 = 74;
+/// 75 : les ouvrages, leurs machines et la bibliotheque de schemas (`ateliers`).
+pub const PROTOCOL_VERSION: u32 = 75;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -684,14 +685,16 @@ pub enum ClientMsg {
     /// n° 135 de l'audit Horizon : la reponse a un lot de chunks (`ServerMsg::ChunkBatch`), une fois ses chunks
     /// ranges : combien de chunks par tick le client peut prendre (selon ce qu'il lui reste a mailler).
     ChunkAck { per_tick: u16 },
-    /// L'atelier de montage fabrique `n` pieces de ce plan (`science::Plan::ecrire`).
-    Atelier { pos: [i32; 3], plan: Vec<u8>, n: u8 },
     /// Le multimetre tenu vise ce bloc : quatre fois par seconde.
     Mesure { pos: [i32; 3] },
     /// Les touches que ce joueur tient enfoncees sur le clavier d'une piece, une par bit ; `fini` : il en retire les mains.
     Touches { pos: [i32; 3], bits: u64, fini: bool },
     /// Clic sur la piece d'un engin : ou il la touche, dans la grille de l'engin, et la face ; `coup` : le clic gauche.
     Engin { id: u32, piece: [i32; 3], face: [i32; 3], ou: [f32; 3], coup: bool },
+    /// Ce que l'on demande a la machine ouverte a cette place.
+    Ouvrage { pos: [i32; 3], ordre: crate::ateliers::Ordre },
+    /// La bibliotheque de schemas.
+    Schema(crate::ateliers::Demande),
 }
 
 /// Ou en est un engin : son centre de gravite, son orientation (w, x, y, z), ses vitesses (m/s, rad/s, dans le monde), et de chaque
@@ -717,6 +720,8 @@ pub struct EnginVu {
     pub pieces: Vec<([i32; 3], u64, u16)>,
     /// Les autres blocs : une batterie, un levier, une lampe.
     pub blocs: Vec<([i32; 3], crate::blocks::B, u8, u16)>,
+    /// Le cote d'une de ses pieces (m) : un, sauf s'il sort d'un atelier plus fin. Tout le reste se compte en pieces.
+    pub cote: f32,
     /// Son centre de gravite dans sa grille.
     pub centre: [f32; 3],
     /// De chaque groupe qui tourne : le groupe qui porte son palier, son axe, un point de l'axe.
@@ -1123,6 +1128,14 @@ pub enum ServerMsg {
     Courroies { list: Vec<([i32; 3], [i32; 3], bool)> },
     /// Le vrai corps du joueur : son eau (0 a 20, comme la faim ; negatif : pas de vrai corps) et la chaleur de son coeur.
     Corps { eau: f64, coeur: f64 },
+    /// Les ouvrages que ce client ne connait pas (`science::ouvrage::Ouvrage::ecrire`).
+    Ouvrages { list: Vec<Vec<u8>> },
+    /// Ce que fait la machine ouverte (`ateliers::EtatMachine`).
+    Machine(crate::ateliers::EtatMachine),
+    /// La bibliotheque : chaque schema publie, sans ses cubes.
+    Schemas { list: Vec<crate::ateliers::Fiche> },
+    /// Un schema entier : ses cubes, ce qu'on en a dit.
+    Schema { id: u32, ouvrage: Vec<u8>, propos: Vec<crate::ateliers::Propos> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

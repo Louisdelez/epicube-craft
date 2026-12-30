@@ -276,7 +276,7 @@ fn lire_un_lot(pieces: &BTreeMap<P3, Posee>, lot: &[P3], sortie: &mut Vec<Moteur
                 }
             }
         }
-        let aire = |i: usize| trous.get(&i).map_or(H * H, |t| t.1);
+        let aire = |i: usize| trous.get(&i).map_or(cube() * cube(), |t| t.1);
         let mut tranches = vec![0.0; haut - bas + 1];
         for i in &chambre {
             tranches[case(*i)[k] - bas] += aire(*i);
@@ -301,14 +301,14 @@ fn lire_un_lot(pieces: &BTreeMap<P3, Posee>, lot: &[P3], sortie: &mut Vec<Moteur
                     (col, la) = (tranches[t], t);
                 }
             }
-            let long = (bout as f64 - la as f64).abs().max(1.0) * H;
+            let long = (bout as f64 - la as f64).abs().max(1.0) * cube();
             let angle = (((s / std::f64::consts::PI).sqrt() - (col / std::f64::consts::PI).sqrt()) / long).atan();
-            let ou: V3 = std::array::from_fn(|a| (ou[a] + plein.min[a] as f64 + 0.5 + if a == k { 0.5 * sens } else { 0.0 }) * H);
+            let ou: V3 = std::array::from_fn(|a| (ou[a] + plein.min[a] as f64 + 0.5 + if a == k { 0.5 * sens } else { 0.0 }) * cube());
             let dernier = case(l[0]);
             let bloc = (0..3).map(|a| (dernier[a] as i32 + plein.min[a]).div_euclid(N as i32)).collect::<Vec<_>>();
             // Le bloc qui borde la sortie : c'est lui que la poussee tient.
             let bloc = [bloc[0], bloc[1], bloc[2]];
-            let bloc = if pieces.contains_key(&bloc) { bloc } else { *lot.iter().min_by(|a, b| { let d = |p: &P3| norme(moins(p.map(|x| x as f64 + 0.5), ou)); d(a).total_cmp(&d(b)) }).unwrap() };
+            let bloc = if pieces.contains_key(&bloc) { bloc } else { *lot.iter().min_by(|a, b| { let d = |p: &P3| norme(moins(au_milieu(p), ou)); d(a).total_cmp(&d(b)) }).unwrap() };
             tuyeres.push(Tuyere { sens, ou, bloc, col, sortie: s, angle });
         }
         // Ce que tient la chambre : on la coupe par son milieu, dans les trois sens.
@@ -317,7 +317,7 @@ fn lire_un_lot(pieces: &BTreeMap<P3, Posee>, lot: &[P3], sortie: &mut Vec<Moteur
         let (mut tient, mut faible) = (f64::INFINITY, matiere[de[grains[0]] as usize - 2].0);
         for a in 0..3 {
             let m = (tout.iter().map(|i| case(*i)[a] as f64).sum::<f64>() / tout.len() as f64).round() as usize;
-            let pousse = tout.iter().filter(|i| case(**i)[a] == m).count() as f64 * H * H;
+            let pousse = tout.iter().filter(|i| case(**i)[a] == m).count() as f64 * cube() * cube();
             let mut force = 0.0;
             let mut fragile = (f64::INFINITY, faible);
             for p in lot.iter().filter(|p| (p[a] * N as i32..(p[a] + 1) * N as i32).contains(&(m as i32 + plein.min[a]))) {
@@ -333,7 +333,7 @@ fn lire_un_lot(pieces: &BTreeMap<P3, Posee>, lot: &[P3], sortie: &mut Vec<Moteur
                     let Some(n) = (q.analyse.cases[vers_piece(&inv, i)] as usize).checked_sub(1).filter(|n| !q.casse[*n]) else { continue };
                     let c = q.analyse.morceaux[n].corps;
                     if c.m().propulse.is_none() {
-                        ici += c.m().traction * if c.plate() { c.d() * H } else if c.forme == Forme::Massif { H * H } else { 0.5 * H * H };
+                        ici += c.m().traction * if c.plate() { c.d() * cube() } else if c.forme == Forme::Massif { cube() * cube() } else { 0.5 * cube() * cube() };
                     }
                 }
                 force += ici;
@@ -362,14 +362,14 @@ fn lire_un_lot(pieces: &BTreeMap<P3, Posee>, lot: &[P3], sortie: &mut Vec<Moteur
                     let m = q.analyse.cases[vers_piece(&inverse(&tour(q.tour)), c.map(|x| x.rem_euclid(N as i32) as usize))] as usize - 1;
                     let w = parois.entry((b, m)).or_default();
                     // La chaleur passe comme le debit par metre carre, a la puissance neuf dixiemes (Bartz).
-                    w.0 += H * H * (col / tranches[t].max(col)).powf(0.9);
-                    w.1 += H * H;
+                    w.0 += cube() * cube() * (col / tranches[t].max(col)).powf(0.9);
+                    w.1 += cube() * cube();
                 }
             }
         }
         let l: Vec<Case> = grains.iter().filter_map(|i| {
             let (p, m, _) = matiere[de[*i] as usize - 2];
-            Some(Case { fond: source.get(i)?.1 * H, piece: p, morceau: m, tranche: case(*i)[k] - bas })
+            Some(Case { fond: source.get(i)?.1 * cube(), piece: p, morceau: m, tranche: case(*i)[k] - bas })
         }).collect();
         if l.is_empty() {
             continue;
@@ -379,11 +379,11 @@ fn lire_un_lot(pieces: &BTreeMap<P3, Posee>, lot: &[P3], sortie: &mut Vec<Moteur
         noms.dedup();
         let m = pieces[&noms[0].0].analyse.morceaux[noms[0].1].corps.m();
         let recul = noms.iter().map(|(p, _)| pieces[p].recul).fold(0.0, f64::max);
-        let epais = l.iter().map(|c| c.fond).fold(0.0, f64::max) + 0.5 * H;
-        let reste = m.densite * H.powi(3) * l.iter().map(|c| ((c.fond - recul) / H + 0.5).clamp(0.0, 1.0)).sum::<f64>();
+        let epais = l.iter().map(|c| c.fond).fold(0.0, f64::max) + 0.5 * cube();
+        let reste = m.densite * cube().powi(3) * l.iter().map(|c| ((c.fond - recul) / cube() + 0.5).clamp(0.0, 1.0)).sum::<f64>();
         sortie.push(Moteur {
             axe: k, loi: m.propulse.unwrap(), densite: m.densite, cases: l, tranches, tuyeres, grains: noms, parois: parois.into_iter().map(|((p, m), (g, a))| (p, m, a, g / a)).collect(), tient, faible,
-            libre: chambre.len() as f64 * H.powi(3), recul, epais, reste, pression: 0.0, poussee: 0.0,
+            libre: chambre.len() as f64 * cube().powi(3), recul, epais, reste, pression: 0.0, poussee: 0.0,
         });
     }
 }
@@ -420,11 +420,11 @@ impl Machine {
             let mut libre = m.tranches.clone();
             for c in &m.cases {
                 let d = c.fond - m.recul;
-                surface += H * H * 0.5 * (1.0 - (d / (2.0 * H)).abs()).max(0.0);
-                libre[c.tranche] += H * H * (0.5 - d / H).clamp(0.0, 1.0);
+                surface += cube() * cube() * 0.5 * (1.0 - (d / (2.0 * cube())).abs()).max(0.0);
+                libre[c.tranche] += cube() * cube() * (0.5 - d / cube()).clamp(0.0, 1.0);
             }
             // Pres du canal ou de l'enveloppe, il n'y a du propergol que d'un cote du front.
-            let cumul = |x: f64| { let x = (x / (2.0 * H)).clamp(-1.0, 1.0); 0.5 + x - 0.5 * x * x.abs() };
+            let cumul = |x: f64| { let x = (x / (2.0 * cube())).clamp(-1.0, 1.0); 0.5 + x - 0.5 * x * x.abs() };
             surface /= (cumul(m.epais - m.recul) - cumul(-m.recul)).max(0.05);
             let milieu = m.cases.iter().map(|c| c.tranche).sum::<usize>() / m.cases.len();
             // Le col de chaque tuyere : le canal du propergol peut etre plus etroit qu'elle au debut.
@@ -444,7 +444,7 @@ impl Machine {
                 if c.nature == Nature::Metal { (1.0 - (self.pieces[q].temperature[*k] / c.fusion - 0.35) / 0.26).clamp(0.02, 1.0) } else { 1.0 }
             }).fold(1.0, f64::min);
             if p - air.pression > mou * m.tient {
-                self.evenements.push(Evenement::Creve { ou: m.faible, pression: p.min(m.tient), energie: 2.5 * m.tient.min(5e7) * (m.libre + m.cases.len() as f64 * H.powi(3) * 0.1) });
+                self.evenements.push(Evenement::Creve { ou: m.faible, pression: p.min(m.tient), energie: 2.5 * m.tient.min(5e7) * (m.libre + m.cases.len() as f64 * cube().powi(3) * 0.1) });
                 fini = true;
                 m.recul = 0.0;
                 for (q, _) in &m.grains {
@@ -459,12 +459,12 @@ impl Machine {
             // Ce qui reste, piece par piece.
             let mut reste: BTreeMap<(P3, usize), (f64, f64)> = m.grains.iter().map(|g| (*g, (0.0, 0.0))).collect();
             for c in &m.cases {
-                let part = |recul: f64| ((c.fond - recul) / H + 0.5).clamp(0.0, 1.0);
+                let part = |recul: f64| ((c.fond - recul) / cube() + 0.5).clamp(0.0, 1.0);
                 let e = reste.get_mut(&(c.piece, c.morceau)).unwrap();
                 e.0 += part(m.recul);
                 e.1 += 1.0;
             }
-            let dessine = reste.values().map(|x| x.0).sum::<f64>() * H.powi(3) * m.densite;
+            let dessine = reste.values().map(|x| x.0).sum::<f64>() * cube().powi(3) * m.densite;
             // Les cases disent ou il en reste, la surface dit combien.
             let juste = (m.reste / dessine.max(1e-9)).min(2.0);
             let mut vit = false;

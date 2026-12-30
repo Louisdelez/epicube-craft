@@ -101,7 +101,7 @@ impl Engin {
         let pose = &vu.pose;
         let (ou, q) = (DVec3::from(pose.ou), quat(pose.q));
         let centre = Vec3::from(vu.centre);
-        let rayon = vu.pieces.iter().map(|p| p.0).chain(vu.blocs.iter().map(|b| b.0)).map(|p| (coin(p) + Vec3::splat(0.5) - centre).length() + 0.87).fold(1.0, f32::max);
+        let rayon = vu.pieces.iter().map(|p| p.0).chain(vu.blocs.iter().map(|b| b.0)).map(|p| (coin(p) + Vec3::splat(0.5) - centre).length() + 0.87).fold(1.0, f32::max) * vu.cote;
         let mut pleins = HashMap::new();
         for (p, art, g) in &vu.pieces {
             if *g != 0 {
@@ -207,10 +207,10 @@ impl Engin {
     }
     /// Un point de sa grille, dans le monde, a l'image d'avant ou a celle-ci.
     pub fn monde(&self, p: Vec3) -> DVec3 {
-        self.ou + (self.q * (p - Vec3::from(self.vu.centre))).as_dvec3()
+        self.ou + (self.q * (p - Vec3::from(self.vu.centre)) * self.vu.cote).as_dvec3()
     }
     fn grille_en(&self, (ou, q): (DVec3, Quat), p: DVec3) -> Vec3 {
-        q.inverse() * (p - ou).as_vec3() + Vec3::from(self.vu.centre)
+        q.inverse() * (p - ou).as_vec3() / self.vu.cote + Vec3::from(self.vu.centre)
     }
     pub fn grille(&self, p: DVec3) -> Vec3 {
         self.grille_en((self.ou, self.q), p)
@@ -352,7 +352,7 @@ impl Engin {
             self.toiles.extend(toile::tendre(g, &toile, &raide, if g == 0 { &self.vu.poches } else { &[] }));
         }
         let centre = Vec3::from(self.vu.centre);
-        self.rayon = self.toiles.iter().map(|t| t.loin(centre)).fold(self.rayon, f32::max);
+        self.rayon = self.toiles.iter().map(|t| t.loin(centre) * self.vu.cote).fold(self.rayon, f32::max);
     }
 
     /// Le montre. `base` : ou est son centre de gravite dans le repere de l'image.
@@ -363,11 +363,13 @@ impl Engin {
         }
         let c = Vec3::from(self.vu.centre);
         let r = Mat3::from_quat(self.q);
-        let places: Vec<(Mat3, Vec3)> = self.membres.iter().map(|(m, t)| (r * *m, base + r * (*t - c))).collect();
+        // (Un ouvrage fin se montre a sa vraie taille : toute sa grille est reduite.)
+        let cote = self.vu.cote;
+        let places: Vec<(Mat3, Vec3)> = self.membres.iter().map(|(m, t)| (r * *m * cote, base + r * (*t - c) * cote)).collect();
         let claire = |p: P3, g: u16| {
             let (m, t) = places[(g as usize).min(places.len() - 1)];
             let q = t + m * (coin(p) + Vec3::splat(0.5));
-            let (a, b) = (lumiere(q), lumiere(q + Vec3::Y * 0.6));
+            let (a, b) = (lumiere(q), lumiere(q + Vec3::Y * (0.6 * cote).max(0.1)));
             [0, 1, 2, 3].map(|k| a[k].max(b[k]))
         };
         let lum: Vec<[u8; 4]> = self.vu.pieces.iter().map(|p| claire(p.0, p.2)).chain(self.vu.blocs.iter().map(|b| claire(b.0, b.3))).collect();
@@ -377,13 +379,13 @@ impl Engin {
             let (m, t) = places[(x.membre as usize).min(places.len() - 1)];
             let [plein, leger] = x.poche.and_then(|k| self.vu.pose.poches.get(k).copied()).unwrap_or([1.0, 0.0]);
             if (base - oeil).length() < 160.0 {
-                x.vivre(clock, &toile::Air { vent: m.transpose() * vent, haut: m.transpose() * Vec3::Y, plein, leger }, (base - oeil).length() > 50.0);
+                x.vivre(clock, &toile::Air { vent: m.transpose() * vent / cote, haut: m.transpose() * Vec3::Y / cote, plein, leger }, (base - oeil).length() > 50.0);
             }
             x.dessiner(out, m, t, oeil, &lumiere);
         }
         for x in &self.carreaux {
             let (m, t) = places[(x.membre as usize).min(places.len() - 1)];
-            let n = m * x.n;
+            let n = m * x.n / cote;
             let p = x.p.map(|v| t + m * Vec3::from(v.pos));
             if n.dot(oeil - p[0]) <= 0.0 {
                 continue;
@@ -406,7 +408,10 @@ impl Engin {
         if (self.ou - oeil).length() as f32 > max + self.rayon {
             return None;
         }
-        let (o, d) = (self.grille(oeil), self.q.inverse() * dir);
+        // Dans sa grille, tout se compte en pieces.
+        let cote = self.vu.cote;
+        let (oeil_, max) = (oeil, max / cote);
+        let (o, d) = (self.grille(oeil_), self.q.inverse() * dir);
         let rayons: Vec<(Vec3, Vec3)> = self.membres.iter().map(|(m, t)| (m.transpose() * (o - *t), m.transpose() * d)).collect();
         let mut pres: Option<(f32, u16, Vec3, u16)> = None;
         for x in &self.carreaux {
@@ -439,7 +444,7 @@ impl Engin {
         face[a] = n[a].signum() as i32;
         let i = i as usize;
         let piece = self.vu.pieces.get(i).map(|p| p.0).or_else(|| self.vu.blocs.get(i - self.vu.pieces.len()).map(|b| b.0))?;
-        Some(Vise { t, id: self.vu.id, piece, face, ou: o + d * t })
+        Some(Vise { t: t * cote, id: self.vu.id, piece, face, ou: o + d * t })
     }
 
     /// Ce point est-il dans le creux de sa coque, a l'abri de l'eau ?
@@ -455,7 +460,7 @@ impl Engin {
         let (u, v) = atlas::tile_uv(t::WHITE);
         let c = Vec3::from(self.vu.centre);
         for [a, b, y, z] in &self.dessus {
-            let coin = |x: i32, z: i32| base + self.q * (Vec3::new(x as f32, (y + 1) as f32, z as f32) / 16.0 - c);
+            let coin = |x: i32, z: i32| base + self.q * (Vec3::new(x as f32, (y + 1) as f32, z as f32) / 16.0 - c) * self.vu.cote;
             let p = [coin(*a, *z), coin(*b, *z), coin(*b, z + 1), coin(*a, z + 1)];
             // Un centieme d'encre : assez pour que sa profondeur s'ecrive, trop peu pour se voir.
             out.extend([0, 1, 2, 0, 2, 3].map(|i| Vtx { pos: p[i].to_array(), uv: [u + 0.5 / 32.0, v + 0.5 / 32.0], color: [60, 44, 30, 4], light: [0, 0, 255, 0], tint: gfx::NO_TINT }));
@@ -685,8 +690,8 @@ impl App {
             let g = e.vu.pieces.iter().map(|p| (p.0, p.2)).chain(e.vu.blocs.iter().map(|b| (b.0, b.3))).find(|p| p.0 == v.piece).map_or(0, |p| p.1);
             let (m, t) = e.membres[(g as usize).min(e.membres.len() - 1)];
             let r = Mat3::from_quat(e.q);
-            let c = self.loc(e.ou.to_array()) + r * (m * (coin(v.piece) + Vec3::splat(0.5)) + t - Vec3::from(e.vu.centre));
-            let b = AXES.map(|a| r * (m * a));
+            let c = self.loc(e.ou.to_array()) + r * (m * (coin(v.piece) + Vec3::splat(0.5)) + t - Vec3::from(e.vu.centre)) * e.vu.cote;
+            let b = AXES.map(|a| r * (m * a) * e.vu.cote);
             for k in 0..3 {
                 for (x, y) in [(-0.5, -0.5), (-0.5, 0.5), (0.5, -0.5), (0.5, 0.5)] {
                     let mut o = Vec3::ZERO;
@@ -734,7 +739,7 @@ mod essais {
     /// Une plaque pleine d'un bloc, en deux pieces cote a cote, posee a plat.
     fn plaque() -> Engin {
         let art = pieces::apprendre(shared::science::exemples::plancher());
-        let vu = EnginVu { id: shared::science::ENGIN + 1, pieces: vec![([0, 0, 0], art, 0), ([1, 0, 0], art, 0)], centre: [1.0, 0.5, 0.5], pose: PoseVue { ou: [10.0, 5.0, 10.0], q: [1.0, 0.0, 0.0, 0.0], ..Default::default() }, ..Default::default() };
+        let vu = EnginVu { id: shared::science::ENGIN + 1, pieces: vec![([0, 0, 0], art, 0), ([1, 0, 0], art, 0)], cote: 1.0, centre: [1.0, 0.5, 0.5], pose: PoseVue { ou: [10.0, 5.0, 10.0], q: [1.0, 0.0, 0.0, 0.0], ..Default::default() }, ..Default::default() };
         Engin::neuf(vu, 0.0, None)
     }
 
@@ -765,7 +770,7 @@ mod essais {
         let l = shared::science::exemples::voilier(true);
         let pieces: Vec<_> = l.into_iter().map(|(p, plan, t)| (p, pieces::apprendre(plan) | shared::science::parure(0, t), 0)).collect();
         let seches = (0..6).flat_map(|x| (-1..2).map(move |z| [x, 0, z])).collect();
-        let vu = EnginVu { id: shared::science::ENGIN + 2, pieces, seches, pose: PoseVue { q: [1.0, 0.0, 0.0, 0.0], ..Default::default() }, ..Default::default() };
+        let vu = EnginVu { id: shared::science::ENGIN + 2, pieces, seches, cote: 1.0, pose: PoseVue { q: [1.0, 0.0, 0.0, 0.0], ..Default::default() }, ..Default::default() };
         let e = Engin::neuf(vu, 0.0, None);
         assert!(e.au_sec(DVec3::new(2.2, 0.5, 0.9)) && e.au_sec(DVec3::new(1.5, 0.3, -0.2)));
         // Devant la proue, sous la quille, au-dessus du bord, a cote : c'est la mer.
@@ -796,7 +801,7 @@ mod essais {
     /// Une batterie et un levier emportes se voient comme les pieces.
     #[test]
     fn ses_blocs_se_voient() {
-        let vu = EnginVu { id: shared::science::ENGIN + 3, blocs: vec![([0, 0, 0], blocks::VOLT_BLOCK, 3, 0), ([1, 0, 0], blocks::LEVER, 0, 0)], pose: PoseVue { q: [1.0, 0.0, 0.0, 0.0], ..Default::default() }, ..Default::default() };
+        let vu = EnginVu { id: shared::science::ENGIN + 3, blocs: vec![([0, 0, 0], blocks::VOLT_BLOCK, 3, 0), ([1, 0, 0], blocks::LEVER, 0, 0)], cote: 1.0, pose: PoseVue { q: [1.0, 0.0, 0.0, 0.0], ..Default::default() }, ..Default::default() };
         let mut e = Engin::neuf(vu, 0.0, None);
         e.batir(&HashMap::new(), 0.0);
         let de = |i: u16| e.carreaux.iter().filter(|x| x.piece == i).collect::<Vec<_>>();

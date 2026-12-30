@@ -618,7 +618,7 @@ pub fn forme(shapes: &Shapes, id: shared::items::Id) -> Option<Forme<'_>> {
         return Some(Forme::Jeu(m));
     }
     // Une piece de l'atelier n'a pas de modele a elle : `nobori::push_item_cloth` montre celle de son plan.
-    if id == shared::apport::PIECE as shared::items::Id || id == shared::apport::LOT {
+    if id == shared::apport::PIECE as shared::items::Id || id == shared::apport::LOT || id == shared::apport::OUVRAGE {
         return Some(Forme::Dessin(Default::default()));
     }
     let tile = items::icon(id);
