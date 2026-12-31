@@ -243,10 +243,20 @@ pub fn aretes(out: &mut Vec<Vtx>, a: Vec3, b: Vec3, e: f32, c: [f32; 4]) {
     }
 }
 
-/// Les cubes d'un module (`m`, de seize de cote), en triangles. `transparent` : tout se voit au travers, comme une ebauche.
-pub fn mailler(o: &Ouvrage, m: [usize; 3], voir: &dyn Fn(usize) -> bool, fantome: Option<[f32; 4]>) -> (Vec<Vtx>, Vec<Vtx>) {
+/// Un cube que l'on n'a pas encore pose se voit au travers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ebauche {
+    /// C'est a lui : dans sa matiere, un peu en retrait de ses voisins, pour qu'on les compte.
+    APoser,
+    /// Il viendra plus tard : une ombre bleue, juste assez pour deviner l'objet fini.
+    PlusTard,
+}
+const PLUS_TARD: [f32; 4] = [0.45, 0.72, 1.0, 0.10];
+
+/// Les cubes d'un module (`m`, de seize de cote), en triangles ; en ebauche, tout se voit au travers.
+pub fn mailler(o: &Ouvrage, m: [usize; 3], voir: &dyn Fn(usize) -> bool, ebauche: Option<Ebauche>) -> (Vec<Vtx>, Vec<Vtx>) {
     let (mut plein, mut clair) = (Vec::new(), Vec::new());
-    let cube = |p: P3| o.dedans(p).filter(|i| voir(*i)).and_then(|i| o.corps_de(i)).filter(|c| c.m().nature != Nature::Vide || fantome.is_some());
+    let cube = |p: P3| o.dedans(p).filter(|i| voir(*i)).and_then(|i| o.corps_de(i)).filter(|c| c.m().nature != Nature::Vide || ebauche.is_some());
     let entier = |c: &Corps| !matches!(c.forme, Forme::Fil | Forme::Feuille | Forme::Film | Forme::Coulisse);
     let opaque = |p: P3| cube(p).is_some_and(|c| entier(c) && !c.m().transparente);
     for y in 0..N {
@@ -261,8 +271,12 @@ pub fn mailler(o: &Ouvrage, m: [usize; 3], voir: &dyn Fn(usize) -> bool, fantome
                     let r = 0.13;
                     let mi = base + 0.5;
                     let rgb = c.m().couleur.map(|v| v as f32 / 255.0);
-                    let col = fantome.unwrap_or([rgb[0], rgb[1], rgb[2], 1.0]);
-                    let out = if fantome.is_some() { &mut clair } else { &mut plein };
+                    let col = match ebauche {
+                        None => [rgb[0], rgb[1], rgb[2], 1.0],
+                        Some(Ebauche::APoser) => [rgb[0] * 0.85, rgb[1] * 0.95, rgb[2], 0.7],
+                        Some(Ebauche::PlusTard) => PLUS_TARD,
+                    };
+                    let out = if ebauche.is_some() { &mut clair } else { &mut plein };
                     boite(out, mi - r, mi + r, col);
                     for f in 0..6 {
                         let n = Vec3::from(FACES[f].0.map(|v| v as f32));
@@ -279,19 +293,19 @@ pub fn mailler(o: &Ouvrage, m: [usize; 3], voir: &dyn Fn(usize) -> bool, fantome
                     Forme::Feuille | Forme::Film => 0.08,
                     Forme::Coulisse => 0.03,
                     _ => 0.0,
-                } + if fantome.is_some() { 0.04 } else { 0.0 };
+                } + match ebauche { None => 0.0, Some(Ebauche::APoser) => 0.07, Some(Ebauche::PlusTard) => 0.02 };
                 for f in 0..6 {
                     let q: P3 = std::array::from_fn(|k| p[k] + FACES[f].0[k]);
                     if e == 0.0 && (opaque(q) || verre && cube(q).is_some_and(|v| v.matiere == c.matiere)) {
                         continue;
                     }
-                    if fantome.is_some() && cube(q).is_some() {
+                    if ebauche == Some(Ebauche::PlusTard) && cube(q).is_some() {
                         continue;
                     }
                     let coins = FACES[f].1.map(|v| base + Vec3::splat(e) + Vec3::from(v) * (1.0 - 2.0 * e));
                     let o_ = SHADE[f] as f32 / 255.0;
-                    if let Some(g) = fantome {
-                        uni(&mut clair, coins, [g[0] * o_, g[1] * o_, g[2] * o_, g[3]]);
+                    if ebauche == Some(Ebauche::PlusTard) {
+                        uni(&mut clair, coins, [PLUS_TARD[0] * o_, PLUS_TARD[1] * o_, PLUS_TARD[2] * o_, PLUS_TARD[3]]);
                         continue;
                     }
                     let (t, teinte) = tuile(c, f);
@@ -299,6 +313,11 @@ pub fn mailler(o: &Ouvrage, m: [usize; 3], voir: &dyn Fn(usize) -> bool, fantome
                     let d = 1.0 / 32.0;
                     let z = 0.0004;
                     let uv = crate::mesh::UVS.map(|[u, v]| [u0 + z + u * (d - 2.0 * z), v0 + z + v * (d - 2.0 * z)]);
+                    if ebauche.is_some() {
+                        let l = |z: usize| (teinte[z] as f32 * o_ * [0.96, 0.98, 1.0][z]) as u8;
+                        carre(&mut clair, coins, uv, [[l(0), l(1), l(2), 150]; 4]);
+                        continue;
+                    }
                     // L'ombre des coins : ce que les cubes voisins y cachent.
                     let n = FACES[f].0;
                     let cols: [[u8; 4]; 4] = std::array::from_fn(|k| {
@@ -377,6 +396,10 @@ impl Maillage {
     /// Tout est a refaire.
     pub fn tout(&mut self, o: &Ouvrage) {
         self.lots.clear();
+        self.refaire(o);
+    }
+    /// Tout est a refaire, et l'ancien reste montre en attendant.
+    pub fn refaire(&mut self, o: &Ouvrage) {
         self.sale.clear();
         let g = o.grille();
         for y in 0..g[1] {
@@ -410,10 +433,10 @@ impl Maillage {
         }
     }
     /// Refait quelques modules, et rend tous les maillages.
-    pub fn lots(&mut self, o: &Ouvrage, voir: &dyn Fn(usize) -> bool, fantome: Option<[f32; 4]>) -> Vec<Lot> {
+    pub fn lots(&mut self, o: &Ouvrage, voir: &dyn Fn(usize) -> bool, ebauche: Option<Ebauche>) -> Vec<Lot> {
         let depart = std::time::Instant::now();
         while let Some([y, z, x]) = self.sale.pop_first() {
-            let v = mailler(o, [x, y, z], voir, fantome);
+            let v = mailler(o, [x, y, z], voir, ebauche);
             self.lots.insert([x, y, z], (!v.0.is_empty() || !v.1.is_empty()).then(|| lot(v)));
             // Six millisecondes par image : le reste a la suivante.
             if depart.elapsed().as_secs_f32() > 0.006 {
@@ -509,8 +532,11 @@ mod tests {
         let (b, _) = mailler(&o, [1, 0, 0], &|_| true, None);
         // Dessus et dessous, devant et derriere, les deux bouts.
         assert_eq!((a.len() + b.len()) / 6, 2 * 60 + 2 * 40 + 2 * 6);
-        let (_, f) = mailler(&o, [0, 0, 0], &|_| true, Some([0.2, 0.5, 1.0, 0.4]));
-        assert!(!f.is_empty());
+        // A poser, chaque cube montre ses six faces ; plus tard, seul le tour de l'objet se devine.
+        let (p, f) = mailler(&o, [0, 0, 0], &|_| true, Some(Ebauche::APoser));
+        assert_eq!((p.len(), f.len() / 6), (0, 16 * 2 * 3 * 6));
+        let (p, f) = mailler(&o, [0, 0, 0], &|_| true, Some(Ebauche::PlusTard));
+        assert_eq!((p.len(), f.len()), (0, a.len()));
         assert_eq!(longueur(13e-9), "13 nm");
         assert_eq!(longueur(4.0), "4 m");
         assert_eq!(longueur(0.0625), "6.25 cm".replace('.', if crate::langue::get() == 0 { "," } else { "." }));

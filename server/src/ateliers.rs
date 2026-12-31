@@ -1,4 +1,4 @@
-//! Les machines des ateliers et la bibliotheque de schemas (docs/plan-ateliers.md). Une machine fait un ouvrage si elle sait sa finesse,
+//! Les machines des ateliers (docs/plan-ateliers.md). Une machine fait un ouvrage si elle sait sa finesse,
 //! sa taille et sa matiere, si ses chassis sont la, et avec le courant qu'elle recoit vraiment. Un ouvrage fait se pose a sa vraie
 //! taille : de gros cubes deviennent des blocs du monde, des cubes fins un objet libre que porte la mecanique du noyau.
 use super::*;
@@ -9,7 +9,7 @@ use sc::ouvrage::Ouvrage;
 use sc::{Analyse, Machine};
 use serde::{Deserialize, Serialize};
 use shared::apport as ap;
-use shared::ateliers::{self as at, Composant, Demande, EtatMachine, Fiche, Ordre, Propos};
+use shared::ateliers::{self as at, Composant, EtatMachine, Ordre};
 use shared::lots;
 use shared::science::{self as sc, matieres};
 use shared::signal::{add, DIRS6};
@@ -20,14 +20,10 @@ type P3 = [i32; 3];
 
 const OUVRAGES: &str = "ouvrages.bin";
 const TRAVAUX: &str = "machines.bin";
-/// La bibliotheque est a cote des mondes : ce que l'on publie dans l'un se lit dans tous ceux de cet ordinateur.
-const SCHEMAS: &str = "schemas.bin";
 /// Un ouvrage plus petit ne se pose pas seul : c'est une piece a monter (m).
 const PETIT: f64 = 0.01;
 /// Ce qu'on souleve d'une main (kg).
 const LOURD: f64 = 60.0;
-/// Les schemas du jeu ont les premiers numeros.
-const A_NOUS: u32 = 1000;
 const ENTREPRENEUR: usize = 4096;
 
 /// Ce qu'une machine fabrique.
@@ -42,24 +38,6 @@ pub(crate) struct Travail {
     paye: Vec<Stack>,
 }
 
-/// Un schema garde.
-#[derive(Clone, Serialize, Deserialize)]
-pub(crate) struct Schema {
-    fiche: Fiche,
-    ouvrage: Vec<u8>,
-    aiment: BTreeSet<String>,
-    montes: BTreeSet<String>,
-    propos: Vec<Propos>,
-}
-#[derive(Default)]
-pub(crate) struct Biblio {
-    lue: bool,
-    l: BTreeMap<u32, Schema>,
-}
-
-fn maintenant() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
-}
 /// Un texte de joueur : pas de caractere de controle, pas trop long.
 fn propre(t: &str, max: usize) -> String {
     t.trim().chars().filter(|c| !c.is_control() || *c == '\n').take(max).collect()
@@ -474,130 +452,6 @@ impl Server {
             }
         }
         self.info(id, &dit("Il était cassé : tu n'en reprends que la matière.", &[]));
-    }
-
-    // ---------------------------------------------------------------- la bibliotheque
-
-    fn ou_est_la_bibliotheque(&self) -> Option<PathBuf> {
-        self.save_dir.as_ref().map(|d| d.parent().unwrap_or(d).join(SCHEMAS))
-    }
-    /// La lit au premier besoin : les notres d'abord, puis ce que chacun a publie.
-    fn lire_bibliotheque(&mut self) {
-        if std::mem::replace(&mut self.biblio.lue, true) {
-            return;
-        }
-        for (k, d) in at::departs().into_iter().enumerate() {
-            let id = k as u32 + 1;
-            let fiche = Fiche { id, auteur: "EpicubeCraft".into(), quand: at::DEPART, categorie: d.categorie, description: d.description.into(), ..at::fiche(&d.ouvrage) };
-            self.biblio.l.insert(id, Schema { fiche, ouvrage: d.ouvrage.ecrire(), aiment: BTreeSet::new(), montes: BTreeSet::new(), propos: Vec::new() });
-        }
-        let lus: Vec<Schema> = self.ou_est_la_bibliotheque().and_then(|f| crate::disque::lire_seulement(&f)).and_then(|b| bincode::deserialize(&b).ok()).unwrap_or_default();
-        for s in lus {
-            if s.fiche.id <= A_NOUS {
-                // D'un des notres, on n'a garde que ce que l'on en dit.
-                if let Some(x) = self.biblio.l.get_mut(&s.fiche.id).filter(|x| x.fiche.nom == s.fiche.nom) {
-                    (x.aiment, x.montes, x.propos) = (s.aiment, s.montes, s.propos);
-                }
-            } else if Ouvrage::lire(&s.ouvrage).is_some() {
-                self.biblio.l.insert(s.fiche.id, s);
-            }
-        }
-    }
-    fn save_bibliotheque(&self) {
-        let Some(f) = self.ou_est_la_bibliotheque() else { return };
-        let l: Vec<Schema> = self.biblio.l.values().filter(|s| s.fiche.id > A_NOUS || !s.aiment.is_empty() || !s.montes.is_empty() || !s.propos.is_empty()).map(|s| if s.fiche.id > A_NOUS { s.clone() } else { Schema { ouvrage: Vec::new(), ..s.clone() } }).collect();
-        if let Ok(b) = bincode::serialize(&l) {
-            disque::ecrire_en_gardant_plus_tard(f, b);
-        }
-    }
-    fn fiches(&self, nom: &str) -> Vec<Fiche> {
-        self.biblio.l.values().map(|s| Fiche { aiment: s.aiment.len() as u32, montages: s.montes.len() as u32, propos: s.propos.len() as u32, mien: s.fiche.auteur == nom && s.fiche.id > A_NOUS, jaime: s.aiment.contains(nom), ..s.fiche.clone() }).collect()
-    }
-    /// Qui a une machine ouverte voit la bibliotheque changer.
-    fn dire_fiches(&self, id: u32) {
-        for (k, c) in self.clients.iter().filter(|(k, c)| c.ready && (**k == id || self.postes.contains_key(*k))) {
-            let _ = k;
-            c.send(ServerMsg::Schemas { list: self.fiches(&c.name) });
-        }
-    }
-    fn dire_schema(&self, id: u32, n: u32) {
-        if let (Some(s), Some(c)) = (self.biblio.l.get(&n), self.clients.get(&id)) {
-            c.send(ServerMsg::Schema { id: n, ouvrage: s.ouvrage.clone(), propos: s.propos.clone() });
-        }
-    }
-
-    pub(crate) fn schema_msg(&mut self, id: u32, d: Demande) {
-        self.lire_bibliotheque();
-        let Some(nom) = self.clients.get(&id).map(|c| c.name.clone()) else { return };
-        let mien = |s: &Schema| s.fiche.auteur == nom && s.fiche.id > A_NOUS;
-        match d {
-            Demande::Liste => {
-                if let Some(c) = self.clients.get(&id) {
-                    c.send(ServerMsg::Schemas { list: self.fiches(&nom) });
-                }
-                return;
-            }
-            Demande::Lire { id: n } => return self.dire_schema(id, n),
-            Demande::Publier { ouvrage, genre, categorie, description, de } => {
-                let Some(mut o) = Ouvrage::lire(&ouvrage) else { return self.info(id, &dit("Ce plan ne se lit pas.", &[])) };
-                o.nom = propre(&o.nom, 40);
-                o.ranger();
-                if o.pleins() == 0 || o.nom.is_empty() {
-                    return self.info(id, &dit("Donne-lui un nom et au moins un cube.", &[]));
-                }
-                if self.biblio.l.values().filter(|s| mien(s)).count() >= 200 || self.biblio.l.len() >= at::SCHEMAS_MAX {
-                    return self.info(id, &dit("La bibliothèque est pleine.", &[]));
-                }
-                // Le meme nom, du meme auteur : c'est sa nouvelle version ; ce qu'on en a dit reste.
-                let vieux = self.biblio.l.values().find(|s| mien(s) && s.fiche.nom == o.nom).map(|s| s.fiche.id);
-                let n = vieux.unwrap_or_else(|| self.biblio.l.keys().next_back().copied().unwrap_or(0).max(A_NOUS) + 1);
-                let de = de.filter(|k| *k != n && self.biblio.l.contains_key(k));
-                let fiche = Fiche { id: n, auteur: nom.clone(), quand: maintenant(), genre: genre.min(2), categorie: categorie.min(at::CATEGORIES.len() as u8 - 1), description: propre(&description, at::DESCRIPTION_MAX), de, ..at::fiche(&o) };
-                let garde = vieux.and_then(|k| self.biblio.l.remove(&k));
-                let (aiment, montes, propos) = garde.map_or_else(Default::default, |s| (s.aiment, s.montes, s.propos));
-                self.biblio.l.insert(n, Schema { fiche, ouvrage: o.ecrire(), aiment, montes, propos });
-                self.info(id, &dit("Publié dans la bibliothèque : {}", &[&o.nom]));
-                self.dire_schema(id, n);
-            }
-            Demande::Dire { id: n, genre, texte } => {
-                let texte = propre(&texte, at::PROPOS_MAX);
-                let Some(s) = self.biblio.l.get_mut(&n).filter(|_| !texte.is_empty()) else { return };
-                s.propos.push(Propos { auteur: nom.clone(), quand: maintenant(), genre: genre.min(2), texte });
-                // Les plus vieux s'effacent.
-                let trop = s.propos.len().saturating_sub(200);
-                s.propos.drain(..trop);
-                let auteur = s.fiche.auteur.clone();
-                let titre = s.fiche.nom.clone();
-                self.dire_schema(id, n);
-                if let Some(a) = self.clients.iter().find(|c| c.1.name == auteur && *c.0 != id).map(|c| *c.0) {
-                    self.info(a, &dit("{} a écrit sous ton schéma « {} ».", &[&nom, &titre]));
-                    self.dire_schema(a, n);
-                }
-            }
-            Demande::Aimer { id: n } => {
-                let Some(s) = self.biblio.l.get_mut(&n) else { return };
-                if !s.aiment.remove(&nom) {
-                    s.aiment.insert(nom);
-                }
-            }
-            Demande::Marquer { id: n, genre } => {
-                let Some(s) = self.biblio.l.get_mut(&n).filter(|s| mien(s)) else { return };
-                s.fiche.genre = genre.min(2);
-            }
-            Demande::Retirer { id: n } => {
-                if self.biblio.l.get(&n).is_some_and(mien) {
-                    self.biblio.l.remove(&n);
-                }
-            }
-            Demande::Monter { id: n } => {
-                let Some(s) = self.biblio.l.get_mut(&n) else { return };
-                if s.fiche.auteur == nom || !s.montes.insert(nom) {
-                    return;
-                }
-            }
-        }
-        self.save_bibliotheque();
-        self.dire_fiches(id);
     }
 }
 

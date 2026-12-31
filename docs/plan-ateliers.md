@@ -59,8 +59,17 @@ taille ; avoir plusieurs machines selon la finesse et la grandeur, comme dans la
 - Un schéma : l'ouvrage, son auteur, sa catégorie, sa description, ses étapes, sa liste de matières, sa machine, son procédé.
 - Il ne donne pas l'objet : il montre comment le construire. Les cubes à poser apparaissent en transparence, étape par étape.
 - On publie, on demande de l'aide, on commente, on propose une version améliorée d'un schéma, on garde la trace des versions.
-- La bibliothèque vit à côté des mondes, sur l'ordinateur ou le serveur qui les fait tourner : tous ceux qui y jouent la partagent. Un
-  schéma s'exporte aussi dans un fichier. Un partage entre tous les serveurs demanderait un service en ligne : rien n'est en ligne.
+- **Un schéma n'est qu'un plan : on le construit soi-même, comme un Lego.** L'atelier montre ses cubes en transparence, étape par étape et
+  couche par couche. On vole autour et l'on pose chaque cube comme un bloc du monde : clic droit pour poser, clic gauche pour casser, avec
+  ses propres matériaux, comptés dans le sac. Les cubes à poser maintenant se voient dans leur matière ; le reste de l'objet n'est
+  qu'une ombre bleue. Les outils qui vont plus vite (pinceau, ligne, boîte, seau, copier) restent, mais ne posent
+  que les cubes attendus, dans la couche en cours, et seulement ce que l'on a de quoi poser. Un montage laissé en route se reprend.
+- La machine ne fait en série que ce que l'on a monté une fois de ses mains.
+- **Une seule bibliothèque pour tout le jeu** : le service `annuaire` la tient (`annuaire/src/schemas.rs`), le jeu la lit
+  (`client/src/mondiale.rs`), dans n'importe quel monde, seul ou sur un serveur. Lire est ouvert à tous ; publier, aimer et commenter
+  demandent un compte Epicube. Sans réseau, on retrouve les schémas du jeu et ceux que l'on a déjà vus (dossier `bibliotheque/`).
+- Contre les abus : une cadence par compte, des signalements qui cachent un schéma ou un message en attendant sa relecture, des modérateurs.
+- Un schéma s'exporte aussi dans un fichier.
 - Le jeu y met dix-sept schémas de départ (`shared/src/departs.rs`), de la pile de Volta à la puce de treize nanomètres.
 
 ## 6. Ce qui est simplifié, et dit comme tel

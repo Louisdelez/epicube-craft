@@ -103,6 +103,7 @@ mod ext_monde;
 mod packs;
 mod texres;
 mod menu;
+mod mondiale;
 mod mesh;
 mod mesher;
 mod terrain;
@@ -3836,7 +3837,7 @@ impl App {
                         self.chat.open = false;
                     }
                 }
-                m @ (ServerMsg::Machine(_) | ServerMsg::Schemas { .. } | ServerMsg::Schema { .. }) => self.bureau.recevoir(m),
+                m @ ServerMsg::Machine(_) => self.bureau.recevoir(m),
                 ServerMsg::Ouvrages { list } => list.iter().filter_map(|o| shared::science::ouvrage::Ouvrage::lire(o)).for_each(|o| {
                     pieces::apprendre_ouvrage(o);
                 }),
@@ -12495,6 +12496,7 @@ impl Shell {
                 game.rec = rec;
                 game.my_name = name;
                 game.session = self.account.as_ref().map(|a| a.secret);
+                game.bureau.commun.jeton = self.account.as_ref().filter(|a| !a.expired).map(|a| a.token.clone());
                 game.signer = self.account.as_ref().filter(|a| !a.expired).map(|a| (a.secret, a.id));
                 game.address = shared::account::normal_address(addr);
                 game.place = format!("serveur-{}", game.address);

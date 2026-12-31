@@ -11,6 +11,14 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+/// Des octets en texte (base64url), et retour : de quoi les glisser dans du JSON.
+pub fn en_texte(octets: &[u8]) -> String {
+    B64.encode(octets)
+}
+pub fn en_octets(texte: &str) -> Option<Vec<u8>> {
+    B64.decode(texte).ok()
+}
+
 /// Identifiant d'un compte : un UUID, qui ne change jamais meme si le joueur change de pseudo.
 pub type Id = [u8; 16];
 

@@ -1229,10 +1229,9 @@ struct Server {
     books: HashMap<u64, shared::soshi::Book>,
     /// Les plans des pieces libres, sous leur cle (voir `science`).
     plans: std::collections::BTreeMap<u64, std::sync::Arc<shared::science::Analyse>>,
-    /// Les ouvrages des ateliers, la machine que chacun a ouverte, la bibliotheque (voir `ateliers`).
+    /// Les ouvrages des ateliers, la machine que chacun a ouverte (voir `ateliers`).
     ouvrages: std::collections::BTreeSet<u64>,
     postes: HashMap<u32, [i32; 3]>,
-    biblio: ateliers::Biblio,
     /// Le contenu des jūbako-objets, sous leur cle (voir `jubako`).
     jubako: HashMap<u64, Vec<Slot>>,
     /// Les noms donnes aux objets, sous leur cle (voir `nafuda`).
@@ -1598,7 +1597,6 @@ impl Server {
             plans: science::load(&save_dir_for_rules),
             ouvrages: ateliers::load(&save_dir_for_rules),
             postes: HashMap::new(),
-            biblio: Default::default(),
             jubako: jubako::load(&save_dir_for_rules),
             names: nafuda::load(&save_dir_for_rules),
             bags: kinchaku::load(&save_dir_for_rules),
@@ -3119,7 +3117,6 @@ impl Server {
                 | ClientMsg::SignText { .. }
                 | ClientMsg::Hinagata { .. }
                 | ClientMsg::Ouvrage { .. }
-                | ClientMsg::Schema(_)
                 | ClientMsg::Touches { .. }
                 | ClientMsg::Engin { .. }
                 | ClientMsg::Kumiki { .. }
@@ -3314,7 +3311,6 @@ impl Server {
             ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
             ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
             ClientMsg::Ouvrage { pos, ordre } => self.ouvrage_msg(id, pos, ordre),
-            ClientMsg::Schema(d) => self.schema_msg(id, d),
             ClientMsg::Mesure { pos } => self.mesurer(id, pos),
             ClientMsg::Touches { pos, bits, fini } => self.toucher_clavier(id, pos, bits, fini),
             ClientMsg::Hinagata { pos, mode, data, action } => self.hinagata_msg(id, pos, mode, &data, action),

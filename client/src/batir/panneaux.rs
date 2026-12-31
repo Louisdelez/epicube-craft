@@ -310,46 +310,53 @@ impl Atelier {
         let h = g.p(fe::LIGNE);
         let mut y = r[1];
         if let Some(gu) = &self.guide {
-            // On suit un schema : ce qui manque, et de quoi le finir.
+            // On monte un schema : ou l'on en est, ce qui manque, et si l'on a de quoi.
             let n = gu.s.etapes.len();
-            let fini = gu.reste == 0;
-            let total = gu.s.pleins().max(1);
-            let part = 1.0 - gu.reste as f32 / total as f32;
-            let t = if fini { mot("Montage fini") } else { mots("Étape {} sur {}", &[&(gu.etape + 1).min(n).to_string(), &n.to_string()]) };
-            g.dans([r[0], y, r[2], g.p(10.0)], &t, if fini { VERT } else { JAUNE }, false);
+            let part = 1.0 - gu.reste as f32 / gu.s.pleins().max(1) as f32;
+            g.dans([r[0], y, r[2], g.p(10.0)], &mots("Étape {} sur {}", &[&(gu.etape + 1).min(n).to_string(), &n.to_string()]), JAUNE, false);
             y += g.p(11.0);
             g.plein([r[0], y, r[2], g.p(4.0)], CREUX);
-            g.plein([r[0], y, r[2] * part, g.p(4.0)], if fini { VERT } else { BLEU });
+            g.plein([r[0], y, r[2] * part, g.p(4.0)], BLEU);
             y += g.p(7.0);
-            let (s, e) = (gu.s.clone(), gu.etape.min(n.saturating_sub(1)));
-            let (manque, trop) = (gu.manque, gu.trop);
-            if let Some(et) = s.etapes.get(e).filter(|_| !fini) {
+            if let Some(et) = gu.s.etapes.get(gu.etape) {
                 y += g.long([r[0], y, r[2], 0.0], &crate::redire(et.nom.clone()), TEXTE) + g.k;
-                y += g.long([r[0], y, r[2], 0.0], &crate::redire(et.note.clone()), DOUX);
+                y += g.long([r[0], y, r[2], 0.0], &crate::redire(et.note.clone()), DOUX) + g.k;
             }
-            let t = mots("{} cubes à poser", &[&manque.to_string()]);
-            g.dans([r[0], y, r[2], g.p(10.0)], &t, TEXTE, false);
-            y += g.p(11.0);
-            if trop > 0 {
-                g.dans([r[0], y, r[2], g.p(10.0)], &mots("{} cubes de trop, en rouge", &[&trop.to_string()]), ROUGE, false);
+            y += g.long([r[0], y, r[2], 0.0], &mots("Couche {} : {} cubes. Étape : {}. En tout : {}.", &[&(gu.couche + 1).to_string(), &gu.ici.to_string(), &gu.manque.to_string(), &gu.reste.to_string()]), TEXTE) + g.p(3.0);
+            // Les corps de cette etape : ce qu'il en reste a poser, ce que le sac permet.
+            let mut l: std::collections::BTreeMap<u8, u32> = Default::default();
+            for i in (0..gu.s.cases.len()).filter(|i| gu.s.cases[*i] != 0 && gu.s.quand[*i] as usize == gu.etape && self.o.corps_de(*i) != gu.s.corps_de(*i)) {
+                *l.entry(gu.s.cases[i]).or_default() += 1;
+            }
+            let l: Vec<(Corps, u32, Option<u32>)> = l.into_iter().map(|(k, n)| { let c = gu.s.corps[k as usize - 1]; (c, n, gu.reserve.as_ref().and_then(|r| r.assez(&c))) }).collect();
+            for (c, n, assez) in l {
+                let bon = assez.is_none_or(|a| a >= n);
+                self.pastille(g, [r[0] + g.k, y + g.k, g.p(10.0), g.p(10.0)], &c);
+                let t = match assez { None => n.to_string(), Some(a) => mots("{}, dans ton sac {}", &[&n.to_string(), &a.min(n).to_string()]) };
+                g.dans([r[0] + g.p(14.0), y, r[2] - g.p(14.0), g.p(12.0)], &dit_corps(&c), TEXTE, false);
                 y += g.p(11.0);
+                g.dans([r[0] + g.p(14.0), y, r[2] - g.p(14.0), g.p(12.0)], &t, if bon { DOUX } else { ORANGE }, false);
+                y += g.p(13.0);
             }
-            if !fini && g.bouton([r[0], y, r[2], h], &mot("Poser toute l'étape"), Genre::Simple) {
-                self.poser_l_etape();
-            }
-            y += h + g.p(2.0);
+            y += g.long([r[0], y, r[2], 0.0], &mot(if self.vole { "Comme dans le monde : clic droit pour poser le cube que tu vises, clic gauche pour le casser. Garde le clic et avance." } else { "Clique sur un cube en transparence, ou Tab pour voler et bâtir comme dans le monde." }), PALE) + g.p(4.0);
             if g.bouton([r[0], y, r[2], h], &mot("Ne plus suivre le schéma"), Genre::Simple) {
                 self.guide = None;
+                self.couche = None;
+                self.mailles.tout(&self.o);
+            }
+            return;
+        }
+        if self.plan {
+            y += g.long([r[0], y, r[2], 0.0], &mot("C'est un schéma, pas encore un objet."), JAUNE) + g.k;
+            if g.bouton([r[0], y, r[2], h], &mot("Le monter cube par cube"), Genre::Fort) {
+                self.monter_ce_plan();
                 return;
             }
             y += h + g.p(5.0);
-            let l = compte(&s, Some(e));
-            self.liste(g, "etape", [r[0], y, r[2], r[1] + r[3] - y], &l);
-            return;
         }
         // On ecrit ses propres etapes : ce qu'on pose va a l'etape choisie.
         let bas = g.p(84.0);
-        let zone = [r[0], y, r[2], r[3] - bas - h - g.p(8.0)];
+        let zone = [r[0], y, r[2], r[1] + r[3] - y - bas - h - g.p(8.0)];
         let mut n = vec![0u32; self.o.etapes.len()];
         for ((e, _), k) in self.o.compte() {
             if let Some(x) = n.get_mut(e as usize) {
@@ -607,6 +614,18 @@ impl Atelier {
             g.long([r[0], y, r[2], 0.0], &mot("Bâtis d'abord quelque chose sur le terrain."), PALE);
             return;
         }
+        if let Some(gu) = &self.guide {
+            g.long([r[0], y, r[2], 0.0], &mots("Le montage n'est pas fini : il reste {} cubes à poser.", &[&gu.reste.to_string()]), ORANGE);
+            return;
+        }
+        if self.plan {
+            // La bibliotheque ne donne qu'un schema : la machine ne le refait qu'une fois monte de ses mains.
+            y += g.long([r[0], y, r[2], 0.0], &mot("C'est un schéma, pas encore un objet. Monte-le une fois toi-même, cube par cube, avec tes matériaux : la machine saura ensuite le refaire."), ORANGE) + g.p(4.0);
+            if g.bouton([r[0], y, r[2], h], &mot("Le monter cube par cube"), Genre::Fort) {
+                self.monter_ce_plan();
+            }
+            return;
+        }
         let sait = m.sait(&self.o);
         let mut pret = true;
         if let Err((e, c)) = &sait {
@@ -664,6 +683,7 @@ impl Atelier {
                 o.nom = mot("Ouvrage");
             }
             o.ranger();
+            bureau::retenir_monte(&o);
             b.envois.push(shared::proto::ClientMsg::Ouvrage { pos: b.machine.pos, ordre: at::Ordre::Fabriquer { ouvrage: o.ecrire(), n: self.exemplaires as u8 } });
         }
     }
@@ -813,9 +833,7 @@ impl Atelier {
         if g.bouton([r[0] + moitie + g.p(4.0), bas, moitie, h], &mot(if m == Modale::Neuf { "Créer" } else { "Changer" }), Genre::Fort) {
             let dims = self.saisie.dims.map(|d| d as usize);
             if m == Modale::Neuf {
-                if self.change && !self.o.vide() {
-                    bureau::garder(&self.nom(), &self.o);
-                }
+                self.garder_avant();
                 let nom = std::mem::take(&mut self.saisie.nom);
                 self.charger(Ouvrage::neuf(&nom, self.saisie.pas, dims));
             } else {
@@ -866,18 +884,22 @@ impl Atelier {
             g.dessin(q[0] + g.p(2.0), q[1] + g.p(1.5), if k == 1 { &fe::CUBE } else { &fe::PAGE }, DOUX);
             g.dans([q[0] + g.p(14.0), q[1], q[2] - g.p(16.0), hl], n, TEXTE, false);
             if g.clic(q) {
-                let o = if k == 1 { f.parse().ok().and_then(|k: usize| sc::modeles().get(k)).map(|p| Ouvrage::de_plan(&p.1)) } else { bureau::lire_fichier(f) };
+                // Une piece du jeu est un schema comme un autre.
+                let o = if k == 1 { f.parse().ok().and_then(|k: usize| sc::modeles().get(k)).map(|p| bureau::Fichier::Schema(Ouvrage::de_plan(&p.1))) } else { bureau::lire_fichier(f) };
                 match o {
                     None => self.dire(mot("Ce fichier ne se lit pas.")),
-                    Some(o) if self.saisie.genre == 1 => {
+                    Some(f) if self.saisie.genre == 1 => {
                         self.modale = None;
+                        let (o, plan) = match f {
+                            bureau::Fichier::Ouvrage(o) | bureau::Fichier::Montage(_, _, o) => (o, false),
+                            bureau::Fichier::Schema(o) => { let p = !bureau::deja_monte(&o); (o, p) }
+                        };
                         self.inserer(&o);
+                        self.plan |= plan;
                     }
-                    Some(o) => {
-                        if self.change && !self.o.vide() {
-                            bureau::garder(&self.nom(), &self.o);
-                        }
-                        self.charger(o);
+                    Some(f) => {
+                        self.garder_avant();
+                        self.ouvrir_fichier(f);
                     }
                 }
                 break;
@@ -904,13 +926,13 @@ impl Atelier {
         y += h + g.p(3.0);
         y += g.long([r[0], y, r[2], 0.0], &g.court(&self.saisie.texte, r[2] * 3.0), DOUX).max(g.p(20.0)) + g.p(3.0);
         let n = [self.o.etapes.len(), self.o.pleins()].map(|x| x.to_string());
-        y += g.long([r[0], y, r[2], 0.0], &mots("On publie le schéma, pas l'objet : ses {} cubes, ses {} étapes, ses matières et la machine qu'il faut. Chacun pourra le monter, le commenter et en publier une version améliorée.", &[&n[1], &n[0]]), PALE) + g.p(3.0);
+        y += g.long([r[0], y, r[2], 0.0], &mots("Tous les joueurs du jeu, partout, verront ce schéma et ton nom. On publie le plan, pas l'objet : ses {} cubes, ses {} étapes, ses matières et sa machine. Chacun pourra le monter, le commenter et l'améliorer.", &[&n[1], &n[0]]), PALE) + g.p(3.0);
         if let Some(k) = self.bilan.pour {
             y += g.long([r[0], y, r[2], 0.0], &mots("Machine : {}", &[&mot(at::MACHINES[k].nom)]), VERT);
         } else {
             y += g.long([r[0], y, r[2], 0.0], &mot("Aucune machine ne sait le faire tel quel."), ORANGE);
         }
-        if let Some(f) = self.de.and_then(|id| b.fiches.iter().find(|f| f.id == id)) {
+        if let Some(f) = self.de.and_then(|id| b.fiche(id)) {
             g.long([r[0], y, r[2], 0.0], &mots("Version améliorée de « {} »", &[&f.nom]), JAUNE);
         }
         let bas = r[1] + r[3] - h;
@@ -924,7 +946,10 @@ impl Atelier {
             o.ranger();
             b.demander(at::Demande::Publier { ouvrage: o.ecrire(), genre: self.saisie.genre as u8, categorie: self.saisie.categorie as u8, description: self.saisie.texte.trim().to_string(), de: self.de });
             self.modale = None;
-            bureau::garder(&self.nom(), &self.o);
+            if !self.plan && self.guide.is_none() {
+                bureau::retenir_monte(&self.o);
+            }
+            bureau::garder_fichier(&self.nom(), &self.fichier());
             self.change = false;
             b.lancer = Some(App::Bibli);
         }

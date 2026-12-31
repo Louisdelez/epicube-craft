@@ -21,8 +21,9 @@ pub const PLANTED: u32 = 1 << 31;
 /// 67 : etape 7, les cartes de la Terre disent leur lieu (`ServerMsg::Ezu`), la carte du monde (`ServerMsg::CarteDuMonde`,
 /// `ClientMsg::Naitre`).
 /// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
-/// 75 : les ouvrages, leurs machines et la bibliotheque de schemas (`ateliers`).
-pub const PROTOCOL_VERSION: u32 = 75;
+/// 75 : les ouvrages et leurs machines (`ateliers`).
+/// 76 : la bibliotheque de schemas quitte le serveur du monde : elle est mondiale (`annuaire/src/schemas.rs`).
+pub const PROTOCOL_VERSION: u32 = 76;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -693,8 +694,6 @@ pub enum ClientMsg {
     Engin { id: u32, piece: [i32; 3], face: [i32; 3], ou: [f32; 3], coup: bool },
     /// Ce que l'on demande a la machine ouverte a cette place.
     Ouvrage { pos: [i32; 3], ordre: crate::ateliers::Ordre },
-    /// La bibliotheque de schemas.
-    Schema(crate::ateliers::Demande),
 }
 
 /// Ou en est un engin : son centre de gravite, son orientation (w, x, y, z), ses vitesses (m/s, rad/s, dans le monde), et de chaque
@@ -1132,10 +1131,6 @@ pub enum ServerMsg {
     Ouvrages { list: Vec<Vec<u8>> },
     /// Ce que fait la machine ouverte (`ateliers::EtatMachine`).
     Machine(crate::ateliers::EtatMachine),
-    /// La bibliotheque : chaque schema publie, sans ses cubes.
-    Schemas { list: Vec<crate::ateliers::Fiche> },
-    /// Un schema entier : ses cubes, ce qu'on en a dit.
-    Schema { id: u32, ouvrage: Vec<u8>, propos: Vec<crate::ateliers::Propos> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

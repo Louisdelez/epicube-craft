@@ -1,13 +1,16 @@
-//! L'application « Bibliotheque » : les schemas que chacun publie. Un schema n'est pas l'objet : c'est de quoi le refaire, etape par
+//! L'application « Bibliotheque » : les schemas que les joueurs du monde entier publient (`mondiale`). Un schema n'est pas l'objet : c'est de quoi le refaire, etape par
 //! etape, avec ses matieres, la machine qu'il faut et ses cubes en transparence. On le monte, on en parle, on l'ameliore.
 use crate::batir::{dit_corps, panneaux_utiles::*};
 use crate::bureau::{self, Commun, Genre as App};
+use crate::mondiale::{Lien, Mondiale, Question};
 use crate::fenetres::{self as fe, ligne, mot, mots, num, teintes::*, Appli, Dessin, Genre, Gui, Rect};
 use crate::scene::longueur;
 use shared::ateliers::{self as at, Demande, Fiche};
 use shared::science::matieres::matiere;
 use shared::science::plan::Corps;
+use shared::science::ouvrage::Ouvrage;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct Bibli {
@@ -22,8 +25,9 @@ pub struct Bibli {
     sorte: usize,
     /// L'etape montree dans la vue : toutes, ou jusqu'a celle-ci.
     etape: Option<usize>,
-    vue: Option<(u32, Option<usize>, crate::scene::Vignette)>,
+    vue: Option<(Arc<Ouvrage>, Option<usize>, crate::scene::Vignette)>,
     retirer: bool,
+    signale: bool,
     message: (String, f32),
 }
 const RAYONS: [&str; 4] = ["Tous les schémas", "Besoin d'aide", "Les miens", "Ceux que j'aime"];
@@ -39,24 +43,6 @@ fn il_y_a(quand: u64) -> String {
 }
 
 impl Bibli {
-    fn voulus(&self, b: &Commun) -> Vec<Fiche> {
-        let c = bureau_nu(&self.cherche);
-        let mut l: Vec<Fiche> = b.fiches.iter().filter(|f| match self.rayon {
-            0 => true,
-            1 => f.genre == 1,
-            2 => f.mien,
-            3 => f.jaime,
-            k => f.categorie as usize == k - RAYONS.len(),
-        }).filter(|f| c.is_empty() || bureau_nu(&format!("{} {} {}", crate::redire(f.nom.clone()), f.auteur, crate::redire(f.description.clone()))).contains(&c)).cloned().collect();
-        match self.tri {
-            0 => l.sort_by_key(|f| std::cmp::Reverse((f.quand, f.id))),
-            1 => l.sort_by_key(|f| std::cmp::Reverse((f.aiment, f.id))),
-            2 => l.sort_by_key(|f| std::cmp::Reverse((f.montages, f.id))),
-            _ => l.sort_by_key(|f| bureau_nu(&crate::redire(f.nom.clone()))),
-        }
-        l
-    }
-
     fn grille(&mut self, g: &mut Gui, r: Rect, b: &mut Commun) {
         let h = g.p(fe::LIGNE);
         // La recherche et l'ordre.
@@ -68,9 +54,28 @@ impl Bibli {
         if let Some(k) = g.deroulante(num("tri", 0), [r[0] + r[2] - lt - g.p(4.0), r[1] + g.p(4.0), lt, h], &mot(TRIS[tri]), &|| TRIS.iter().enumerate().map(|(k, t)| ligne(k as u32, t).coche(k == tri)).collect()) {
             self.tri = k as usize;
         }
-        let zone = [r[0], r[1] + haut[3], r[2], r[3] - haut[3]];
-        let l = self.voulus(b);
+        let mut y = r[1] + haut[3];
+        // Sans reseau, on le dit : ce que l'on voit est ce que le jeu connait deja.
+        let loin = b.monde.as_ref().and_then(|m| if let Lien::Loin(e) = &m.lien { Some(e.clone()) } else { None });
+        if let Some(e) = loin {
+            let lb = g.p(60.0);
+            let bande = [r[0], y, r[2], h + g.p(4.0)];
+            g.plein(bande, NUANCE);
+            g.dans([r[0] + g.p(6.0), y, r[2] - lb - g.p(14.0), bande[3]], &format!("{e} {}", mot("Voici ceux que ton jeu connaît déjà.")), ORANGE, false);
+            if g.bouton([r[0] + r[2] - lb - g.p(4.0), y + g.p(2.0), lb, h], &mot("Réessayer"), Genre::Simple) {
+                if let Some(m) = &mut b.monde {
+                    m.reessayer();
+                }
+            }
+            y += bande[3];
+        }
+        let zone = [r[0], y, r[2], r[1] + r[3] - y];
+        let l: Vec<(Fiche, bool)> = b.monde.as_ref().map(|m| m.fiches.iter().map(|f| (f.clone(), m.nouveau(f))).collect()).unwrap_or_default();
         if l.is_empty() {
+            if b.monde.as_ref().is_some_and(|m| m.lien == Lien::Attend) {
+                g.dans(zone, &mot("La bibliothèque arrive…"), PALE, true);
+                return;
+            }
             g.long([zone[0] + g.p(12.0), zone[1] + g.p(12.0), zone[2] - g.p(24.0), 0.0], &mot("Aucun schéma ici. À l'atelier, menu Fichier, « Publier dans la bibliothèque » : le tien sera le premier."), PALE);
             return;
         }
@@ -80,8 +85,14 @@ impl Bibli {
         let hc = (lc * 0.62).floor() + g.p(36.0);
         let rangs = (l.len() as f32 / n).ceil();
         let d = g.defiler(num("fiches", self.rayon), zone, rangs * (hc + marge) + marge);
+        // On approche du bas : la suite se demande.
+        if d + zone[3] * 2.0 > rangs * (hc + marge) {
+            if let Some(m) = &mut b.monde {
+                m.suite();
+            }
+        }
         g.debut(zone);
-        for (i, f) in l.iter().enumerate() {
+        for (i, (f, nouveau)) in l.iter().enumerate() {
             let q = [zone[0] + marge + (i % n as usize) as f32 * (lc + marge), zone[1] + marge + (i / n as usize) as f32 * (hc + marge) - d, lc, hc];
             if q[1] + hc < zone[1] || q[1] > zone[1] + zone[3] {
                 continue;
@@ -90,15 +101,15 @@ impl Bibli {
             g.plein(q, if sur { BOUTON } else { PANNEAU });
             let v = [q[0], q[1], lc, hc - g.p(36.0)];
             g.plein(v, NUIT);
-            match b.schemas.get(&f.id) {
-                Some(s) => s.vignette.montrer(g, v, if sur { self.angle * 1.6 } else { 0.7 }, [0.085, 0.095, 0.115]),
-                None => b.lire(f.id),
+            b.lire(f.id);
+            if let Some(s) = b.schemas.get(&f.id) {
+                s.vignette.montrer(g, v, if sur { self.angle * 1.6 } else { 0.7 }, [0.085, 0.095, 0.115]);
             }
             g.cadre(q, if sur { BLEU } else { BORD });
-            if f.genre > 0 {
-                let t = mot(at::GENRES[f.genre as usize % 3]);
+            let etiquette = if *nouveau { Some((mot("Nouveau message"), VERT)) } else if f.cache { Some((mot("En relecture"), ROUGE)) } else if f.genre > 0 { Some((mot(at::GENRES[f.genre as usize % 3]), if f.genre == 1 { ORANGE } else { PALE })) } else { None };
+            if let Some((t, c)) = etiquette {
                 let e = [q[0] + g.p(3.0), q[1] + g.p(3.0), g.large(&t) + g.p(6.0), g.p(11.0)];
-                g.plein(e, if f.genre == 1 { ORANGE } else { PALE });
+                g.plein(e, c);
                 g.dans(e, &t, [0.08, 0.08, 0.1, 1.0], true);
             }
             let y = v[1] + v[3] + g.p(3.0);
@@ -118,10 +129,20 @@ impl Bibli {
                 x -= g.p(4.0);
             }
             if g.clic(q) {
-                (self.ouvert, self.onglet, self.etape, self.retirer) = (Some(f.id), 0, None, false);
+                self.ouvrir(b, f.id);
+                if *nouveau {
+                    self.onglet = 3;
+                }
             }
         }
         g.fin();
+    }
+
+    fn ouvrir(&mut self, b: &mut Commun, id: u32) {
+        (self.ouvert, self.onglet, self.etape, self.retirer, self.signale) = (Some(id), 0, None, false, false);
+        if let Some(m) = &mut b.monde {
+            m.ouvrir(id);
+        }
     }
 
     /// Un schema ouvert : sa vue a gauche, tout ce qu'il faut pour le refaire a droite.
@@ -142,9 +163,10 @@ impl Bibli {
         let lg = (corps[2] * 0.52).floor();
         let boutons = g.p(34.0);
         let vue = [corps[0], corps[1], lg, corps[3] - boutons];
-        let s = b.schemas.get(&f.id).map(|s| (s.ouvrage.clone(), s.propos.clone()));
+        let o = b.schemas.get(&f.id).map(|s| s.ouvrage.clone());
+        let (propos, versions) = b.monde.as_ref().and_then(|m| m.detail(f.id)).map(|d| (d.propos.clone(), d.versions.clone())).unwrap_or_default();
         g.plein(vue, NUIT);
-        let Some((o, propos)) = s else {
+        let Some(o) = o else {
             g.dans(vue, &mot("Le schéma arrive…"), PALE, true);
             return;
         };
@@ -154,7 +176,7 @@ impl Bibli {
             self.angle -= dx * 0.01;
             g.mem.pris = g.inp.mouse;
         }
-        if self.vue.as_ref().is_none_or(|v| v.0 != f.id || v.1 != self.etape) {
+        if self.vue.as_ref().is_none_or(|v| !Arc::ptr_eq(&v.0, &o) || v.1 != self.etape) {
             let v = match self.etape {
                 None => b.schemas[&f.id].vignette.clone(),
                 Some(e) => {
@@ -167,7 +189,7 @@ impl Bibli {
                     crate::scene::Vignette::de(&x)
                 }
             };
-            self.vue = Some((f.id, self.etape, v));
+            self.vue = Some((o.clone(), self.etape, v));
         }
         if let Some(v) = &self.vue {
             v.2.montrer(g, vue, self.angle, [0.085, 0.095, 0.115]);
@@ -183,9 +205,8 @@ impl Bibli {
         let q = place(g, 0, y);
         if g.bouton(q, &mot("Monter"), Genre::Fort) {
             b.monter = Some((f.id, o.clone()));
-            b.demander(Demande::Monter { id: f.id });
         }
-        g.aide(num("monter", 0), q, &mot("Le refaire à l'atelier : ses cubes se voient en transparence, étape par étape."));
+        g.aide(num("monter", 0), q, &mot("Le construire toi-même à l'atelier, avec tes matériaux : ses cubes se voient en transparence, étape par étape, et tu les poses un à un."));
         let q = place(g, 1, y);
         if g.bouton(q, &mot("Améliorer"), Genre::Simple) {
             b.ouvrir = Some((*o).clone());
@@ -194,12 +215,12 @@ impl Bibli {
         g.aide(num("ameliorer", 0), q, &mot("En ouvrir une copie, la changer, et publier ta version : elle dira d'où elle vient."));
         let q = place(g, 2, y);
         if g.bouton(q, &mot(if f.jaime { "Je n'aime plus" } else { "J'aime" }), if f.jaime { Genre::Choisi } else { Genre::Simple }) {
-            b.demander(Demande::Aimer { id: f.id });
+            b.demander(Demande::Aimer { id: f.id, aime: !f.jaime });
         }
         let y2 = y + h + g.p(3.0);
         let q = place(g, 0, y2);
         if g.bouton(q, &mot("Enregistrer"), Genre::Simple) {
-            let t = bureau::garder(&nom, &o);
+            let t = bureau::garder_fichier(&nom, &bureau::Fichier::Schema((*o).clone()));
             self.message = (t.map_or_else(|| mot("L'ouvrage n'a pas pu être gardé."), |f| mots("Gardé dans {}", &[&f])), 6.0);
         }
         g.aide(num("enregistrer", 0), q, &mot("Dans un fichier que tu peux donner à un ami."));
@@ -208,6 +229,9 @@ impl Bibli {
             if let Some(k) = g.deroulante(num("marquer", 0), place(g, 1, y2), &mot(at::GENRES[ge]), &|| at::GENRES.iter().enumerate().map(|(k, t)| ligne(k as u32, t).coche(k == ge)).collect()) {
                 b.demander(Demande::Marquer { id: f.id, genre: k as u8 });
             }
+        }
+        let moderateur = b.monde.as_ref().is_some_and(|m| m.moderateur) && f.id > at::A_NOUS;
+        if f.mien || moderateur {
             if g.bouton(place(g, 2, y2), &mot(if self.retirer { "Vraiment ?" } else { "Retirer" }), if self.retirer { Genre::Vif } else { Genre::Simple }) {
                 if self.retirer {
                     b.demander(Demande::Retirer { id: f.id });
@@ -216,15 +240,30 @@ impl Bibli {
                 self.retirer = !self.retirer;
             }
         }
+        if moderateur && !f.signalements.is_empty() && !f.mien {
+            if g.bouton(place(g, 1, y2), &mot("Rien à redire"), Genre::Simple) {
+                b.demander(Demande::Blanchir { id: f.id });
+            }
+        } else if !f.mien && !moderateur && f.id > at::A_NOUS {
+            let q = place(g, 2, y2);
+            if g.bouton(q, &mot(if self.signale { "Signalé" } else { "Signaler" }), if self.signale { Genre::Eteint } else { Genre::Simple }) && !self.signale {
+                self.signale = true;
+                b.demander(Demande::Signaler { id: f.id, n: None, raison: String::new() });
+            }
+            g.aide(num("signaler", 0), q, &mot("Ce schéma n'a rien à faire ici : des joueurs le reliront."));
+        }
         // A droite : le plan de construction.
         let d = [corps[0] + lg, corps[1], corps[2] - lg, corps[3]];
-        let versions: Vec<&Fiche> = b.fiches.iter().filter(|x| x.de == Some(f.id) || Some(x.id) == f.de).collect();
         let noms = [mot("Présentation"), mot("Étapes"), mot("Matériel"), format!("{} ({})", mot("Discussion"), propos.len())];
         g.onglets([d[0], d[1], d[2], h], &noms, &mut self.onglet);
         let z = [d[0] + g.p(6.0), d[1] + h + g.p(5.0), d[2] - g.p(10.0), d[3] - h - g.p(8.0)];
         match self.onglet {
             0 => {
                 let mut l: Vec<(String, fe::Coul)> = Vec::new();
+                if f.cache {
+                    l.push((mot("Des joueurs l'ont signalé : il est caché en attendant qu'on le relise."), ROUGE));
+                }
+                l.extend(f.signalements.iter().map(|t| (mots("Signalé : {}", &[t]), ROUGE)));
                 if f.genre == 1 {
                     l.push((mot("L'auteur demande de l'aide : dis-lui ce que tu en penses, ou publie une version qui marche."), ORANGE));
                 }
@@ -238,14 +277,14 @@ impl Bibli {
                     let mut y = z[1] + haut + g.p(4.0);
                     g.dans([z[0], y, z[2], g.p(10.0)], &mot("Autres versions"), DOUX, false);
                     y += g.p(12.0);
-                    for v in versions {
+                    for v in &versions {
                         let q = [z[0], y, z[2], h];
                         if q[1] + h > z[1] + z[3] {
                             break;
                         }
                         let t = if Some(v.id) == f.de { mots("Vient de « {} », {}", &[&v.nom, &v.auteur]) } else { mots("Améliorée : « {} », {}", &[&v.nom, &v.auteur]) };
                         if g.bouton(q, &t, Genre::Simple) {
-                            (self.ouvert, self.etape) = (Some(v.id), None);
+                            self.ouvrir(b, v.id);
                         }
                         y += h + g.p(2.0);
                     }
@@ -313,17 +352,9 @@ impl Bibli {
             _ => {
                 let bas = h * 2.0 + g.p(6.0);
                 let zone = [z[0], z[1], z[2], z[3] - bas];
-                let mut l: Vec<(String, fe::Coul)> = Vec::new();
-                for p in &propos {
-                    let sorte = p.genre as usize % at::PROPOS.len();
-                    l.push((format!("{}  ·  {}  ·  {}", p.auteur, mot(at::PROPOS[sorte]), il_y_a(p.quand)), [BLEU, ORANGE, VERT][sorte]));
-                    l.push((p.texte.clone(), TEXTE));
-                    l.push((String::new(), DOUX));
+                if let Some(n) = self.dits(g, zone, &propos, f.mien || moderateur) {
+                    b.demander(match n { (n, true) => Demande::Taire { id: f.id, n }, (n, false) => Demande::Signaler { id: f.id, n: Some(n), raison: String::new() } });
                 }
-                if l.is_empty() {
-                    l.push((mot("Personne n'a encore rien dit."), PALE));
-                }
-                self.phrases(g, "propos", zone, &l);
                 let y = z[1] + z[3] - bas + g.p(3.0);
                 let ls = g.p(74.0);
                 let so = self.sorte;
@@ -338,6 +369,41 @@ impl Bibli {
                 }
             }
         }
+    }
+    /// Ce qu'on dit d'un schema. Le propos que l'on ote (vrai) ou que l'on signale (faux).
+    fn dits(&self, g: &mut Gui, zone: Rect, propos: &[at::Propos], a_moi: bool) -> Option<(u32, bool)> {
+        if propos.is_empty() {
+            g.dans([zone[0], zone[1], zone[2], g.p(10.0)], &mot("Personne n'a encore rien dit."), PALE, false);
+            return None;
+        }
+        let large = zone[2] - g.p(7.0);
+        let l: Vec<Vec<String>> = propos.iter().map(|p| crate::atelier::couper(&p.texte, large, g.k)).collect();
+        let pas = g.p(10.0);
+        let haut: f32 = l.iter().map(|t| (t.len() as f32 + 2.0) * pas).sum();
+        let mut y = zone[1] - g.defiler(num("propos", 2), zone, haut);
+        let mut geste = None;
+        g.debut(zone);
+        for (p, t) in propos.iter().zip(&l) {
+            let sorte = p.genre as usize % at::PROPOS.len();
+            let ote = p.mien || a_moi;
+            let q = [zone[0], y, large, (t.len() as f32 + 1.5) * pas];
+            let mut place = large;
+            if g.sur(q) {
+                let b = mot(if ote { "Ôter" } else { "Signaler" });
+                let lb = g.large(&b) + g.p(6.0);
+                place -= lb + g.p(4.0);
+                if g.bouton([zone[0] + large - lb, y, lb, pas], &b, Genre::Simple) {
+                    geste = Some((p.n, ote));
+                }
+            }
+            g.dans([zone[0], y, place, pas], &format!("{}  ·  {}  ·  {}", p.auteur, mot(at::PROPOS[sorte]), il_y_a(p.quand)), [BLEU, ORANGE, VERT][sorte], false);
+            for (i, t) in t.iter().enumerate() {
+                g.txt(zone[0], y + (i + 1) as f32 * pas, t, TEXTE);
+            }
+            y += (t.len() as f32 + 2.0) * pas;
+        }
+        g.fin();
+        geste
     }
     /// Des phrases qui defilent ; la hauteur qu'elles prennent.
     fn phrases(&self, g: &mut Gui, id: &str, zone: Rect, l: &[(String, fe::Coul)]) -> f32 {
@@ -377,7 +443,14 @@ impl Appli for Bibli {
         g.plein(gauche, NUIT);
         let hl = g.p(14.0);
         let mut y = r[1] + g.p(4.0);
-        let noms: Vec<&str> = RAYONS.iter().chain(at::CATEGORIES.iter()).copied().collect();
+        if let Some(m) = &mut b.monde {
+            m.montrer(Question { q: self.cherche.trim().to_string(), rayon: self.rayon, tri: self.tri });
+        }
+        let (comptes, nouvelles, compte) = b.monde.as_ref().map_or((Vec::new(), 0, true), |m| (m.comptes.clone(), m.nouvelles(), m.a_un_compte()));
+        let mut noms: Vec<&str> = RAYONS.iter().chain(at::CATEGORIES.iter()).copied().collect();
+        if b.monde.as_ref().is_some_and(|m| m.moderateur) {
+            noms.push("Signalés");
+        }
         for (k, n) in noms.iter().enumerate() {
             if k == RAYONS.len() {
                 y += g.p(4.0);
@@ -392,7 +465,10 @@ impl Appli for Bibli {
             } else if g.sur(q) {
                 g.plein(q, SURVOL);
             }
-            let c = match k { 0 => b.fiches.len(), 1 => b.fiches.iter().filter(|f| f.genre == 1).count(), 2 => b.fiches.iter().filter(|f| f.mien).count(), 3 => b.fiches.iter().filter(|f| f.jaime).count(), k => b.fiches.iter().filter(|f| f.categorie as usize == k - RAYONS.len()).count() }.to_string();
+            let c = comptes.get(k).copied().unwrap_or(0).to_string();
+            if k == 2 && nouvelles > 0 {
+                g.plein([r[0] + g.p(2.0), y + hl / 2.0 - g.k, g.p(2.0), g.p(2.0)], VERT);
+            }
             let lt = g.large(&c);
             g.dans([q[0] + g.p(6.0), y, lg - lt - g.p(14.0), hl], &mot(n), if ici { TEXTE } else { DOUX }, false);
             g.txt(q[0] + lg - lt - g.p(5.0), y + g.p(3.0), &c, PALE);
@@ -401,12 +477,16 @@ impl Appli for Bibli {
             }
             y += hl;
         }
+        if !compte {
+            let h = g.p(42.0);
+            g.long([r[0] + g.p(6.0), r[1] + r[3] - g.p(22.0) - h, lg - g.p(10.0), h], &Mondiale::sans_compte(), PALE);
+        }
         let q = [r[0] + g.p(4.0), r[1] + r[3] - g.p(18.0), lg - g.p(8.0), g.p(14.0)];
         if g.bouton(q, &mot("Aller à l'atelier"), Genre::Simple) {
             b.lancer = Some(App::Atelier);
         }
         let c = [r[0] + lg, r[1], r[2] - lg, r[3]];
-        match self.ouvert.and_then(|id| b.fiches.iter().find(|f| f.id == id).cloned()) {
+        match self.ouvert.and_then(|id| b.fiche(id).cloned()) {
             Some(f) => {
                 self.detail(g, c, &f, b);
                 if g.clavier && g.mem.focus == 0 && g.inp.pressed.contains(&winit::keyboard::KeyCode::Escape) {

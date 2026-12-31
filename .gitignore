@@ -37,4 +37,6 @@ wgpu_pipeline_cache_*
 # Plans, ouvrages et puces du joueur
 /plans/
 /ouvrages/
+# Ce que le jeu garde de la bibliotheque mondiale de schemas
+/bibliotheque/
 /puces/

@@ -30,6 +30,12 @@ fn compte(nom: &str) -> Compte {
     Compte { id: shared::account::format_id(&id), jeton: shared::account::issue(&SECRET, &claims) }
 }
 
+/// Le compte qui relit ce que les joueurs signalent.
+fn modo() -> Compte {
+    let claims = shared::account::Claims { id: [77; 16], name: "Modo".into(), key: shared::account::public_of(&[1; 32]), expires: shared::account::now() + 3600 };
+    Compte { id: shared::account::format_id(&[77; 16]), jeton: shared::account::issue(&SECRET, &claims) }
+}
+
 type Liens = Arc<Mutex<HashMap<String, Vec<String>>>>;
 
 /// Un faux Epicube Hub : GET /api/friends, la liste d'amis du compte dont le jeton est presente.
@@ -88,6 +94,7 @@ async fn lancer_dans(donnees: PathBuf, expiration: Duration, hub: Option<String>
     config.expiration = expiration;
     // Les amis sont redemandes a chaque fois : un essai voit tout de suite un changement.
     config.cache_amis = Duration::ZERO;
+    config.moderateurs = vec![modo().id];
     tokio::spawn(annuaire::servir(config, http, Some(relais)));
     Banc { base, relais: adresse_relais, liens, donnees }
 }
@@ -558,4 +565,89 @@ async fn relais_ligne_sans_fin_ferme_la_salle() {
         ecrit += bloc.len();
     }
     assert!(ecrit < 64 * 1024 * 1024, "le relais a tout accepte");
+}
+
+/// La bibliotheque mondiale : on publie, on cherche, on commente ; chacun ne touche qu'a ce qui est a lui ; tout survit a un arret.
+#[tokio::test(flavor = "multi_thread")]
+async fn la_bibliotheque_de_schemas() {
+    use shared::ateliers as at;
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../target/essai-schemas-{}", uuid::Uuid::new_v4().simple()));
+    let b = lancer_dans(dir.clone(), Duration::from_secs(80), None).await;
+    let (lea, tom) = (compte("Léa"), compte("Tom"));
+    let url = |s: &str| format!("{}/api/schemas{s}", b.base);
+    let n = shared::departs::departs().len() as u64;
+    let (code, p) = appel("GET", url(""), None, None).await;
+    assert_eq!((code, p["total"].as_u64(), p["fiches"][0]["auteur"].as_str()), (200, Some(n), Some("EpicubeCraft")));
+    let mut o = shared::departs::departs()[4].ouvrage.clone();
+    let publier = |o: &shared::science::ouvrage::Ouvrage, texte: &str| json!({ "ouvrage": shared::account::en_texte(&o.ecrire()), "genre": 1, "categorie": 5, "description": texte, "de": 5 });
+    // Sans compte, abime, sans nom : refuse.
+    o.nom = "Été en charrette".into();
+    assert_eq!(appel("POST", url(""), None, Some(publier(&o, ""))).await.0, 401);
+    assert_eq!(appel("POST", url(""), Some(&lea.jeton), Some(json!({ "ouvrage": "AAAA" }))).await.0, 400);
+    o.nom = " ".into();
+    assert_eq!(appel("POST", url(""), Some(&lea.jeton), Some(publier(&o, ""))).await.0, 400);
+    o.nom = "Été en charrette".into();
+    let (code, r) = appel("POST", url(""), Some(&lea.jeton), Some(publier(&o, "Elle grince.\u{7}"))).await;
+    assert_eq!(code, 200, "{r}");
+    let id = r["id"].as_u64().unwrap();
+    assert!(id > at::A_NOUS as u64);
+    // On la trouve sans accent, dans sa categorie, dans « a l'aide » ; les cubes sont les memes.
+    for (q, combien) in [("?q=ete%20en%20ch", 1), ("?q=l%C3%A9a", 1), ("?q=zzz", 0), ("?rayon=1", 1), ("?rayon=2", 0), ("?rayon=9&q=ete", 1), ("?par=1", 1), ("?par=5&page=1", 5), ("?page=9", 0)] {
+        let (_, p) = appel("GET", url(q), None, None).await;
+        assert_eq!(p["fiches"].as_array().map(Vec::len), Some(combien), "{q}");
+    }
+    let lu = tokio::task::spawn_blocking({ let u = url(&format!("/{id}/ouvrage")); move || { let mut v = Vec::new(); ureq::get(&u).call().unwrap().into_reader().read_to_end(&mut v).unwrap(); v } }).await.unwrap();
+    assert_eq!(shared::science::ouvrage::Ouvrage::lire(&lu).map(|x| at::cle(&x)), { let mut x = o.clone(); x.ranger(); Some(at::cle(&x)) });
+    // Tom : il aime, commente, a monte ; il ne peut ni retirer, ni marquer, ni relire les signalements.
+    let geste = |g: &str| url(&format!("/{id}/{g}"));
+    assert_eq!(appel("POST", geste("aimer"), Some(&tom.jeton), Some(json!({ "aime": true }))).await.0, 200);
+    assert_eq!(appel("POST", geste("monter"), Some(&tom.jeton), Some(json!({}))).await.0, 200);
+    assert_eq!(appel("POST", geste("dire"), Some(&tom.jeton), Some(json!({ "genre": 2, "texte": "Graisse l'axe." }))).await.0, 200);
+    assert_eq!(appel("POST", geste("dire"), Some(&tom.jeton), Some(json!({ "texte": "  " }))).await.0, 400);
+    assert_eq!(appel("POST", geste("marquer"), Some(&tom.jeton), Some(json!({ "genre": 0 }))).await.0, 403);
+    assert_eq!(appel("POST", geste("blanchir"), Some(&tom.jeton), Some(json!({}))).await.0, 403);
+    assert_eq!(appel("POST", geste("nimporte"), Some(&tom.jeton), Some(json!({}))).await.0, 404);
+    assert_eq!(appel("DELETE", url(&format!("/{id}")), Some(&tom.jeton), None).await.0, 403);
+    assert_eq!(appel("DELETE", url("/3"), Some(&modo().jeton), None).await.0, 404, "ceux du jeu restent");
+    assert_eq!(appel("POST", url("/3/aimer"), Some(&tom.jeton), Some(json!({ "aime": true }))).await.0, 200);
+    let (_, d) = appel("GET", url(&format!("/{id}")), Some(&lea.jeton), None).await;
+    let f = &d["fiche"];
+    assert_eq!((f["aiment"].as_u64(), f["montages"].as_u64(), f["propos"].as_u64(), f["mien"].as_bool(), f["description"].as_str()), (Some(1), Some(1), Some(1), Some(true), Some("Elle grince.")), "{d}");
+    assert_eq!((d["propos"][0]["texte"].as_str(), d["versions"][0]["id"].as_u64()), (Some("Graisse l'axe."), Some(5)));
+    // La nouvelle version garde ce qu'on en a dit, et se dit neuve.
+    assert_eq!(appel("POST", url(""), Some(&lea.jeton), Some(publier(&o, "Mieux."))).await.1["id"].as_u64(), Some(id));
+    // Cinq comptes la signalent : elle se cache, sauf a Lea et au moderateur, qui la blanchit.
+    for k in 0..5 {
+        let c = compte(&format!("Joueur{k}"));
+        assert_eq!(appel("POST", geste("signaler"), Some(&c.jeton), Some(json!({ "raison": "Bof" }))).await.0, 200);
+        // Deux fois du meme compte ne compte qu'une fois ; cachee, elle n'est plus la pour lui.
+        assert_eq!(appel("POST", geste("signaler"), Some(&c.jeton), Some(json!({ "raison": "Bof" }))).await.0, if k < 4 { 200 } else { 404 });
+        assert_eq!(appel("GET", url(&format!("/{id}")), Some(&tom.jeton), None).await.0, if k < 4 { 200 } else { 404 });
+    }
+    assert_eq!(appel("GET", geste("ouvrage"), Some(&tom.jeton), None).await.0, 404);
+    assert_eq!(appel("GET", url(&format!("/{id}")), Some(&lea.jeton), None).await.0, 200);
+    let (_, p) = appel("GET", url(&format!("?rayon={}", at::RAYON_SIGNALES)), Some(&modo().jeton), None).await;
+    assert_eq!((p["moderateur"].as_bool(), p["fiches"][0]["signalements"].as_array().map(Vec::len)), (Some(true), Some(5)));
+    assert_eq!(appel("POST", geste("blanchir"), Some(&modo().jeton), Some(json!({}))).await.0, 200);
+    assert_eq!(appel("GET", url(&format!("/{id}")), Some(&tom.jeton), None).await.0, 200);
+    // Un propos se retire par qui l'a ecrit, ou par l'auteur du schema.
+    assert_eq!(appel("POST", geste("taire"), Some(&compte("Autre").jeton), Some(json!({ "n": 1 }))).await.0, 403);
+    // On n'ecrit pas a la machine.
+    let mut refuses = 0;
+    for _ in 0..12 {
+        refuses += (appel("POST", geste("dire"), Some(&tom.jeton), Some(json!({ "texte": "encore" }))).await.0 == 429) as u32;
+    }
+    assert!((2..=4).contains(&refuses), "{refuses}");
+    // Le service redemarre : tout est la.
+    let b2 = lancer_dans(dir.clone(), Duration::from_secs(80), None).await;
+    let url2 = |s: &str| format!("{}/api/schemas{s}", b2.base);
+    let (_, d) = appel("GET", url2(&format!("/{id}")), Some(&tom.jeton), None).await;
+    assert_eq!((d["fiche"]["version"].as_u64(), d["fiche"]["jaime"].as_bool(), d["propos"][0]["texte"].as_str()), (Some(2), Some(true), Some("Graisse l'axe.")), "{d}");
+    assert_eq!(appel("GET", url2("/3"), Some(&tom.jeton), None).await.1["fiche"]["jaime"].as_bool(), Some(true));
+    assert_eq!(appel("POST", url2(&format!("/{id}/taire")), Some(&lea.jeton), Some(json!({ "n": 1 }))).await.0, 200);
+    assert_eq!(appel("DELETE", url2(&format!("/{id}")), Some(&lea.jeton), None).await.0, 200);
+    assert_eq!(appel("GET", url2(&format!("/{id}")), Some(&lea.jeton), None).await.0, 404);
+    // Son numero ne sert plus jamais.
+    assert_eq!(appel("POST", url2(""), Some(&lea.jeton), Some(publier(&o, ""))).await.1["id"].as_u64(), Some(id + 1));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

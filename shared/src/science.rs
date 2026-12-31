@@ -191,7 +191,7 @@ pub fn actionne(b: B, m: u8) -> bool {
 }
 
 /// Ce que l'atelier prend pour une matiere que la chimie ne fait pas : l'objet, et les kilos utiles d'un seul.
-fn tenant_lieu(mot: &str) -> Option<(Id, f64)> {
+pub(crate) fn tenant_lieu(mot: &str) -> Option<(Id, f64)> {
     let pese = |id: Id| Some((id, crate::pesee::fiche(id)?.kg));
     match mot {
         "chene" | "pin" => Some((crate::craft::ANY_PLANKS, crate::pesee::PLANCHES)),

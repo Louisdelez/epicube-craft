@@ -3,7 +3,7 @@
 //! « Souris », on tourne autour de l'ouvrage et l'on se sert d'outils (boite, trait, cylindre, boule, seau, choix).
 use crate::bureau::{self, Commun, Genre as App};
 use crate::fenetres::{self as fe, dedans, ligne, mot, mots, num, teintes::*, Appli, Dessin, Genre, Gui, Ligne, Rect};
-use crate::scene::{self, longueur, Maillage, Oeil, Vise};
+use crate::scene::{self, longueur, Ebauche, Maillage, Oeil, Vise};
 use crate::vues::{Demande, Lot};
 use essai::{Bilan, Borne, Essai, P3};
 use glam::Vec3;
@@ -19,10 +19,10 @@ use winit::keyboard::KeyCode;
 
 pub mod essai;
 mod panneaux;
-pub use panneaux::bureau_nu;
+pub use panneaux::{bureau_nu, bureau_nu as nu};
 /// Ce que la bibliotheque reprend des panneaux.
 pub mod panneaux_utiles {
-    pub use super::panneaux::{bureau_nu, duree, kilos};
+    pub use super::panneaux::{duree, kilos};
 }
 
 /// Les diametres et les epaisseurs que l'on choisit (um), ceux d'un film et d'une gravure (nm), le cuivre d'une carte (um).
@@ -70,11 +70,23 @@ pub struct Guide {
     pub s: Arc<Ouvrage>,
     pub etape: usize,
     fantome: Maillage,
-    faux: Maillage,
-    /// Ce qui manque et ce qui est de trop : dans cette etape, dans tout.
+    /// Ce qui viendra apres : les autres couches, les autres etapes.
+    suite: Maillage,
+    /// La couche ou l'on en est : comme sur une notice, on monte de bas en haut, une couche a la fois.
+    couche: usize,
+    /// Ce qui manque : dans cette couche, dans cette etape, dans tout.
+    ici: usize,
     manque: usize,
     reste: usize,
-    trop: usize,
+    /// Ce que le sac permet encore de poser ; None : on cree sans compter.
+    reserve: Option<at::Reserve>,
+}
+impl Guide {
+    /// Le corps que cette case attend maintenant ; None s'il n'y a rien a y poser.
+    fn attend(&self, o: &Ouvrage, p: P3) -> Option<Corps> {
+        let i = o.dedans(p)?;
+        (p[1] as usize == self.couche && self.s.quand[i] as usize == self.etape && o.corps_de(i) != self.s.corps_de(i)).then(|| self.s.corps_de(i).copied()).flatten()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,6 +151,17 @@ pub struct Atelier {
     message: (String, f32),
     /// Le schema dont celui-ci est une version amelioree.
     de: Option<u32>,
+    /// Ce n'est qu'un schema, venu de la bibliotheque ou d'un fichier : il se monte a la main avant qu'une machine le refasse.
+    pub plan: bool,
+    copie_plan: bool,
+    /// Le schema que l'on vient de finir de monter.
+    monte: Option<u32>,
+    /// Le sac du joueur, tel qu'on l'a compte.
+    sac: Vec<Option<shared::items::Stack>>,
+    creatif: bool,
+    souris: (f32, f32),
+    /// La couche vient de se finir : la main se leve avant de poser la suivante.
+    pause: bool,
     /// A-t-il change depuis qu'on l'a garde ?
     change: bool,
     /// Le module choisi : ses liaisons, son circuit.
@@ -187,6 +210,13 @@ impl Atelier {
             saisie: Saisie::default(),
             message: Default::default(),
             de: None,
+            plan: false,
+            copie_plan: false,
+            monte: None,
+            sac: Vec::new(),
+            creatif: false,
+            souris: (0.0, 0.0),
+            pause: false,
             change: false,
             module: None,
             parle: 0,
@@ -210,7 +240,7 @@ impl Atelier {
         self.depart = None;
         if vole != self.vole {
             self.vole = vole;
-            if vole { self.oeil.a_pied(self.o.dims, self.o.bornes()) } else { self.oeil.se_poser(self.o.dims) }
+            if vole { self.oeil.a_pied(self.o.dims, self.guide.as_ref().and_then(|g| g.s.bornes()).or_else(|| self.o.bornes())) } else { self.oeil.se_poser(self.o.dims) }
         }
     }
     pub fn quitter(&mut self) {
@@ -223,7 +253,7 @@ impl Atelier {
         self.oeil = Oeil::devant(self.o.dims);
         self.etape = self.o.etapes.len().saturating_sub(1);
         (self.passe, self.futur, self.trait_) = Default::default();
-        (self.guide, self.choix, self.depart, self.couche, self.essai, self.de, self.module) = Default::default();
+        (self.guide, self.choix, self.depart, self.couche, self.essai, self.de, self.module, self.plan) = Default::default();
         (self.change, self.jusqua, self.modale) = (false, false, None);
         self.tout_refaire();
     }
@@ -233,7 +263,7 @@ impl Atelier {
         self.sol = Some(scene::lot(scene::terrain(self.o.dims, self.o.dims.iter().any(|d| *d > N))));
         if let Some(g) = &mut self.guide {
             g.fantome.tout(&g.s);
-            g.faux.tout(&self.o);
+            g.suite.tout(&g.s);
         }
         self.etape = self.etape.min(self.o.etapes.len().saturating_sub(1));
         self.attend = 0.01;
@@ -260,7 +290,11 @@ impl Atelier {
             self.une(q, c, self.etape as u8);
         }
     }
+    /// Un seul cube. En montant un schema, quel que soit l'outil, seul le cube attendu se pose.
     fn une(&mut self, p: P3, c: Option<Corps>, etape: u8) {
+        if self.guide.is_some() && c.is_some() { self.monter(p) } else { self.changer(p, c, etape) }
+    }
+    fn changer(&mut self, p: P3, c: Option<Corps>, etape: u8) {
         let Some(i) = self.o.dedans(p) else { return };
         let n = match c {
             None => 0,
@@ -287,13 +321,13 @@ impl Atelier {
         self.mailles.change(&self.o, p);
         if let Some(g) = &mut self.guide {
             g.fantome.change(&g.s, p);
-            g.faux.change(&self.o, p);
         }
         (self.attend, self.change) = (0.35, true);
     }
     /// La fin d'un geste : il se defera d'un coup.
     fn finir(&mut self) {
         if !self.trait_.is_empty() {
+            self.plan &= !self.o.vide();
             let t = std::mem::take(&mut self.trait_);
             self.retenir(Geste::Cubes(t));
             self.compter();
@@ -383,6 +417,9 @@ impl Atelier {
     }
     /// Le seau : tout ce qui se touche et qui est du meme corps en change.
     fn seau(&mut self, p: P3) {
+        if self.guide.is_some() {
+            return self.verser(p);
+        }
         let Some(i) = self.o.dedans(p) else { return };
         let avant = self.o.cases[i];
         if avant == 0 || self.o.corps_de(i) == Some(&self.corps()) {
@@ -404,6 +441,23 @@ impl Atelier {
             }
         }
     }
+    /// Le seau, en montant : les cubes attendus qui se touchent dans cette couche et sont du meme corps.
+    fn verser(&mut self, p: P3) {
+        let attend = |a: &Atelier, p: P3| a.guide.as_ref().and_then(|g| g.attend(&a.o, p));
+        let Some(c) = attend(self, p) else { return };
+        let mut file = vec![p];
+        while let Some(p) = file.pop() {
+            if attend(self, p) != Some(c) {
+                continue;
+            }
+            self.monter(p);
+            if attend(self, p).is_some() {
+                // Plus de quoi en poser.
+                return;
+            }
+            file.extend(FACES.iter().map(|d| std::array::from_fn::<i32, 3, _>(|k| p[k] + d[k])));
+        }
+    }
     fn bornes_du_choix(&self) -> Option<(P3, P3)> {
         self.choix.map(|(a, b)| (std::array::from_fn(|k| a[k].min(b[k])), std::array::from_fn(|k| a[k].max(b[k]))))
     }
@@ -423,6 +477,7 @@ impl Atelier {
             }
         }
         self.finir();
+        self.copie_plan = self.plan;
         let n = self.copie.len().to_string();
         self.dire(mots("{} cubes copiés.", &[&n]));
     }
@@ -432,6 +487,7 @@ impl Atelier {
         for (p, c, _) in l {
             self.une(std::array::from_fn(|k| p[k] + ou[k]), Some(c), self.etape as u8);
         }
+        self.plan |= self.copie_plan;
         self.finir();
         self.choix = Some((ou, std::array::from_fn(|k| ou[k] + haut[k])));
     }
@@ -458,63 +514,162 @@ impl Atelier {
     // ---- Suivre un schema ----
 
     pub fn suivre(&mut self, id: u32, s: Arc<Ouvrage>) {
-        if self.change && !self.o.vide() {
-            bureau::garder(&self.nom(), &self.o);
-        }
+        self.garder_avant();
         let mut o = Ouvrage::neuf(&s.nom, s.pas, s.dims);
         (o.etapes, o.liaisons, o.gravures) = (s.etapes.clone(), s.liaisons.clone(), s.gravures.clone());
         self.charger(o);
-        self.guide = Some(Guide { id, s, etape: 0, fantome: Maillage::default(), faux: Maillage::default(), manque: 0, reste: 0, trop: 0 });
-        self.etape = 0;
-        self.onglet = 1;
-        self.tout_refaire();
-        self.dire(mot("Pose les cubes là où tu les vois en transparence."));
+        self.reprendre(id, s);
+        // On batit comme dans le monde : en volant, clic droit pour poser, clic gauche pour casser.
+        self.voler(true);
+        self.s_approcher();
+        self.dire(mot("Pose toi-même les cubes que tu vois en transparence, couche par couche."));
     }
-    /// Ou en est le montage ; l'etape finie, on passe a la suivante.
+    /// Devant le premier cube a poser, un peu au-dessus : on le vise deja.
+    fn s_approcher(&mut self) {
+        let Some(g) = &self.guide else { return };
+        let ou = self.oeil.ou;
+        let milieu = |i: usize| Vec3::from(g.s.p(i).map(|x| x as f32 + 0.5));
+        let Some(p) = (0..g.s.cases.len()).filter(|i| g.attend(&self.o, g.s.p(*i).map(|x| x as i32)).is_some()).map(milieu).min_by(|a, b| a.distance_squared(ou).total_cmp(&b.distance_squared(ou))) else { return };
+        let recul = Vec3::new(0.0, 5.0, 7.0);
+        self.oeil.ou = p + recul;
+        (self.oeil.lacet, self.oeil.tangage) = (0.0, -(recul.y / recul.z).atan());
+        self.oeil.cible = p;
+    }
+    /// Ce que l'on faisait se garde avant que l'on ouvre autre chose.
+    pub fn garder_avant(&mut self) {
+        if self.change && (!self.o.vide() || self.guide.is_some()) {
+            bureau::garder_fichier(&self.nom(), &self.fichier());
+        }
+    }
+    /// Ce qui est sur le terrain, tel qu'il se garde : un ouvrage, un schema a monter, un montage en cours.
+    pub fn fichier(&self) -> bureau::Fichier {
+        match &self.guide {
+            Some(g) => bureau::Fichier::Montage(g.id, g.s.clone(), self.o.clone()),
+            None if self.plan => bureau::Fichier::Schema(self.o.clone()),
+            None => bureau::Fichier::Ouvrage(self.o.clone()),
+        }
+    }
+    pub fn ouvrir_fichier(&mut self, f: bureau::Fichier) {
+        match f {
+            bureau::Fichier::Ouvrage(o) => self.charger(o),
+            bureau::Fichier::Schema(o) => {
+                self.charger(o);
+                self.plan = !bureau::deja_monte(&self.o);
+            }
+            bureau::Fichier::Montage(id, s, o) => {
+                self.charger(o);
+                self.reprendre(id, s);
+            }
+        }
+    }
+    /// Monter soi-meme le schema que l'on a sous les yeux.
+    fn monter_ce_plan(&mut self) {
+        let mut s = self.o.clone();
+        s.ranger();
+        let (id, change) = (self.de.unwrap_or(0), self.change);
+        self.suivre(if change { 0 } else { id }, Arc::new(s));
+    }
+    /// Le montage, la ou il en est.
+    fn reprendre(&mut self, id: u32, s: Arc<Ouvrage>) {
+        self.guide = Some(Guide { id, s, etape: 0, fantome: Maillage::default(), suite: Maillage::default(), couche: 0, ici: 0, manque: 0, reste: 0, reserve: None });
+        (self.outil, self.onglet, self.miroir) = (Outil::Pinceau, 1, [false; 3]);
+        self.tout_refaire();
+        // La vue ne montre que ce qui est deja bati jusqu'a cette couche : on pose toujours par le dessus.
+        self.couche = self.guide.as_ref().map(|g| g.couche);
+        self.mailles.tout(&self.o);
+    }
+    /// Ou en est le montage ; la couche finie, on passe a la suivante, puis a l'etape d'apres.
     fn compter(&mut self) {
         let Some(g) = &mut self.guide else { return };
         if g.s.dims != self.o.dims {
+            self.guide = None;
             return;
         }
-        let bon = |i: usize| self.o.corps_de(i) == g.s.corps_de(i);
         let n = g.s.cases.len();
-        let manque = |e: usize| (0..n).filter(|i| g.s.cases[*i] != 0 && g.s.quand[*i] as usize == e && !bon(*i)).count();
-        let avant = g.etape;
-        while g.etape < g.s.etapes.len() && manque(g.etape) == 0 {
-            g.etape += 1;
+        let (mut etape, mut couche, mut ici, mut manque, mut reste) = (usize::MAX, usize::MAX, 0, 0, 0);
+        for i in (0..n).filter(|i| g.s.cases[*i] != 0 && self.o.corps_de(*i) != g.s.corps_de(*i)) {
+            let (e, y) = (g.s.quand[i] as usize, g.s.p(i)[1]);
+            reste += 1;
+            if e < etape {
+                (etape, couche, manque) = (e, usize::MAX, 0);
+            }
+            if e > etape {
+                continue;
+            }
+            manque += 1;
+            if y < couche {
+                (couche, ici) = (y, 0);
+            }
+            ici += (y == couche) as usize;
         }
-        g.manque = if g.etape < g.s.etapes.len() { manque(g.etape) } else { 0 };
-        g.reste = (0..n).filter(|i| g.s.cases[*i] != 0 && !bon(*i)).count();
-        g.trop = (0..n).filter(|i| self.o.cases[*i] != 0 && !bon(*i)).count();
-        if g.etape >= g.s.etapes.len() && g.reste > 0 {
-            // On a defait quelque chose d'une etape deja finie.
-            g.etape = (0..n).filter(|i| g.s.cases[*i] != 0 && !bon(*i)).map(|i| g.s.quand[i] as usize).min().unwrap_or(0);
-            g.manque = manque(g.etape);
-        }
-        if g.etape != avant {
-            g.fantome.tout(&g.s);
-        }
-        self.etape = g.etape.min(self.o.etapes.len().saturating_sub(1));
-        if g.reste == 0 && g.trop == 0 && avant != g.etape {
+        let avant = (g.etape, g.couche);
+        (g.manque, g.reste, g.ici) = (manque, reste, ici);
+        if reste == 0 {
+            // Tout est pose, de ses mains : c'est maintenant son ouvrage.
+            self.monte = Some(g.id);
+            self.guide = None;
+            bureau::retenir_monte(&self.o);
+            (self.couche, self.onglet) = (None, ONGLET_FAIRE);
+            self.mailles.tout(&self.o);
             self.dire(mot("Le montage est fini : tout est à sa place."));
+            return;
         }
-    }
-    /// Pose d'un coup ce qui manque a l'etape en cours.
-    fn poser_l_etape(&mut self) {
-        let Some(g) = &self.guide else { return };
-        let (s, e) = (g.s.clone(), g.etape);
-        for i in 0..s.cases.len() {
-            if s.quand[i] as usize == e && s.cases[i] != 0 && self.o.corps_de(i) != s.corps_de(i) {
-                self.une(s.p(i).map(|x| x as i32), s.corps_de(i).copied(), e as u8);
+        (g.etape, g.couche) = (etape, couche);
+        self.etape = etape.min(self.o.etapes.len().saturating_sub(1));
+        if avant != (etape, couche) {
+            g.fantome.tout(&g.s);
+            g.suite.refaire(&g.s);
+            if self.couche.is_some() {
+                self.couche = Some(couche);
+                self.mailles.tout(&self.o);
             }
         }
-        self.finir();
+        self.peser();
+    }
+    /// Ce que le sac permet encore de poser.
+    fn peser(&mut self) {
+        let Some(g) = &mut self.guide else { return };
+        g.reserve = (!self.creatif).then(|| at::Reserve::du_sac(&self.sac, &self.o, &g.s));
+    }
+    /// Pose le cube que le schema attend ici, s'il y en a un et si l'on a de quoi.
+    fn monter(&mut self, p: P3) {
+        let Some(g) = &mut self.guide else { return };
+        let Some(c) = g.attend(&self.o, p) else { return };
+        if let Some(r) = &mut g.reserve {
+            if r.assez(&c) == Some(0) {
+                let t = match r.puces.first().filter(|_| c.forme == Forme::Grave) {
+                    Some(x) => mots("Il te faut d'abord {} × {}, à graver dans une autre machine.", &[&x.n.to_string(), &crate::redire(x.nom())]),
+                    None => mots("Tu n'as plus de quoi poser ce cube : {}.", &[&mot(matieres::matiere(c.matiere).nom)]),
+                };
+                self.dire(t);
+                return;
+            }
+            r.poser(&c);
+        }
+        if let Some(k) = self.barre.iter().position(|x| *x == c) {
+            self.case = k;
+        } else {
+            self.barre[self.case] = c;
+        }
+        g.ici = g.ici.saturating_sub(1);
+        // La couche finie, `finir` montrera la suivante.
+        self.pause |= g.ici == 0;
+        let e = self.etape as u8;
+        self.changer(p, Some(c), e);
+    }
+    /// Ce qu'on vise en montant : le cube attendu, ou celui qui est deja la.
+    fn viser_le_schema(&self, g: &Guide, d: Vec3) -> Option<Vise> {
+        let haut = self.couche.unwrap_or(COTE_MAX) as i32;
+        scene::viser(self.o.dims, |p| p[1] <= haut && (g.attend(&self.o, p).is_some() || self.o.dedans(p).is_some_and(|i| self.o.cases[i] != 0)), self.oeil.ou, d).filter(|v| !v.sol)
     }
 
     // ---- Ce que l'on vise ----
 
     fn viser(&self, r: Rect, m: (f32, f32)) -> Option<Vise> {
         let d = if self.vole { self.oeil.regard() } else { scene::rayon(&self.oeil, r, m) };
+        if let Some(v) = self.guide.as_ref().and_then(|g| self.viser_le_schema(g, d)) {
+            return Some(v);
+        }
         let haut = self.couche.unwrap_or(COTE_MAX) as i32;
         let voit = |p: P3| p[1] <= haut && self.o.dedans(p).is_some_and(|i| self.o.cases[i] != 0 && self.se_voit(i));
         let mut dims = self.o.dims;
@@ -582,12 +737,10 @@ impl Atelier {
         }
         if let Some(gu) = self.guide.as_mut().filter(|gu| gu.s.dims == o.dims) {
             let (s, e) = (gu.s.clone(), gu.etape);
-            let manque = |i: usize| s.quand[i] as usize == e && s.cases[i] != 0 && o.corps_de(i) != s.corps_de(i) && couche.is_none_or(|c| s.p(i)[1] <= c);
-            let a = 0.34 + 0.12 * (g.t * 2.5).sin();
-            let _ = a;
-            lots.extend(gu.fantome.lots(&s, &manque, Some([0.35, 0.72, 1.0, 0.42])));
-            let faux = |i: usize| o.cases[i] != 0 && o.corps_de(i) != s.corps_de(i);
-            lots.extend(gu.faux.lots(o, &faux, Some([1.0, 0.25, 0.2, 0.5])));
+            let y = gu.couche;
+            let manque = |i: usize| s.quand[i] as usize == e && s.cases[i] != 0 && s.p(i)[1] == y && o.corps_de(i) != s.corps_de(i);
+            lots.extend(gu.suite.lots(&s, &|i| !manque(i) && s.cases[i] != 0 && o.corps_de(i) != s.corps_de(i), Some(Ebauche::PlusTard)));
+            lots.extend(gu.fantome.lots(&s, &manque, Some(Ebauche::APoser)));
         }
         let e = (self.oeil.loin * 0.0016).clamp(0.012, 0.12);
         let boite = |p: P3, q: P3| (Vec3::from(p.map(|x| x as f32)), Vec3::from(q.map(|x| x as f32 + 1.0)));
@@ -619,8 +772,9 @@ impl Atelier {
                 dit = Some((bas, haut));
             } else {
                 let (a, b) = boite(q, q);
-                if pose && (self.vole && !v.sol || !self.vole) && self.o.dedans(q).is_some() {
-                    let c = self.corps().m().couleur.map(|x| x as f32 / 255.0);
+                let attendu = self.guide.as_ref().map(|g| g.attend(&self.o, q));
+                if pose && (self.vole && !v.sol || !self.vole) && self.o.dedans(q).is_some() && attendu != Some(None) {
+                    let c = attendu.flatten().unwrap_or(self.corps()).m().couleur.map(|x| x as f32 / 255.0);
                     scene::boite(&mut clair, a + 0.05, b - 0.05, [c[0], c[1], c[2], 0.35]);
                 }
                 if !v.sol {
@@ -711,6 +865,9 @@ impl Atelier {
         if let Some(c) = self.couche {
             return if v.cube[1] == c as i32 { v.cube } else { v.devant() };
         }
+        if self.guide.as_ref().is_some_and(|g| g.attend(&self.o, v.cube).is_some()) {
+            return v.cube;
+        }
         if pose { v.devant() } else { v.cube }
     }
 
@@ -786,13 +943,17 @@ impl Atelier {
         }
         self.repete -= g.dt;
         let coup = inp.lmb_click || inp.rmb_click;
+        self.pause &= inp.rmb && !coup;
+        if self.pause {
+            return;
+        }
         if self.essai.is_some() || !(coup || (inp.lmb || inp.rmb) && self.repete <= 0.0) {
             if let (Some(v), true) = (vise, inp.mmb_click) {
                 self.pipette(v.cube);
             }
             return;
         }
-        self.repete = if coup { 0.28 } else { 0.09 };
+        self.repete = if coup { 0.28 } else if self.guide.is_some() { 0.05 } else { 0.09 };
         let Some(v) = vise else { return };
         if inp.lmb {
             self.mettre(v.cube, None);
@@ -801,20 +962,9 @@ impl Atelier {
         }
         self.finir();
     }
-    /// Pose ce que l'on tient ; en suivant un schema, ce que la case attend.
+    /// Pose ce que l'on tient ; en montant un schema, ce que la case attend.
     fn poser(&mut self, p: P3) {
-        let voulu = self.guide.as_ref().filter(|g| g.s.dims == self.o.dims).and_then(|g| g.s.corps_en(p).copied());
-        match voulu {
-            Some(c) => {
-                if let Some(k) = self.barre.iter().position(|x| *x == c) {
-                    self.case = k;
-                } else {
-                    self.barre[self.case] = c;
-                }
-                self.une(p, Some(c), self.etape as u8);
-            }
-            None => self.mettre(p, Some(self.corps())),
-        }
+        self.mettre(p, Some(self.corps()));
     }
     fn pipette(&mut self, p: P3) {
         let Some(c) = self.o.corps_en(p).copied() else { return };
@@ -824,9 +974,29 @@ impl Atelier {
         }
     }
     /// « Souris » : les outils.
-    fn manier(&mut self, g: &mut Gui, _: Rect, vise: Option<Vise>) {
+    fn manier(&mut self, g: &mut Gui, r: Rect, vise: Option<Vise>) {
         let inp = g.inp;
+        let avant = std::mem::replace(&mut self.souris, inp.mouse);
         if self.essai.is_some() {
+            return;
+        }
+        if self.guide.is_some() && self.outil == Outil::Pinceau {
+            // La main passe sur la couche : chaque cube attendu sous son chemin se pose, sans en sauter un.
+            self.pause &= inp.lmb && !inp.lmb_click;
+            if inp.lmb && !self.pause {
+                let (dx, dy) = if inp.lmb_click { (0.0, 0.0) } else { (inp.mouse.0 - avant.0, inp.mouse.1 - avant.1) };
+                let n = ((dx.hypot(dy) / 4.0).ceil() as i32).clamp(1, 60);
+                for k in 1..=n {
+                    let t = k as f32 / n as f32 - 1.0;
+                    if let Some(v) = self.viser(r, (inp.mouse.0 + dx * t, inp.mouse.1 + dy * t)) {
+                        let p = self.la_case(&v, true);
+                        self.mettre(p, Some(self.corps()));
+                    }
+                }
+                if self.pause {
+                    self.finir();
+                }
+            }
             return;
         }
         if self.onglet == 2 && inp.lmb_click && self.outil == Outil::Choix {
@@ -953,6 +1123,10 @@ impl Atelier {
         if self.o.nom.trim().is_empty() { mot("Sans nom") } else { self.o.nom.trim().to_string() }
     }
     fn faire(&mut self, c: u32, g: &mut Gui, b: &mut Commun) {
+        if self.guide.is_some() && matches!(c, C_INSERER | C_TAILLE | C_TOURNER_X..=C_RENVERSER_Z | C_COUCHES) {
+            self.dire(mot("Pendant un montage, le terrain et le plan ne changent pas."));
+            return;
+        }
         match c {
             C_NEUF => {
                 let m = b.machine();
@@ -966,7 +1140,7 @@ impl Atelier {
             }
             C_GARDER => {
                 let n = self.nom();
-                match bureau::garder(&n, &self.o) {
+                match bureau::garder_fichier(&n, &self.fichier()) {
                     Some(f) => {
                         self.change = false;
                         self.dire(mots("Gardé dans {}", &[&f]));
@@ -1042,7 +1216,7 @@ impl Atelier {
                 self.oeil.tourner(0.0, 0.0);
             }
             C_COUCHE => {
-                self.couche = if self.couche.is_some() { None } else { Some(0) };
+                self.couche = if self.couche.is_some() { None } else { Some(self.guide.as_ref().map_or(0, |g| g.couche)) };
                 self.mailles.tout(&self.o);
             }
             C_JUSQUA => {
@@ -1127,6 +1301,7 @@ impl Atelier {
     }
 }
 
+const ONGLET_FAIRE: usize = 4;
 const CATEGORIE_AUTRE: usize = at::CATEGORIES.len() - 1;
 
 // Les lignes des menus.
@@ -1160,7 +1335,7 @@ const C_COUCHES: u32 = 53;
 
 impl Appli for Atelier {
     fn titre(&self) -> String {
-        format!("{}{} — {}", self.nom(), if self.change { " •" } else { "" }, mot("Atelier"))
+        format!("{}{} — {}", self.nom(), if self.change { " *" } else { "" }, mot("Atelier"))
     }
     fn icone(&self) -> &'static Dessin {
         &fe::CUBE
@@ -1175,11 +1350,14 @@ impl Appli for Atelier {
         Some(self)
     }
     fn image(&mut self, g: &mut Gui, r: Rect, b: &mut Commun) {
+        if self.sac != b.inv || self.creatif != b.creatif {
+            (self.sac, self.creatif) = (b.inv.clone(), b.creatif);
+            self.peser();
+        }
         if let Some(o) = b.ouvrir.take() {
-            if self.change && !self.o.vide() {
-                bureau::garder(&self.nom(), &self.o);
-            }
+            self.garder_avant();
             self.charger(o);
+            self.plan = !bureau::deja_monte(&self.o);
             self.de = b.ameliore.take();
         }
         if let Some((id, s)) = b.monter.take() {
@@ -1199,6 +1377,9 @@ impl Appli for Atelier {
         }
         self.panneaux(g, r, b);
         self.clavier(g, b);
+        if let Some(id) = self.monte.take().filter(|id| *id != 0) {
+            b.demander(at::Demande::Monter { id });
+        }
     }
 }
 
@@ -1260,4 +1441,149 @@ pub fn dit_corps(c: &Corps) -> String {
         }
     }
     t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fenetres::Appli;
+
+    fn rempli(kg: &[(u8, f64)]) -> Vec<Option<shared::items::Stack>> {
+        kg.iter().map(|(k, x)| shared::lots::objet(shared::lots::apprendre(shared::science::alliage(*k).unwrap()), x * 1.0001)).collect()
+    }
+
+    /// Un schema se monte comme dans le monde : chaque cube attendu se vise d'au-dessus, et se pose un a un jusqu'au dernier.
+    #[test]
+    fn un_schema_se_monte_a_la_main() {
+        let l = shared::departs::departs();
+        for d in l.iter().filter(|d| d.ouvrage.pleins() < 5000) {
+            let s = Arc::new(d.ouvrage.clone());
+            let mut a = Atelier::neuf(None);
+            a.creatif = true;
+            a.suivre(7, s.clone());
+            assert!(a.vole && a.o.vide() && !a.plan, "{}", s.nom);
+            // On vise deja un cube a poser.
+            let g = a.guide.as_ref().unwrap();
+            let v = a.viser_le_schema(g, a.oeil.regard()).unwrap_or_else(|| panic!("{} : rien au bout du regard", s.nom));
+            assert!(g.attend(&a.o, v.cube).is_some());
+            let (mut poses, mut couches) = (0, 0);
+            while let Some(g) = &a.guide {
+                let (y, e, ici) = (g.couche, g.etape, g.ici);
+                assert!(ici > 0 && a.couche == Some(y));
+                let l: Vec<P3> = (0..s.cases.len()).map(|i| s.p(i).map(|x| x as i32)).filter(|p| g.attend(&a.o, *p).is_some()).collect();
+                assert_eq!(l.len(), ici, "{} couche {y} etape {e}", s.nom);
+                // Un cube d'ailleurs ne se pose pas.
+                let vide = a.o.pleins();
+                a.poser([l[0][0], (y as i32 + 1) % s.dims[1] as i32, l[0][2]]);
+                assert!(a.o.pleins() == vide || s.dims[1] == 1);
+                for p in l {
+                    let g = a.guide.as_ref().unwrap();
+                    a.oeil.ou = Vec3::new(p[0] as f32 + 0.45, y as f32 + 9.0, p[2] as f32 + 0.55);
+                    let v = a.viser_le_schema(g, Vec3::new(0.0, -1.0, 0.0)).unwrap_or_else(|| panic!("{} {p:?} ne se vise pas", s.nom));
+                    assert_eq!(v.cube, p, "{}", s.nom);
+                    a.poser(a.la_case(&v, true));
+                    poses += 1;
+                }
+                a.finir();
+                couches += 1;
+                assert!(couches < 2000);
+            }
+            assert_eq!(poses, s.pleins(), "{}", s.nom);
+            assert_eq!((a.monte, a.onglet, a.couche), (Some(7), ONGLET_FAIRE, None));
+            assert!((0..s.cases.len()).all(|i| a.o.corps_de(i) == s.corps_de(i)));
+            assert!(bureau::deja_monte(&s), "{} : une machine peut maintenant le refaire", s.nom);
+        }
+    }
+
+    /// Sans matiere, rien ne se pose ; avec la moitie, la moitie. Et ce qui vient d'ailleurs reste un schema.
+    #[test]
+    fn on_monte_avec_ce_qu_on_a() {
+        let mut s = Ouvrage::neuf("Plaque", 5_000_000, [20, 3, 20]);
+        s.remplir(Corps::massif(matieres::rang("acier").unwrap()), 0, |_| true);
+        let s = Arc::new(s);
+        let mut a = Atelier::neuf(None);
+        a.suivre(0, s.clone());
+        let tout: Vec<P3> = (0..s.cases.len()).map(|i| s.p(i).map(|x| x as i32)).collect();
+        a.peser();
+        tout.iter().for_each(|p| a.poser(*p));
+        assert!(a.o.vide());
+        a.sac = rempli(&at::cout(&s, 1).iter().map(|x| (x.0, x.1 / 2.0)).collect::<Vec<_>>());
+        a.peser();
+        for _ in 0..40 {
+            tout.iter().for_each(|p| a.poser(*p));
+            a.finir();
+        }
+        let part = a.o.pleins() as f64 / s.pleins() as f64;
+        assert!((0.3..0.6).contains(&part), "{part}");
+        assert!(a.message.0.contains("Tu n'as plus de quoi"), "{}", a.message.0);
+        a.sac = rempli(&at::cout(&s, 1));
+        a.peser();
+        for _ in 0..40 {
+            tout.iter().for_each(|p| a.poser(*p));
+            a.finir();
+        }
+        assert!(a.guide.is_none(), "{:?}", a.guide.as_ref().map(|g| g.reste));
+
+        // Une copie de la bibliotheque, un fichier, un morceau colle : toujours un schema.
+        let l = shared::departs::departs();
+        let autre = l.iter().find(|d| d.ouvrage.nom == "Péniche de vingt-quatre mètres").unwrap().ouvrage.clone();
+        let mut a = Atelier::neuf(None);
+        a.ouvrir_fichier(bureau::Fichier::Schema(autre.clone()));
+        assert!(a.plan && matches!(a.fichier(), bureau::Fichier::Schema(_)));
+        a.choix = Some(([0; 3], [90, 9, 19]));
+        a.copier(false);
+        a.charger(Ouvrage::neuf("à moi", autre.pas, autre.dims));
+        a.mettre([0; 3], Some(a.corps()));
+        a.finir();
+        assert!(!a.plan);
+        a.coller([1, 0, 0]);
+        assert!(a.plan);
+        // Un montage se garde et se reprend ou l'on en etait.
+        a.creatif = true;
+        a.monter_ce_plan();
+        let p = tout_attendu(&a);
+        p.iter().take(30).for_each(|p| a.poser(*p));
+        a.finir();
+        let n = a.o.pleins();
+        assert_eq!(n, 30);
+        let f = bureau::garder_fichier("essai montage", &a.fichier()).unwrap();
+        let mut b = Atelier::neuf(None);
+        b.ouvrir_fichier(bureau::lire_fichier(&f).unwrap());
+        assert_eq!((b.o.pleins(), b.guide.as_ref().map(|g| g.reste)), (30, a.guide.as_ref().map(|g| g.reste)));
+        assert!(b.titre().contains("à moi"));
+        std::fs::remove_file(f).unwrap();
+    }
+    /// Les outils servent aussi en montant : ils ne posent que ce qui est attendu, une couche a la fois.
+    #[test]
+    fn les_outils_aident_a_monter() {
+        let l = shared::departs::departs();
+        let s = Arc::new(l.iter().find(|d| d.ouvrage.nom.starts_with("Pneu")).unwrap().ouvrage.clone());
+        let mut a = Atelier::neuf(None);
+        a.creatif = true;
+        a.suivre(3, s.clone());
+        let d = s.dims.map(|x| x as i32);
+        let mut gestes = 0;
+        while let Some(g) = &a.guide {
+            let y = g.couche as i32;
+            if gestes % 3 == 2 {
+                let p = tout_attendu(&a)[0];
+                a.seau(p);
+            } else {
+                a.outil = if gestes % 3 == 0 { Outil::Boite } else { Outil::Cylindre };
+                let (p, q) = if gestes % 3 == 0 { ([0, y, 0], [d[0] - 1, y, d[2] - 1]) } else { ([32, y, 12], [70, y, 12]) };
+                for p in a.trace(p, q, 2) {
+                    a.mettre(p, Some(a.corps()));
+                }
+            }
+            a.finir();
+            gestes += 1;
+            assert!(gestes < 5000);
+        }
+        println!("{gestes} gestes pour {} cubes", s.pleins());
+        assert!((0..s.cases.len()).all(|i| a.o.corps_de(i) == s.corps_de(i)));
+    }
+    fn tout_attendu(a: &Atelier) -> Vec<P3> {
+        let g = a.guide.as_ref().unwrap();
+        (0..g.s.cases.len()).map(|i| g.s.p(i).map(|x| x as i32)).filter(|p| g.attend(&a.o, *p).is_some()).collect()
+    }
 }

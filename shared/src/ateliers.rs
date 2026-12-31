@@ -377,6 +377,74 @@ fn machine_grave(o: &Ouvrage) -> bool {
     pour(o).is_some_and(|k| MACHINES[k].grave())
 }
 
+/// Ce que le sac permet encore de poser d'un schema que l'on monte : les kilos de chaque matiere, une fois compte ce qui est deja en
+/// place, et les puces qu'il faut avoir gravees avant de les souder.
+#[derive(Clone, Debug, Default)]
+pub struct Reserve {
+    kg: std::collections::BTreeMap<u8, f64>,
+    /// Le poids d'un cube de chaque corps.
+    cubes: std::collections::HashMap<Corps, f64>,
+    pub puces: Vec<Composant>,
+    grave: bool,
+}
+impl Reserve {
+    pub fn du_sac(sac: &[Option<crate::items::Stack>], pose: &Ouvrage, schema: &Ouvrage) -> Reserve {
+        use crate::science as sc;
+        let grave = machine_grave(schema);
+        let faut = cout(schema, 1);
+        let total = schema.masses();
+        let mut reste = sac.to_vec();
+        let mut kg = std::collections::BTreeMap::new();
+        // Une puce soudee est deja payee : seul ce qui n'en est pas se compte ici.
+        let mut deja: std::collections::BTreeMap<u8, f64> = Default::default();
+        for ((_, k), n) in pose.compte() {
+            let c = pose.corps[k as usize - 1];
+            if grave || c.forme != Forme::Grave {
+                *deja.entry(c.matiere).or_default() += n as f64 * kilos_du_cube(pose.pas, &c);
+            }
+        }
+        for (m, f) in &faut {
+            // La plaquette ou la puce se grave compte des le premier cube.
+            let en_plus = (f - total.get(m).copied().unwrap_or(0.0)).max(0.0);
+            let pris = deja.get(m).copied().unwrap_or(0.0) + en_plus;
+            let vaut = |s: &crate::items::Stack| sc::vaut(*m, s).map(|v| if s.id == ap::LOT { v } else { v * s.n as f64 });
+            let avant: f64 = reste.iter().flatten().filter_map(vaut).sum();
+            let x = match sc::payer_matiere(&mut reste, vec![(*m, pris)]) {
+                Err(_) => 0.0,
+                // Le serveur ne reclame pas le dernier grain : le montage non plus, si l'on a deja de cette matiere.
+                Ok(_) if avant <= 0.0 => 0.0,
+                Ok(chutes) => reste.iter().flatten().chain(&chutes).filter_map(vaut).sum::<f64>() + crate::lots::GRAIN - (pris - avant).max(0.0),
+            };
+            kg.insert(*m, x);
+        }
+        let voulues = if grave { Vec::new() } else { puces(schema) };
+        let puces = prendre_puces(&mut sac.to_vec(), &voulues, 1).err().unwrap_or_default();
+        Reserve { kg, cubes: schema.corps.iter().map(|c| (*c, kilos_du_cube(schema.pas, c))).collect(), puces, grave }
+    }
+    /// Combien de cubes de ce corps on peut encore poser ; None : autant qu'on veut, sa matiere ne se compte pas.
+    pub fn assez(&self, c: &Corps) -> Option<u32> {
+        if c.forme == Forme::Grave && !self.grave {
+            return (!self.puces.is_empty()).then_some(0);
+        }
+        let un = self.cubes.get(c).copied().unwrap_or(0.0);
+        self.kg.get(&c.matiere).filter(|_| un > 0.0).map(|r| (r / un + 1e-6).min(1e9) as u32)
+    }
+    pub fn poser(&mut self, c: &Corps) {
+        let un = self.cubes.get(c).copied().unwrap_or(0.0);
+        if let Some(r) = self.kg.get_mut(&c.matiere).filter(|_| self.grave || c.forme != Forme::Grave) {
+            *r -= un;
+        }
+    }
+    pub fn kilos(&self, m: u8) -> Option<f64> {
+        self.kg.get(&m).copied()
+    }
+}
+/// Ce que pese un cube de ce corps, large de `pas` (kg).
+pub fn kilos_du_cube(pas: u32, c: &Corps) -> f64 {
+    let _e = Echelle::de(pas);
+    c.volume() * cube().powi(3) * c.m().densite
+}
+
 /// Les ouvrages que ce jeu connait, par leur cle : un objet n'en porte que la cle.
 static CONNUS: RwLock<Option<HashMap<u64, Arc<Ouvrage>>>> = RwLock::new(None);
 /// La cle d'un ouvrage : celle du noyau, sans le bit de l'eau, ni ceux de l'orientation.
@@ -433,12 +501,20 @@ pub const GENRES: [&str; 3] = ["Terminé", "Besoin d'aide", "Ébauche"];
 pub const PROPOS: [&str; 3] = ["Commentaire", "Question", "Conseil"];
 pub const DESCRIPTION_MAX: usize = 1200;
 pub const PROPOS_MAX: usize = 500;
-pub const SCHEMAS_MAX: usize = 4000;
+/// Les schemas du jeu ont les premiers numeros : ils sont dans le jeu lui-meme (`departs`), le service n'en garde que ce qu'on en dit.
+pub const A_NOUS: u32 = 1000;
+/// Les rayons de la bibliotheque mondiale, avant les categories : tout, « a l'aide », les siens, ceux que l'on aime.
+pub const RAYONS: usize = 4;
+/// Le rayon des moderateurs : ce que les joueurs ont signale.
+pub const RAYON_SIGNALES: usize = RAYONS + CATEGORIES.len();
 
-/// Un schema publie, sans ses cubes.
+/// Un schema publie, sans ses cubes. Il voyage en JSON entre le jeu et le service : un champ de plus ne casse pas les anciens jeux.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Fiche {
     pub id: u32,
+    /// Monte d'un a chaque nouvelle version : ce que l'on en a garde est alors a relire.
+    pub version: u32,
     pub nom: String,
     pub auteur: String,
     /// Quand : secondes depuis 1970.
@@ -458,29 +534,61 @@ pub struct Fiche {
     pub aiment: u32,
     pub propos: u32,
     pub montages: u32,
+    /// Quand quelqu'un d'autre que l'auteur y a ecrit pour la derniere fois.
+    pub dernier: u64,
     /// Celui qui lit : est-il de lui, l'aime-t-il ?
     pub mien: bool,
     pub jaime: bool,
+    /// Assez de joueurs l'ont signale : il attend qu'on le relise, et ne se montre plus qu'a son auteur.
+    pub cache: bool,
+    /// Combien l'ont signale, et pourquoi (pour les moderateurs seulement).
+    pub signalements: Vec<String>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Propos {
+    pub n: u32,
     pub auteur: String,
     pub quand: u64,
     pub genre: u8,
     pub texte: String,
+    pub mien: bool,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// Une page de la bibliotheque.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Page {
+    pub fiches: Vec<Fiche>,
+    pub total: usize,
+    /// Combien il y en a dans chaque rayon, puis dans chaque categorie, puis de signales.
+    pub comptes: Vec<usize>,
+    pub moderateur: bool,
+}
+/// Ce que l'on dit d'un schema, et ses autres versions.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Detail {
+    pub fiche: Fiche,
+    pub propos: Vec<Propos>,
+    pub versions: Vec<Fiche>,
+}
+/// Ce que l'on demande a la bibliotheque mondiale.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Demande {
-    Liste,
-    Lire { id: u32 },
     Publier { ouvrage: Vec<u8>, genre: u8, categorie: u8, description: String, de: Option<u32> },
     Dire { id: u32, genre: u8, texte: String },
-    Aimer { id: u32 },
+    /// Oter ce que l'on a dit (ou, chez soi, ce qu'un autre a dit).
+    Taire { id: u32, n: u32 },
+    Aimer { id: u32, aime: bool },
     /// Changer ce que l'on dit de son propre schema.
     Marquer { id: u32, genre: u8 },
     Retirer { id: u32 },
-    /// On commence a le monter.
+    /// On a fini de le monter.
     Monter { id: u32 },
+    /// Ce schema, ou ce propos, n'a rien a faire la.
+    Signaler { id: u32, n: Option<u32>, raison: String },
+    /// Un moderateur l'a relu : il n'y a rien a redire.
+    Blanchir { id: u32 },
 }
 
 /// La fiche d'un ouvrage que l'on publie.
@@ -502,6 +610,50 @@ pub fn fiche(o: &Ouvrage) -> Fiche {
 mod tests {
     use super::*;
     use crate::science::matieres::rang as m;
+
+    /// On monte avec ce qu'on a : ce qui est pose se deduit du sac, et ce que le montage admet est ce que le serveur fera payer.
+    #[test]
+    fn on_monte_avec_ses_materiaux() {
+        use crate::items::Stack;
+        let l = crate::departs::departs();
+        let o = |nom: &str| l.iter().find(|d| d.ouvrage.nom == nom).unwrap().ouvrage.clone();
+        for nom in ["Pile de Volta", "Micro à charbon", "Charrette de poupée", "Puce Clignotant", "Roue d'horloge à trente dents"] {
+            let s = o(nom);
+            let vide = Ouvrage { cases: vec![0; s.cases.len()], ..s.clone() };
+            // Rien dans le sac : aucun cube dont la matiere se compte.
+            let r = Reserve::du_sac(&[None], &vide, &s);
+            assert!(s.corps.iter().any(|c| r.assez(c) == Some(0)), "{nom}");
+            // Juste ce qu'il faut : tout se pose, puis il ne reste rien et le serveur est paye.
+            let mut sac: Vec<Option<Stack>> = Vec::new();
+            for (k, kg) in cout(&s, 1) {
+                match crate::science::alliage(k) {
+                    Some(c) => sac.push(crate::lots::objet(crate::lots::apprendre(c), kg * 1.0001)),
+                    None => {
+                        let (id, un) = crate::science::tenant_lieu(crate::science::matieres::matiere(k).mot)
+                            .or_else(|| [crate::blocks::GLASS as crate::items::Id, crate::items::CHARCOAL, crate::apport::GRAPHITE].iter().find_map(|id| Some((*id, crate::science::vaut(k, &Stack::new(*id, 1))?))))
+                            .unwrap_or_else(|| panic!("{nom} : {} ne se trouve pas", crate::science::matieres::matiere(k).mot));
+                        sac.extend((0..(kg / un).ceil() as u32).map(|_| Some(Stack::new(id, 1))));
+                    }
+                }
+            }
+            let r = Reserve::du_sac(&sac, &vide, &s);
+            for ((_, k), n) in s.compte() {
+                let c = s.corps[k as usize - 1];
+                assert!(r.assez(&c).is_none_or(|x| x >= n), "{nom} : {c:?} {:?} {n}", r.assez(&c));
+            }
+            let fini = Reserve::du_sac(&sac, &s, &s);
+            let reste = |m: u8| fini.kilos(m).unwrap_or(0.0) < 2.5 * crate::lots::GRAIN + masse(&s) * 1e-3;
+            assert!(s.corps.iter().filter(|c| crate::science::alliage(c.matiere).is_some()).all(|c| reste(c.matiere)), "{nom} {fini:?}");
+            assert!(crate::science::payer_matiere(&mut sac, cout(&s, 1)).is_ok(), "{nom}");
+        }
+        // Une puce ne se pose pas sur sa carte avant d'etre gravee.
+        let s = o("Carte Clignotant");
+        let vide = Ouvrage { cases: vec![0; s.cases.len()], ..s.clone() };
+        let grave = *s.corps.iter().find(|c| c.forme == Forme::Grave).unwrap();
+        assert_eq!(Reserve::du_sac(&[None], &vide, &s).assez(&grave), Some(0));
+        let puce = objet(apprendre(o("Puce Clignotant")), 1);
+        assert_eq!(Reserve::du_sac(&[Some(puce)], &vide, &s).assez(&grave), None);
+    }
 
     /// Quelle machine fait chacun des modeles du jeu.
     #[test]

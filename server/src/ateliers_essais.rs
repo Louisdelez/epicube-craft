@@ -212,59 +212,6 @@ fn un_petit_objet_se_pose_et_se_reprend() {
 }
 
 /// Publier, lire, aimer, commenter, monter, refaire : et tout est la le lendemain.
-#[test]
-fn la_bibliotheque_se_garde() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../target/essai-ateliers-{}", std::process::id()));
-    let monde = dir.join("monde");
-    std::fs::create_dir_all(&monde).unwrap();
-    let mut a_moi = depart("Pile de Volta");
-    a_moi.nom = "Ma pile".into();
-    let publier = |o: &Ouvrage, de: Option<u32>| Demande::Publier { ouvrage: o.ecrire(), genre: 1, categorie: 1, description: "Elle fuit, pourquoi ?".into(), de };
-    let n;
-    {
-        let (mut srv, _) = plaine();
-        srv.save_dir = Some(monde.clone());
-        let lea = quelqu_un(&mut srv, 1, "Léa", [0.5, 300.0, 2.5]);
-        let _tom = quelqu_un(&mut srv, 2, "Tom", [0.5, 300.0, 2.5]);
-        srv.schema_msg(1, Demande::Liste);
-        let liste = lea.try_iter().find_map(|m| if let ServerMsg::Schemas { list } = m { Some(list) } else { None }).unwrap();
-        assert_eq!(liste.len(), at::departs().len());
-        assert!(liste.iter().all(|f| f.auteur == "EpicubeCraft" && !f.mien && f.id <= A_NOUS));
-        srv.schema_msg(1, publier(&a_moi, None));
-        n = *srv.biblio.l.keys().next_back().unwrap();
-        assert!(n > A_NOUS);
-        // Tom aime, conseille, publie sa version ; il ne peut ni la retirer ni la marquer.
-        srv.schema_msg(2, Demande::Aimer { id: n });
-        srv.schema_msg(2, Demande::Dire { id: n, genre: 2, texte: "Ferme le bac.\u{7}".into() });
-        srv.schema_msg(2, Demande::Monter { id: n });
-        srv.schema_msg(2, Demande::Retirer { id: n });
-        srv.schema_msg(2, Demande::Marquer { id: n, genre: 0 });
-        srv.schema_msg(2, publier(&a_moi, Some(n)));
-        assert_eq!(srv.biblio.l.len(), at::departs().len() + 2);
-        // La nouvelle version de Lea garde ce qu'on en a dit.
-        srv.schema_msg(1, publier(&a_moi, None));
-        assert_eq!(srv.biblio.l.len(), at::departs().len() + 2);
-        srv.schema_msg(1, Demande::Marquer { id: n, genre: 0 });
-        srv.schema_msg(1, Demande::Aimer { id: 1 });
-        crate::disque::attendre();
-        assert!(dits(&lea).iter().any(|t| t.contains("Tom a écrit")));
-    }
-    let (mut srv, _) = plaine();
-    srv.save_dir = Some(monde);
-    let _lea = quelqu_un(&mut srv, 1, "Léa", [0.5, 300.0, 2.5]);
-    srv.schema_msg(1, Demande::Liste);
-    let l = srv.fiches("Léa");
-    assert_eq!(l.len(), at::departs().len() + 2);
-    let f = l.iter().find(|f| f.id == n).unwrap();
-    assert!(f.mien && f.genre == 0 && (f.aiment, f.montages, f.propos) == (1, 1, 1), "{f:?}");
-    assert_eq!(srv.biblio.l[&n].propos[0].texte, "Ferme le bac.");
-    assert!(l.iter().any(|f| f.auteur == "Tom" && f.de == Some(n)) && l.iter().find(|f| f.id == 1).unwrap().jaime);
-    srv.schema_msg(1, Demande::Retirer { id: n });
-    assert_eq!(srv.biblio.l.len(), at::departs().len() + 1);
-    crate::disque::attendre();
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
 /// Ce que tous les joueurs peuvent poser en entier ne fige pas le serveur.
 #[test]
 fn les_schemas_du_jeu_se_posent() {

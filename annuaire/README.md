@@ -5,11 +5,12 @@
 - **l'annuaire des parties** : les serveurs s'y annoncent, les joueurs y cherchent une partie ;
 - **les parties privées à la Fortnite** : demandes pour rejoindre et invitations, acceptées ou refusées ;
 - **le relais** : héberger une partie derrière une box sans ouvrir de port, et la passerelle WebSocket de la version web (en pause dans le dépôt `epicube-craft-web` ; la passerelle reste dans le code, mais le frontal ne la publie plus) ;
-- **la bibliothèque de skins**.
+- **la bibliothèque de skins** ;
+- **la bibliothèque mondiale de schémas** des ateliers : la même pour tous les joueurs, où qu'ils jouent.
 
 Epicube Hub reste le launcher, comme Steam ou Epic : **le compte et la liste d'amis lui appartiennent**. L'annuaire vérifie les jetons de compte **hors ligne**, avec la clé publique de `shared::account` (voir `docs/comptes.md`), et ne demande à Epicube Hub qu'une chose : **qui est ami de qui** (`GET {hub}/api/friends`, avec le jeton du joueur lui-même), pour décider qui voit une partie privée, qui peut demander à y entrer et qui peut y être invité. La réponse est gardée 30 secondes. Si Epicube Hub ne répond pas, l'annuaire refuse par prudence : les parties privées ne s'affichent pas, les demandes et invitations répondent 503 ; les parties publiques continuent de fonctionner.
 
-Les parties, les salles du relais, les demandes et les invitations vivent en mémoire : après un redémarrage, les serveurs s'annoncent de nouveau. Les skins sont gardés dans le dossier de données (`skins.json` et `skins/<id>.png`), écrits d'un seul coup (fichier temporaire puis renommage).
+Les parties, les salles du relais, les demandes et les invitations vivent en mémoire : après un redémarrage, les serveurs s'annoncent de nouveau. Les skins sont gardés dans le dossier de données (`skins.json` et `skins/<id>.png`), écrits d'un seul coup (fichier temporaire puis renommage) ; les schémas aussi, chacun dans son fichier (`schemas/<id>.json`, et ses cubes dans `schemas/<id>.ouvrage`).
 
 ## Lancer
 
@@ -22,10 +23,11 @@ ANNUAIRE_RELAIS_PUBLIC=annuaire.exemple.fr:25601 ./target/release/epicube-craft-
 | Variable | Rôle | Par défaut |
 |---|---|---|
 | `ANNUAIRE_ADRESSE` | adresse d'écoute HTTP | `0.0.0.0:8790` |
-| `ANNUAIRE_DONNEES` | dossier des données gardées (skins) | `./donnees` |
+| `ANNUAIRE_DONNEES` | dossier des données gardées (skins, schémas) | `./donnees` |
 | `ANNUAIRE_HUB` | adresse d'Epicube Hub, pour les listes d'amis | `https://epicube.ch` |
 | `ANNUAIRE_RELAIS` | adresse d'écoute TCP du relais (vide : pas de relais) | `0.0.0.0:25601` |
 | `ANNUAIRE_RELAIS_PUBLIC` | adresse du relais telle que les joueurs la composent ; **sans elle, pas de relais** | aucune |
+| `ANNUAIRE_MODERATEURS` | comptes qui relisent les schémas signalés, séparés par des virgules | aucun |
 | `EPICUBE_CLE_COMPTES` | clé publique du service de comptes (base64url ou hexadécimal) | celle inscrite dans le jeu |
 | `RUST_LOG` | niveau des journaux | `info` |
 
@@ -154,9 +156,21 @@ Un skin est une image PNG de **128 × 128** pixels (ou de 64 × 64, l'ancien for
 - `POST /api/skins?name=<nom>` (jeton, le corps est l'image) → `{"id": "…"}`. Nom de 1 à 24 caractères, 30 skins par compte.
 - `DELETE /api/skins/{id}` (jeton, l'auteur seulement) → `{"ok": true}`.
 
+### Bibliothèque mondiale de schémas
+
+Un schéma est un plan : le jeu le montre en transparence, et chacun le construit lui-même avec ses matériaux. Les types sont ceux de `shared::ateliers` (`Fiche`, `Page`, `Detail`, `Propos`). Les numéros 1 à 1000 sont ceux du jeu (`shared/src/departs.rs`) : ni retirés, ni signalés.
+
+- `GET /api/schemas?q=&rayon=&tri=&page=&par=` (jeton facultatif) → `{"fiches": […], "total", "comptes", "moderateur"}`. Recherche sans accents ni majuscules ; rayons : 0 tout, 1 à l'aide, 2 les siens, 3 ceux qu'on aime, 4 à 13 les catégories, puis les signalés (modérateurs) ; tris : récents, aimés, montés, nom.
+- `GET /api/schemas/{id}` (jeton facultatif) → `{"fiche", "propos", "versions"}` ; `GET /api/schemas/{id}/ouvrage` → ses cubes (binaire).
+- `POST /api/schemas` (jeton) `{"ouvrage": "<base64url>", "genre", "categorie", "description", "de"}` → `{"id"}`. Republier sous le même nom fait une nouvelle version du même schéma. L'ouvrage est relu et vérifié avant d'être gardé (400 Kio au plus).
+- `POST /api/schemas/{id}/{geste}` (jeton) : `aimer {"aime"}`, `monter`, `dire {"genre", "texte"}`, `signaler {"n", "raison"}` ; l'auteur : `marquer {"genre"}` ; `taire {"n"}` par qui a écrit le message, l'auteur du schéma ou un modérateur ; `blanchir` par un modérateur.
+- `DELETE /api/schemas/{id}` (jeton, l'auteur ou un modérateur).
+
+Contre les abus : une cadence par compte (`429`), cinq comptes différents qui signalent un schéma le cachent jusqu'à sa relecture, trois pour un message.
+
 ## Limites
 
-Corps de requête : 64 Kio (256 Kio + 1 Kio pour une image de skin). Annuaire : 5 000 parties, 8 par adresse, 20 annonces par minute et par adresse. Relais : 5 000 salles.
+Corps de requête : 64 Kio (256 Kio + 1 Kio pour une image de skin, 550 Kio pour un schéma). Annuaire : 5 000 parties, 8 par adresse, 20 annonces par minute et par adresse. Relais : 5 000 salles. Schémas : 200 000, 200 par compte ; par minute et par compte, 10 messages et 60 gestes.
 
 ## Essais
 

@@ -19,6 +19,8 @@ async fn main() -> std::io::Result<()> {
     // celle que les joueurs composent (« annuaire.exemple.fr:25601 ») ; sans elle, pas de relais.
     let ecoute_relais = variable("ANNUAIRE_RELAIS", "0.0.0.0:25601");
     config.relais_public = Some(variable("ANNUAIRE_RELAIS_PUBLIC", "")).filter(|v| !v.is_empty() && !ecoute_relais.is_empty());
+    // Les comptes qui relisent les schemas signales : leurs identifiants, separes par des virgules.
+    config.moderateurs = variable("ANNUAIRE_MODERATEURS", "").split(',').filter_map(annuaire::compte::identifiant).collect();
     let http = tokio::net::TcpListener::bind(variable("ANNUAIRE_ADRESSE", "0.0.0.0:8790")).await?;
     let relais = match config.relais_public {
         Some(_) => Some(tokio::net::TcpListener::bind(&ecoute_relais).await?),
