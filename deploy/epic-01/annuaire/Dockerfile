@@ -1,4 +1,4 @@
-# L'annuaire d'Epicube Craft (parties en ligne, invitations, relais, skins) : construit depuis les sources
+# L'annuaire d'Epicube Craft (parties en ligne, invitations, relais, skins, schemas) : construit depuis les sources
 # d'une version publiee. Le contexte ne garde que ce qu'il lui faut (voir construire-annuaire.sh) :
 #
 #   sh construire-annuaire.sh v0.20.0
