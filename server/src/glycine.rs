@@ -40,7 +40,7 @@ impl Server {
 
     /// Un tick au hasard d'un bouton : il monte, se ramifie ou fane (ChorusFlowerBlock.randomTick).
     pub(crate) fn glycine_grow(&mut self, p: [i32; 3], age: u8) {
-        if age >= glycine::DEAD {
+        if age >= glycine::DEAD || !self.arrive(shared::temps::GLYCINE) {
             return;
         }
         let world = &self.world;
@@ -114,6 +114,7 @@ mod tests {
     #[test]
     fn the_glycine_grows_and_collapses() {
         let mut srv = Server::new(7, None);
+        srv.temps.hasard = Some(shared::temps::GLYCINE / 5.0);
         srv.world.ensure((0, 0));
         let o = [8, 200, 8];
         for x in 0..16 {

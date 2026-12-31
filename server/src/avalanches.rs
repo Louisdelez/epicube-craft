@@ -30,7 +30,7 @@ impl Server {
         let ici: Vec<Vec3> = self.clients.values().filter(|c| c.ready && c.dim == self.dim).map(|c| Vec3::from(c.pos)).collect();
         let mut vues: HashMap<u32, av::Avalanche> = HashMap::new();
         for p in &ici {
-            for a in av::avalanches(g, p.x, p.z, PORTEE, self.day, self.time) {
+            for a in av::avalanches(g, p.x, p.z, PORTEE, self.day, self.time, self.echelle()) {
                 vues.insert(a.couloir.grain, a);
             }
         }
@@ -246,13 +246,13 @@ mod tests {
         srv.day = jour;
         // La coulee, du depart jusqu'a son arret.
         let mut t = t0;
-        while t < t0 + (c.longueur() / av::VITESSE + 4.0) / 1200.0 {
+        while t < t0 + (c.longueur() / av::VITESSE + 4.0) / 86_400.0 * srv.echelle() {
             srv.time = t;
             srv.tick = 5 * ((t * 24_000.0) as u64 / 5);
             srv.tick_avalanches();
-            t += 0.25 / 1200.0;
+            t += 0.25 / 86_400.0 * srv.echelle();
         }
-        srv.time = t0 + (c.longueur() / av::VITESSE + av::RETOMBEE + 5.0) / 1200.0;
+        srv.time = t0 + (c.longueur() / av::VITESSE + av::RETOMBEE + 5.0) / 86_400.0 * srv.echelle();
         srv.tick = 5;
         srv.tick_avalanches();
         assert!(maison.iter().all(|p| srv.world.get(*p) == Some((planche, 0))), "la maison a perdu un bloc");

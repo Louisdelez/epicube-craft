@@ -23,6 +23,9 @@ mod blessure;
 mod champs;
 mod fromage;
 mod terroir;
+mod temps;
+mod fours;
+mod portees;
 mod etable;
 mod organisme;
 mod vivres;
@@ -580,6 +583,13 @@ fn encode_player(p: &PlayerSave) -> Option<Vec<u8>> {
 
 /// Les regles de jeu notees dans la sauvegarde (`regles_du_jeu.txt`), sinon celles de Minecraft.
 fn save_dir_rules(dir: &Option<PathBuf>) -> shared::gamerules::GameRules {
+    // Les essais vont a l'ancien rythme, un jour en dix minutes : ceux du temps reel le demandent.
+    #[cfg(test)]
+    if dir.is_none() {
+        let mut r = shared::gamerules::GameRules::default();
+        let _ = r.set(shared::gamerules::ECHELLE_DU_TEMPS, &shared::temps::nombre(shared::temps::ANCIEN));
+        return r;
+    }
     dir.as_ref().and_then(|d| std::fs::read_to_string(d.join("regles_du_jeu.txt")).ok()).map_or_else(Default::default, |t| shared::gamerules::GameRules::from_text(&t))
 }
 
@@ -1153,6 +1163,8 @@ struct Server {
     time: f64,
     /// Jours ecoules (la phase de la lune), et la meteo (voir `meteo`).
     day: u64,
+    /// Ce que le monde a vecu, et a quel rythme (voir `temps`).
+    temps: temps::Temps,
     weather: meteo::Weather,
     /// La meteo des autres pays (celle du monde actif est `weather`, voir `enter`).
     ciels: std::collections::BTreeMap<Terre, meteo::Weather>,
@@ -1487,6 +1499,7 @@ impl Server {
             rng: Rng::new(world.seed as u64 ^ 0xABCD),
             time: world.time,
             day: world.day,
+            temps: Default::default(),
             weather: world.weather,
             ciels: Default::default(),
             coulees: Default::default(),
@@ -1630,6 +1643,7 @@ impl Server {
         for (rule, on) in srv.mods.as_ref().map(|h| h.initial_rules()).unwrap_or_default() {
             srv.set_rule(&rule, on);
         }
+        srv.reprendre_le_temps(srv.save_dir.as_deref().and_then(|d| temps::lire(d, JAPON)));
         srv.install_pays();
         srv.spawn = srv.find_spawn();
         srv.wake_mobs();
@@ -3221,6 +3235,11 @@ impl Server {
                     self.rules_changed();
                 }
             }
+            ClientMsg::SetEchelle(c) => {
+                if !self.choisir_l_echelle(id, c) {
+                    self.tell(id, "Seul l'hôte ou un opérateur règle l'allure du temps", shared::proto::chat::INFO);
+                }
+            }
             ClientMsg::Pick { id: item } => {
                 // Inventaire creatif : tout objet, a volonte.
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode == shared::rules::CREATIVE && c.window == Win::Inventory) {
@@ -3896,6 +3915,7 @@ impl Server {
             c.inv[c.sel] = Some(Stack::new(shared::kekkai::AKARI as items::Id, 1));
         }
         let border = self.border_in(dim);
+        let heure = self.heure_dite(time, self.day);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.fenetre = shared::cube::fenetre(self.world.cubique && !shared::terre::planete(dim), c.pos[1]);
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim, gen: self.world.gen });
@@ -3907,7 +3927,7 @@ impl Server {
         c.send(ServerMsg::Rules { mode: c.mode, rules });
         c.send(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) });
         c.send(ServerMsg::ExtPolicy { actions: self.game.on(shared::gamerules::CLIENT_EXTENSION_ACTIONS) });
-        c.send(ServerMsg::Time { time, day: self.day });
+        c.send(heure);
         c.send(self.weather.msg());
         if !border.untouched() {
             c.send(ServerMsg::Border { b: border });
@@ -4303,6 +4323,7 @@ impl Server {
         self.world.mob_marks = self.mob_marks();
         self.world.mob_traits = self.mob_traits();
         self.save_science();
+        self.garder_le_temps();
         self.world.save(mobs);
     }
 
@@ -5764,6 +5785,7 @@ impl Server {
                 self.vie.adieux.insert(qui, p);
             }
         }
+        let heure = self.heure_dite(self.time, self.day);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.dim = to;
         c.pos = pos;
@@ -5780,7 +5802,7 @@ impl Server {
         c.stats_dirty = true;
         c.fenetre = shared::cube::fenetre(self.world.cubique && !shared::terre::planete(to), pos[1]);
         c.send(ServerMsg::Dimension { dim: to, pos });
-        c.send(ServerMsg::Time { time: self.time, day: self.day });
+        c.send(heure);
         c.send(self.weather.msg());
         c.send(ServerMsg::Boss { hp: None, kind: 0 });
         c.send(ServerMsg::Courroies { list: self.world.science.courroies.clone() });
@@ -7355,100 +7377,12 @@ impl Server {
         self.give(id, Stack::new(r.out, r.n));
     }
 
-    fn tick_furnaces(&mut self) {
-        let mut lit_changes = Vec::new();
-        // Le gril shichirin ne cuit que la cuisine, mais deux fois plus vite (et brule d'autant) ; voir `shared::ro`.
-        let kinds: HashMap<[i32; 3], blocks::B> = self.world.furnaces.keys().map(|p| (*p, self.world.get(*p).map(|(b, _)| b).unwrap_or(FURNACE))).collect();
-        // Les derricks qui ont du petrole sous eux : on ne cherche qu'une fois par seconde, le reste du temps on s'en souvient.
-        let pompes: HashSet<[i32; 3]> = kinds.iter().filter(|(p, b)| **b == shared::apport::DERRICK && self.suintement_sous(**p)).map(|(p, _)| *p).collect();
-        // Une manivelle tourne si quelqu'un la tient, ou si du vrai courant arrive a son moteur ; un sechoir seche s'il ne pleut pas
-        // dessus, moitie moins la nuit.
-        use shared::usa::machines as ma;
-        let bras: HashSet<[i32; 3]> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim).filter_map(|c| if let Win::Furnace(p) = c.window { Some(p) } else { None }).collect();
-        let jour = self.is_day();
-        let efforts: HashMap<[i32; 3], f64> = kinds.iter().filter(|(_, b)| shared::apport::machine_de(**b) && ma::sans_feu(**b)).map(|(p, b)| (*p, if ma::a_bras(*b) {
-            (self.world.science.watts(*p) * ma::MOTEUR / ma::BRAS).min(8.0).max(bras.contains(p) as u8 as f64)
-        } else if self.precip_at([p[0], p[1] + 1, p[2]]) != meteo::Precip::None {
-            0.0
-        } else if jour { 1.0 } else { 0.5 })).collect();
-        for (pos, f) in self.world.furnaces.iter_mut() {
-            let kind = kinds.get(pos).copied().unwrap_or(FURNACE);
-            let effort = efforts.get(pos).copied().unwrap_or(1.0);
-            let dt = DT * shared::ro::speed(kind) * effort;
-            let was_lit = f.burn > 0.0;
-            let machine = shared::apport::machine_de(kind);
-            let result = if kind == shared::apport::DERRICK { pompes.contains(pos).then_some((shared::apport::PETROLE, 1, shared::usa::machines::POMPE_TEMPS)) } else { f.input.and_then(|s| shared::ro::donne(kind, s.id)) };
-            let can_cook = result.is_some_and(|(r, n, _)| match f.output {
-                None => true,
-                Some(o) => o.id == r && o.n + n <= items::max_stack(r),
-            });
-            // Une machine qu'on tourne a la main, ou que le soleil travaille, n'a pas besoin de feu.
-            if machine && ma::sans_feu(kind) {
-                (f.burn, f.burn_max) = if can_cook && effort > 0.0 { (1.0, 1.0) } else { (0.0, 1.0) };
-            }
-            if f.burn > 0.0 {
-                f.burn -= dt;
-            }
-            if f.burn <= 0.0 && can_cook && kind != shared::apport::DERRICK {
-                if let Some(fu) = f.fuel.filter(|s| craft::fuel(s.id) > 0.0) {
-                    f.burn = craft::fuel(fu.id);
-                    f.burn_max = f.burn;
-                    f.fuel = if fu.id == items::LAVA_BUCKET {
-                        Some(Stack::new(items::BUCKET, 1))
-                    } else if fu.n > 1 {
-                        Some(Stack { n: fu.n - 1, ..fu })
-                    } else {
-                        None
-                    };
-                }
-            }
-            if f.burn > 0.0 && can_cook {
-                f.cook += dt;
-                if f.cook >= result.map_or(craft::COOK_TIME, |r| r.2) {
-                    f.cook = 0.0;
-                    let sort = |f: &mut shared::items::Slot, r, n| {
-                        *f = Some(match *f {
-                            Some(o) => Stack { n: o.n + n, ..o },
-                            None => Stack::new(r, n),
-                        })
-                    };
-                    if let (Some((r, n, _)), shared::apport::DERRICK) = (result, kind) {
-                        sort(&mut f.output, r, n);
-                    } else if let (Some(inp), Some((r, n, _))) = (f.input, result) {
-                        *self.world.furnace_xp.entry(*pos).or_default() += craft::smelt_xp(inp.id);
-                        // Le kaimen gorge d'eau qui seche remplit le seau pose a la place du combustible.
-                        if inp.id == shared::kaimen::NURE as items::Id && f.fuel.is_some_and(|x| x.id == items::BUCKET) {
-                            f.fuel = Some(Stack::new(items::WATER_BUCKET, 1));
-                        }
-                        // Le seau de seve bout, le sirop reste, et le seau se rend.
-                        let seau = (machine || inp.id == shared::apport::SEAU_SEVE).then(|| shared::usa::machines::rendu(inp.id)).flatten().map(|x| Stack::new(x, 1));
-                        f.input = if inp.n > 1 { Some(Stack { n: inp.n - 1, ..inp }) } else { seau };
-                        sort(&mut f.output, r, n);
-                    }
-                }
-            } else if !can_cook || effort > 0.0 {
-                f.cook = 0.0;
-            }
-            let lit = f.burn > 0.0;
-            if lit != was_lit {
-                lit_changes.push((*pos, lit));
-            }
-            if lit || was_lit {
-                self.cont_dirty.insert(*pos);
-            }
-        }
-        for (pos, lit) in lit_changes {
-            if let Some((b, m)) = self.world.get(pos).filter(|(b, _)| shared::ro::is_oven(*b)) {
-                self.world.set(pos, b, (m & !shared::ro::LIT) | lit as u8);
-            }
-        }
-    }
-
     // ---------------------------------------------------------------- survie
 
     fn tick_survival(&mut self) {
         let (dim, regen) = (self.dim, self.regen && self.game.on(shared::gamerules::NATURAL_REGENERATION));
         let dim = dim;
+        let grains = self.battements(temps::GRAIN) as u32;
         let (difficulty, second, half) = (self.rules.difficulty, self.tick % TPS as u64 == 0, self.tick % (TPS as u64 / 2) == 0);
         use shared::effects as fx;
         let mut hurts: Vec<(u32, f64, blessure::Dmg)> = Vec::new();
@@ -7462,7 +7396,7 @@ impl Server {
         }
         // Le temps sans repos court pour qui ne dort pas (Player.tick, TIME_SINCE_REST).
         for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim && c.sleeping.is_none()) {
-            c.rest = c.rest.saturating_add(1);
+            c.rest = c.rest.saturating_add(grains);
         }
         // Ceux que le blizzard gele.
         let transis: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && (self.gele_dehors(c) || self.transi(Vec3::from(c.pos)))).map(|(id, _)| *id).collect();
@@ -8015,14 +7949,7 @@ impl Server {
         self.tick += 1;
         // G12 : `/rythme geler` : ni le temps, ni la meteo, ni les creatures, ni les blocs n'avancent (sauf un pas).
         self.frozen = self.frozen_now();
-        let before = self.time;
-        // La regle cycle_du_jour arrete le soleil.
-        if self.game.on(shared::gamerules::ADVANCE_TIME) && !self.frozen {
-            self.time = (self.time + 1.0 / (self.game.get(shared::gamerules::DUREE_DU_JOUR).max(1) as f64 * 60.0 * TPS as f64)).fract();
-            if self.time < before {
-                self.day += 1;
-            }
-        }
+        self.avancer_le_temps();
         if !self.frozen {
             self.tick_weather();
             crate::chrono::mark("tick_weather");
@@ -8296,6 +8223,7 @@ impl Server {
             crate::chrono::mark("spawn_cycle");
             self.send_waypoints();
             crate::chrono::mark("send_waypoints");
+            self.vieillir();
             self.breed_cycle();
             crate::chrono::mark("breed_cycle");
             self.etable_cycle();
@@ -9774,6 +9702,7 @@ mod sim_tests {
     #[test]
     fn vines_hang_merge_fall_and_spread() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::LIERRE / 4.0);
         let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
         srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(blocks::TSUTA, 8));
         // Un mur de pierre a l'est d'une case libre, sous un plafond.
@@ -10317,6 +10246,7 @@ mod sim_tests {
     #[test]
     fn crops_and_trees_grow() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::STADE);
         // (L'ancienne regle des stades, repli de `vrai_vivant` ; la vraie terre a ses essais dans `terroir`.)
         srv.game.0[shared::gamerules::VRAI_VIVANT] = 0;
         let soil = [c[0], c[1], c[2]];
@@ -10448,10 +10378,20 @@ mod sim_tests {
         srv.breed_cycle();
         assert_eq!(srv.mobs.len(), 2, "pas encore : il faut 3 s");
         srv.breed_cycle();
+        // La biche le porte sept mois et demi.
+        assert_eq!(srv.mobs.len(), 2);
+        let terme = shared::temps::gestation(mk::COW);
+        assert!(terme > 200.0 * shared::temps::JOUR && srv.mobs.iter().filter(|m| m.vie.portee.is_some()).count() == 1);
+        srv.vieillir();
+        srv.ecouler(terme - 60.0);
+        srv.vieillir();
+        assert_eq!(srv.mobs.len(), 2, "pas avant l'heure");
+        srv.ecouler(120.0);
+        srv.vieillir();
         assert_eq!(srv.mobs.len(), 3);
         let baby = srv.mobs.iter().find(|m| m.age < 0.0).expect("un petit est ne");
-        assert_eq!(baby.age, -mk::BABY_TIME, "20 minutes pour grandir");
-        assert!(srv.mobs.iter().filter(|m| m.age >= 0.0).all(|m| m.breed_cd == mk::BREED_REST), "5 minutes de repos");
+        assert_eq!(baby.age, -mk::BABY_TIME, "tout petit");
+        assert!(srv.mobs.iter().any(|m| m.age >= 0.0 && m.breed_cd > 0.9 * shared::temps::JOUR), "la mere se repose un jour");
         // Pas de second petit tout de suite.
         for _ in 0..5 {
             srv.breed_cycle();

@@ -1444,7 +1444,7 @@ mod tests {
             tr.traduire(&Entree { t: 2, sorte: sorte::SERVEUR, data: msg_bytes(&m) }, &mut out);
         }
         assert!(out.is_empty());
-        tr.traduire(&Entree { t: 2, sorte: sorte::SERVEUR, data: msg_bytes(&ServerMsg::Time { time: 0.5, day: 3 }) }, &mut out);
+        tr.traduire(&Entree { t: 2, sorte: sorte::SERVEUR, data: msg_bytes(&ServerMsg::Time { time: 0.5, day: 3, echelle: 1.0, court: true }) }, &mut out);
         assert!(matches!(out[0], ServerMsg::Time { day: 3, .. }));
         out.clear();
         // Son etat : sa position, sa tenue (une fois), ses gestes.

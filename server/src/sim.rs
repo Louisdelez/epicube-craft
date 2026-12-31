@@ -1,6 +1,7 @@
 //! Simulation du monde : fluides, chute du sable, pousse des cultures et des arbres.
 use super::*;
 use shared::blocks::*;
+use shared::temps as vrai;
 
 pub(crate) const DIRS4: [[i32; 3]; 4] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 /// Blocs changes dont les voisins sont prevenus en un tick, au plus (le reste attend le tick suivant).
@@ -772,6 +773,10 @@ impl Server {
         for _ in 0..part {
             self.tick_sky(&loaded);
         }
+        for key in &loaded {
+            self.colonne_vit(*key);
+        }
+        self.rattraper_les_absences();
         // G24 : chaque chunk qui vit compte le temps qu'on y passe (ServerChunkCache.tickChunks, InhabitedTime).
         for key in &loaded {
             let t = self.world.inhabited.entry(*key).or_insert(0);
@@ -916,10 +921,11 @@ impl Server {
         if b == blocks::KODAMA {
             return self.kodama_state(p, m);
         }
-        // La pousse pendue grandit d'un age a chaque tic jusqu'a etre mure (MangrovePropaguleBlock.randomTick).
+        // La pousse pendue grandit d'un age a chaque tic jusqu'a etre mure en quatre saisons (MangrovePropaguleBlock.randomTick).
         if b == blocks::HIRUGI_TSURI {
-            if m < shared::hirugi::RIPE {
-                self.world.set(p, b, m + 1);
+            let n = self.crans(vrai::HIRUGI, 8) as u8;
+            if m < shared::hirugi::RIPE && n > 0 {
+                self.world.set(p, b, (m + n).min(shared::hirugi::RIPE));
             }
             return;
         }
@@ -928,22 +934,23 @@ impl Server {
             self.world.set(p, blocks::VOLT_ORE, m);
             return;
         }
-        // Le reishi grandit d'un age une fois sur dix, sans lumiere ni eau (comme la verrue du Nether).
+        // Le reishi grandit d'un age par mois, sans lumiere ni eau.
         if b == blocks::REISHI {
-            if m < 3 && self.rng.range(0, 10) == 0 {
-                self.world.set(p, b, m + 1);
+            let n = self.crans(vrai::REISHI, 3) as u8;
+            if m < 3 && n > 0 {
+                self.world.set(p, b, (m + n).min(3));
             }
             return;
         }
-        // Le feuillage venu d'un arbre tombe loin de tout tronc ; la pousse grandit a la lumiere, une fois sur sept.
+        // Le feuillage venu d'un arbre tombe loin de tout tronc ; la pousse grandit a la lumiere, en ses annees.
         if shared::woods::is_leaves(b) {
             self.fruit_noue(p, b);
             return self.tick_leaves(p, m);
         }
         let above = add(p, [0, 1, 0]);
         if shared::woods::is_sapling(b) {
-            if self.bright_now(above, 9) && self.rng.range(0, 7) == 0 {
-                self.advance_tree(p, m);
+            if self.bright_now(above, 9) {
+                self.pousse_d_arbre(p, b, m);
             }
             return;
         }
@@ -962,10 +969,17 @@ impl Server {
         // Les plantes qui ne passent pas par `growth_chance` suivent aussi leur contree.
         if matches!(b, TEA | KOKEMOMO | BAMBOO | TAKENOKO | SATOKIBI) {
             let v = self.vitesse(p, b);
-            if v < 1.0 && !self.rng.chance(v) {
+            if v <= 0.0 {
                 return;
             }
+            return self.au_rythme(v, |s| s.tire_une_plante(p, b, m));
         }
+        self.tire_une_plante(p, b, m)
+    }
+
+    /// La suite du tirage, au rythme de sa contree.
+    fn tire_une_plante(&mut self, p: [i32; 3], b: B, m: u8) {
+        let above = add(p, [0, 1, 0]);
         if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;
         }
@@ -974,38 +988,39 @@ impl Server {
             return;
         }
         match b {
-            // Huit stades, comme dans Minecraft, avec au moins 9 de lumiere brute sur la culture.
+            // Huit stades, avec au moins 9 de lumiere brute sur la culture ; quatre mois en bonne terre.
             WHEAT | CARROT | SOY if crop_stage(m) < CROP_RIPE => {
-                if self.bright(p, 9) && self.rng.chance(self.growth_chance(p, b)) {
-                    self.world.set(p, b, crop_meta(crop_stage(m) + 1));
+                let n = self.stades(p, b) as u8;
+                if n > 0 && self.bright(p, 9) {
+                    self.world.set(p, b, crop_meta((crop_stage(m) + n).min(CROP_RIPE)));
                 }
             }
-            // Le kabu ne tente sa chance que deux fois sur trois (BeetrootBlock.randomTick).
             KABU if crop_stage(m) < KABU_RIPE => {
-                if self.rng.range(0, 3) != 0 && self.bright(p, 9) && self.rng.chance(self.growth_chance(p, b)) {
-                    self.world.set(p, b, crop_meta(crop_stage(m) + 1));
+                let n = self.stades(p, b) as u8;
+                if n > 0 && self.bright(p, 9) {
+                    self.world.set(p, b, crop_meta((crop_stage(m) + n).min(KABU_RIPE)));
                 }
             }
-            // La pousse de kagaribibana ne tente sa chance que deux fois sur trois, comme le kabu ; celle d'utsubokazura,
-            // a chaque fois, avec 8 de lumiere (voir `grow_ancient`).
-            KAGARI_NAE => {
-                if self.rng.range(0, 3) != 0 && self.bright(p, 9) && self.rng.chance(self.growth_chance(p, b)) {
+            // Les pousses de kagaribibana et d'utsubokazura, avec 8 de lumiere (voir `grow_ancient`).
+            KAGARI_NAE if self.bright(p, 9) => {
+                for _ in 0..self.stades(p, b) {
                     self.grow_ancient(p);
                 }
             }
             UTSUBO_NAE if m & blocks::DOOR_UPPER == 0 && m & 7 < blocks::UTSUBO_RIPE => {
-                if self.rng.chance(self.growth_chance(p, b)) {
+                for _ in 0..self.stades(p, b) {
                     self.grow_ancient(p);
                 }
             }
             // Accrochee a son fruit, la tige attend qu'on le cueille.
             STEM | SUIKA_STEM if m & blocks::STEM_ATTACHED != 0 => {}
             STEM | SUIKA_STEM => {
-                if !self.bright(p, 9) || !self.rng.chance(self.growth_chance(p, b)) {
+                let n = self.stades(p, b) as u8;
+                if n == 0 || !self.bright(p, 9) {
                     return;
                 }
                 if crop_stage(m) < CROP_RIPE {
-                    self.world.set(p, b, crop_meta(crop_stage(m) + 1));
+                    self.world.set(p, b, crop_meta((crop_stage(m) + n).min(CROP_RIPE)));
                     return;
                 }
                 // Tige mure (StemBlock.randomTick) : un fruit sur une case voisine tiree au hasard, libre, sur la terre ou
@@ -1019,11 +1034,12 @@ impl Server {
                     self.world.set(p, b, blocks::attached_meta(d));
                 }
             }
-            // Le theier refait des pousses tout seul, une fois sur cinq, avec 9 de lumiere au-dessus.
-            // Le buisson de kokemomo grandit une fois sur cinq, avec 9 de lumiere au-dessus (SweetBerryBushBlock).
+            // Le theier refait des pousses tout seul, en trois semaines par age, avec 9 de lumiere au-dessus.
+            // Le buisson de kokemomo prend un mois par age, avec 9 de lumiere au-dessus (SweetBerryBushBlock).
             TEA | KOKEMOMO if m < 3 => {
-                if self.rng.range(0, 5) == 0 && self.bright(above, 9) {
-                    self.world.set(p, b, m + 1);
+                let n = self.crans(if b == TEA { vrai::THE } else { vrai::AIRELLE }, 3) as u8;
+                if n > 0 && self.bright(above, 9) {
+                    self.world.set(p, b, (m + n).min(3));
                 }
             }
             BAMBOO => self.tick_bamboo(p, m),
@@ -1035,10 +1051,11 @@ impl Server {
             CACTUS => self.tick_cactus(p, m),
             SATOKIBI => self.tick_cane(p, m),
             SHIITAKE | BENITENGU => self.tick_mushroom(p, b),
-            // La cabosse murit d'un age une fois sur cinq (CocoaBlock.randomTick).
+            // La cabosse murit en six mois.
             KAKAO if shared::kakao::age(m) < shared::kakao::AGE_MAX => {
-                if self.rng.range(0, 5) == 0 {
-                    self.world.set(p, b, shared::kakao::meta(shared::kakao::dir(m), shared::kakao::age(m) + 1));
+                let n = self.crans(vrai::CABOSSE, 3) as u8;
+                if n > 0 {
+                    self.world.set(p, b, shared::kakao::meta(shared::kakao::dir(m), (shared::kakao::age(m) + n).min(shared::kakao::AGE_MAX)));
                 }
             }
             _ => {}

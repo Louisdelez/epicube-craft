@@ -500,8 +500,9 @@ fn chaque_machine_tourne_entre_deux_tremies() {
         }
         let mut fini = false;
         // Le sechoir va moitie moins vite la nuit.
-        for _ in 0..(q.temps * 40.0) as usize + 400 {
+        for _ in 0..(q.temps * q.n as f64 / 5.0) as usize + 600 {
             srv.tick += 1;
+            srv.ecouler(20.0);
             srv.tick_furnaces();
             srv.tick_hoppers();
             fini = srv.world.chests.get(&bas).is_some_and(|c| items::count(c, q.sort) == q.n as u32);

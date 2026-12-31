@@ -7,23 +7,17 @@ use shared::copper;
 use shared::signal::add;
 
 impl Server {
-    /// Un bloc d'akagane non cire essaie de passer a la patine suivante : une fois sur 17,6, et selon l'age des
-    /// blocs d'akagane non cires a 4 pas au plus (ChangeOverTimeBlock de Minecraft). Il garde sa meta (sa
-    /// position de demi-bloc ou de marche, l'etat de l'ampoule).
+    /// Un bloc d'akagane non cire passe a la patine suivante, a son heure : brun en quelques annees, vert en quelques
+    /// dizaines (`temps::patine`). Il garde sa meta (sa position de demi-bloc ou de marche, l'etat de l'ampoule).
     pub(crate) fn tick_copper(&mut self, p: [i32; 3], b: B, m: u8, next: B) {
-        if self.rng.f() >= copper::TICK_CHANCE {
-            return;
-        }
         // Une porte ne vieillit que par sa moitie basse, qui entraine la haute (WeatheringCopperDoorBlock).
         if blocks::shape(b) == blocks::Shape::Door && m & blocks::DOOR_UPPER != 0 {
             return;
         }
         let Some(own) = copper::weathering(b) else { return };
-        let ages: Vec<u8> = copper::scan_offsets().filter_map(|d| self.world.get(add(p, d)).and_then(|(nb, _)| copper::weathering(nb))).collect();
-        if let Some(c) = copper::chance(own, ages) {
-            if self.rng.f() < c {
-                self.set_copper(p, next, m);
-            }
+        // Chacun a son heure : un toit neuf devient une mosaique, puis tout verdit.
+        if self.arrive(shared::temps::patine(own)) {
+            self.set_copper(p, next, m);
         }
     }
 
@@ -244,6 +238,7 @@ mod tests {
     #[test]
     fn copper_weathers_step_by_step() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(0.2 * shared::temps::AN);
         let p = [c[0], c[1] + 1, c[2]];
         srv.world.set(p, CUT_COPPER_STAIRS, 5);
         let mut seen = vec![CUT_COPPER_STAIRS];
@@ -263,20 +258,14 @@ mod tests {
             srv.random_tick(p);
         }
         assert_eq!(srv.world.get(p).unwrap().0, waxed);
-        // Un bloc neuf non cire a 4 pas retient un bloc terni ; a 5 pas, plus.
-        let old = [c[0] + 1, c[1] + 1, c[2]];
+        // Du neuf au vert, il faut une vie d'homme, pas une saison.
         srv.world.set(p, COPPER_BLOCK, 0);
-        srv.world.set(old, COPPER_BLOCK + 1, 0);
-        for _ in 0..4000 {
-            srv.random_tick(old);
+        let mut ans = 0.0;
+        while srv.world.get(p).unwrap().0 != COPPER_BLOCK + 3 {
+            srv.random_tick(p);
+            ans += 0.2;
         }
-        assert_eq!(srv.world.get(old).unwrap().0, COPPER_BLOCK + 1);
-        srv.world.set(p, AIR, 0);
-        srv.world.set([old[0] + 5, old[1], old[2]], COPPER_BLOCK, 0);
-        for _ in 0..4000 {
-            srv.random_tick(old);
-        }
-        assert_eq!(srv.world.get(old).unwrap().0, COPPER_BLOCK + 3);
+        assert!((3.0..200.0).contains(&ans), "{ans} ans");
     }
 
     /// Une porte d'akagane verdit par sa moitie basse et cire ses deux moities d'un coup ; accroupi, le rayon
@@ -284,6 +273,7 @@ mod tests {
     #[test]
     fn copper_doors_change_as_one() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(0.2 * shared::temps::AN);
         let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 2.5]);
         let low = [c[0], c[1] + 1, c[2]];
         let up = [low[0], low[1] + 1, low[2]];

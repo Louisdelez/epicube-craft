@@ -1727,6 +1727,8 @@ impl App {
             shared::terre::YOMI => left.push(format!("Contrée : {}", gen::yomi_biome(self.graine(), bx, bz).name())),
             _ => {}
         }
+        let c = (self.echelle * 100.0).round() as i32;
+        left.push(format!("Temps : {}, un jour dure {}", shared::temps::ecrire(c), shared::temps::jour_dure(c)));
         // Sur la Terre, l'horloge du monde est celle de Greenwich : la ligne « Date » la dit deja.
         if !shared::terre::globe(self.dim) {
             left.push(format!("Heure : {:02}:{:02}", hours as u32, (hours.fract() * 60.0) as u32));

@@ -603,6 +603,8 @@ pub struct World {
     pub voiles_tombes: Vec<[i32; 3]>,
     /// Les meules qui s'affinent, par case (voir `fromage`) ; gardees dans leur propre fichier.
     pub caves: crate::fromage::Caves,
+    /// Ce que chaque lieu a vecu (voir `temps`).
+    pub vecu: crate::temps::Vecu,
     /// La vraie terre des champs, par case (voir `terroir`) ; gardee dans son propre fichier.
     pub champs: crate::terroir::Champs,
     /// Ce que la chasse a laisse de gibier, par region et par espece (voir `gibier`) ; garde dans son propre fichier.
@@ -819,6 +821,7 @@ impl World {
             saved_mobs: Vec::new(),
             voiles_tombes: Vec::new(),
             caves: Default::default(),
+            vecu: Default::default(),
             champs: Default::default(),
             gibier: Default::default(),
             restored: Vec::new(),
@@ -874,6 +877,7 @@ impl World {
                 w.hives = s.hives.into_iter().collect();
                 w.extra = s.extra;
                 w.caves = crate::fromage::lire(&d, dim);
+                w.vecu = crate::temps::lire(&d, dim).map_or_else(Default::default, |m| crate::temps::Vecu::de(&m));
                 w.champs = crate::terroir::lire(&d, dim);
                 w.gibier = crate::gibier::lire(&d, dim);
                 // G24 : le temps passe dans les chunks, range dans `extra`.

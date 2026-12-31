@@ -9,6 +9,8 @@
 pub enum Kind {
     Bool,
     Int { min: i32, max: i32 },
+    /// L'echelle du temps, en centiemes : « 1.5 » se garde 150 (voir `temps`).
+    Echelle,
 }
 
 pub struct Def {
@@ -92,8 +94,8 @@ pub const SPREAD_VINES: usize = 59;
 pub const CLIENT_EXTENSION_ACTIONS: usize = 60;
 /// Epicube : les tornades d'Amerique et les avalanches de Suisse cassent aussi ce que les joueurs batissent (`docs/plan-usa/03-terre.md`, `docs/plan-suisse/02-terre.md`).
 pub const TEMPETES: usize = 61;
-/// Epicube : les minutes d'un jour du jeu ; 1440, le temps reel (`docs/plan-terre/06-interieur-ciel.md`, lot K5).
-pub const DUREE_DU_JOUR: usize = 62;
+/// Epicube : combien de fois plus vite que le vrai temps le monde va, en centiemes ; 100, le temps reel (`docs/plan-temps.md`).
+pub const ECHELLE_DU_TEMPS: usize = 62;
 /// Epicube : les cultures suivent les vraies lois du vivant (`docs/plan-science/08-vivant.md`).
 pub const VRAI_VIVANT: usize = 63;
 /// Epicube : les journees qu'une plante ou une bete vit pendant un jour du monde ; 1, la realite.
@@ -102,7 +104,9 @@ pub const RYTHME_DU_VIVANT: usize = 64;
 pub const VRAI_CORPS: usize = 65;
 /// Epicube : la viande, le lait, le pain et les fruits se gatent, selon le chaud et le froid.
 pub const VIVRES_PERISSABLES: usize = 66;
-pub const COUNT: usize = 67;
+/// Epicube : le monde vit pendant que la partie est fermee, au temps reel (`docs/plan-temps.md`).
+pub const VIE_HORS_JEU: usize = 67;
+pub const COUNT: usize = 68;
 
 pub const DEFS: [Def; COUNT] = [
     b("cycle_du_jour", "advance_time", true, "Le soleil avance"),
@@ -141,7 +145,7 @@ pub const DEFS: [Def; COUNT] = [
     b("controle_des_deplacements", "player_movement_check", true, "Le serveur surveille les deplacements"),
     n("delai_torii_creatif", "players_nether_portal_creative_delay", 0, 0, 1_000_000, "Ticks dans un torii avant le voyage, en creatif"),
     n("delai_torii", "players_nether_portal_default_delay", 80, 0, 1_000_000, "Ticks dans un torii avant le voyage"),
-    n("pourcentage_dormeurs", "players_sleeping_percentage", 100, 0, 100, "Part des joueurs qui doivent dormir pour que la nuit passe"),
+    n("pourcentage_dormeurs", "players_sleeping_percentage", 100, 0, 101, "Part des joueurs qui doivent dormir pour que la nuit passe (101 : la nuit ne passe jamais)"),
     b("projectiles_casseurs", "projectiles_can_break_blocks", true, "Les projectiles cassent ce qui est fragile"),
     b("combat_entre_joueurs", "pvp", true, "Les joueurs peuvent se battre"),
     b("raids", "raids", true, "Les raids peuvent avoir lieu"),
@@ -167,11 +171,12 @@ pub const DEFS: [Def; COUNT] = [
     b("pousse_lianes", "spread_vines", true, "Les lianes tsuta s'etendent d'elles-memes"),
     b("extensions_agissantes", "client_extension_actions", true, "Les extensions des joueurs peuvent agir (trier, poser, pecher...) et celles qui trichent marchent"),
     b("tempetes_destructrices", "destructive_storms", false, "Les tornades d'Amerique et les avalanches de Suisse cassent aussi ce que les joueurs batissent"),
-    n("duree_du_jour", "day_length_minutes", 10, 1, 1440, "Les minutes que dure un jour et une nuit (1440 : le temps reel)"),
+    Def { key: "echelle_du_temps", en: "time_scale", kind: Kind::Echelle, default: crate::temps::REEL, help: "Combien de fois plus vite que le vrai temps va le monde : 1, le temps reel ; 1.5, 2, 3, 4... jusqu'a 1440" },
     b("vrai_vivant", "real_biology", true, "Les cultures poussent selon la vraie terre, le vrai climat et les vraies lois du vivant"),
     n("rythme_du_vivant", "growth_days_per_day", 1, 1, 30, "Les journees que les plantes et les betes vivent en un jour du monde (1 : la realite)"),
     b("vrai_corps", "real_body", true, "Le corps du joueur suit les vraies lois : la faim, la soif, les vitamines, le chaud et le froid"),
     b("vivres_perissables", "food_spoilage", true, "Les vivres se gatent, d'autant plus vite qu'il fait chaud"),
+    b("vie_hors_jeu", "world_lives_when_closed", true, "Le monde vit pendant que la partie est fermee : a la reouverture, le vrai temps a passe"),
 ];
 
 /// Une regle par son nom francais, son nom de Minecraft, ou l'ancien nom de Minecraft en chameau.
@@ -215,6 +220,7 @@ impl GameRules {
                 }
                 n
             }
+            Kind::Echelle => crate::temps::lire(word).ok_or_else(|| format!("{} attend un nombre de 1 a 1440 (1 : le temps reel ; 1.5, 2, 3, 4...)", d.key))?,
         };
         self.0[rule] = v;
         Ok(v)
@@ -225,20 +231,37 @@ impl GameRules {
         match DEFS[rule].kind {
             Kind::Bool => if self.on(rule) { "vrai" } else { "faux" }.to_string(),
             Kind::Int { .. } => self.0[rule].to_string(),
+            Kind::Echelle => crate::temps::nombre(self.0[rule]),
         }
+    }
+
+    /// Combien de secondes du monde passent en une vraie seconde.
+    pub fn echelle(&self) -> f64 {
+        self.0[ECHELLE_DU_TEMPS].clamp(crate::temps::REEL, crate::temps::PLUS_VITE) as f64 / 100.0
     }
 
     /// Les regles qui ne sont pas a leur valeur par defaut, une par ligne (« cle=valeur »).
     pub fn to_text(&self) -> String {
-        (0..COUNT).filter(|i| self.0[*i] != DEFS[*i].default).map(|i| format!("{}={}\n", DEFS[i].key, self.0[i])).collect()
+        (0..COUNT).filter(|i| self.0[*i] != DEFS[*i].default).map(|i| {
+            let v = if matches!(DEFS[i].kind, Kind::Echelle) { self.show(i) } else { self.0[i].to_string() };
+            format!("{}={v}\n", DEFS[i].key)
+        }).collect()
     }
 
     pub fn from_text(text: &str) -> GameRules {
         let mut r = GameRules::default();
         for line in text.lines() {
             if let Some((k, v)) = line.split_once('=') {
-                if let (Some(i), Ok(n)) = (find(k.trim()), v.trim().parse::<i32>()) {
-                    r.0[i] = n;
+                let (k, v) = (k.trim(), v.trim());
+                // Un monde d'avant l'echelle disait les minutes de son jour.
+                if let (true, Ok(m)) = (matches!(k, "duree_du_jour" | "day_length_minutes"), v.parse::<i32>()) {
+                    r.0[ECHELLE_DU_TEMPS] = crate::temps::PLUS_VITE / m.clamp(1, 1440);
+                    continue;
+                }
+                match find(k) {
+                    Some(i) if matches!(DEFS[i].kind, Kind::Echelle) => r.0[i] = crate::temps::lire(v).unwrap_or(DEFS[i].default),
+                    Some(i) => r.0[i] = v.parse::<i32>().unwrap_or(r.0[i]),
+                    None => {}
                 }
             }
         }
@@ -252,7 +275,7 @@ mod tests {
 
     #[test]
     fn sixty_rules_with_minecraft_defaults() {
-        assert_eq!(DEFS.len(), 67);
+        assert_eq!(DEFS.len(), 68);
         assert!(GameRules::default().on(VRAI_CORPS) && find("vrai_corps") == Some(VRAI_CORPS));
         assert!(GameRules::default().get(RYTHME_DU_VIVANT) == 1 && find("rythme_du_vivant") == Some(RYTHME_DU_VIVANT), "la realite, sauf demande");
         assert!(GameRules::default().on(SPREAD_VINES) && find("spread_vines") == Some(SPREAD_VINES));
@@ -267,6 +290,14 @@ mod tests {
         assert_eq!(r.set(KEEP_INVENTORY, "vrai"), Ok(1));
         assert!(r.set(SLEEPING_PERCENTAGE, "150").is_err());
         assert_eq!(GameRules::from_text(&r.to_text()), r);
+        // L'echelle du temps : le reel sans rien dire, des demis, et les vieux mondes qui comptaient les minutes d'un jour.
+        assert_eq!((GameRules::default().echelle(), GameRules::default().on(VIE_HORS_JEU)), (1.0, true));
+        assert_eq!((r.set(ECHELLE_DU_TEMPS, "x1,5"), r.echelle(), r.show(ECHELLE_DU_TEMPS)), (Ok(150), 1.5, "1.5".to_string()));
+        assert!(r.set(ECHELLE_DU_TEMPS, "0.5").is_err() && r.to_text().contains("echelle_du_temps=1.5"));
+        assert_eq!(GameRules::from_text(&r.to_text()), r);
+        for (vieux, e) in [("duree_du_jour=10", 144.0), ("duree_du_jour=1440", 1.0), ("duree_du_jour=20", 72.0), ("cycle_du_jour=1", 1.0)] {
+            assert_eq!(GameRules::from_text(vieux).echelle(), e, "{vieux}");
+        }
         // Les noms sont tous differents, en francais comme en anglais.
         let keys: std::collections::HashSet<&str> = DEFS.iter().map(|d| d.key).collect();
         let ens: std::collections::HashSet<&str> = DEFS.iter().map(|d| d.en).collect();

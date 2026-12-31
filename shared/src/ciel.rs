@@ -10,7 +10,7 @@ pub struct Ciel {
     /// Le temps d'une contree : ce qui tombe y est-il de la neige, pleut-il, l'orage gronde-t-il, l'heure, le jour.
     pub temps: fn(Pays, bool, bool, bool, f64, u64) -> Temps,
     /// Les tornades a `r` blocs d'un point (x, z), ce jour et a cette heure, sous un orage.
-    pub tornades: fn(Seed, f64, f64, f64, u64, f64) -> Vec<Tornade>,
+    pub tornades: fn(Seed, f64, f64, f64, u64, f64, f64) -> Vec<Tornade>,
     /// Le grand geyser le plus proche de (x, z), a `r` blocs au plus.
     pub geyser: fn(Seed, i32, i32, i32) -> Option<[i32; 3]>,
     pub teintes: &'static Teintes,
@@ -46,7 +46,7 @@ pub fn ciel(d: Terre) -> Option<&'static Ciel> {
 static LA_TERRE: Ciel = Ciel { temps: |_, _, _, _, _, _| Temps::default(), tornades: tornades_de_la_terre, geyser: |_, _, _, _| None, teintes: &crate::usa::ciel::TEINTES, avalanches: false };
 
 /// Les tornades de la Terre : dans l'allee des tornades, de mars a aout, l'apres-midi, sous un orage geant.
-fn tornades_de_la_terre(graine: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<Tornade> {
+fn tornades_de_la_terre(graine: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64, echelle: f64) -> Vec<Tornade> {
     use crate::planete::{astres, climat, globe};
     let (lat, lon) = globe::latlon_de(x, z);
     if !(28.0..49.0).contains(&lat) || !(-104.0..-82.0).contains(&lon) {
@@ -60,7 +60,7 @@ fn tornades_de_la_terre(graine: Seed, x: f64, z: f64, r: f64, jour: u64, heure: 
     if climat::tempete(&a, globe::direction(x, z), crate::planete::milieu::GRANDES_PLAINES, a.temps.pluie, a.temps.orage, &ici).geant < 0.4 {
         return Vec::new();
     }
-    crate::usa::ciel::semees(graine, x, z, r, jour, ici.heure_solaire(lon))
+    crate::usa::ciel::semees(graine, x, z, r, jour, ici.heure_solaire(lon), echelle)
 }
 
 /// Le temps en une contree de ce monde. `neige` : ce qui tombe ici est de la neige. `heure` : 0 a l'aube, 0,25 a midi,
@@ -69,9 +69,9 @@ pub fn temps(d: Terre, p: Pays, neige: bool, pluie: bool, orage: bool, heure: f6
     ciel(d).map_or(Temps::default(), |c| (c.temps)(p, neige, pluie, orage, heure, jour))
 }
 
-/// Les tornades a `r` blocs d'un point de ce monde.
-pub fn tornades(d: Terre, seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<Tornade> {
-    ciel(d).map_or(Vec::new(), |c| (c.tornades)(seed, x, z, r, jour, heure))
+/// Les tornades a `r` blocs d'un point de ce monde ; `echelle` : combien de secondes du monde passent en une vraie seconde.
+pub fn tornades(d: Terre, seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64, echelle: f64) -> Vec<Tornade> {
+    ciel(d).map_or(Vec::new(), |c| (c.tornades)(seed, x, z, r, jour, heure, echelle))
 }
 
 /// Le grand geyser le plus proche d'un point de ce monde.

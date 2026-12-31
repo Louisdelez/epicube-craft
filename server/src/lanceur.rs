@@ -133,7 +133,7 @@ impl Server {
             },
             items::FERTILIZER => {
                 let grew = match self.world.get(front) {
-                    Some((b, fm)) => self.fertilize(front, b, fm),
+                    Some((b, fm)) => self.engraisser(front, b, fm),
                     None => false,
                 };
                 if grew {

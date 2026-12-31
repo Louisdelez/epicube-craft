@@ -131,7 +131,7 @@ impl Server {
             }
             // Le mochi fait grandir le petit d'un dixieme de ce qui lui reste.
             Some(items::MOCHI) if !big => {
-                m.age *= 0.9;
+                m.mange_et_grandit();
                 spend(self, None);
                 self.sound(cell(at), shared::proto::sound::IO_MOCHI, 5);
                 true

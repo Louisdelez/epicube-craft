@@ -59,9 +59,9 @@ Rien dans le code ne sait ce qu'est un haut fourneau, une cimenterie ou une usin
    est fondu ou qui brûle.
 4. **L'analyseur** (fils, verre, cuivre, fer) dit les gaz, la température, ce que contient le tas, ce qui est fondu, les réactions en
    cours et leur vitesse, les volts et les ampères de chaque électrode. Sur un bloc ou un minerai, il donne sa composition.
-5. **L'horloge des fours.** Un vrai bas fourneau prend trois heures. Dans ce monde, un jour dure dix minutes : un four, une meule ou
-   un bac vont à l'heure du soleil, 144 fois plus vite que le joueur. Le même calcul est fait, plus souvent ; l'analyseur dit
-   le facteur. Si le calcul est trop lourd, il ralentit, sans rien sauter.
+5. **L'horloge des fours.** Un vrai bas fourneau prend trois heures. Ici aussi, au temps réel (×1, le réglage de départ, voir
+   `../plan-temps.md`). Quand l'hôte accélère le temps, un four, une meule ou un bac suivent : le même calcul est fait, plus
+   souvent ; l'analyseur dit le facteur. Si le calcul est trop lourd, il ralentit, sans rien sauter.
 6. **L'atelier se paie au kilo** : il prend les lots de la bonne matière d'abord, puis des lingots, et rend les chutes.
 7. **Le marteau.** Un lot de métal posé seul dans la grille d'artisanat donne ses lingots ; la scorie part sous les coups, la chute reste.
 8. **Dix-sept plans de plus** : fûts et bas de four, soufflet et clapet, creuset et moule, réverbère, four à chaux, meule, bacs.

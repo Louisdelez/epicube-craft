@@ -825,7 +825,7 @@ mod tests {
         srv.chat(1, "/regle pourcentage_dormeurs 150".into());
         let said: Vec<String> = rx.try_iter().filter_map(|m| if let ServerMsg::Chat { text, .. } = m { Some(text) } else { None }).collect();
         assert!(said.iter().any(|t| t.starts_with("garder_inventaire = vrai")), "{said:?}");
-        assert!(said.iter().any(|t| t.contains("de 0 a 100")), "{said:?}");
+        assert!(said.iter().any(|t| t.contains("de 0 a 101")), "{said:?}");
         // Sans triche, on ne change pas les regles (on les lit).
         srv.rules.cheats = false;
         srv.chat(1, "/regle garder_inventaire faux".into());

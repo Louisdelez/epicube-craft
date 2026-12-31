@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use shared::gamerules::{self, GameRules, Kind};
 use shared::permissions::Perms;
 use shared::rules::Rules;
+use shared::temps;
 
 use crate::modes::Mode;
 
@@ -121,11 +122,12 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("pousse_lianes", 7, "Les lianes poussent", "Les lianes s'étendent d'elles-mêmes."),
     ("extensions_agissantes", 4, "Extensions qui agissent", "Les extensions des joueurs peuvent trier, poser, pêcher à leur place ; sinon, elles et celles qui trichent sont coupées."),
     ("tempetes_destructrices", 7, "Les tornades cassent les maisons", "En Amérique, une tornade abîme aussi ce que les joueurs ont bâti ; sinon, elle n'arrache que l'herbe et les feuilles."),
-    ("duree_du_jour", 7, "Durée d'un jour", "Les minutes que durent un jour et une nuit : 10 d'ordinaire, 1440 pour le temps réel."),
+    ("echelle_du_temps", 7, "Échelle du temps", "×1 est le temps réel : un jour dure vingt-quatre heures, une pluie des heures, un blé des mois. ×2 va deux fois plus vite, et ainsi de suite pour le soleil, les saisons, les plantes, les bêtes et les fours. Se change aussi en jeu, dans le menu Pause."),
     ("vrai_vivant", 7, "Les vraies lois du vivant", "Les cultures vivent leurs journées : la vraie terre, le vrai climat, l'azote, l'eau ; la houe en dit l'état. Sinon, elles avancent d'un stade au hasard comme avant."),
     ("rythme_du_vivant", 7, "Le rythme du vivant", "Les journées que les plantes et les bêtes vivent en un jour du monde : 1, la réalité (un blé mûrit en cent dix jours) ; 10, dix fois plus vite."),
     ("vrai_corps", 7, "Le vrai corps", "La faim, la soif, les vitamines, le chaud et le froid d'un vrai corps : il faut boire, varier ses repas et se couvrir. Sinon, la faim d'avant."),
     ("vivres_perissables", 7, "Les vivres se gâtent", "La viande, le lait, le pain et les fruits se perdent avec le temps, moins vite au froid : une cave, la neige, un coffre contre de la glace. Sec, salé ou gelé, cela se garde."),
+    ("vie_hors_jeu", 7, "Le monde vit sans vous", "La partie fermée, le temps passe quand même, au temps réel : on retrouve ses champs plus hauts et ses fromages plus vieux. Ni les bêtes ni les joueurs n'ont faim pendant ce temps."),
 ];
 
 /// Une rangee de la page : quoi, ou, et son reglage.
@@ -466,6 +468,11 @@ impl Reglages {
                     };
                     number(self.game.get(rule) as i64, min as i64, max as i64, 0, unit)
                 }
+                Kind::Echelle => {
+                    let v = self.game.get(rule);
+                    let names = temps::CRANS.iter().map(|c| format!("{} (jour de {})", temps::ecrire(*c), temps::jour_dure(*c))).collect();
+                    Ctl::Choice { v: temps::CRANS.iter().position(|c| *c >= v).unwrap_or(temps::CRANS.len() - 1), names }
+                }
             };
             push(*cat, Key::Game(rule), label, about, ctl);
         }
@@ -539,6 +546,7 @@ impl Reglages {
             Key::Game(rule) => {
                 let word = match ctl {
                     Ctl::Switch(b) => if *b { "vrai" } else { "faux" }.to_string(),
+                    Ctl::Choice { v, .. } => temps::nombre(temps::CRANS[(*v).min(temps::CRANS.len() - 1)]),
                     _ => num.to_string(),
                 };
                 let _ = self.game.set(*rule, &word);

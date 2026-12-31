@@ -952,7 +952,7 @@ impl crate::tour::Tour<'_> {
             if !claiming && self.srv.tick % 20 == 0 {
                 m.folk.set_worked(self.srv.tick);
             }
-            if !claiming && m.folk.offers.iter().any(|o| o.uses > 0) && (m.folk.restocks == 0 || (m.folk.restocks < 2 && self.srv.tick > m.folk.last_restock + 2400)) {
+            if !claiming && m.folk.offers.iter().any(|o| o.uses > 0) && (m.folk.restocks == 0 || (m.folk.restocks < 2 && self.srv.tick > m.folk.last_restock + self.srv.en_ticks(4.0 * shared::temps::HEURE))) {
                 // WorkAtPoi : le reassort.
                 for o in m.folk.offers.iter_mut() {
                     o.restock();

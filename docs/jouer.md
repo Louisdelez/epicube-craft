@@ -323,6 +323,7 @@ Pendant la saisie d'une commande, le jeu propose la suite : noms de commandes, p
 | `/aide [commande]` | liste les commandes, ou en explique une | |
 | `/mode <mode> [joueur]` | `survie`, `creatif`, `aventure`, `spectateur` | oui |
 | `/difficulte <difficulté>` | `paisible`, `facile`, `normale`, `difficile` | oui |
+| `/echelle [vitesse]` | dit l'allure du temps, ou la change : `1` (le temps réel), `1.5`, `2`, `3`, `4`… jusqu'à `1440` | non (hôte ou opérateur) |
 | `/heure <moment ou heure>` | `aube`, `jour`, `midi`, `crepuscule`, `nuit`, `minuit`, ou une heure de 0 à 24 | oui |
 | `/meteo <clair, pluie ou orage> [secondes]` | change la météo pour un temps donné (sinon, la durée d'une averse, d'un orage ou d'une éclaircie) | oui |
 | `/tp <x> <y> <z>` | téléporte ; `~` vaut « ici », `~5` « cinq blocs plus loin » | oui |

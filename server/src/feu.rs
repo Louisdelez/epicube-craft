@@ -171,6 +171,10 @@ impl Server {
         if odds == 0 || self.rng.range(0, chance) >= odds {
             return;
         }
+        // Une buche se consume bien plus lentement qu'une feuille : au temps reel, des minutes par bloc.
+        if self.rng.d() >= self.echelle() / shared::temps::lenteur_du_feu(b) {
+            return;
+        }
         // Gagne par le feu, l'explosif s'amorce de sa meche entiere (FireBlock.checkBurnOut).
         if b == blocks::EXPLOSIVE {
             self.prime(q, 4.0);

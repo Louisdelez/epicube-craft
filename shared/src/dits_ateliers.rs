@@ -572,6 +572,12 @@ pub static DITS: &[Dit] = &[
     ["Ce message n'existe plus.", "This message no longer exists.", "この書き込みはもうありません。"],
     ["Ce schéma n'existe plus.", "This schema no longer exists.", "この設計図はもうありません。"],
     ["Ce schéma ne se lit pas : ton jeu est peut-être plus ancien ou plus récent que la bibliothèque.", "This schema cannot be read: your game may be older or newer than the library.", "この設計図は読めません。ゲームと図書館の版が違うかもしれません。"],
+    // L'echelle du temps, et les portees (voir `temps`).
+    ["Échelle du temps : {}. Un jour dure {}.", "Time scale: {}. A day lasts {}.", "時間の速さ：{}。一日は{}です。"],
+    ["De ×1, le temps réel, à ×1440 : /echelle 2", "From ×1, real time, to ×1440: /timescale 2", "×1（現実の時間）から×1440まで：/timescale 2"],
+    ["Seul l'hôte ou un opérateur règle l'allure du temps", "Only the host or an operator sets the pace of time", "時間の速さを決められるのは主催者か管理者だけです"],
+    ["Un petit est né.", "A young one is born.", "赤ちゃんが生まれました。"],
+    ["Un petit est en route : il naîtra dans {}.", "A young one is on its way: it will be born in {}.", "赤ちゃんを授かりました。あと{}で生まれます。"],
     ["Il n'y a rien d'écrit.", "There is nothing written.", "何も書かれていません。"],
     ["Trop d'un coup : patiente un peu.", "Too many at once: wait a little.", "一度に多すぎます。少し待ってください。"],
     ["Tu as déjà publié {} schémas : retires-en un d'abord.", "You have already published {} schemas: remove one first.", "もう{}件の設計図を公開しています。先に一件取り下げてください。"],

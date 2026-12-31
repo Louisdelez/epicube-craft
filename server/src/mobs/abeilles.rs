@@ -115,9 +115,10 @@ impl Server {
         if o.nectar {
             let (b, hm) = self.world.get(p).unwrap_or((AIR, 0));
             let level = blocks::honey(hm);
-            if matches!(b, BEE_NEST | BEEHIVE) && level < 5 {
-                let add = if self.rng.range(0, 100) == 0 { 2 } else { 1 };
-                self.world.set(p, b, blocks::hive_meta(hm, (level + add).min(5)));
+            // Un voyage ne rapporte qu'une goutte : c'est le temps passe depuis la derniere qui remplit le rayon.
+            let pas = self.poste_vit(p);
+            if matches!(b, BEE_NEST | BEEHIVE) && level < 5 && self.arrive_en(pas, shared::temps::RAYON_DE_MIEL) {
+                self.world.set(p, b, blocks::hive_meta(hm, level + 1));
             }
         }
         let at = Vec3::new(door[0] as f64 + 0.5, door[1] as f64 + 0.2, door[2] as f64 + 0.5);
@@ -242,9 +243,8 @@ impl crate::tour::Tour<'_> {
         m.bee.search -= DT;
         m.lock_cd = (m.lock_cd - DT).max(0.0);
         m.love -= DT;
-        m.breed_cd -= DT;
         if m.age < 0.0 && !m.age_lock {
-            m.age += DT;
+            m.age += std::mem::take(&mut m.vie.du);
             if m.age >= 0.0 {
                 acts.push(Act::Send(Server::mob_msg(m)));
             }
@@ -488,6 +488,8 @@ mod tests {
         assert!(srv.mobs.is_empty());
         // Le jour, elle sort par l'entree et laisse un miel.
         srv.time = 0.25;
+        srv.poste_vit(hive);
+        srv.ecouler(20.0 * shared::temps::RAYON_DE_MIEL);
         srv.tick_hives();
         assert_eq!(srv.mobs.len(), 1);
         assert_eq!(blocks::honey(srv.world.get(hive).unwrap().1), 1);

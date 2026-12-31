@@ -6,7 +6,7 @@ use shared::kanketsu::{self as kk, Heat, ERUPTING, FUNKI, TOGE};
 impl Server {
     /// La pousse d'une iō-toge qui pend (une chance sur 88 par tic, voir `kanketsu::growth`).
     pub(crate) fn toge_grow(&mut self, p: [i32; 3], m: u8) {
-        if !shared::shonyu::down(m) || self.rng.d() >= shared::shonyu::GROW_CHANCE {
+        if !shared::shonyu::down(m) || !self.arrive(shared::temps::SOUFRE) {
             return;
         }
         let coin = self.rng.range(0, 2) == 0;

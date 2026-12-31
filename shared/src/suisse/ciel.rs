@@ -70,7 +70,7 @@ pub fn temps(p: Pays, neige: bool, pluie: bool, orage: bool, heure: f64, jour: u
 }
 
 /// Pas de tornade dans les Alpes.
-pub fn tornades(_: Seed, _: f64, _: f64, _: f64, _: u64, _: f64) -> Vec<Tornade> {
+pub fn tornades(_: Seed, _: f64, _: f64, _: f64, _: u64, _: f64, _: f64) -> Vec<Tornade> {
     Vec::new()
 }
 

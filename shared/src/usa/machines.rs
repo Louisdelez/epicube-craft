@@ -5,9 +5,11 @@ use crate::apport::*;
 use crate::blocks::B;
 use crate::dyes;
 use crate::items::{self, Id};
+use crate::temps::{HEURE, JOUR, MINUTE};
 use crate::woods as w;
 
-/// Une recette : ce qui entre, ce qui sort et combien, et les secondes qu'elle prend.
+/// Une recette : ce qui entre, ce qui sort et combien, et les secondes qu'elle prend : celles du monde (`crate::temps`), ou
+/// celles du joueur pour ce qu'on fait a la manivelle (`a_la_main`).
 pub struct Recette {
     pub machine: B,
     pub entre: Id,
@@ -24,31 +26,31 @@ pub static RECETTES: &[Recette] = &[
     r(PRESSE_POMMES, items::APPLE, CIDRE, 1, 6.0),
     r(PRESSE_POMMES, GRAINES_TOURNESOL, HUILE, 1, 6.0),
     r(PRESSE_POMMES, ARACHIDES, HUILE, 1, 6.0),
-    // Trois fois plus vite qu'au four, et deux sirops par seau.
-    r(EVAPORATEUR, SEAU_SEVE, SIROP_ERABLE, 2, 8.0),
+    // Un seau de seve bout une demi-heure ; deux sirops par seau.
+    r(EVAPORATEUR, SEAU_SEVE, SIROP_ERABLE, 2, 30.0 * MINUTE),
     r(MOULIN_MAIS, GRAINS_MAIS, SEMOULE, 2, 4.0),
     r(MOULIN_MAIS, EPI_MAIS, SEMOULE, 4, 8.0),
     r(MOULIN_MAIS, GRAINS_BLE, FARINE, 1, 4.0),
     r(MOULIN_MAIS, GERBE_BLE, FARINE, 2, 6.0),
     // Fumer : c'est long, et c'est meilleur.
-    r(FUMOIR, BOEUF_CRU, POITRINE, 1, 40.0),
-    r(FUMOIR, items::RAW_MEAT, SAUCISSE, 1, 30.0),
-    r(FUMOIR, PORC_CRU, TRAVERS, 1, 40.0),
-    r(FUMOIR, items::RAW_SAKE, SAUMON_FUME, 1, 30.0),
-    r(FUMOIR, GIBIER_CRU, SAUCISSE, 2, 40.0),
+    r(FUMOIR, BOEUF_CRU, POITRINE, 1, 12.0 * HEURE),
+    r(FUMOIR, items::RAW_MEAT, SAUCISSE, 1, 3.0 * HEURE),
+    r(FUMOIR, PORC_CRU, TRAVERS, 1, 5.0 * HEURE),
+    r(FUMOIR, items::RAW_SAKE, SAUMON_FUME, 1, 4.0 * HEURE),
+    r(FUMOIR, GIBIER_CRU, SAUCISSE, 2, 3.0 * HEURE),
     // Frire.
-    r(FRITEUSE, items::RAW_BIRD, POULET_FRIT, 1, 8.0),
-    r(FRITEUSE, DINDE_CRUE, POULET_FRIT, 1, 8.0),
-    r(FRITEUSE, POISSON_CHAT, POISSON_FRIT, 1, 8.0),
-    r(FRITEUSE, ACHIGAN, POISSON_FRIT, 1, 8.0),
-    r(FRITEUSE, items::RAW_FISH, POISSON_FRIT, 1, 8.0),
-    r(FRITEUSE, PATATE_DOUCE, FRITES, 1, 6.0),
-    r(FRITEUSE, FARINE, BEIGNETS, 1, 6.0),
-    // Secher, au soleil et au vent.
-    r(SECHOIR, BOEUF_GRILLE, BOEUF_SECHE, 2, 60.0),
-    r(SECHOIR, BISON_GRILLE, BISON_SECHE, 2, 60.0),
-    r(SECHOIR, items::MILK_BUCKET, FROMAGE, 3, 60.0),
-    r(SECHOIR, CUIR_BISON, items::LEATHER, 2, 60.0),
+    r(FRITEUSE, items::RAW_BIRD, POULET_FRIT, 1, 14.0 * MINUTE),
+    r(FRITEUSE, DINDE_CRUE, POULET_FRIT, 1, 14.0 * MINUTE),
+    r(FRITEUSE, POISSON_CHAT, POISSON_FRIT, 1, 5.0 * MINUTE),
+    r(FRITEUSE, ACHIGAN, POISSON_FRIT, 1, 5.0 * MINUTE),
+    r(FRITEUSE, items::RAW_FISH, POISSON_FRIT, 1, 5.0 * MINUTE),
+    r(FRITEUSE, PATATE_DOUCE, FRITES, 1, 8.0 * MINUTE),
+    r(FRITEUSE, FARINE, BEIGNETS, 1, 4.0 * MINUTE),
+    // Secher, au soleil et au vent : une semaine pour des lanieres, dix jours pour un cuir ou un petit fromage.
+    r(SECHOIR, BOEUF_GRILLE, BOEUF_SECHE, 2, 5.0 * JOUR),
+    r(SECHOIR, BISON_GRILLE, BISON_SECHE, 2, 5.0 * JOUR),
+    r(SECHOIR, items::MILK_BUCKET, FROMAGE, 3, 10.0 * JOUR),
+    r(SECHOIR, CUIR_BISON, items::LEATHER, 2, 10.0 * JOUR),
 ];
 
 /// Les recettes de toutes les machines, d'Amerique et de Suisse.
@@ -86,6 +88,13 @@ pub fn sans_feu(machine: B) -> bool {
 pub fn a_bras(machine: B) -> bool {
     sans_feu(machine) && machine != SECHOIR
 }
+
+/// Celles qui vont a l'heure du joueur, quelle que soit l'echelle du temps : le geste de presser, de moudre, de coudre. Les autres
+/// (la presse a fromage qui serre toute une nuit, la conche, le derrick) comptent en temps du monde.
+pub fn a_la_main(machine: B) -> bool {
+    matches!(machine, PRESSE_POMMES | MOULIN_MAIS | MACHINE_COUDRE | BROYEUR)
+}
+
 /// Ce que donne un bras a une manivelle, longtemps (W) ; et ce qu'un moteur rend de son courant.
 pub const BRAS: f64 = 75.0;
 pub const MOTEUR: f64 = 0.7;
@@ -95,8 +104,9 @@ pub fn rendu(entre: Id) -> Option<Id> {
     matches!(entre, SEAU_SEVE | items::MILK_BUCKET).then_some(items::BUCKET).or_else(|| crate::suisse::fromage::rendu(entre))
 }
 
-/// Le derrick : un petrole toutes les tant de secondes, et jusqu'ou il cherche le suintement sous lui.
-pub const POMPE_TEMPS: f64 = 20.0;
+/// Le derrick : un petrole (dix litres) toutes les tant de secondes du monde, soit deux barils et demi par jour, un petit puits ;
+/// et jusqu'ou il cherche le suintement sous lui.
+pub const POMPE_TEMPS: f64 = 36.0 * MINUTE;
 pub const POMPE_FOND: i32 = 12;
 
 /// L'ecorce d'un bouleau a papier, d'un tronc qu'on ecorce.

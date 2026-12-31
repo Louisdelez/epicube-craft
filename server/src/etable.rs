@@ -217,7 +217,7 @@ impl Server {
             let m = &mut self.mobs[i];
             // Le jeu suit : la taille du petit, la toison ; l'oeuf ne vient plus au hasard.
             m.age = age;
-            m.egg = 600.0;
+            m.egg = 1.0;
             if m.kind == mk::SHEEP {
                 m.shorn = if nu { 1.0 } else { 0.0 };
             }
@@ -429,7 +429,7 @@ impl Server {
     }
 
     /// Un mot a ceux qui sont pres.
-    fn dire_pres(&self, pos: Vec3, texte: &str) {
+    pub(crate) fn dire_pres(&self, pos: Vec3, texte: &str) {
         for (id, c) in &self.clients {
             if Vec3::from_array(c.pos).distance(pos) < 48.0 {
                 self.tell(*id, texte, shared::proto::chat::INFO);

@@ -4,6 +4,7 @@ use super::*;
 use shared::apport::{self, *};
 use shared::blocks::*;
 use shared::signal::{self, add, P3};
+use shared::temps as vrai;
 use shared::usa::{arbres, plantes};
 use shared::woods;
 
@@ -114,25 +115,28 @@ impl Server {
     pub(crate) fn tick_plante(&mut self, p: P3, b: B, m: u8) {
         match b {
             _ if apport::agee(b) => {
-                if m & 3 < plantes::MUR && self.bright(p, 9) {
-                    let chance = plantes::chance(b) * self.vitesse(p, b);
-                    if self.rng.chance(chance) {
-                        self.world.set(p, b, (m & 3) + 1);
-                    }
+                let v = if m & 3 < plantes::MUR { self.vitesse(p, b) } else { 0.0 };
+                let n = if v > 0.0 { self.crans(vrai::age_de_plante(b) / v, 3) as u8 } else { 0 };
+                if n > 0 && self.bright(p, 9) {
+                    self.world.set(p, b, ((m & 3) + n).min(plantes::MUR));
                 }
             }
-            SAGUARO => self.saguaro_pousse(p, m),
-            TETE_JOSUE => {
+            SAGUARO => self.grandir(p, m, SAGUARO, vrai::CACTUS / 16.0, 96, Server::saguaro_pousse),
+            TETE_JOSUE if self.arrive(vrai::JOSUE) => {
                 let dessus = add(p, [0, 1, 0]);
                 let tronc = (1..=JOSUE_HAUT).take_while(|d| self.block_at(add(p, [0, -d, 0])).0 == JOSUE).count() as i32;
-                if tronc < JOSUE_HAUT && self.block_at(dessus).0 == AIR && self.bright(p, 9) && self.rng.range(0, 40) == 0 {
+                if tronc < JOSUE_HAUT && self.block_at(dessus).0 == AIR && self.bright(p, 9) {
                     self.world.set(p, JOSUE, 0);
                     self.world.set(dessus, TETE_JOSUE, 0);
                 }
             }
-            KUZU_RACINE => self.kuzu_court(p),
+            KUZU_RACINE => {
+                for _ in 0..self.crans(vrai::KUZU, 24) {
+                    self.kuzu_court(p);
+                }
+            }
             // Sans sa racine, le kuzu se dessèche peu a peu.
-            KUZU if self.rng.range(0, 30) == 0 && self.racine_de(p).is_none() => {
+            KUZU if self.arrive(vrai::KUZU_SECHE) && self.racine_de(p).is_none() => {
                 self.world.set(p, AIR, 0);
             }
             _ => {}
@@ -177,7 +181,7 @@ impl Server {
     pub(crate) fn fruit_noue(&mut self, p: P3, feuille: B) {
         let Some(f) = woods::leaves_of(feuille).and_then(arbres::fruit) else { return };
         let q = add(p, [0, -1, 0]);
-        if self.block_at(q).0 != AIR || self.rng.range(0, 25) != 0 || !self.bright(q, 9) {
+        if self.block_at(q).0 != AIR || !self.arrive(vrai::FRUIT) || !self.bright(q, 9) {
             return;
         }
         let charge = (-1..=1).flat_map(|x| (-1..=1).map(move |z| [x, 0, z])).filter(|d| self.block_at(add(q, *d)).0 == f).count();
@@ -327,6 +331,7 @@ mod tests {
     #[test]
     fn le_saguaro_et_le_verger() {
         let (mut srv, p) = crate::champs::essai::champ(USA, c::SONORA);
+        srv.temps.hasard = Some(shared::temps::AN);
         srv.world.set(add(p, [0, -2, 0]), STONE, 0);
         srv.world.set(add(p, [0, -1, 0]), SAND, 0);
         srv.world.set(p, SAGUARO, 0);
@@ -346,6 +351,7 @@ mod tests {
         srv.run_updates(40);
         assert!((1..8).all(|y| bloc(&srv, add(p, [0, y, 0])) != SAGUARO));
         let (mut srv, p) = crate::champs::essai::champ(USA, c::CORNOUILLERS);
+        srv.temps.hasard = Some(shared::temps::FRUIT / 20.0);
         let feuille = add(p, [0, 3, 0]);
         srv.world.set(feuille, woods::leaves(woods::POMMIER), 0);
         let fruit = add(p, [0, 2, 0]);

@@ -52,7 +52,7 @@ impl Server {
 
     /// La pousse d'une concretion qui pend en `p` (une chance sur 88 par tic, voir `shonyu::growth`).
     pub(crate) fn shonyu_grow(&mut self, p: [i32; 3]) {
-        if self.rng.d() >= shonyu::GROW_CHANCE {
+        if !self.arrive(shared::temps::STALACTITE) {
             return;
         }
         let coin = self.rng.range(0, 2) == 0;
@@ -123,6 +123,7 @@ mod tests {
     #[test]
     fn the_shonyu_fall_and_grow() {
         let mut srv = Server::new(7, None);
+        srv.temps.hasard = Some(shared::temps::STALACTITE / 50.0);
         srv.world.ensure((0, 0));
         for x in 0..16 {
             for z in 0..16 {

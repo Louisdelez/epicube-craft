@@ -17,7 +17,7 @@ impl Server {
         // Le hoshi-momen rempli au seau se regonfle (DriedGhastBlock.placeLiquid).
         if self.world.get(p).is_some_and(|(b, _)| b == shared::momen::HOSHI_MOMEN) {
             self.sound(p, sound::ITTAN, crate::mobs::ittan::S_PLACE_WET);
-            self.world.schedule(p, shared::momen::HOSHI_MOMEN, shared::momen::HYDRATION_DELAY, 0);
+            self.world.schedule(p, shared::momen::HOSHI_MOMEN, self.en_ticks(shared::momen::HYDRATATION), 0);
         }
         true
     }

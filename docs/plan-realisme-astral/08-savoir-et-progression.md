@@ -131,7 +131,7 @@ Les épreuves partagent un fichier d'essais, `server/src/ages_essais.rs` (neuf),
 ## 6. Approximations et limites, dites franchement
 
 - **Les dix âges** sont un ordre de jeu, pas une chronologie.
-- **Le jour dure dix minutes** (`duree_du_jour`). Une heure de jeu couvre plusieurs nuits ; un hiver entier demande une quinzaine d'heures de présence.
+- **Le temps est réel depuis le 31/12/2026** (`echelle_du_temps`, voir `../plan-temps.md`). À ×1, un hiver dure trois mois ; à ×144, une quinzaine d'heures de présence.
 - **Un robot n'est pas un débutant.** Les épreuves prouvent que c'est possible, pas que c'est clair ni plaisant.
 - **Tailler la pierre** se fait dans la grille du sac, en un geste : ni adresse, ni ratés.
 - **La fatigue du sac** suit une équation faite pour la marche ; course, échelle et nage sont déformées.

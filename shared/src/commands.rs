@@ -50,6 +50,7 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "mode", alias: "gamemode", args: &[(Arg::Mode, true), (Arg::Player, false)], help: "Change de mode de jeu", cheat: true },
     Spec { name: "difficulte", alias: "difficulty", args: &[(Arg::Difficulty, true)], help: "Change la difficulté du monde", cheat: true },
     Spec { name: "heure", alias: "time", args: &[(Arg::Time, true), (Arg::Text, false)], help: "Règle, avance ou lit l'heure : /heure midi, /heure fixer 6000, /heure ajouter 1d, /heure lire journee|temps|jour (un jour : 24 000 ticks)", cheat: true },
+    Spec { name: "echelle", alias: "timescale", args: &[(Arg::Text, false)], help: "L'allure du temps, que l'hôte choisit : /echelle la dit, /echelle 1 est le temps réel, /echelle 1.5, 2, 3, 4… jusqu'à 1440", cheat: false },
     Spec { name: "tp", alias: "teleport", args: &[(Arg::Place, true), (Arg::Text, false)], help: "Téléporte : /tp x y z, /tp <entité>, /tp <cibles> <entité>, /tp <cibles> x y z [lacet tangage | facing x y z]", cheat: true },
     Spec { name: "terre", alias: "earth", args: &[], help: "Emmène sur la vraie Terre, là où vous l'avez quittée", cheat: false },
     Spec { name: "astral", alias: "astral_plane", args: &[], help: "Passe dans l'Astral, le double de la Terre où vivent les légendes ; de l'Astral, ramène sur la Terre", cheat: false },

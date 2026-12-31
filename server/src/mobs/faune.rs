@@ -466,7 +466,6 @@ impl crate::tour::Tour<'_> {
         self.humeur(m, pres.filter(|p| marche > 0.0 || eau(&self.srv.world, p.1)), voisines, day);
         m.panic = (m.panic - DT).max(0.0);
         m.love = (m.love - DT).max(0.0);
-        m.breed_cd -= DT;
         // Ce qu'elle veut, par ordre : mordre, fuir, son partenaire, qui lui tend a manger, sa proie, flaner.
         let mut vite = 1.0;
         let mut la = None;
@@ -656,7 +655,6 @@ impl crate::tour::Tour<'_> {
         }
         m.panic = (m.panic - DT).max(0.0);
         m.love = (m.love - DT).max(0.0);
-        m.breed_cd -= DT;
         let c = cell(m.pos);
         let sol = self.srv.world.column_find(c[0], c[2], |b, _| b == WATER || blocks::solid(b, 0)).map_or(m.pos.y - 8.0, |y| y as f64 + 1.0);
         let t = self.srv.tick as f64 * DT;

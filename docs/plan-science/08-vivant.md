@@ -109,7 +109,7 @@ Les essais sont dans `science/tests/vivant.rs` (32 essais), et dans les cinq fic
 - Chaque case labourée a son mètre carré de terre : son eau, son azote, son humus, son pH, et la plante qui s'y trouve. Tout cela
   est gardé dans `champs_d<monde>.txt`, à côté du monde, comme les meules de fromage.
 - Le temps se compte sur l'horloge du monde, pas sur les ticks du chunk : un champ laissé seul a poussé quand on revient. Un jour
-  de jeu (dix minutes) vaut un jour de plante. Au-delà de quatre cents jours sans visite, on ne rattrape pas plus loin.
+  du monde (vingt-quatre heures à l'échelle ×1, voir `../plan-temps.md`) vaut un jour de plante. Au-delà de quatre cents jours sans visite, on ne rattrape pas plus loin.
 - Le climat est le vrai : sur la Terre, les normales ERA5 du lieu et du mois (`planete::air`) ; ailleurs, celles du lieu que le pays
   déclare (`vivant_jeu::lieu_du_monde`). La pluie du mois tombe les jours où il pleut, pas tous les jours.
 - La terre vient du bloc : une terre labourée vaut un limon, le sable reste du sable, la tourbe est acide et riche. Plus il pleut
@@ -190,7 +190,7 @@ Les essais sont dans `science/tests/vivant.rs` (32 essais), et dans les cinq fic
 - **L'ombre se juge à la visite** : un toit posé aujourd'hui vaut pour les jours qu'on rattrape.
 - **Le temps d'un jour précis reste inventé.** Seules les moyennes du mois sont vraies ; la pluie de tel jour ne l'est pas.
 - **Pas de maladies ni de ravageurs** : ni rouille, ni mildiou, ni criquets. Le jeu n'en a pas.
-- **Le corps du joueur vit au jour du monde** : un jour de dix minutes est un jour de faim et de soif. Ses efforts, eux, comptent
+- **Le corps du joueur vit au jour du monde** : un jour du monde, réel ou accéléré, est un jour de faim et de soif. Ses efforts, eux, comptent
   pour ce qu'ils sont. Ses plaies ne saignent pas encore selon `corps.rs` : les coups gardent la vie du jeu.
 - **Une pile n'a pas de date** : chaque pièce a chaque jour la même chance de se perdre. La durée moyenne est vraie, pas l'écart.
 - **Le froid n'abîme pas les fruits** qui le craignent (la banane, la patate douce), et un vivre gelé se retrouve intact.

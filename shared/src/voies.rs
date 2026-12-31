@@ -77,7 +77,7 @@ pub struct Horaire {
 
 impl Horaire {
     pub fn de(trajet: f64, g: u32) -> Horaire {
-        let periode = [3000.0, 4000.0, 6000.0, 8000.0, 12000.0].into_iter().find(|p| p / 2.0 >= trajet + 300.0).unwrap_or(24000.0);
+        let periode = [250.0, 500.0, 1000.0, 2000.0, 3000.0, 4000.0, 6000.0, 8000.0, 12000.0].into_iter().find(|p| p / 2.0 >= trajet * 1.1 + 25.0).unwrap_or(24000.0);
         Horaire { periode, decalage: (g % 6) as f64 * 500.0, trajet: trajet.min(periode / 2.0) }
     }
 

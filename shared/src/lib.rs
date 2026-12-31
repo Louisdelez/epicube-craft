@@ -170,6 +170,7 @@ pub mod toride;
 pub mod onigashima;
 pub mod ryujin;
 pub mod tsuta;
+pub mod temps;
 pub mod bruit;
 pub mod recueil;
 pub mod registre;
@@ -194,8 +195,6 @@ pub mod woods;
 
 /// Port par defaut du serveur.
 pub const DEFAULT_PORT: u16 = 25600;
-/// Duree d'un jour complet, en secondes.
-pub const DAY_SECONDS: f64 = 600.0;
 /// Bordure du monde, comme dans Minecraft : on ne va pas au-dela de cette coordonnee, en X comme en Z.
 /// Le monde fait donc pres de 60 millions de blocs de cote.
 pub const WORLD_BORDER: f64 = 29_999_984.0;

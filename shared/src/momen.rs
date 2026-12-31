@@ -31,7 +31,7 @@ pub const ITEMS_END: Id = EMA + 1;
 /// Le degre ou il eclot.
 pub const MAX_HYDRATION: u8 = 3;
 /// Le delai d'un degre (HYDRATION_TICK_DELAY).
-pub const HYDRATION_DELAY: u64 = 5000;
+pub const HYDRATATION: f64 = crate::temps::conte(250.0);
 /// Sa boite : dix seiziemes de cote, dix de haut (Block.column(10, 10, 0, 10)).
 pub const BOX: [f32; 6] = [3.0, 0.0, 3.0, 13.0, 10.0, 13.0];
 

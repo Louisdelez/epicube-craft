@@ -633,6 +633,7 @@ mod tests {
                     srv.breed_cycle();
                 }
             }
+            srv.mettre_bas();
             let petits: Vec<u32> = srv.mobs.iter().filter(|m| m.age < 0.0).map(|m| m.espece()).collect();
             assert_eq!(petits, vec![e], "un petit {}", mk::label(e));
             // Garde d'une partie a l'autre sous son numero.
@@ -650,7 +651,7 @@ mod tests {
         let mouton = nait(&mut srv, MOUTON, c + Vec3::Z * 2.0);
         assert!(shared::dyes::wool_color(mob(&mut srv, mouton).shear_wool().unwrap()).is_some());
         let poule = nait(&mut srv, POULE, c - Vec3::Z * 2.0);
-        mob(&mut srv, poule).egg = 0.01;
+        mob(&mut srv, poule).egg = 0.0;
         srv.tick_mobs();
         assert!(srv.drops.iter().any(|d| matches!(d.stack.id, items::EGG | items::AO_TAMAGO | items::CHA_TAMAGO)));
     }

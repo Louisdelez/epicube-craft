@@ -999,7 +999,7 @@ impl Server {
         self.figer_les_coulees(rt, false);
         let l: Vec<u32> = self.world.science.chantiers.keys().copied().collect();
         // Un four, une meule, un bac prennent des heures : leur circuit va a l'heure du soleil de ce monde, tant que le calcul suit.
-        let soleil = 1440.0 / self.game.get(shared::gamerules::DUREE_DU_JOUR).max(1) as f64;
+        let soleil = self.echelle();
         // Une machine d'atelier qui travaille aussi : ce qu'elle prend au courant, elle le prend plus vite, et les piles se vident d'autant.
         let presses: std::collections::HashSet<u32> = self.world.science.travaux.keys().filter_map(|p| self.world.science.de.get(p).copied()).collect();
         let mut lents = self.world.science.chantiers.iter().filter(|(k, c)| !c.m.calme && c.m.procede() || presses.contains(k)).count();

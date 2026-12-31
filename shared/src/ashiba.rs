@@ -147,8 +147,8 @@ mod tests {
         let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
         let (b, s) = (blocks::BAMBOO as Id, it::STRING);
         assert_eq!(crate::craft::result(&grid([b, s, b, b, 0, b, b, 0, b])).map(|s| (s.id, s.n)), Some((ASHIBA as Id, 6)));
-        // Trois kilos de bambou : quelques secondes de feu.
-        assert!((1.0..5.0).contains(&crate::craft::fuel(ASHIBA as Id)));
+        // Trois kilos de bambou : quelques minutes de four.
+        assert!((2.0..12.0).contains(&(crate::craft::fuel(ASHIBA as Id) / crate::temps::MINUTE)));
         assert!(!blocks::solid(ASHIBA, 0));
     }
 }

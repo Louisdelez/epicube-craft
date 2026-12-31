@@ -573,7 +573,7 @@ Que donne-t-on à qui rejoint la partie plus tard ?
 
 - **Aujourd'hui** : Jamais ; le jeu compte déjà les heures de veille, mais rien ne s'en sert.
 - **Choix** : a) dès une nuit manquée ; b) après deux nuits manquées, doucement, avec une règle du jeu pour l'éteindre ; c) jamais.
-- **Recommandation** : Après deux nuits manquées, doucement, avec une règle du jeu pour l'éteindre, car un jour du monde ne dure que dix minutes par défaut.
+- **Recommandation** : Après deux nuits manquées, doucement, avec une règle du jeu pour l'éteindre, à compter en jours du monde (vingt-quatre heures à ×1, voir `plan-temps.md`).
 - **Lots** : RV33
 
 ## Fiche 07 — Le monde

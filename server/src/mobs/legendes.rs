@@ -228,7 +228,7 @@ impl Server {
 
     /// Le temps passe sur une empreinte.
     pub(crate) fn efface_empreinte(&mut self, p: [i32; 3]) {
-        if self.rng.range(0, 3) == 0 || self.weather.rain || self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|x| x.0 == AIR) {
+        if self.arrive(shared::temps::EMPREINTE) || self.weather.rain || self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|x| x.0 == AIR) {
             self.world.set(p, AIR, 0);
         }
     }

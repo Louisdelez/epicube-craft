@@ -23,7 +23,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
 /// 75 : les ouvrages et leurs machines (`ateliers`).
 /// 76 : la bibliotheque de schemas quitte le serveur du monde : elle est mondiale (`annuaire/src/schemas.rs`).
-pub const PROTOCOL_VERSION: u32 = 76;
+pub const PROTOCOL_VERSION: u32 = 77;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -694,6 +694,8 @@ pub enum ClientMsg {
     Engin { id: u32, piece: [i32; 3], face: [i32; 3], ou: [f32; 3], coup: bool },
     /// Ce que l'on demande a la machine ouverte a cette place.
     Ouvrage { pos: [i32; 3], ordre: crate::ateliers::Ordre },
+    /// L'allure du temps que l'hote ou un operateur choisit, en centiemes (voir `temps`).
+    SetEchelle(i32),
 }
 
 /// Ou en est un engin : son centre de gravite, son orientation (w, x, y, z), ses vitesses (m/s, rad/s, dans le monde), et de chaque
@@ -779,8 +781,9 @@ pub enum ServerMsg {
     PlayerJoin { id: u32, name: String, account: [u8; 16], platform: u8 },
     PlayerPos { id: u32, pos: [f64; 3], yaw: f64, pitch: f64 },
     PlayerLeave { id: u32 },
-    /// L'heure (fraction du jour) et le nombre de jours ecoules (la phase de la lune en depend).
-    Time { time: f64, day: u64 },
+    /// L'heure (fraction du jour) et le nombre de jours ecoules (la phase de la lune en depend) ; combien de secondes du monde
+    /// passent en une vraie seconde (voir `temps`), et si le soleil avance.
+    Time { time: f64, day: u64, echelle: f32, court: bool },
     BlockChange { pos: [i32; 3], b: crate::blocks::B, m: u8 },
     /// `armor` : les quatre pieces portees (tete, torse, jambes, pieds).
     Inventory { inv: Vec<Slot>, armor: Vec<Slot>, cursor: Slot, craft: Vec<Slot>, craft_out: Slot, offhand: Slot },

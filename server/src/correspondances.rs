@@ -38,7 +38,7 @@ fn virer(yaw: &mut f64, but: f64, pas: f64) {
 impl Server {
     /// L'heure du monde en ticks du jour, et combien il en passe a chaque tick du serveur.
     pub(crate) fn heure_des_lignes(&self) -> (f64, f64) {
-        ((self.day as f64 + self.time) * 24000.0, 24000.0 / (self.game.get(shared::gamerules::DUREE_DU_JOUR).max(1) as f64 * 60.0 * TPS as f64))
+        ((self.day as f64 + self.time) * 24000.0, DT * self.echelle() / crate::temps::GRAIN)
     }
 
     pub(crate) fn horaire_du_train(&self, v: &Voie) -> Horaire {

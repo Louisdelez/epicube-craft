@@ -155,8 +155,12 @@ impl Server {
 
     /// Le tick au hasard d'un frai : il se planifie son eclosion (s'il ne l'a deja), dans 3 600 a 12 000 ticks.
     pub(crate) fn tick_frogspawn(&mut self, p: [i32; 3]) {
-        let delay = 3600 + self.rng.range(0, 8401) as u64;
-        self.world.schedule(p, GAMA_TAMAGO, delay, 0);
+        // Trois semaines, a quelques jours pres selon l'eau du lieu.
+        let ecart = 0.85 + 0.3 * (shared::util::hash(p[0], p[1], p[2], 0x6A3A) % 1000) as f64 / 1000.0;
+        if self.couve(p) >= shared::temps::FRAI * ecart {
+            self.world.vecu.pontes.remove(&p);
+            self.world.schedule(p, GAMA_TAMAGO, 1, 0);
+        }
     }
 
     /// Le frai eclot : 2 a 5 otamajakushi dans l'eau dessous.
@@ -381,7 +385,7 @@ mod tests {
         assert!((2..=5).contains(&tads.len()), "{} otamajakushi", tads.len());
         assert!(srv.mobs.iter().all(|m| m.age < 0.0));
         for m in srv.mobs.iter_mut() {
-            m.age = -0.2;
+            m.vie.du = mk::BABY_TIME;
         }
         for _ in 0..10 {
             srv.tick_mobs();

@@ -326,6 +326,8 @@ pub struct Mob {
     pub(crate) love_by: Option<String>,
     /// Ce qui fait vivre une bete de la ferme selon les vraies lois (voir `etable`).
     pub(crate) ferme: Option<Box<crate::etable::Etat>>,
+    /// Le temps qu'elle a vecu, et le petit qu'elle porte (voir `portees`).
+    pub(crate) vie: crate::portees::Vie,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
     pub(crate) yoroi_event: Option<u8>,
     /// Tuee par l'explosion d'un chōchin charge : elle laisse sa tete (voir `dokuro`).
@@ -1060,7 +1062,7 @@ impl Server {
             age_lock: false,
             lock_cd: 0.0,
             // Comme la poule : un oeuf toutes les 6000 a 12 000 ticks.
-            egg: 300.0 + self.rng.d() * 300.0,
+            egg: 0.2 + self.rng.d(),
             shorn: 0.0,
             bee: Default::default(),
             home: pos,
@@ -1167,6 +1169,7 @@ impl Server {
             folk: crate::village::Folk::default(),
             love_by: None,
             ferme: None,
+            vie: Default::default(),
             yoroi_event: None,
             beheaded: false,
             record: 0,
@@ -1272,9 +1275,15 @@ impl Server {
             m.pet.kept = s.gear.len() != 5 || s.temper & (1 << 9) != 0;
             m.tsuki.cure = s.fuel.max(0);
         }
-        // La couleur d'un koke-shika.
+        // La couleur d'un koke-shika ; la robe d'un osanshouo ; celle que le climat donne au cerf, au sanglier, a la grue.
         if s.kind == mk::KOKE_SHIKA {
             m.pet.variant = s.variant.min(1);
+        }
+        if s.kind == mk::OSANSHOUO {
+            m.pet.variant = s.variant.min(mk::osanshouo::BLUE);
+        }
+        if climat::farm(mk::base(s.kind)) {
+            m.pet.variant = s.variant.min(climat::COLD);
         }
         // La robe d'un gama, et s'il porte son frai.
         if s.kind == mk::GAMA {
@@ -1484,7 +1493,7 @@ impl Server {
             .iter()
             .filter(|m| Self::kept_on_save(m))
             .enumerate()
-            .map(|(k, m)| (k as u32, shared::zokusei::Traits { attrs: m.attrs.clone(), icon: m.icon.clone(), corps: Vec::new(), ferme: m.ferme.as_deref().map(|f| f.en_nombres()).unwrap_or_default() }.encode()))
+            .map(|(k, m)| (k as u32, shared::zokusei::Traits { attrs: m.attrs.clone(), icon: m.icon.clone(), corps: Vec::new(), vie: m.vie.en_nombres(m.breed_cd), petit: m.vie.petit(), ferme: m.ferme.as_deref().map(|f| f.en_nombres()).unwrap_or_default() }.encode()))
             .filter(|(_, t)| !t.is_empty())
             .collect()
     }
@@ -1504,6 +1513,7 @@ impl Server {
                 let t = shared::zokusei::Traits::decode(&traits);
                 (m.attrs, m.icon) = (t.attrs, t.icon);
                 m.ferme = crate::etable::Etat::de_nombres(&t.ferme, maintenant).map(Box::new);
+                (m.vie, m.breed_cd) = crate::portees::Vie::de(&t.vie, &t.petit);
             }
         }
     }
@@ -1519,98 +1529,101 @@ impl Server {
         self.mobs
             .iter()
             .filter(kept)
-            .map(|m| MobSave {
-                leash: self.leash_save(m, &rank),
-                folk: matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO).then(|| m.folk.clone()).or_else(|| gyoshonin::keep(m)),
-                kind: if m.skin != 0 { m.skin } else { m.kind },
-                pos: m.pos.to_array(),
-                hp: m.hp,
-                age: if m.age_lock { -mk::BABY_TIME - 1.0 } else { m.age },
-                yaw: m.yaw,
-                cargo: self.world.cargo.get(&m.id).cloned().unwrap_or_default(),
-                // Un poisson relache d'un seau ne s'en va plus : `fuel` le dit.
-                fuel: if m.skin == shared::usa::betes::BISON {
-                    m.pet.kept as i32
-                } else if m.kind == mk::KAMOSHIKA {
-                    m.steed.strength as i32
-                } else if mk::is_fish(m.kind) {
-                    m.pet.kept as i32
-                } else if m.kind == mk::USAGI {
-                    m.usagi.carrot
-                } else if m.kind == mk::UMIGAME {
-                    m.umigame.egg as i32
-                } else if m.kind == mk::GAMA {
-                    m.gama.pregnant as i32
-                } else if m.kind == mk::KOKE_SHIKA {
-                    // La fleur qu'il a mangee (la parure de sa soupe).
-                    m.koke.stew as i32
-                } else if m.kind == mk::YAMANEKO {
-                    m.yamaneko.trusting as i32
-                } else if m.kind == mk::TSUKIMONO {
-                    m.tsuki.cure
-                } else {
-                    m.ride.fuel
-                },
-                push: [m.ride.push.x, m.ride.push.z],
-                fuse: m.ride.fuse,
-                off: m.ride.off,
-                owner: if m.kind == mk::KITSUNE {
-                    (!m.kitsune.trusted.is_empty()).then(|| m.kitsune.trusted.join("\n"))
-                } else if m.kind == mk::KESARAN {
-                    m.kesaran.liked.clone()
-                } else if m.kind == mk::GURUMA {
-                    m.meirei.as_ref().map(|d| d.encode())
-                } else if shared::kazari::carries(m.kind) {
-                    m.kazari.as_ref().map(|d| d.encode())
-                } else if m.kind == mk::YOROI_KAKE {
-                    m.stand.as_ref().map(|s| s.look.encode())
-                } else {
-                    m.pet.owner.clone()
-                },
-                sitting: m.pet.sitting || (mk::camel_kind(m.kind) && m.steed.sit),
-                collar: m.pet.collar,
-                // Le karakuri garde sa patine dans `variant`, sa prochaine patine (ou sa cire) dans `stats`, et ce
-                // qu'il porte dans `gear`.
-                variant: if m.kind == mk::KARAKURI { m.karakuri.age } else { m.pet.variant },
-                // Le nettaigyo garde sa robe dans `stats`.
-                stats: match m.kind {
-                    mk::KARAKURI => [m.karakuri.weather as f64, m.karakuri.flower as u8 as f64, 0.0],
-                    mk::NETTAIGYO => [m.swim.robe as f64, 0.0, 0.0],
-                    // L'umigame garde sa plage natale dans `stats`.
-                    mk::UMIGAME => m.umigame.home.to_array(),
-                    _ => m.steed.stats,
-                },
-                gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA | mk::KITSUNE) || shared::kakeru::frame(m.kind) {
-                    vec![m.hand]
-                } else if m.kind == mk::KESARAN {
-                    vec![m.hand, m.kesaran.bag]
-                } else if m.kind == mk::YOROI_KAKE {
-                    vec![m.head, m.wear[0], m.wear[1], m.wear[2], m.hand, m.stand.as_ref().and_then(|s| s.off)]
-                } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
-                    vec![m.pet.yoroi]
-                } else if m.kind == mk::ITTAN_MOMEN && m.ittan.harness.is_some() {
-                    vec![m.ittan.harness]
-                } else if mk::hostile(m.kind) {
-                    (0..5).map(|k| m.gear(k)).collect()
-                } else {
-                    Vec::new()
-                },
-                // Un monstre : ce qu'il a ramasse (5 bits), s'il ramasse (bit 8), s'il doit rester (bit 9).
-                temper: if mk::hostile(m.kind) { m.loot.picked as i32 | (m.loot.can_pick as i32) << 8 | (m.pet.kept as i32) << 9 } else { m.steed.temper },
-                name: m.name.clone(),
-                ..Default::default()
-            })
-            .map(|mut s| {
-                // Le harnachement d'une monture : la selle et le bajo a part, la malle dans `cargo`.
-                if mk::equine(s.kind) || mk::stick_steed(s.kind) {
-                    let mut all = std::mem::take(&mut s.cargo);
-                    let rest = if all.len() > 2 { all.split_off(2) } else { Vec::new() };
-                    s.gear = all;
-                    s.cargo = rest;
-                }
-                s
-            })
+            .map(|m| self.mob_save(m, &rank))
             .collect()
+    }
+
+    /// Une creature, telle qu'on la garde.
+    pub(crate) fn mob_save(&self, m: &Mob, rank: &HashMap<u32, u32>) -> MobSave {
+        let mut s = MobSave {
+            leash: self.leash_save(m, rank),
+            folk: matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO).then(|| m.folk.clone()).or_else(|| gyoshonin::keep(m)),
+            kind: if m.skin != 0 { m.skin } else { m.kind },
+            pos: m.pos.to_array(),
+            hp: m.hp,
+            age: if m.age_lock { -mk::BABY_TIME - 1.0 } else { m.age },
+            yaw: m.yaw,
+            cargo: self.world.cargo.get(&m.id).cloned().unwrap_or_default(),
+            // Un poisson relache d'un seau ne s'en va plus : `fuel` le dit.
+            fuel: if m.skin == shared::usa::betes::BISON {
+                m.pet.kept as i32
+            } else if m.kind == mk::KAMOSHIKA {
+                m.steed.strength as i32
+            } else if mk::is_fish(m.kind) {
+                m.pet.kept as i32
+            } else if m.kind == mk::USAGI {
+                m.usagi.carrot
+            } else if m.kind == mk::UMIGAME {
+                m.umigame.egg as i32
+            } else if m.kind == mk::GAMA {
+                m.gama.pregnant as i32
+            } else if m.kind == mk::KOKE_SHIKA {
+                // La fleur qu'il a mangee (la parure de sa soupe).
+                m.koke.stew as i32
+            } else if m.kind == mk::YAMANEKO {
+                m.yamaneko.trusting as i32
+            } else if m.kind == mk::TSUKIMONO {
+                m.tsuki.cure
+            } else {
+                m.ride.fuel
+            },
+            push: [m.ride.push.x, m.ride.push.z],
+            fuse: m.ride.fuse,
+            off: m.ride.off,
+            owner: if m.kind == mk::KITSUNE {
+                (!m.kitsune.trusted.is_empty()).then(|| m.kitsune.trusted.join("\n"))
+            } else if m.kind == mk::KESARAN {
+                m.kesaran.liked.clone()
+            } else if m.kind == mk::GURUMA {
+                m.meirei.as_ref().map(|d| d.encode())
+            } else if shared::kazari::carries(m.kind) {
+                m.kazari.as_ref().map(|d| d.encode())
+            } else if m.kind == mk::YOROI_KAKE {
+                m.stand.as_ref().map(|s| s.look.encode())
+            } else {
+                m.pet.owner.clone()
+            },
+            sitting: m.pet.sitting || (mk::camel_kind(m.kind) && m.steed.sit),
+            collar: m.pet.collar,
+            // Le karakuri garde sa patine dans `variant`, sa prochaine patine (ou sa cire) dans `stats`, et ce
+            // qu'il porte dans `gear`.
+            variant: if m.kind == mk::KARAKURI { m.karakuri.age } else { m.pet.variant },
+            // Le nettaigyo garde sa robe dans `stats`.
+            stats: match m.kind {
+                mk::KARAKURI => [m.karakuri.weather as f64, m.karakuri.flower as u8 as f64, 0.0],
+                mk::NETTAIGYO => [m.swim.robe as f64, 0.0, 0.0],
+                // L'umigame garde sa plage natale dans `stats`.
+                mk::UMIGAME => m.umigame.home.to_array(),
+                _ => m.steed.stats,
+            },
+            gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA | mk::KITSUNE) || shared::kakeru::frame(m.kind) {
+                vec![m.hand]
+            } else if m.kind == mk::KESARAN {
+                vec![m.hand, m.kesaran.bag]
+            } else if m.kind == mk::YOROI_KAKE {
+                vec![m.head, m.wear[0], m.wear[1], m.wear[2], m.hand, m.stand.as_ref().and_then(|s| s.off)]
+            } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
+                vec![m.pet.yoroi]
+            } else if m.kind == mk::ITTAN_MOMEN && m.ittan.harness.is_some() {
+                vec![m.ittan.harness]
+            } else if mk::hostile(m.kind) {
+                (0..5).map(|k| m.gear(k)).collect()
+            } else {
+                Vec::new()
+            },
+            // Un monstre : ce qu'il a ramasse (5 bits), s'il ramasse (bit 8), s'il doit rester (bit 9).
+            temper: if mk::hostile(m.kind) { m.loot.picked as i32 | (m.loot.can_pick as i32) << 8 | (m.pet.kept as i32) << 9 } else { m.steed.temper },
+            name: m.name.clone(),
+            ..Default::default()
+        };
+        // Le harnachement d'une monture : la selle et le bajo a part, la malle dans `cargo`.
+        if mk::equine(s.kind) || mk::stick_steed(s.kind) {
+            let mut all = std::mem::take(&mut s.cargo);
+            let rest = if all.len() > 2 { all.split_off(2) } else { Vec::new() };
+            s.gear = all;
+            s.cargo = rest;
+        }
+        s
     }
 
     /// Bloc plein le plus haut de la colonne.
@@ -2087,7 +2100,6 @@ impl Server {
                 ile.aquatic_growth(m, &mut lane.acts);
             } else if mk::omugai_kind(m.kind) {
                 m.love -= DT;
-                m.breed_cd -= DT;
                 ile.omugai_step(m, &scene, &players, riders.get(&m.id), &mut lane.acts);
                 ile.aquatic_growth(m, &mut lane.acts);
             } else if mk::shachi_kind(m.kind) {
@@ -2914,7 +2926,6 @@ impl Server {
             // Vie des animaux : grandir, pondre.
             if !hostile {
                 m.love -= DT;
-                m.breed_cd -= DT;
                 // Un villageois qui s'egare reprend le chemin de sa maison.
                 if m.kind == mk::VILLAGER && m.pos.distance(m.home) > 14.0 {
                     m.wander = Vec3::new(m.home.x - m.pos.x, 0.0, m.home.z - m.pos.z).normalize_or_zero();
@@ -2922,7 +2933,7 @@ impl Server {
                 }
                 // Le tanuki broute (EatBlockGoal) : une chance sur 1000 par tick, sur 50 pour un petit. Il mange
                 // l'herbe haute a ses pieds, sinon l'herbe du sol (qui redevient terre, si la regle des degats des
-                // creatures le permet) ; sa fourrure repousse, un petit grandit d'une minute.
+                // creatures le permet). Sa fourrure, elle, repousse en quatre mois (voir `portees`).
                 if m.kind == mk::SHEEP && ile.rng.range(0, if m.age < 0.0 { 50 } else { 1000 }) == 0 {
                     let feet = cell(m.pos + Vec3::Y * 0.1);
                     let under = cell(m.pos - Vec3::Y * 0.5);
@@ -2934,13 +2945,6 @@ impl Server {
                                 ile.poser(feet, AIR, 0);
                             } else {
                                 ile.poser(under, DIRT, 0);
-                            }
-                        }
-                        m.shorn = 0.0;
-                        if m.age < 0.0 && !m.age_lock {
-                            m.age = (m.age + 60.0).min(0.0);
-                            if m.age >= 0.0 {
-                                lane.acts.push(Act::Send(Server::mob_msg(m)));
                             }
                         }
                     }
@@ -2956,7 +2960,7 @@ impl Server {
                 }
                 m.lock_cd = (m.lock_cd - DT).max(0.0);
                 if m.age < 0.0 && !m.age_lock {
-                    m.age += DT;
+                    m.age += std::mem::take(&mut m.vie.du);
                     if m.age >= 0.0 {
                         lane.acts.push(Act::Send(Server::mob_msg(m)));
                         // La petite umigame qui grandit laisse une ecaille.
@@ -2966,9 +2970,9 @@ impl Server {
                     }
                 }
                 if m.kind == mk::CHICKEN && m.age >= 0.0 && !m.jockey {
-                    m.egg -= DT;
+                    // (`egg` compte en pontes, d'un jour chacune ou presque ; voir `portees`.)
                     if m.egg <= 0.0 {
-                        m.egg = 300.0 + ile.rng.d() * 300.0;
+                        m.egg = 0.7 + ile.rng.d() * 0.6;
                         // G9 : l'oeuf de son climat (ChickenVariant : blanc, brun, bleu).
                         lane.acts.push(Act::Drop(m.pos + Vec3::Y * 0.3, Stack::new(climat::egg_of(m.pet.variant), 1)));
                         lane.acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_GRUE_POND }));
@@ -5157,12 +5161,12 @@ impl Server {
         if !mk::food(m.espece(), st.id) {
             return;
         }
-        // Nourrir un petit le fait grandir plus vite : un dixieme du temps restant en moins ; pas s'il est garde petit.
+        // Nourrir un petit des contes le fait grandir plus vite : un dixieme du temps restant en moins ; pas s'il est garde petit.
         if m.age < 0.0 {
             if m.age_lock {
                 return;
             }
-            m.age *= 0.9;
+            m.mange_et_grandit();
             c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
             c.inv_dirty = true;
             if m.kind == mk::BAKU {
@@ -5218,7 +5222,7 @@ impl Server {
     }
 
     /// Une fois par seconde : deux animaux du meme genre, prets, restes 3 s a moins de 3 blocs l'un de l'autre,
-    /// donnent un petit ; les parents se reposent 5 minutes, le petit grandit en 20.
+    /// donnent un petit : la mere le porte (voir `portees`), le pere se repose un jour.
     pub(crate) fn breed_cycle(&mut self) {
         let mut born = Vec::new();
         let mut close = vec![false; self.mobs.len()];
@@ -5243,7 +5247,7 @@ impl Server {
                         for k in [i, j] {
                             self.mobs[k].love = 0.0;
                             self.mobs[k].mate = 0.0;
-                            self.mobs[k].breed_cd = mk::BREED_REST;
+                            self.mobs[k].breed_cd = shared::temps::JOUR;
                         }
                     }
                     break;
@@ -5363,6 +5367,7 @@ impl Server {
                 m.pet.variant = variant;
                 m.hp = m.max_hp();
             }
+            self.porter(i, id);
             // Comme Minecraft : une naissance donne 1 a 7 points.
             let xp = self.rng.range(1, 8) as u32;
             self.spawn_xp(pos, xp);
@@ -5744,6 +5749,7 @@ mod elevage_tests {
                 srv.breed_cycle();
             }
         }
+        srv.mettre_bas();
         assert_eq!(srv.mobs.len(), 3, "les deux se sont trouves");
         // Le petit suit un parent.
         let baby = srv.mobs.iter().find(|m| m.age < 0.0).unwrap().id;
@@ -5852,6 +5858,9 @@ mod elevage_tests {
         assert_eq!(held(&srv, 0), 1);
         srv.interact(1, baby);
         assert!(!mob(&srv, baby).age_lock && held(&srv, 0) == 1, "deux secondes entre deux usages");
+        srv.vieillir();
+        srv.ecouler(shared::temps::JOUR);
+        srv.vieillir();
         srv.tick_mobs();
         assert!(mob(&srv, baby).age > -mk::BABY_TIME, "il grandit");
     }
@@ -5883,17 +5892,24 @@ mod elevage_tests {
         for _ in 0..20_000 {
             srv.mobs[0].pos = c;
             srv.tick_mobs();
-            if mob(&srv, id).shorn == 0.0 {
+            if (-1..=1).any(|dz| (-1..=1).any(|dx| srv.world.get([8 + dx, 300, 8 + dz]).is_some_and(|x| x.0 == DIRT))) {
                 break;
             }
         }
-        assert_eq!(mob(&srv, id).shorn, 0.0, "la fourrure repousse en broutant");
+        // La fourrure met quatre mois a revenir.
+        srv.vieillir();
+        srv.ecouler(2.0 * shared::temps::MOIS);
+        srv.vieillir();
+        assert!((0.4..0.6).contains(&mob(&srv, id).shorn), "a moitie");
+        srv.ecouler(2.1 * shared::temps::MOIS);
+        srv.vieillir();
+        assert_eq!(mob(&srv, id).shorn, 0.0, "repoussee");
         let eaten = (-1..=1).any(|dz| (-1..=1).any(|dx| srv.world.get([8 + dx, 300, 8 + dz]).is_some_and(|x| x.0 == DIRT)));
         assert!(eaten, "l'herbe broutee redevient terre");
-        // La grue pond toutes les 5 a 10 minutes.
+        // La grue pond une fois par jour ou presque.
         let (mut srv, c) = meadow();
         srv.spawn_mob(mk::CHICKEN, c, 0.0, 4.0);
-        assert!((300.0..=600.0).contains(&srv.mobs[0].egg));
+        assert!((0.2..=1.2).contains(&srv.mobs[0].egg));
     }
 }
 
@@ -6085,7 +6101,7 @@ impl crate::tour::Tour<'_> {
         if m.age >= 0.0 || m.age_lock {
             return;
         }
-        m.age += DT;
+        m.age += std::mem::take(&mut m.vie.du);
         if m.age >= 0.0 {
             if m.kind == mk::OTAMA {
                 acts.push(Act::Send(ServerMsg::MobRemove { id: m.id }));

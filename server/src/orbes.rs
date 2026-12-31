@@ -334,11 +334,10 @@ mod tests {
         {
             let fu = srv.world.furnaces.get_mut(&f).unwrap();
             fu.input = Some(Stack::new(items::NENDO_BALL, 20));
-            fu.fuel = Some(Stack::new(items::COAL, 1));
+            fu.fuel = Some(Stack::new(items::COAL, 4));
         }
-        for _ in 0..(20.0 * craft::COOK_TIME / DT) as usize + 40 {
-            srv.tick_furnaces();
-        }
+        // Trois fournees de neuf heures.
+        srv.vivre(14_000, |s| s.tick_furnaces());
         assert_eq!(srv.world.furnaces[&f].output.map(|s| s.n), Some(20));
         let xp = 20.0 * craft::smelt_xp(items::NENDO_BALL);
         assert!((srv.world.furnace_xp[&f] - xp).abs() < 1e-6);

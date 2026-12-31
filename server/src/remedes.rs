@@ -385,8 +385,12 @@ impl Server {
             return;
         }
         let keys: Vec<[i32; 3]> = self.world.brewers.keys().copied().collect();
+        // Une infusion compte quatre cents crans, de six secondes du monde chacun.
+        let crans = self.battements(shared::temps::INFUSION / pot::BREW_TICKS as f64).min(pot::BREW_TICKS as u64) as u32;
         for p in keys {
-            if !self.world.get(p).is_some_and(|(b, _)| b == blocks::YAKUEN) {
+            // (Celui qui dort dans un chunk pas charge attend.)
+            let Some((b, _)) = self.world.get(p) else { continue };
+            if b != blocks::YAKUEN {
                 self.world.brewers.remove(&p);
                 continue;
             }
@@ -405,7 +409,7 @@ impl Server {
             let ingredient = slots[3].map(|s| s.id);
             let can = ingredient.is_some_and(|i| (0..3).any(|k| slots[k].is_some_and(|st| pot::of(&st).is_some_and(|potion| pot::brew(i, st.id, potion).is_some()))));
             if time > 0 {
-                time -= 1;
+                time -= crans.min(time);
                 if !can {
                     time = 0;
                     changed = true;
@@ -434,7 +438,7 @@ impl Server {
                 changed = true;
             }
             self.world.brewers.insert(p, (fuel, time));
-            if changed || time > 0 {
+            if changed || time > 0 && crans > 0 {
                 self.cont_dirty.insert(p);
             }
         }
@@ -513,9 +517,7 @@ mod tests {
             slots[3] = Some(Stack::new(pot::ing::REISHI, 2));
             slots[4] = Some(Stack::new(items::HONOO_KONA, 1));
         }
-        for _ in 0..pot::BREW_TICKS + 2 {
-            srv.tick_brewers();
-        }
+        srv.vivre(12 * (pot::BREW_TICKS + 2) as usize, |s| s.tick_brewers());
         let slots = srv.world.chests[&still].clone();
         assert!((0..3).all(|k| slots[k].and_then(|s| pot::of(&s)) == Some(pot::AWKWARD)), "trois infusions de reishi");
         assert_eq!(slots[3].map(|s| s.n), Some(1), "un reishi consomme");
@@ -523,9 +525,7 @@ mod tests {
         assert_eq!(srv.world.brewers[&still].0, pot::FUEL_USES - 1, "il reste 19 infusions de chaleur");
         // Le kuromitsu en fait des remedes de rapidite.
         srv.world.chests.get_mut(&still).unwrap()[3] = Some(Stack::new(items::KUROMITSU, 1));
-        for _ in 0..pot::BREW_TICKS + 2 {
-            srv.tick_brewers();
-        }
+        srv.vivre(12 * (pot::BREW_TICKS + 2) as usize, |s| s.tick_brewers());
         let swift = srv.world.chests[&still][1].unwrap();
         assert_eq!(pot::of(&swift), Some(pot::SWIFTNESS));
         // Sans ingredient utile, rien ne part.
@@ -606,6 +606,7 @@ mod tests {
     #[test]
     fn reishi_grows_on_soul_sand() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::REISHI / 5.0);
         let soil = [c[0], c[1] - 1, c[2]];
         srv.world.set(soil, SOUL_SAND, 0);
         let _rx = player(&mut srv, 1, Vec3::new(c[0] as f64 + 2.5, c[1] as f64, c[2] as f64 + 0.5));

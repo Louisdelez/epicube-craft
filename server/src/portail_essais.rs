@@ -569,6 +569,8 @@ fn a_chaque_pays_son_heure_sa_meteo_et_sa_nuit() {
     // Chaque ciel avance, meme celui que personne n'a active.
     srv.enter(USA);
     let avant = srv.ciels[&JAPON].rain_t;
+    srv.temps.age = 0.5 * crate::temps::GRAIN;
+    srv.ecouler(crate::temps::GRAIN);
     srv.tick_weather();
     assert_eq!(srv.ciels[&JAPON].rain_t, avant - 1);
     // Le seul joueur des USA dort : la nuit y passe, sans demander l'avis de celui du Japon.

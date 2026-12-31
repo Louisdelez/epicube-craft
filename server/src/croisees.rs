@@ -453,7 +453,7 @@ impl Server {
             let q = [pos[0] + k % 3 - 1, pos[1], pos[2] + k / 3 - 1];
             for q in [q, [q[0], q[1] + 1, q[2]]] {
                 let Some((b, m)) = self.world.get(q) else { continue };
-                if (b != blocks::GRASS || q == pos) && self.fertilize(q, b, m) {
+                if (b != blocks::GRASS || q == pos) && self.engraisser(q, b, m) {
                     self.fertilizer_puffs(q);
                     fait = true;
                     break;

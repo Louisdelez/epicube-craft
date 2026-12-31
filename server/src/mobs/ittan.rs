@@ -160,7 +160,7 @@ impl Server {
                 let at = cell(m.pos);
                 self.ittan_take_held(id, creative);
                 if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) {
-                    m.age *= 0.9;
+                    m.mange_et_grandit();
                 }
                 self.sound(at, sound::ITTAN, S_EAT);
             }
@@ -225,14 +225,14 @@ impl Server {
         self.sound(p, sound::ITTAN, if wet { S_PLACE_WET } else { S_PLACE });
         if wet {
             self.emaki_event(id, shared::emaki::ev::DRIED_GHAST_WET);
-            self.world.schedule(p, momen::HOSHI_MOMEN, momen::HYDRATION_DELAY, 0);
+            self.world.schedule(p, momen::HOSHI_MOMEN, self.en_ticks(momen::HYDRATATION), 0);
         }
     }
 
     /// Le tick au hasard du rouleau : gorge d'eau, ou pas encore sec, il planifie son prochain degre (randomTick).
     pub(crate) fn tick_roll(&mut self, p: [i32; 3], m: u8) {
         if self.world.wet(p) || momen::hydration(m) > 0 {
-            self.world.schedule(p, momen::HOSHI_MOMEN, momen::HYDRATION_DELAY, 0);
+            self.world.schedule(p, momen::HOSHI_MOMEN, self.en_ticks(momen::HYDRATATION), 0);
         }
     }
 

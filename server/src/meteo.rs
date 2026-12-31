@@ -1,13 +1,13 @@
 //! La meteo et la lune, comme dans Minecraft 26.3 (ServerLevel.advanceWeatherCycle, tickPrecipitation,
 //! foudre) :
-//! - la pluie dure de 12 000 a 24 000 ticks (10 a 20 minutes), puis revient apres 12 000 a 180 000 ticks ;
-//!   l'orage suit son propre cycle (3 600 a 15 600 ticks, puis 12 000 a 180 000), et ne se voit que sous la
-//!   pluie ;
+//! - hors de la Terre (ou chaque lieu a le temps de son climat), la pluie dure de trois a douze heures du monde, puis
+//!   revient apres douze heures a six jours ; l'orage suit son propre cycle (une a quatre heures), et ne se voit que sous
+//!   la pluie ; tout cela suit l'echelle du temps (voir `temps`) ;
 //! - il pleut a la surface seulement, ou rien ne couvre le ciel, sauf dans les dunes et les terres
 //!   volcaniques ; il neige au pays de neige et en haut des Alpes ; Yomi et Takamagahara n'ont pas de meteo ;
 //! - l'eau des contrees froides gele par les bords, qu'il pleuve ou non (une colonne tiree au hasard par
-//!   chunk, une fois sur 16 ticks) ;
-//! - pendant l'orage, la foudre tombe une fois sur 100 000 ticks par chunk : 5 points de degats et 8
+//!   chunk, une fois sur 16 ticks), au bout de quelques jours de gel ;
+//! - pendant l'orage, la foudre tombe a son vrai rythme : 5 points de degats et 8
 //!   secondes de feu a ce qui est pres, et un feu au sol ;
 //! - la lune a huit phases, une par jour.
 use super::*;
@@ -17,10 +17,10 @@ use serde::{Deserialize, Serialize};
 pub struct Weather {
     pub rain: bool,
     pub thunder: bool,
-    /// Ticks avant que la pluie (ou l'orage) ne change ; 0 : a tirer.
+    /// Grains (il y en a 24 000 par jour du monde, voir `temps`) avant que la pluie (ou l'orage) ne change ; 0 : a tirer.
     pub rain_t: i64,
     pub thunder_t: i64,
-    /// Ticks de ciel degage force (commande `/meteo clair`, sommeil).
+    /// Grains de ciel degage force (commande `/meteo clair`, sommeil).
     pub clear_t: i64,
 }
 
@@ -42,17 +42,26 @@ impl Weather {
     }
 
     /// Un tick du temps force par une commande, sur la Terre : quand il finit, chaque lieu retrouve le sien.
-    fn forcer(&mut self) -> bool {
+    fn forcer(&mut self, grains: i64) -> bool {
         let avant = self.rain;
-        self.clear_t = (self.clear_t - 1).max(0);
-        self.rain_t = (self.rain_t - 1).max(0);
-        self.thunder_t = (self.thunder_t - 1).max(0);
+        self.clear_t = (self.clear_t - grains).max(0);
+        self.rain_t = (self.rain_t - grains).max(0);
+        self.thunder_t = (self.thunder_t - grains).max(0);
         self.rain &= self.rain_t > 0;
         self.thunder &= self.thunder_t > 0;
         avant != self.rain
     }
 
-    /// Un tick. Vrai si le ciel a change.
+    /// Tant de grains de temps. Vrai si le ciel a change.
+    fn passer(&mut self, rng: &mut Rng, grains: i64) -> bool {
+        let before = (self.rain, self.thunder);
+        for _ in 0..grains {
+            self.avancer(rng);
+        }
+        before != (self.rain, self.thunder)
+    }
+
+    /// Un grain. Vrai si le ciel a change.
     fn avancer(&mut self, rng: &mut Rng) -> bool {
         let before = (self.rain, self.thunder);
         let w = self;
@@ -69,7 +78,7 @@ impl Weather {
                     w.thunder = !w.thunder;
                 }
             } else {
-                w.thunder_t = if w.thunder { rng.range(3600, 15601) } else { rng.range(12000, 180001) } as i64;
+                w.thunder_t = if w.thunder { rng.range(1000, 4001) } else { rng.range(12000, 144001) } as i64;
             }
             if w.rain_t > 0 {
                 w.rain_t -= 1;
@@ -77,7 +86,7 @@ impl Weather {
                     w.rain = !w.rain;
                 }
             } else {
-                w.rain_t = if w.rain { rng.range(12000, 24001) } else { rng.range(12000, 180001) } as i64;
+                w.rain_t = if w.rain { rng.range(3000, 12001) } else { rng.range(12000, 144001) } as i64;
             }
         }
         before != (w.rain, w.thunder)
@@ -106,11 +115,16 @@ impl Server {
         (t.rem_euclid(1.0), self.day.saturating_add_signed(t.floor() as i64))
     }
 
+    /// L'heure telle qu'on l'annonce : avec l'allure du monde.
+    pub(crate) fn heure_dite(&self, time: f64, day: u64) -> ServerMsg {
+        ServerMsg::Time { time, day, echelle: self.echelle() as f32, court: self.game.on(shared::gamerules::ADVANCE_TIME) }
+    }
+
     /// Dit a chaque joueur l'heure du monde ou il est.
     pub(crate) fn dire_l_heure(&self) {
         for c in self.clients.values().filter(|c| c.ready) {
             let (time, day) = self.heure_en(c.dim, self.dim);
-            c.send(ServerMsg::Time { time, day });
+            c.send(self.heure_dite(time, day));
         }
     }
 
@@ -119,15 +133,20 @@ impl Server {
         if !self.rules_weather_cycle() {
             return;
         }
+        // (Une nuit dormie, une commande passent d'un coup : le ciel vit au plus un mois.)
+        let grains = self.battements(crate::temps::GRAIN).min(720_000) as i64;
+        if grains == 0 {
+            return;
+        }
         // Sur la Terre, le temps de chaque lieu se calcule (`planete::climat`) ; ne passe ici que celui qu'une commande force.
         let terre = shared::terre::ciel(self.dim) == shared::terre::GLOBE;
-        if if terre { self.weather.forcer() } else { self.weather.avancer(&mut self.rng) } {
+        if if terre { self.weather.forcer(grains) } else { self.weather.passer(&mut self.rng, grains) } {
             self.send_weather();
         }
         for (pays, w) in &mut self.ciels {
             if *pays == shared::terre::GLOBE {
-                w.forcer();
-            } else if w.avancer(&mut self.rng) {
+                w.forcer(grains);
+            } else if w.passer(&mut self.rng, grains) {
                 for c in self.clients.values().filter(|c| c.ready && shared::terre::ciel(c.dim) == *pays) {
                     c.send(w.msg());
                 }
@@ -233,9 +252,10 @@ impl Server {
             return;
         }
         let terre = shared::terre::globe(self.dim);
+        let (vite, pas) = ((self.echelle() / crate::temps::FOUDRE).min(2.0), self.pas_du_ciel());
         for &key in keys {
             // La foudre, pendant l'orage : une fois sur 100 000 ticks par chunk.
-            let tonne = if terre { self.rng.range(0, 12_500) == 0 && self.temps_terre([key.0 * 16, 0, key.1 * 16]).orage } else { self.weather.rain && self.weather.thunder && self.rng.range(0, 12_500) == 0 };
+            let tonne = if terre { self.rng.d() < vite / 12_500.0 && self.temps_terre([key.0 * 16, 0, key.1 * 16]).orage } else { self.weather.rain && self.weather.thunder && self.rng.d() < vite / 12_500.0 };
             if tonne && self.rng.range(0, 8) < self.foudroie(key.0 * 16 + 8, key.1 * 16 + 8) {
                 let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
                 if let Some(top) = self.top_solid_any(x, z) {
@@ -259,45 +279,69 @@ impl Server {
                 continue;
             }
             let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
-            let Some(top) = self.top_solid_any(x, z) else { continue };
-            // Sous une couche de neige, c'est la case du dessous qui gele.
-            let under = if self.world.get([x, top, z]).is_some_and(|(b, _)| b == blocks::SNOW_LAYER) { top - 1 } else { top };
-            let p = [x, under, z];
-            if terre && self.degeler([x, top, z]) {
-                continue;
-            }
-            // La mer ne gele que la ou la banquise prend ce mois-ci.
-            if terre && under < 0 && shared::planete::climat::air_ici(p[0] as f64, 0.0, p[2] as f64, &self.ciel_terre()).glace < 50.0 {
-                continue;
-            }
-            if self.world.get(p) == Some((WATER, 0)) && self.sky_kind(x, under, z) == Precip::Snow && !self.block_lit(p, 10) {
-                let edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], under, z + d[1]]).is_some_and(|(b, _)| b != WATER));
-                if edge {
-                    self.world.set(p, blocks::ICE, 0);
-                }
-            }
-            // La neige qui se pose, la pluie qui remplit les kamas.
-            self.precipitate(x, top, z);
+            self.ciel_passe(x, z, pas);
         }
     }
 
-    /// Sur la Terre, la neige et la glace d'un hiver fondent au printemps ; celles des glaciers et des cimes, que le terrain
+    /// `pas` secondes de ciel sur une colonne : l'eau prend, la neige se pose ou fond, la pluie remplit les kamas.
+    pub(crate) fn ciel_passe(&mut self, x: i32, z: i32, pas: f64) {
+        if !shared::terre::meteo(self.dim) {
+            return;
+        }
+        let terre = shared::terre::globe(self.dim);
+        let Some(top) = self.top_solid_any(x, z) else { return };
+        // Sous une couche de neige, c'est la case du dessous qui gele.
+        let under = if self.world.get([x, top, z]).is_some_and(|(b, _)| b == blocks::SNOW_LAYER) { top - 1 } else { top };
+        let p = [x, under, z];
+        if terre && self.degeler([x, top, z], pas) {
+            return;
+        }
+        // La mer ne gele que la ou la banquise prend ce mois-ci.
+        if terre && under < 0 && shared::planete::climat::air_ici(p[0] as f64, 0.0, p[2] as f64, &self.ciel_terre()).glace < 50.0 {
+            return;
+        }
+        if self.world.get(p) == Some((WATER, 0)) && self.sky_kind(x, under, z) == Precip::Snow && !self.block_lit(p, 10) {
+            let edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], under, z + d[1]]).is_some_and(|(b, _)| b != WATER));
+            // (Ailleurs que sur la Terre, l'hiver des contes est a cinq degres sous zero.)
+            if edge {
+                let froid = if terre { -self.temps_terre(p).degres as f64 } else { 5.0 };
+                if self.arrive_en(pas, shared::temps::prise_de_glace(froid)) {
+                    self.world.set(p, blocks::ICE, 0);
+                }
+            }
+        }
+        // La neige qui se pose, la pluie qui remplit les kamas. (D'une longue absence, on ne sait pas le temps qu'il a fait.)
+        if pas <= 86_400.0 {
+            self.precipitate(x, top, z, pas);
+        }
+    }
+
     /// a de lui-meme, restent. Vrai si le bloc a fondu.
-    fn degeler(&mut self, p: [i32; 3]) -> bool {
+    fn degeler(&mut self, p: [i32; 3], pas: f64) -> bool {
         let Some((b, m)) = self.world.get(p).filter(|(b, _)| matches!(*b, blocks::SNOW_LAYER | blocks::ICE)) else { return false };
-        if self.temps_terre(p).degres < 4.0 {
+        let degres = self.temps_terre(p).degres as f64;
+        if degres < 1.0 {
             return false;
         }
         let ne = self.world.cube_genere(p.map(|v| v >> 4)).get((p[0] & 15) as usize, (p[1] & 15) as usize, (p[2] & 15) as usize);
         if ne.0 == b {
             return false;
         }
-        if b == blocks::ICE {
-            self.world.set(p, WATER, 0);
-        } else if m & 7 > 0 {
-            self.world.set(p, b, m - 1);
-        } else {
-            self.world.set(p, AIR, 0);
+        let duree = if b == blocks::ICE { shared::temps::prise_de_glace(degres) } else { shared::temps::fonte_de_neige(degres) };
+        let avant = self.temps.hasard.replace(pas);
+        let n = self.crans(duree, 8) as u8;
+        self.temps.hasard = avant;
+        match n {
+            0 => {}
+            _ if b == blocks::ICE => {
+                self.world.set(p, WATER, 0);
+            }
+            n if m & 7 >= n => {
+                self.world.set(p, b, m - n);
+            }
+            _ => {
+                self.world.set(p, AIR, 0);
+            }
         }
         true
     }
@@ -491,36 +535,41 @@ mod tests {
     fn rain_and_thunder_follow_their_cycles() {
         let mut srv = Server::new(7, None);
         srv.weather = Weather::default();
-        srv.tick_weather();
+        srv.temps.age = 0.5 * crate::temps::GRAIN;
+        let grain = |srv: &mut Server| {
+            srv.ecouler(crate::temps::GRAIN);
+            srv.tick_weather();
+        };
+        grain(&mut srv);
         assert!(!srv.weather.rain, "au premier tick, on tire seulement les delais");
         assert!((12_000..=180_000).contains(&srv.weather.rain_t), "{}", srv.weather.rain_t);
         assert!((12_000..=180_000).contains(&srv.weather.thunder_t));
         srv.weather.rain_t = 1;
-        srv.tick_weather();
+        grain(&mut srv);
         assert!(srv.weather.rain, "la pluie arrive au bout du delai");
-        srv.tick_weather();
-        assert!((12_000..=24_000).contains(&srv.weather.rain_t), "elle dure de 10 a 20 minutes : {}", srv.weather.rain_t);
+        grain(&mut srv);
+        assert!((3_000..=12_000).contains(&srv.weather.rain_t), "elle dure de trois a douze heures : {}", srv.weather.rain_t);
         srv.weather.thunder = true;
         srv.weather.thunder_t = 0;
-        srv.tick_weather();
-        assert!((3_600..=15_600).contains(&srv.weather.thunder_t), "l'orage dure de 3 a 13 minutes");
+        grain(&mut srv);
+        assert!((1_000..=4_000).contains(&srv.weather.thunder_t), "l'orage dure d'une a quatre heures");
 
         // `/meteo clair` : le ciel reste degage le temps demande, puis le cycle reprend.
         srv.set_weather(0, 200);
         for _ in 0..150 {
-            srv.tick_weather();
+            grain(&mut srv);
         }
         assert!(!srv.weather.rain && !srv.weather.thunder && srv.weather.clear_t == 50);
         // Sans le cycle (la regle de jeu), la meteo ne bouge plus.
         srv.set_weather(2, 30);
         srv.weather_cycle = false;
         for _ in 0..100 {
-            srv.tick_weather();
+            grain(&mut srv);
         }
         assert!(srv.weather.rain && srv.weather.thunder);
         srv.weather_cycle = true;
         for _ in 0..40 {
-            srv.tick_weather();
+            grain(&mut srv);
         }
         assert!(!srv.weather.rain, "l'averse commandee s'arrete a son terme");
     }
@@ -561,6 +610,7 @@ mod tests {
         }
         srv.world.updates.clear();
         assert_eq!(srv.sky_kind(x + 2, y, z + 2), Precip::Snow);
+        srv.game.set(shared::gamerules::ECHELLE_DU_TEMPS, "1440").unwrap();
         let key = (x >> 4, z >> 4);
         // Le centre du bassin ne gele pas avant ses bords.
         let mut first_center = None;

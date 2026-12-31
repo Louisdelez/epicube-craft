@@ -154,8 +154,17 @@ impl Server {
     /// Un andain au tick au hasard : il seche, ou la pluie le mouille.
     pub(crate) fn foin_tick(&mut self, p: [i32; 3], b: B, m: u8) {
         let mouille = self.precip_at([p[0], p[1] + 1, p[2]]) != Precip::None;
-        if let Some((nb, nm)) = foin::seche(b, m, mouille) {
-            self.world.set(p, nb, nm);
+        // La pluie mouille tout de suite ; le soleil met ses jours.
+        let n = if mouille { 1 } else { self.crans(shared::temps::FOIN / foin::SECHAGE as f64, foin::SECHAGE as u32) };
+        let mut ici = (b, m);
+        for _ in 0..n {
+            match foin::seche(ici.0, ici.1, mouille) {
+                Some(x) => ici = x,
+                None => break,
+            }
+        }
+        if ici != (b, m) {
+            self.world.set(p, ici.0, ici.1);
         }
     }
 
@@ -703,6 +712,7 @@ mod tests {
     #[test]
     fn faucher_et_secher() {
         let mut srv = montagne();
+        srv.temps.hasard = Some(1e9);
         srv.world.set([0, 301, 0], TALLGRASS, 0);
         let _rx = joueur(&mut srv, Vec3::new(2.5, 301.0, 2.5), Some(ap::FAUX));
         assert!(srv.faucher(1, [0, 301, 0]));

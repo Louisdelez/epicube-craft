@@ -121,7 +121,8 @@ mod tests {
         let f = [10, 201, 10];
         srv.world.set(f, FURNACE, 0);
         srv.world.furnaces.insert(f, crate::world::Furnace { input: Some(Stack::new(NURE as items::Id, 1)), fuel: Some(Stack::new(items::COAL, 1)), ..Default::default() });
-        for _ in 0..(TPS as usize * 11) {
+        for _ in 0..(shared::temps::cuisson(NURE as items::Id) / 60.0) as usize + 2 {
+            srv.ecouler(60.0);
             srv.tick_furnaces();
             if let Some(fu) = srv.world.furnaces.get_mut(&f) {
                 if fu.fuel.is_none() {

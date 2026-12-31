@@ -129,7 +129,7 @@ impl Server {
         let graine = self.world.graine();
         let mut tornades: Vec<ciel::Tornade> = Vec::new();
         for (_, p) in ici {
-            for t in ciel::tornades(self.dim, graine, p.x, p.z, PORTEE, self.day, self.time) {
+            for t in ciel::tornades(self.dim, graine, p.x, p.z, PORTEE, self.day, self.time, self.echelle()) {
                 if !tornades.contains(&t) && !self.tornades_domptees.contains(&t.grain) {
                     tornades.push(t);
                 }
@@ -204,8 +204,7 @@ impl Server {
 
     /// Le grand geyser : il gronde, jaillit a l'heure, et porte ce qui est dans sa gorge.
     fn grand_geyser(&mut self, ici: &[(u32, Vec3)]) {
-        let heure = (self.time * 24_000.0) as u64;
-        let (jet, gronde) = (merveilles::jet(heure), merveilles::gronde(heure));
+        let (jet, gronde) = (merveilles::jet(self.time, self.echelle()), merveilles::gronde(self.time, self.echelle()));
         if jet.is_none() && gronde.is_none() {
             return;
         }

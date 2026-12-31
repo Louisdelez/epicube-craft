@@ -65,7 +65,7 @@ impl Server {
 
     /// La pluie ou la neige sur une colonne (une par chunk, une fois sur 16 ticks) : `top` est le plus haut bloc
     /// non vide. Renvoie la case du dessous (celle qui gele, qui recoit la pluie).
-    pub(crate) fn precipitate(&mut self, x: i32, top: i32, z: i32) {
+    pub(crate) fn precipitate(&mut self, x: i32, top: i32, z: i32, pas: f64) {
         // Une couche de neige n'arrete pas la chute : la case libre est la sienne.
         let on_snow = self.world.get([x, top, z]).is_some_and(|(b, _)| b == SNOW_LAYER);
         let (air, below) = if on_snow { ([x, top, z], [x, top - 1, z]) } else { ([x, top + 1, z], [x, top, z]) };
@@ -74,7 +74,7 @@ impl Server {
             return;
         }
         let max = self.game.get(shared::gamerules::MAX_SNOW_HEIGHT).clamp(0, 8) as u8;
-        if max > 0 && self.should_snow(air) {
+        if max > 0 && self.should_snow(air) && self.arrive_en(pas, shared::temps::COUCHE_DE_NEIGE) {
             match self.world.get(air) {
                 Some((SNOW_LAYER, m)) => {
                     if (m & 7) + 1 < max {
@@ -89,20 +89,20 @@ impl Server {
         let kind = self.sky_kind(below[0], below[1], below[2]);
         if kind != crate::meteo::Precip::None {
             if let Some((KAMA, m)) = self.world.get(below) {
-                self.kama_precipitation(below, m, kind);
+                self.kama_precipitation(below, m, kind, pas);
             }
         }
     }
 
     /// Un kama sous la pluie (1 chance sur 20) ou la neige (1 sur 10).
-    fn kama_precipitation(&mut self, p: [i32; 3], m: u8, kind: crate::meteo::Precip) {
+    fn kama_precipitation(&mut self, p: [i32; 3], m: u8, kind: crate::meteo::Precip, pas: f64) {
         use crate::meteo::Precip;
-        let (want, odds) = match kind {
-            Precip::Rain => (KAMA_WATER, 0.05),
-            Precip::Snow => (KAMA_SNOW, 0.1),
+        let (want, duree) = match kind {
+            Precip::Rain => (KAMA_WATER, shared::temps::MARMITE_SOUS_LA_PLUIE),
+            Precip::Snow => (KAMA_SNOW, shared::temps::COUCHE_DE_NEIGE * 2.0),
             Precip::None => return,
         };
-        if self.rng.d() >= odds {
+        if !self.arrive_en(pas, duree) {
             return;
         }
         let level = kama_level(m);
@@ -116,10 +116,10 @@ impl Server {
     /// Fonte au tick aleatoire : la neige au-dessus de 11 de lumiere des blocs, la glace au-dessus de 10.
     pub(crate) fn tick_melt(&mut self, p: [i32; 3], b: B, m: u8) {
         match b {
-            SNOW_LAYER if self.block_lit(p, 12) => {
+            SNOW_LAYER if self.block_lit(p, 12) && self.arrive(shared::temps::FONTE_PRES_DU_FEU) => {
                 self.world.set(p, AIR, 0);
             }
-            ICE if m == 0 && self.block_lit(p, 11) => self.melt_ice(p),
+            ICE if m == 0 && self.block_lit(p, 11) && self.arrive(shared::temps::FONTE_PRES_DU_FEU) => self.melt_ice(p),
             _ => {}
         }
     }
@@ -207,16 +207,23 @@ impl Server {
     /// a 11 blocs au plus (17,6 % des ticks pour l'eau, 5,9 % pour la lave), apres 50 ticks plus la hauteur de la
     /// chute ; la boue au-dessus de sa racine seche en argile. Puis elle pousse parfois (voir `shonyu`).
     pub(crate) fn tick_stalactite(&mut self, p: [i32; 3], m: u8) {
-        use shared::shonyu;
+        use shared::{shonyu, temps as vrai};
         if !shonyu::down(m) || shonyu::pointed(self.world.get([p[0], p[1] + 1, p[2]]).unwrap_or((AIR, 0)), true) {
             return;
         }
-        let roll = self.rng.d();
+        // La boue s'egoutte, l'eau ou la lave tombe dans la marmite : le plus souvent, rien encore.
+        let (boue, eau, lave) = (self.arrive(vrai::BOUE), self.arrive(vrai::GOUTTE), self.arrive(vrai::GOUTTE_DE_LAVE));
+        if !(boue || eau || lave) {
+            return self.shonyu_grow(p);
+        }
         let yomi = shared::terre::chaud(self.dim);
         let drip = shonyu::dripping(p, yomi, |q| self.world.get(q).unwrap_or((AIR, 0)));
-        if let Some((src, fluid)) = drip.filter(|(_, f)| roll < if *f == WATER { shonyu::WATER_DRIP } else { shonyu::LAVA_DRIP }) {
+        if let Some((src, fluid)) = drip {
             if self.world.get(src).is_some_and(|x| x.0 == blocks::DORO) {
-                self.world.set(src, blocks::NENDO, 0);
+                if boue {
+                    self.world.set(src, blocks::NENDO, 0);
+                }
+            } else if !(if fluid == WATER { eau } else { lave }) {
             } else if let Some(t) = shonyu::tip(p, true, shonyu::MAX_DRIP, false, |q| self.world.get(q).unwrap_or((AIR, 0))) {
                 for d in 1..=11 {
                     let q = [t[0], t[1] - d, t[2]];
@@ -339,24 +346,25 @@ mod tests {
     fn snow_falls_piles_up_and_melts() {
         let (x, z) = snowy(Server::new(7, None).world.graine(), 301);
         let (mut srv, c) = lab_at(x, z);
+        srv.temps.hasard = Some(1e9);
         assert_eq!(srv.sky_kind(x, 301, z), crate::meteo::Precip::Snow);
         // Sans averse, rien ne tombe.
-        srv.precipitate(x, 300, z);
+        srv.precipitate(x, 300, z, 1e9);
         assert_eq!(get(&srv, c).0, AIR);
         srv.weather.rain = true;
-        srv.precipitate(x, 300, z);
+        srv.precipitate(x, 300, z, 1e9);
         assert_eq!(get(&srv, c), (SNOW_LAYER, 0), "une couche se pose");
-        srv.precipitate(x, 301, z);
+        srv.precipitate(x, 301, z, 1e9);
         assert_eq!(get(&srv, c), (SNOW_LAYER, 0), "la regle (1 par defaut) l'arrete la");
         srv.game.set(shared::gamerules::MAX_SNOW_HEIGHT, "3").unwrap();
         for _ in 0..5 {
-            srv.precipitate(x, 301, z);
+            srv.precipitate(x, 301, z, 1e9);
         }
         assert_eq!(get(&srv, c), (SNOW_LAYER, 2), "trois couches au plus");
         // Une lanterne a cote (13 de lumiere des blocs) : la neige ne se pose pas, et celle qui est la fond.
         let (lamp, near, far) = ([x + 3, 301, z], [x + 2, 301, z], [x, 301, z + 3]);
         srv.world.set(lamp, TORCH, 0);
-        srv.precipitate(near[0], 300, near[2]);
+        srv.precipitate(near[0], 300, near[2], 1e9);
         assert_eq!(get(&srv, near).0, AIR);
         srv.world.set(near, SNOW_LAYER, 0);
         srv.tick_melt(near, SNOW_LAYER, 0);
@@ -377,6 +385,7 @@ mod tests {
     #[test]
     fn ice_melts_in_the_light_and_leaves_water() {
         let (mut srv, c) = lab_at(8, 8);
+        srv.temps.hasard = Some(1e9);
         let (lamp, near, far) = ([c[0] - 4, c[1], c[2]], [c[0] - 2, c[1], c[2]], [c[0], c[1], c[2]]);
         srv.world.set(lamp, TORCH, 0);
         srv.world.set(near, ICE, 0);
@@ -434,20 +443,22 @@ mod tests {
     #[test]
     fn rain_snow_and_stalactites_fill_the_kama() {
         use crate::meteo::Precip;
+        // Un vingtieme de ce que met un cran.
+        let pas = shared::temps::MARMITE_SOUS_LA_PLUIE / 20.0;
         let (mut srv, c) = lab_at(8, 8);
         srv.world.set(c, KAMA, 0);
         let mut ticks = 0;
         while kama_level(get(&srv, c).1) < 3 {
-            srv.kama_precipitation(c, get(&srv, c).1, Precip::Rain);
+            srv.kama_precipitation(c, get(&srv, c).1, Precip::Rain, pas);
             ticks += 1;
         }
         assert_eq!(kama_kind(get(&srv, c).1), KAMA_WATER);
         assert!((20..200).contains(&ticks), "1 chance sur 20 par passage : {ticks}");
-        srv.kama_precipitation(c, get(&srv, c).1, Precip::Snow);
+        srv.kama_precipitation(c, get(&srv, c).1, Precip::Snow, pas);
         assert_eq!(kama_kind(get(&srv, c).1), KAMA_WATER, "la neige ne se mele pas a l'eau");
         srv.world.set(c, KAMA, 0);
         while get(&srv, c).1 == 0 {
-            srv.kama_precipitation(c, 0, Precip::Snow);
+            srv.kama_precipitation(c, 0, Precip::Snow, pas);
         }
         assert_eq!(get(&srv, c).1, kama_meta(KAMA_SNOW, 1), "neige poudreuse");
 
@@ -457,6 +468,7 @@ mod tests {
         srv.world.set([c[0], c[1] + 9, c[2]], STONE, 0);
         srv.world.set([c[0], c[1] + 8, c[2]], STALACTITE, 1);
         srv.world.set([c[0], c[1] + 10, c[2]], WATER, 0);
+        srv.temps.hasard = Some(5.0 * shared::temps::JOUR);
         for _ in 0..200 {
             srv.tick_stalactite([c[0], c[1] + 8, c[2]], 1);
         }
@@ -468,6 +480,7 @@ mod tests {
         srv.world.set([c[0], c[1] + 9, c[2]], STONE, 0);
         srv.world.set([c[0], c[1] + 8, c[2]], STALACTITE, 1);
         srv.world.set([c[0], c[1] + 10, c[2]], LAVA, 0);
+        srv.temps.hasard = Some(5.0 * shared::temps::JOUR);
         for _ in 0..400 {
             srv.tick_stalactite([c[0], c[1] + 8, c[2]], 1);
         }

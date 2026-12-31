@@ -68,10 +68,6 @@ pub const END: B = HIGH.start + FORMS as B * 8;
 /// Numeros gardes a l'akagane ouvrage (seize formes) : les blocs suivants commencent la.
 pub const RESERVED_END: B = HIGH.start + 16 * 8;
 
-/// Chance, a chaque tick au hasard, qu'un bloc non cire essaie de vieillir (une fois par jour en moyenne).
-pub const TICK_CHANCE: f32 = 0.056_888_89;
-/// Distance (de Manhattan) a laquelle un bloc regarde ses voisins avant de vieillir.
-pub const SCAN: i32 = 4;
 /// Lumiere de l'ampoule allumee, selon sa patine.
 pub const BULB_LIGHT: [u8; 4] = [15, 12, 8, 4];
 
@@ -147,33 +143,6 @@ pub fn waxed(b: B) -> Option<B> {
 pub fn unwaxed(b: B) -> Option<B> {
     let c = of(b).filter(|c| c.waxed)?;
     Some(id(c.form, c.age, false))
-}
-
-/// La chance qu'un bloc d'age `own` passe a l'etat suivant, vu les ages des blocs non cires autour de lui
-/// (None : l'un d'eux est plus jeune, il le retient).
-pub fn chance(own: u8, neighbours: impl IntoIterator<Item = u8>) -> Option<f32> {
-    let (mut older, mut same) = (0u32, 0u32);
-    for a in neighbours {
-        if a < own {
-            return None;
-        }
-        if a > own {
-            older += 1;
-        } else {
-            same += 1;
-        }
-    }
-    let c = (older + 1) as f32 / (older + same + 1) as f32;
-    Some(c * c * if own == 0 { 0.75 } else { 1.0 })
-}
-
-/// Les cases a 4 pas au plus (distance de Manhattan) de la case du bloc, sans elle.
-pub fn scan_offsets() -> impl Iterator<Item = [i32; 3]> {
-    (-SCAN..=SCAN).flat_map(|dx| {
-        (-SCAN..=SCAN).flat_map(move |dy| {
-            (-SCAN..=SCAN).filter_map(move |dz| (dx.abs() + dy.abs() + dz.abs() <= SCAN && (dx, dy, dz) != (0, 0, 0)).then_some([dx, dy, dz]))
-        })
-    })
 }
 
 /// Tuile d'une variante sur sa face `f` ; pour l'ampoule, `m` dit si elle est allumee (bit 0) et alimentee
@@ -474,20 +443,6 @@ mod tests {
         assert_eq!(weathering(COPPER_GRATE + 7), None);
         assert_eq!(name(CUT_COPPER_SLAB + 6).as_deref(), Some("Demi-bloc d'akagane taille patine cire"));
         assert_eq!(name(COPPER_BLOCK).as_deref(), Some("Bloc d'akagane"));
-    }
-
-    #[test]
-    fn weathering_chance_like_minecraft() {
-        // Seul, un bloc neuf a 0,75 ; un bloc terni, 1.
-        assert_eq!(chance(0, []), Some(0.75));
-        assert_eq!(chance(1, []), Some(1.0));
-        // Un voisin plus jeune le retient.
-        assert_eq!(chance(1, [2, 0]), None);
-        // Entoure de blocs du meme age, il vieillit lentement ; de plus vieux, vite.
-        assert_eq!(chance(1, [1, 1, 1]), Some(1.0 / 16.0));
-        assert_eq!(chance(1, [2, 2, 1]), Some((3.0f32 / 4.0).powi(2)));
-        // La boule de distance 4 compte 128 cases autour du bloc.
-        assert_eq!(scan_offsets().count(), 128);
     }
 
     #[test]

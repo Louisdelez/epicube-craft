@@ -47,7 +47,7 @@ taille ; avoir plusieurs machines selon la finesse et la grandeur, comme dans la
 
 - Chaque machine a ses matières et ses formes : une presse à pneus ne travaille pas le silicium. À la main, on scie et on soude un
   transistor seul, comme les premiers ; en graver des milliers sur une plaquette demande un aligneur ou un scanner.
-- Son horloge est celle du soleil, comme celle des fours : un jour de dix minutes va cent quarante-quatre fois plus vite que le nôtre.
+- Son horloge est celle du soleil, comme celle des fours : au temps réel par défaut, plus vite si l'hôte accélère le temps (voir `plan-temps.md`).
   L'énergie reste la vraie ; c'est l'attente qui raccourcit.
 - Elle prend du courant et du temps : 240 volts entre deux de ses faces, et les joules qu'il faut pour couper, fondre, cuire ou graver
   cette masse-là. Moins de volts, moins de watts, plus de temps. En créatif, ni l'un ni l'autre.

@@ -142,7 +142,7 @@ impl Server {
             if m.age_lock {
                 return true;
             }
-            m.age *= 0.9;
+            m.mange_et_grandit();
         } else if m.love > 0.0 || m.breed_cd > 0.0 {
             return true;
         } else {
@@ -220,7 +220,6 @@ impl crate::tour::Tour<'_> {
         let o = &mut m.osanshouo;
         o.hunt_cd -= 1;
         m.love -= DT;
-        m.breed_cd -= DT;
         // Blesse dans l'eau par quelqu'un : il fait parfois le mort (Axolotl.hurtServer).
         if o.seen_hp < 0.0 {
             o.seen_hp = m.hp;
@@ -515,6 +514,7 @@ mod tests {
                 srv.breed_cycle();
             }
         }
+        srv.mettre_bas();
         assert_eq!(srv.mobs.len(), before + 1, "un petit");
         let baby = srv.mobs.iter().find(|m| m.kind == mk::OSANSHOUO && m.age < 0.0).unwrap();
         assert!(baby.pet.variant == 2 || baby.pet.variant == st::BLUE);

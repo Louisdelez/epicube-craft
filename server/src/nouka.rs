@@ -241,7 +241,7 @@ impl Server {
                 Some(bed) => {
                     for k in [i, j] {
                         self.mobs[k].folk.eat_and_digest();
-                        self.mobs[k].breed_cd = mk::BREED_REST;
+                        self.mobs[k].breed_cd = shared::temps::JOUR;
                     }
                     let id = self.next_drop;
                     let corps = self.mobs[i].folk.corps();
@@ -256,6 +256,8 @@ impl Server {
                         m.folk.set_vtype(vtype);
                         m.folk.set_corps(corps);
                     }
+                    // Neuf mois a attendre.
+                    self.porter(i, id);
                     self.sound(cell_of(at), shared::proto::sound::FOLK, 6);
                 }
                 None => {
@@ -410,7 +412,7 @@ impl crate::tour::Tour<'_> {
             if m.folk.count(FERTILIZER) > 0 {
                 let (id, due) = (m.id, (self.srv.tick + 160) as i64);
                 self.plus(move |s| {
-                    if s.fertilize(p, b, meta) {
+                    if s.engraisser(p, b, meta) {
                         if let Some(m) = s.mobs.iter_mut().find(|m| m.id == id) {
                             m.folk.take(FERTILIZER, 1);
                             m.folk.more.retain(|x| x.0 != 2);
@@ -538,6 +540,7 @@ mod tests {
             srv.mobs.iter_mut().find(|m| m.id == id).unwrap().folk.stow(Stack::new(BREAD, 3));
         }
         run(&mut srv, 450);
+        srv.mettre_bas();
         let babies: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| m.kind == mk::VILLAGER && m.age < 0.0).collect();
         assert_eq!(babies.len(), 1, "un petit");
         let bed = babies[0].folk.bed.expect("son futon");

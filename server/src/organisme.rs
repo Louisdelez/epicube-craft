@@ -214,8 +214,8 @@ impl Server {
         }
         let vrai = self.vrai_corps();
         let heure = self.horloge_jours() * 24.0;
-        // Ce qu'une seconde fait d'heures, selon la duree du jour.
-        let seconde = 24.0 / (60.0 * self.game.get(shared::gamerules::DUREE_DU_JOUR).max(1) as f64);
+        // Ce qu'une seconde fait d'heures, selon l'echelle du temps.
+        let seconde = self.echelle() / shared::temps::HEURE;
         let ici: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).map(|(id, _)| *id).collect();
         if shared::terre::fige(self.dim) {
             // Dans l'Astral, le corps est reste sur la Terre : il attend, ni faim ni soif.

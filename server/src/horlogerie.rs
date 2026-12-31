@@ -144,7 +144,7 @@ impl Server {
             // Une minute avant qu'une coulee parte a deux cents blocs (A13), une fois par coulee.
             if dim == self.dim && shared::ciel::avalanches(dim) && self.tick % 400 == 0 {
                 let Some(p) = self.clients.get(&id).map(|c| c.pos) else { continue };
-                let bientot = |s| shared::suisse::avalanches::bientot(self.world.graine(), p[0], p[2], 200.0, self.day, self.time, s);
+                let bientot = |s| shared::suisse::avalanches::bientot(self.world.graine(), p[0], p[2], 200.0, self.day, self.time, self.echelle(), s);
                 if bientot(60.0) && !bientot(40.0) {
                     self.sonner(id, 3);
                     self.info(id, "La clochette tinte : une avalanche se prépare");

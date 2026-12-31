@@ -2935,8 +2935,12 @@ pub struct App {
     fov: f32,
     view: i32,
     stars: Vec<Vec3>,
-    /// L'horloge du jeu : les secondes ecoulees, quand et a quel jour le serveur a donne l'heure, et les jours par seconde.
-    horloge: (f64, Option<(f64, f64)>, f64),
+    /// L'horloge du jeu : les secondes ecoulees depuis que le serveur a donne l'heure, cette heure, et les jours par seconde.
+    horloge: (f64, (u64, f64), f64),
+    /// Combien de secondes du monde passent en une vraie seconde.
+    pub(crate) echelle: f64,
+    /// Celle que montre le curseur du menu tant qu'on le tient, en centiemes.
+    pub(crate) echelle_voulue: Option<i32>,
     /// Aides au developpement (variable EPICUBE_DEMO).
     demo: Option<String>,
     auto_walk: f32,
@@ -3337,7 +3341,9 @@ impl App {
             fov: st.fov,
             view: st.view,
             stars,
-            horloge: (0.0, None, 1.0 / shared::DAY_SECONDS),
+            horloge: (0.0, (0, 0.0), 0.0),
+            echelle: 1.0,
+            echelle_voulue: None,
             demo: std::env::var("EPICUBE_DEMO").ok(),
             auto_walk: 0.0,
         }
@@ -3981,16 +3987,9 @@ impl App {
                         r.shown = Vec3::ZERO;
                     }
                 }
-                ServerMsg::Time { time, day } => {
-                    // Le rythme de l'horloge, d'un message a l'autre ; un saut (une commande, une nuit dormie) n'en dit rien.
-                    let (ici, avant) = (self.horloge.0, self.horloge.1);
-                    if let Some((quand, jours)) = avant.filter(|a| ici - a.0 > 0.5) {
-                        let rythme = (day as f64 + time - jours) / (ici - quand);
-                        if (0.0..1.5 / 60.0).contains(&rythme) {
-                            self.horloge.2 = rythme;
-                        }
-                    }
-                    self.horloge.1 = Some((ici, day as f64 + time));
+                ServerMsg::Time { time, day, echelle, court } => {
+                    self.echelle = (echelle as f64).clamp(1.0, 1440.0);
+                    self.horloge = (0.0, (day, time), if court { self.echelle / shared::temps::JOUR } else { 0.0 });
                     self.time = time as f32;
                     self.day = day;
                 }
@@ -5903,7 +5902,7 @@ impl App {
         let under = self.underwater;
         // A ciel ouvert ou sous terre ? On regarde la lumiere du ciel qui arrive jusqu'a nous.
         let sky = self.light_at(eye)[0] as f32 / 255.0;
-        let night = { let t = (self.time / shared::DAY_SECONDS as f32).fract(); !(0.23..0.77).contains(&t) };
+        let night = !(0.0..0.5).contains(&self.time);
         let surface = shared::terre::jour(self.dim) && !under;
         let high = ((eye.y - 170.0) / 60.0).clamp(0.0, 1.0);
         audio::ambience("jour", if surface && !night { sky * 0.7 } else { 0.0 });
@@ -5981,6 +5980,15 @@ impl App {
     /// La souris est-elle libre pour un ecran du programme (pas de fenetre de jeu, pas de tchat) ?
     pub fn free_for_screen(&self) -> bool {
         self.joined && self.window == WindowKind::None && !self.dead() && !self.typing()
+    }
+
+    /// Le curseur du menu : l'allure du temps, cran par cran ; on la demande au serveur quand on lache le curseur.
+    pub fn choisir_l_echelle(&mut self, tenu: bool) {
+        if let Some(c) = self.echelle_voulue.take_if(|_| !tenu) {
+            self.net.send(ClientMsg::SetEchelle(c));
+            // (Le curseur reste ou on l'a lache ; si le serveur refuse, sa prochaine heure le remet en place.)
+            self.echelle = c as f64 / 100.0;
+        }
     }
 
     pub fn cycle_difficulty(&mut self) {
@@ -8972,11 +8980,14 @@ impl App {
         self.remesh(gfx, dt);
         prof::mark("scene");
 
-        // Au rythme du serveur : la duree du jour s'y regle, l'heure peut y etre figee.
+        // A l'allure du serveur ; l'heure peut y etre figee. On repart de l'heure qu'il a dite : au temps reel, une image
+        // n'avance que d'un cinq-millionieme de jour, trop peu pour s'ajouter sans se perdre.
         self.horloge.0 += dt as f64;
-        let t = self.time + (dt as f64 * self.horloge.2) as f32;
-        self.day += t.floor() as u64;
-        self.time = t.fract();
+        if self.horloge.2 > 0.0 {
+            let (jour, heure) = self.horloge.1;
+            let t = heure + self.horloge.0 * self.horloge.2;
+            (self.day, self.time) = (jour + t.floor() as u64, (t.fract() as f32).min(0.999_999_9));
+        }
         self.fps += (1.0 / dt.max(1e-4) - self.fps) * 0.05;
         self.frames.push(dt * 1000.0);
         if self.frames.len() > 120 {

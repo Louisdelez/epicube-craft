@@ -125,11 +125,16 @@ fn the_cranes_lay_the_eggs_of_their_climate() {
     let mut srv = flat();
     let c = spawn(&mut srv, mk::CHICKEN, Vec3::new(4.5, 200.0, 4.5));
     if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == c) {
-        (m.pet.variant, m.egg) = (climat::WARM, 0.01);
+        (m.pet.variant, m.egg) = (climat::WARM, 0.0);
     }
     assert_eq!(climat::shown_state(mob(&srv, c)), Some(climat::WARM as i16));
     ticks(&mut srv, 2);
     assert!(srv.drops.iter().any(|d| d.stack.id == items::CHA_TAMAGO), "l'oeuf brun");
+    // Elle garde sa robe d'une partie a l'autre.
+    let garde = srv.mob_saves().into_iter().find(|s| s.kind == mk::CHICKEN).unwrap();
+    let mut autre = flat();
+    autre.restore_mob(garde);
+    assert_eq!(autre.mobs[0].pet.variant, climat::WARM);
     let chick = srv.next_drop;
     srv.hatch(Vec3::new(8.5, 200.0, 8.5), items::AO_TAMAGO);
     assert!(mob(&srv, chick).age < 0.0 && mob(&srv, chick).pet.variant == climat::COLD);

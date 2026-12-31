@@ -106,7 +106,7 @@ impl Server {
             if m.age_lock {
                 return true;
             }
-            m.age *= 0.9;
+            m.mange_et_grandit();
         } else {
             m.iruka.fed = true;
         }

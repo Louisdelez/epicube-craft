@@ -8,9 +8,13 @@ impl Server {
     /// Une roche-mere au tic aleatoire : une fois sur cinq, sur une face prise au hasard, une pousse nait dans
     /// l'air ou grandit d'un stade.
     pub(crate) fn suisho_tick(&mut self, p: [i32; 3]) {
-        if self.rng.range(0, suisho::GROW_ODDS) != 0 {
-            return;
+        // (Six faces, tirees au hasard.)
+        for _ in 0..self.crans(shared::temps::CRISTAL / 6.0, 30) {
+            self.cristal_pousse(p);
         }
+    }
+
+    pub(crate) fn cristal_pousse(&mut self, p: [i32; 3]) {
         let face = self.rng.range(0, 6) as u8;
         let q = add(p, suisho::dir(face));
         let Some(target) = self.world.get(q) else { return };
@@ -91,6 +95,7 @@ mod tests {
     #[test]
     fn the_budding_suisho_grows_crystals() {
         let mut srv = Server::new(7, None);
+        srv.temps.hasard = Some(shared::temps::CRISTAL / 5.0);
         srv.world.ensure((0, 0));
         for x in 0..16 {
             for z in 0..16 {

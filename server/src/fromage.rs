@@ -142,14 +142,14 @@ impl Server {
         let meule = self.world.caves.entry(p).or_insert_with(|| Meule::posee(maintenant));
         meule.avance(maintenant, cave);
         let meule = *meule;
-        let neuve = fr::meta(m & 3, meule.age(), meule.durcie(maintenant));
+        let neuve = fr::meta(m & 3, meule.age(b), meule.durcie(maintenant));
         if neuve != m {
             self.world.set(p, b, neuve);
         }
         Some((meule, neuve))
     }
 
-    /// On frotte une meule au sel : quatre jours d'affinage de plus, et la croute durcie redevient souple.
+    /// On frotte une meule au sel : une semaine d'affinage de plus, et la croute durcie redevient souple.
     pub(crate) fn frotter_au_sel(&mut self, id: u32, pos: [i32; 3]) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
         let Some(st) = c.inv[c.sel].filter(|s| s.id == ap::SEL) else { return false };
@@ -176,7 +176,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::suisse::fromage::{JEUNE, MI_VIEILLE, SEL_TIENT, VIEILLE};
+    use shared::suisse::fromage::{ages, SEL_TIENT};
 
     /// Une cave de pierre dans le ciel : un sol, des murs, un toit ; une etagere au milieu.
     fn cave() -> (Server, [i32; 3]) {
@@ -223,32 +223,38 @@ mod tests {
     fn la_meule_murit_meme_sans_personne() {
         let (mut srv, p) = cave();
         assert!(srv.en_cave(p), "la cave est une cave");
+        let (tx, _rx) = std::sync::mpsc::channel();
+        srv.clients.insert(1, Client::new(tx, [0.0, 301.0, 0.0]));
         poser(&mut srv, p, ap::MEULE_ALPAGE);
-        assert!(srv.world.caves.contains_key(&p) && srv.clients.is_empty());
-        jours(&mut srv, JEUNE);
+        assert!(srv.world.caves.contains_key(&p));
+        let [jeune, mi_vieille, vieille] = ages(ap::MEULE_ALPAGE);
+        // Frottee au sel une fois par semaine, cinq mois durant.
+        let affiner = |srv: &mut Server, n: f64| {
+            let fin = srv.world.caves[&p].mur + n;
+            while srv.world.caves[&p].mur < fin - 1e-6 {
+                srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(ap::SEL, 8));
+                assert!(srv.frotter_au_sel(1, p));
+                assert!(!age(srv, p).1, "salee, elle n'est plus durcie");
+                let reste = fin - srv.world.caves[&p].mur;
+                jours(srv, SEL_TIENT.min(reste));
+            }
+        };
+        affiner(&mut srv, jeune);
         assert_eq!(age(&srv, p), (1, false));
         // Le chunk dort (aucun joueur, rien de charge) : le temps passe quand meme, on le rattrape a la visite.
         let chunk = (p[0] >> 4, p[2] >> 4);
         let garde = srv.world.chunks.remove(&chunk).unwrap();
-        jours(&mut srv, MI_VIEILLE - JEUNE);
+        jours(&mut srv, 3.0);
         srv.world.chunks.insert(chunk, garde);
         jours(&mut srv, 0.0);
+        assert!((srv.world.caves[&p].mur - jeune - 3.0).abs() < 0.01);
+        affiner(&mut srv, mi_vieille - jeune - 3.0);
         assert_eq!(age(&srv, p), (2, false));
         // Oubliee : durcie, plus d'affinage, mais pas perdue.
         jours(&mut srv, 20.0);
         assert_eq!(age(&srv, p), (2, true));
-        // Le sel la reprend : jusqu'a vieille, frottee tous les quatre jours.
-        let (tx, _rx) = std::sync::mpsc::channel();
-        let mut c = Client::new(tx, [0.0, 301.0, 0.0]);
-        c.inv[0] = Some(Stack::new(ap::SEL, 8));
-        srv.clients.insert(1, c);
-        let mut fait = srv.world.caves[&p].mur;
-        while fait < VIEILLE {
-            assert!(srv.frotter_au_sel(1, p));
-            assert!(!age(&srv, p).1, "salee, elle n'est plus durcie");
-            jours(&mut srv, SEL_TIENT);
-            fait = srv.world.caves[&p].mur;
-        }
+        // Le sel la reprend : jusqu'a vieille, frottee toutes les semaines.
+        affiner(&mut srv, vieille - mi_vieille);
         assert_eq!(age(&srv, p).0, 3);
         assert!(srv.clients[&1].inv[0].unwrap().n < 8, "le sel s'use");
         let (b, m) = srv.world.get(p).unwrap();

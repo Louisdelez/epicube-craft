@@ -142,11 +142,16 @@ pub struct Traits {
     /// Le vrai corps d'un joueur (voir `organisme` cote serveur) ; vide sans lui.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub corps: Vec<f64>,
+    /// Le temps d'une creature et le petit qu'elle porte (voir `portees` cote serveur).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub vie: Vec<f64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub petit: Vec<u8>,
 }
 
 impl Traits {
     pub fn is_empty(&self) -> bool {
-        self.attrs.is_empty() && self.ferme.is_empty() && self.corps.is_empty() && self.icon == crate::repere::Icon::default()
+        self.attrs.is_empty() && self.ferme.is_empty() && self.corps.is_empty() && self.vie.is_empty() && self.icon == crate::repere::Icon::default()
     }
 
     pub fn encode(&self) -> String {

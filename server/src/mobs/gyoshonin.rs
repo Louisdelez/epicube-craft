@@ -97,13 +97,18 @@ impl Server {
         self.world.extra.push((k, v));
     }
 
-    /// WanderingTraderSpawner : une fois par minute, le delai baisse de 1 200 ; a zero, il repart de 24 000 et l'on
+    /// WanderingTraderSpawner : vingt fois par jour, le delai baisse de 1 200 ; a zero, il repart de 24 000 et l'on
     /// tente sa chance.
     pub(crate) fn trader_spawner(&mut self) {
-        if self.dim != shared::terre::JAPON || !self.spawning || self.tick % 1200 != 0 || self.tick == 0 {
+        if self.dim != shared::terre::JAPON || !self.spawning {
             return;
         }
-        let delay = self.extra(1, 24_000) - 1200;
+        // (Vingt fois par jour du monde.)
+        let coups = self.battements(1200.0 * crate::temps::GRAIN) as i64;
+        if coups == 0 {
+            return;
+        }
+        let delay = self.extra(1, 24_000) - 1200 * coups;
         if delay > 0 {
             self.set_extra(1, delay);
             return;
@@ -278,7 +283,7 @@ impl crate::tour::Tour<'_> {
         let buyer = buyers.get(&m.id).copied();
         // Son depart : le delai ne court pas pendant qu'on commerce avec lui.
         if m.peddle.left > 0 && buyer.is_none() {
-            m.peddle.left -= 1;
+            m.peddle.left = (m.peddle.left - self.srv.battements(crate::temps::GRAIN) as i64).max(0);
             if m.peddle.left == 0 {
                 m.dead = true;
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_GYOSHONIN_PART }));
@@ -355,7 +360,7 @@ impl crate::tour::Tour<'_> {
             }
         }
         if m.peddle.left > 0 && m.leash.to.is_none() && !montures::tamed(m) && m.ride.seats.is_empty() {
-            m.peddle.left -= 1;
+            m.peddle.left = (m.peddle.left - self.srv.battements(crate::temps::GRAIN) as i64).max(0);
             if m.peddle.left == 0 {
                 m.dead = true;
             }
@@ -402,12 +407,16 @@ mod tests {
     fn the_spawner_counts_and_raises_its_chance() {
         let (mut srv, y) = meadow();
         player(&mut srv, [8.5, y as f64, 8.5]);
-        srv.tick = 1200;
+        // Vingt visites par jour du monde.
+        let part = 1200.0 * crate::temps::GRAIN;
+        srv.temps.age = 0.5 * part;
+        srv.ecouler(part);
         srv.trader_spawner();
         assert_eq!(srv.extra(1, 0), 22_800);
         let mut came = false;
         for k in 2..2000u64 {
             srv.tick = 1200 * k;
+            srv.ecouler(part);
             srv.trader_spawner();
             if srv.mobs.iter().any(|m| m.kind == mk::GYOSHONIN) {
                 came = true;
@@ -423,7 +432,7 @@ mod tests {
         srv.game.set(shared::gamerules::SPAWN_WANDERING_TRADERS, "false").unwrap();
         srv.set_extra(1, 1200);
         srv.set_extra(2, 75);
-        srv.tick += 1200;
+        srv.ecouler(part);
         srv.trader_spawner();
         assert_eq!(srv.extra(2, 0), 75);
     }
@@ -462,6 +471,7 @@ mod tests {
         srv.mobs.iter_mut().find(|m| m.id == t).unwrap().peddle.left = 3;
         for _ in 0..4 {
             srv.tick += 1;
+            srv.ecouler(crate::temps::GRAIN);
             srv.tick_mobs();
         }
         assert!(srv.mobs.iter().all(|m| m.kind != mk::GYOSHONIN && !m.peddle.llama), "partis");

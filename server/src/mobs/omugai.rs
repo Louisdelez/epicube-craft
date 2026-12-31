@@ -185,7 +185,7 @@ impl Server {
                     if m.age_lock {
                         return true;
                     }
-                    m.age *= 0.9;
+                    m.mange_et_grandit();
                     true
                 } else if m.hp < max {
                     m.hp = (m.hp + heal_of(h)).min(max);

@@ -79,7 +79,7 @@ Les lots I1 à I4 et K1 à K6 sont faits. Il reste à Louis à juger en jeu.
 
 - `/tp 46.2 6.1 -2900000m` : une latitude, une longitude et une altitude en mètres, du centre (`-6371007m`) à l'espace. Le `m` final distingue l'altitude d'un simple `x y z`.
 - `/heure date 2026-12-21` : change la date, donc les saisons, la lune et les étoiles. Le premier jour d'une partie est le 20 mars 2026.
-- La règle `duree_du_jour` donne la durée d'un jour en minutes : 10 par défaut, 1440 pour le temps réel.
+- La règle `echelle_du_temps` donne l'allure : 1 par défaut, le temps réel ; 144 pour un jour en dix minutes (voir `../plan-temps.md`).
 - F3 montre la date, la température, la couverture du ciel et, sous terre, le nom de la couche, sa chaleur et la gravité.
 
 ### Les profondeurs

@@ -27,7 +27,7 @@ pub const RATELIER: f64 = 10.0;
 /// Le nuage reste apres l'arret, en secondes.
 pub const RETOMBEE: f64 = 12.0;
 /// Les secondes d'une journee.
-const JOUR: f64 = 1200.0;
+const JOUR: f64 = crate::temps::JOUR;
 /// D'ou part une coulee : la neige tient au-dessus de cette hauteur sur les lacs.
 const DEPART: i32 = 115;
 
@@ -212,12 +212,12 @@ impl Avalanche {
 }
 
 /// Les coulees en cours dont le couloir passe a `r` blocs de (x, z), ce jour a cette heure (0 a l'aube).
-pub fn avalanches(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<Avalanche> {
+pub fn avalanches(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64, echelle: f64) -> Vec<Avalanche> {
     let r = r.max(0.0);
     let mut out = Vec::new();
     for c in couloirs_dans(seed, (x - r) as i32, (z - r) as i32, (x + r) as i32, (z + r) as i32) {
         let Some(t0) = depart(&c, jour) else { continue };
-        let age = (heure.rem_euclid(1.0) - t0) * JOUR;
+        let age = (heure.rem_euclid(1.0) - t0) * JOUR / echelle;
         if age >= 0.0 && age <= c.longueur() / VITESSE + RETOMBEE && c.proche(x, z).0 <= r {
             out.push(Avalanche { couloir: c, age });
         }
@@ -226,9 +226,9 @@ pub fn avalanches(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> 
 }
 
 /// Une coulee partira-t-elle dans les `s` secondes, a `r` blocs de (x, z) ? La clochette des cimes l'entend venir.
-pub fn bientot(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64, s: f64) -> bool {
+pub fn bientot(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64, echelle: f64, s: f64) -> bool {
     couloirs_dans(seed, (x - r) as i32, (z - r) as i32, (x + r) as i32, (z + r) as i32).iter().any(|c| {
-        depart(c, jour).is_some_and(|t0| (0.0..=s).contains(&((t0 - heure.rem_euclid(1.0)) * JOUR))) && c.proche(x, z).0 <= r
+        depart(c, jour).is_some_and(|t0| (0.0..=s).contains(&((t0 - heure.rem_euclid(1.0)) * JOUR / echelle))) && c.proche(x, z).0 <= r
     })
 }
 
@@ -284,10 +284,10 @@ mod tests {
         let (jour, t0) = (0..40u64).find_map(|j| depart(&c, j).map(|t| (j, t))).unwrap();
         let [x, _, z] = c.points[0];
         let (x, z) = (x as f64, z as f64);
-        assert!(bientot(seed, x, z, 50.0, jour, t0 - 30.0 / JOUR, 60.0));
-        assert!(!bientot(seed, x, z, 50.0, jour, t0 + 30.0 / JOUR, 60.0));
-        assert!(avalanches(seed, x, z, 50.0, jour, t0 - 1.0 / JOUR).iter().all(|a| a.couloir.grain != c.grain));
-        let a = avalanches(seed, x, z, 50.0, jour, t0 + 3.0 / JOUR).into_iter().find(|a| a.couloir.grain == c.grain).unwrap();
+        assert!(bientot(seed, x, z, 50.0, jour, t0 - 30.0 / JOUR, 1.0, 60.0));
+        assert!(!bientot(seed, x, z, 50.0, jour, t0 + 30.0 / JOUR, 1.0, 60.0));
+        assert!(avalanches(seed, x, z, 50.0, jour, t0 - 1.0 / JOUR, 1.0).iter().all(|a| a.couloir.grain != c.grain));
+        let a = avalanches(seed, x, z, 50.0, jour, t0 + 3.0 / JOUR, 1.0).into_iter().find(|a| a.couloir.grain == c.grain).unwrap();
         assert!((a.front() - 3.0 * VITESSE).abs() < 1.0);
     }
 

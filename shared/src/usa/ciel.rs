@@ -77,16 +77,18 @@ pub static TEINTES: Teintes = Teintes {
 const CARRE: i32 = 896;
 /// La duree d'une tornade, en ticks, et ce qu'elle parcourt par tick.
 const FENETRE: f64 = 2400.0;
-const PAS: f64 = 0.14;
+/// Ce qu'elle parcourt en une seconde, et ce qu'elle vit au plus (la plupart ne tiennent que quelques minutes).
+const ALLURE: f64 = 5.6;
+const VIE: f64 = 300.0;
 /// Les tornades a `r` blocs d'un point, a cette heure, sous un orage.
-pub fn tornades(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<Tornade> {
-    let mut out = semees(seed, x, z, r, jour, heure);
+pub fn tornades(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64, echelle: f64) -> Vec<Tornade> {
+    let mut out = semees(seed, x, z, r, jour, heure, echelle);
     out.retain(|t| plaine(super::colonne(seed, t.x as i32, t.z as i32).1));
     out
 }
 
 /// De meme, sans regarder le pays.
-pub fn semees(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<Tornade> {
+pub fn semees(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64, echelle: f64) -> Vec<Tornade> {
     let mut out = Vec::new();
     let ticks = heure.rem_euclid(1.0) * 24_000.0;
     let fenetre = (ticks / FENETRE) as i32;
@@ -94,8 +96,10 @@ pub fn semees(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<
     if !(2..=5).contains(&fenetre) {
         return out;
     }
-    let t = ticks - fenetre as f64 * FENETRE;
-    let m = r + FENETRE * PAS;
+    // Elle part a l'heure du monde ; mais elle file et dure a la montre de qui la fuit.
+    let secondes = |t: f64| t * 3.6 / echelle.max(1.0);
+    let vie = secondes(FENETRE).min(VIE);
+    let m = r + vie * ALLURE;
     let quand = (jour as i32).wrapping_mul(10).wrapping_add(fenetre);
     for kx in ((x - m) / CARRE as f64).floor() as i32..=((x + m) / CARRE as f64).floor() as i32 {
         for kz in ((z - m) / CARRE as f64).floor() as i32..=((z + m) / CARRE as f64).floor() as i32 {
@@ -104,9 +108,10 @@ pub fn semees(seed: Seed, x: f64, z: f64, r: f64, jour: u64, heure: f64) -> Vec<
                 continue;
             }
             let (x0, z0) = (kx as f64 * CARRE as f64 + (g >> 8 & 1023) as f64 / 1024.0 * CARRE as f64, kz as f64 * CARRE as f64 + (g >> 18 & 1023) as f64 / 1024.0 * CARRE as f64);
+            let t = secondes(ticks - fenetre as f64 * FENETRE) - (secondes(FENETRE) - vie) * (g >> 5 & 63) as f64 / 63.0;
             // Elles filent vers l'est, en zigzaguant.
-            let derive = noise2(t / 420.0, 0.5, g) as f64 * 26.0;
-            let tor = Tornade { x: x0 + t * PAS, z: z0 + derive - t * PAS * 0.3, force: creneau(t, 60.0, FENETRE - 60.0, 260.0) as f64, grain: g };
+            let derive = noise2(t / 10.5, 0.5, g) as f64 * 26.0;
+            let tor = Tornade { x: x0 + t * ALLURE, z: z0 + derive - t * ALLURE * 0.3, force: creneau(t, 0.025 * vie, 0.975 * vie, 0.108 * vie) as f64, grain: g };
             if tor.force > 0.0 && (tor.x - x).hypot(tor.z - z) <= r {
                 out.push(tor);
             }
@@ -151,7 +156,7 @@ mod tests {
         for jour in 0..6 {
             for k in 0..24 {
                 let h = k as f64 / 24.0;
-                let l = tornades(seed, x, z, 900.0, jour, h);
+                let l = tornades(seed, x, z, 900.0, jour, h, 144.0);
                 vues += l.len();
                 assert!(l.is_empty() || (0.19..0.61).contains(&h));
                 for t in &l {
@@ -160,7 +165,7 @@ mod tests {
             }
         }
         assert!(vues > 6, "{vues} tornades");
-        assert!((0..6).all(|j| tornades(seed, 100.0, 0.0, 600.0, j, 0.3).is_empty()), "une tornade en Nouvelle-Angleterre");
+        assert!((0..6).all(|j| tornades(seed, 100.0, 0.0, 600.0, j, 0.3, 144.0).is_empty()), "une tornade en Nouvelle-Angleterre");
         let t = Tornade { x: 0.0, z: 0.0, force: 1.0, grain: 1 };
         assert!(t.vent(4.0, 0.0, 1.0).unwrap()[1] > 6.0 && t.vent(40.0, 0.0, 1.0).is_none());
         assert!(t.rayon(90.0) > 3.0 * t.rayon(0.0));

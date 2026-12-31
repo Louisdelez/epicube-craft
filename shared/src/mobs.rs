@@ -1730,7 +1730,6 @@ pub fn tempt_speed(kind: Espece) -> f64 {
 /// Elevage, comme Animal de Minecraft : 30 s d'envie, 5 min de repos pour les parents, 20 min pour qu'un petit
 /// grandisse, des partenaires cherches a 8 blocs, qui doivent rester 3 s a moins de 3 blocs l'un de l'autre.
 pub const LOVE_TIME: f64 = 30.0;
-pub const BREED_REST: f64 = 300.0;
 pub const BABY_TIME: f64 = 1200.0;
 pub const MATE_RANGE: f64 = 8.0;
 pub const MATE_CLOSE: f64 = 3.0;

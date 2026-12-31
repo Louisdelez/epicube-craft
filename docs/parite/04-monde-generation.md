@@ -389,7 +389,7 @@ Toute la météo est venue avec C5 (`server/src/meteo.rs`) et C13b (neige en cou
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Jour de 24 000 ticks (20 min) | rythme de jeu | `DAY_SECONDS = 600` — `shared/src/lib.rs` | `identique` | — |
+| Jour de 24 000 ticks (20 min) | rythme de jeu | le temps réel (24 h), accéléré à volonté : règle `echelle_du_temps`, `shared/src/temps.rs` | `différent` | — |
 | Partage jour/nuit (sommeil possible dès le tick 12 542 = 52,3 % du cycle) | moment des monstres | `is_day` : ≈ 52,1 % de jour ; sommeil de 12 542 à 23 459 ticks (`sommeil::sleep_time`, C10) — `server/src/sim.rs` | `identique` | — |
 | Sommeil : tous les joueurs (règle à 100 %), aucun monstre à 8 blocs, passe au matin | sauter la nuit | futon : pourcentage de dormeurs (100 %), refusé avec un monstre à 8 blocs (5 en hauteur), 5 s couché, aube du lendemain et averse chassée — `server/src/sommeil.rs` (C10) | `identique` | — |
 | Phases de lune : 8, une par jour (`MoonPhase`, `PHASE_LENGTH 24000`) | rythme sur 8 jours | huit phases, une par jour (C5) — `server/src/meteo.rs` | `identique` | « Tsukimi » : 8 phases, pleine lune de la fête des lunes |

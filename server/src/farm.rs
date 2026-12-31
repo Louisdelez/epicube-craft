@@ -4,7 +4,6 @@ use shared::blocks::*;
 use shared::signal::add;
 
 /// Secondes pour cuire un aliment sur le foyer irori.
-const IRORI_TIME: f64 = 30.0;
 
 /// Ce qu'on remonte au bout de la ligne : surtout du poisson, parfois un rebut, rarement un tresor.
 /// Un tirage de 0 a 1 tire d'une graine (l'usure des tresors peches).
@@ -186,7 +185,9 @@ impl Server {
                 let done = if blocks::is_amamo(b, m) {
                     self.grow_amamo(pos)
                 } else {
-                    self.fertilize(pos, b, m) || self.grow_sea_plants(add(pos, [0, 1, 0]))
+                    let magie = self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::CREATIVE);
+                    let pris = if magie { self.fertilize(pos, b, m) } else { self.engraisser(pos, b, m) };
+                    pris || self.grow_sea_plants(add(pos, [0, 1, 0]))
                 };
                 if done {
                     self.consume_held(id);
@@ -559,7 +560,7 @@ impl Server {
     }
 
     /// Canne a peche : un clic sur l'eau lance la ligne, un autre la remonte.
-    /// Foyers irori : ce qui est pose sur un foyer allume cuit en trente secondes, sans combustible ; eteint, la
+    /// Foyers irori : ce qui est pose sur un foyer allume cuit en son temps, sans combustible ; eteint, la
     /// cuisson s'arrete.
     pub(crate) fn tick_irori(&mut self) {
         if self.world.irori.is_empty() {
@@ -568,16 +569,19 @@ impl Server {
         let mut done: Vec<([i32; 3], Stack)> = Vec::new();
         let mut cold: Vec<[i32; 3]> = Vec::new();
         let lit: HashSet<[i32; 3]> = self.world.irori.keys().copied().filter(|p| self.world.get(*p).is_some_and(|(b, m)| shared::tamashii::is_irori(b) && m & 1 == 1)).collect();
+        let tous: Vec<[i32; 3]> = self.world.irori.keys().copied().collect();
+        let vecu: HashMap<[i32; 3], f64> = tous.into_iter().map(|p| (p, self.poste_vit(p))).collect();
         for (pos, grid) in self.world.irori.iter_mut() {
             if !lit.contains(pos) {
                 continue;
             }
             grid.retain_mut(|(st, t)| {
-                *t += DT;
-                if *t >= IRORI_TIME {
+                *t += vecu.get(pos).copied().unwrap_or(0.0);
+                let fait = *t >= shared::temps::cuisson(st.id);
+                if fait {
                     done.push((*pos, Stack::new(craft::smelt(st.id).unwrap_or(st.id), 1)));
                 }
-                *t < IRORI_TIME
+                !fait
             });
             if grid.is_empty() {
                 cold.push(*pos);
@@ -860,6 +864,7 @@ mod tests {
     #[test]
     fn growth_depends_on_water_and_rows() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::STADE);
         let soil = [c[0], c[1] - 1, c[2]];
         // Terre labouree seche, isolee : le pire cas.
         srv.world.set(soil, FARMLAND, 0);
@@ -904,6 +909,7 @@ mod tests {
     #[test]
     fn kabu_grows_in_four_ages() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::STADE / 3.0);
         srv.world.set([c[0], c[1] - 1, c[2]], FARMLAND, 7);
         srv.world.set([c[0] + 3, c[1] - 1, c[2]], WATER, 0);
         let chance = srv.growth_chance(c, KABU);
@@ -914,7 +920,8 @@ mod tests {
             grew += (crop_stage(meta(&srv, c)) == 1) as u32;
         }
         let rate = grew as f64 / n as f64;
-        assert!((rate - chance * 2.0 / 3.0).abs() < 0.03, "{rate} pour {chance}");
+        // Un tiers de stade par tirage dans la meilleure terre : une fois, et une seule.
+        assert!((rate - chance * (-chance).exp()).abs() < 0.03, "{rate} pour {chance}");
         // Il ne depasse jamais son age 3.
         for _ in 0..600 {
             srv.random_tick(c);
@@ -955,6 +962,7 @@ mod tests {
     #[test]
     fn ancient_crops_grow_into_their_flowers() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::STADE);
         srv.world.set([c[0], c[1] - 1, c[2]], FARMLAND, 7);
         srv.world.set([c[0] + 2, c[1] - 1, c[2]], WATER, 0);
         srv.world.set(c, KAGARI_NAE, 0);
@@ -1038,6 +1046,7 @@ mod tests {
     #[test]
     fn stem_bamboo_and_tea() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::STADE);
         // Tige de kabocha : mure, elle pose une courge a cote et s'arrete la.
         let soil = [c[0], c[1] - 1, c[2]];
         srv.world.set(soil, FARMLAND, 0);
@@ -1078,6 +1087,7 @@ mod tests {
         assert_eq!(srv.world.get(shoot), Some((TAKENOKO, 0)));
         assert_eq!(items::drops(TAKENOKO, 0, &mut shared::util::Rng::new(3)), vec![Stack::new(BAMBOO as shared::items::Id, 1)]);
         assert_eq!(items::break_time(TAKENOKO, Some(items::tool_id(items::SWORD, 1))), Some(0.0));
+        srv.temps.hasard = Some(shared::temps::COUP);
         while srv.world.get(shoot) == Some((TAKENOKO, 0)) {
             srv.random_tick(shoot);
         }
@@ -1090,6 +1100,7 @@ mod tests {
         // Theier : il se cueille au clic droit et repart du stade 1.
         let tea = [c[0] + 4, c[1], c[2] + 4];
         srv.world.set(tea, TEA, 0);
+        srv.temps.hasard = Some(shared::temps::THE);
         for _ in 0..200 {
             srv.random_tick(tea);
         }
@@ -1395,6 +1406,7 @@ mod tests {
     #[test]
     fn other_soils_till_spread_and_feed_mushrooms() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::HERBE);
         let ground = [c[0], c[1] - 1, c[2]];
         // La houe rend la terre aretsuchi a la terre ; la fiole d'eau en fait de la boue.
         srv.world.set(ground, ARETSUCHI, 0);
@@ -1477,9 +1489,10 @@ mod tests {
         let mut rng = shared::util::Rng::new(3);
         assert!(items::drops(HIRUGI_TSURI, 0, &mut rng).is_empty());
         assert!(srv.fertilize(hang, HIRUGI_TSURI, 0));
-        srv.random_tick(hang);
-        srv.random_tick(hang);
-        srv.random_tick(hang);
+        srv.temps.hasard = Some(shared::temps::HIRUGI);
+        for _ in 0..20 {
+            srv.random_tick(hang);
+        }
         assert_eq!(meta(&srv, hang), shared::hirugi::RIPE);
         assert!(!srv.fertilize(hang, HIRUGI_TSURI, shared::hirugi::RIPE));
         assert_eq!(items::drops(HIRUGI_TSURI, shared::hirugi::RIPE, &mut rng), vec![Stack::new(sapling, 1)]);
@@ -1552,6 +1565,7 @@ mod tests {
     #[test]
     fn kakao_hangs_on_kusu_and_ripens() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::CABOSSE / 5.0);
         let log = [c[0], c[1], c[2]];
         srv.world.set(log, shared::woods::log(shared::woods::KUSU), 0);
         let side = [c[0] + 1, c[1], c[2]];
@@ -1695,6 +1709,7 @@ mod tests {
     #[test]
     fn hozuki_hangs_grows_ripens_and_falls() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(shared::temps::HOZUKI / 4.0);
         // Un plafond de pierre a sept de haut ; on y plante un fruit de hozuki (pose sous la pierre).
         let roof = [c[0], c[1] + 7, c[2]];
         srv.world.set(roof, STONE, 0);
@@ -2137,18 +2152,17 @@ mod tests {
             f.input = Some(Stack::new(items::RAW_FISH, 1));
             f.fuel = Some(Stack::new(items::COAL, 1));
         }
-        let half = (craft::COOK_TIME / 2.0 / DT) as usize + 4;
-        for _ in 0..half {
-            srv.tick_furnaces();
-        }
+        // Une fournee du kamado, a l'allure des essais ; le gril en fait autant en deux fois moins de temps.
+        let half = (shared::temps::cuisson(items::RAW_FISH) * 0.6 / DT / srv.echelle()) as usize + 4;
+        srv.vivre(4, |s| s.tick_furnaces());
+        assert_eq!((meta(&srv, grill) & 1, meta(&srv, furnace) & 1), (1, 1), "allumes");
+        srv.vivre(half, |s| s.tick_furnaces());
         assert_eq!(srv.world.furnaces[&grill].output.map(|s| s.id), Some(items::COOKED_SABA));
         assert!(srv.world.furnaces[&furnace].output.is_none());
-        assert_eq!(meta(&srv, grill) & 1, 1);
+        assert_eq!(meta(&srv, grill) & 1, 0, "plus rien a cuire : on couvre le feu");
         // Le gril refuse ce qui n'est pas de la cuisine.
         srv.world.furnaces.get_mut(&grill).unwrap().input = Some(Stack::new(items::NENDO_BALL, 1));
-        for _ in 0..400 {
-            srv.tick_furnaces();
-        }
+        srv.vivre(400, |s| s.tick_furnaces());
         assert_eq!(srv.world.furnaces[&grill].input.map(|s| s.id), Some(items::NENDO_BALL));
         // Le kamado ne fond pas le fer : il n'en brule meme pas son charbon ; il garde son sens en s'allumant pour l'argile.
         srv.world.set(furnace, FURNACE, shared::ro::meta(3, false));
@@ -2157,15 +2171,15 @@ mod tests {
             let f = srv.world.furnaces.get_mut(&furnace).unwrap();
             f.input = Some(Stack::new(what, 2));
             f.fuel = Some(Stack::new(items::COAL, 1));
-            for _ in 0..2 * half {
-                srv.tick_furnaces();
-            }
-            let f = &srv.world.furnaces[&furnace];
-            assert_eq!((f.output.map(|s| s.id), f.fuel.is_some()), (sort, sort.is_none()));
+            srv.vivre(1600, |s| s.tick_furnaces());
+            assert_eq!(srv.world.furnaces[&furnace].fuel.is_some(), sort.is_none());
             assert_eq!(meta(&srv, furnace), shared::ro::meta(3, sort.is_some()));
+            // Neuf heures pour des tuiles.
+            srv.vivre(3000, |s| s.tick_furnaces());
+            assert_eq!(srv.world.furnaces[&furnace].output.map(|s| (s.id, s.n)), sort.map(|x| (x, 2)));
         }
 
-        // Foyer irori : quatre aliments au plus, cuits en trente secondes, sans rien bruler ; il reste allume.
+        // Foyer irori : quatre aliments au plus, cuits en leur temps, sans rien bruler ; il reste allume.
         let hearth = [c[0] - 3, c[1], c[2]];
         srv.world.set(hearth, IRORI, 0);
         let _rx = player(&mut srv, [hearth[0] + 1, hearth[1], hearth[2]], Some(Stack::new(items::RAW_BIRD, 6)));
@@ -2176,9 +2190,11 @@ mod tests {
         }
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(2), "quatre places seulement");
         assert_eq!(meta(&srv, hearth), 1);
-        for _ in 0..(IRORI_TIME / DT) as usize + 2 {
-            srv.tick_irori();
-        }
+        let cuit = (shared::temps::cuisson(items::RAW_BIRD) / DT / srv.echelle()) as usize;
+        srv.tick_irori();
+        srv.vivre(cuit - 2, |s| s.tick_irori());
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::YAKITORI).count(), 0);
+        srv.vivre(6, |s| s.tick_irori());
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::YAKITORI).count(), 4);
         assert_eq!(meta(&srv, hearth), 1);
     }

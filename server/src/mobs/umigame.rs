@@ -147,14 +147,20 @@ impl Server {
 
     /// Les oeufs au tick aleatoire : sur le sable, ils se fendent (toujours avant l'aube, une fois sur 500 sinon),
     /// puis eclosent en autant de petits.
-    pub(crate) fn tick_turtle_egg(&mut self, p: [i32; 3], m: u8) {
+    pub(crate) fn tick_turtle_egg(&mut self, p: [i32; 3], _m: u8) {
         if !sandy(self.at([p[0], p[1] - 1, p[2]]).0) {
             return;
         }
-        let dawn = shared::terre::jour(self.dim) && DAWN.contains(&self.time.rem_euclid(1.0));
-        if !dawn && self.rng.range(0, 500) != 0 {
-            return;
+        // Cinquante-cinq jours sous le sable, en trois ages.
+        for _ in 0..self.crans(shared::temps::OEUF_DE_TORTUE, 3) {
+            match self.at(p) {
+                (UMIGAME_TAMAGO, m) => self.oeuf_de_tortue_craque(p, m),
+                _ => return,
+            }
         }
+    }
+
+    pub(crate) fn oeuf_de_tortue_craque(&mut self, p: [i32; 3], m: u8) {
         let h = egg::hatch(m);
         if h < egg::HATCH_MAX {
             self.world.set(p, UMIGAME_TAMAGO, egg::meta(egg::eggs(m), h + 1));
@@ -369,18 +375,22 @@ mod tests {
     fn eggs_crack_and_hatch_on_sand_only() {
         let (mut srv, c) = beach();
         srv.world.set(c, UMIGAME_TAMAGO, egg::meta(3, 0));
-        // Avant l'aube, chaque tick aleatoire les fend.
-        srv.time = 0.9;
-        srv.tick_turtle_egg(c, egg::meta(3, 0));
-        assert_eq!(srv.world.get(c), Some((UMIGAME_TAMAGO, egg::meta(3, 1))));
-        srv.tick_turtle_egg(c, egg::meta(3, 1));
-        srv.tick_turtle_egg(c, egg::meta(3, 2));
+        // Ils se fendent d'age en age, en deux mois ou presque.
+        srv.temps.hasard = Some(shared::temps::JOUR);
+        let (mut jours, mut age) = (0, 0);
+        while let Some((UMIGAME_TAMAGO, m)) = srv.world.get(c) {
+            assert!(egg::hatch(m) >= age && egg::eggs(m) == 3);
+            age = egg::hatch(m);
+            srv.tick_turtle_egg(c, m);
+            jours += 1;
+        }
+        assert!((10..=200).contains(&jours), "{jours} jours");
         assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
         let babies = turtles(&srv);
         assert_eq!(babies.len(), 3);
         assert!(babies.iter().all(|b| b.age < 0.0 && b.umigame.home.distance(Vec3::new(8.5, 301.0, 8.5)) < 1e-9));
-        // A midi, presque jamais ; sur la pierre, jamais.
-        srv.time = 0.25;
+        // D'une minute a l'autre, presque jamais ; sur la pierre, jamais.
+        srv.temps.hasard = Some(shared::temps::COUP);
         let q = [c[0] + 2, c[1], c[2]];
         srv.world.set(q, UMIGAME_TAMAGO, egg::meta(1, 0));
         let cracked = (0..100).filter(|_| {
@@ -389,7 +399,7 @@ mod tests {
             srv.world.get(q) != Some((UMIGAME_TAMAGO, egg::meta(1, 0)))
         }).count();
         assert!(cracked <= 3, "{cracked}");
-        srv.time = 0.9;
+        srv.temps.hasard = Some(1e9);
         srv.world.set([q[0], q[1] - 1, q[2]], STONE, 0);
         srv.world.set(q, UMIGAME_TAMAGO, egg::meta(1, 0));
         srv.tick_turtle_egg(q, egg::meta(1, 0));

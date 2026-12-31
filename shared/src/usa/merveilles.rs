@@ -86,29 +86,33 @@ const HAUT_TOUR: f64 = 64.0;
 
 // ---------------------------------------------------------------- le grand geyser
 
-/// Le grand geyser jaillit a heures fixes, quatre fois par jour : a l'aube, a midi, au coucher et a minuit.
-pub const PERIODE: u64 = 6000;
-/// La duree d'un jaillissement, en ticks.
-pub const DUREE: u64 = 400;
+/// Il jaillit toutes les quatre-vingt-dix minutes, trois minutes durant, comme le Vieux Fidele ; quand le monde va tres vite,
+/// quatre fois par jour, et dix secondes au moins, le temps de le voir.
+fn rythme(echelle: f64) -> (f64, f64) {
+    let periode = if echelle <= 12.0 { 5400.0 } else { 21_600.0 } / echelle.max(1.0);
+    (periode, (180.0 / echelle.max(1.0)).max(10.0).min(periode / 2.0))
+}
 /// La hauteur du jet.
 pub const JET: i32 = 42;
 /// Le rayon de la gorge, d'ou l'eau part.
 pub const GORGE: f64 = 2.6;
 
-/// La hauteur du jet a cette heure du monde ; None quand il dort. Il monte, tient, et retombe.
-pub fn jet(heure: u64) -> Option<f64> {
-    let t = heure % PERIODE;
-    (t < DUREE).then(|| {
-        let t = t as f64;
-        let monte = (t / 30.0).min(1.0) * ((DUREE as f64 - t) / 80.0).min(1.0);
-        JET as f64 * monte * (0.88 + 0.12 * (t * 0.21).sin())
+/// La hauteur du jet a cette heure du jour (0 a l'aube) ; None quand il dort. Il monte, tient, et retombe, a la montre du
+/// joueur.
+pub fn jet(heure: f64, echelle: f64) -> Option<f64> {
+    let (periode, duree) = rythme(echelle);
+    let t = (heure.rem_euclid(1.0) * crate::temps::JOUR / echelle.max(1.0)) % periode;
+    (t < duree).then(|| {
+        let monte = (t / 0.75).min(1.0) * ((duree - t) / 2.0).min(1.0);
+        JET as f64 * monte * (0.88 + 0.12 * (t * 8.4).sin())
     })
 }
 
-/// Le grand geyser gronde avant de jaillir : combien de ticks encore, s'il reste moins de dix secondes.
-pub fn gronde(heure: u64) -> Option<u64> {
-    let reste = PERIODE - heure % PERIODE;
-    (reste <= 200).then_some(reste)
+/// Le grand geyser gronde avant de jaillir : combien de secondes encore, s'il en reste moins de dix.
+pub fn gronde(heure: f64, echelle: f64) -> Option<f64> {
+    let periode = rythme(echelle).0;
+    let reste = periode - (heure.rem_euclid(1.0) * crate::temps::JOUR / echelle.max(1.0)) % periode;
+    (reste <= 10.0).then_some(reste)
 }
 
 // ---------------------------------------------------------------- la chute
@@ -485,8 +489,11 @@ mod tests {
 
     #[test]
     fn le_geyser_est_a_l_heure() {
-        assert!(jet(0).is_some_and(|h| h < 5.0) && jet(100).is_some_and(|h| h > 30.0) && jet(DUREE).is_none());
-        assert_eq!((0..24_000).filter(|t| jet(*t).is_some()).count() as u64, 4 * DUREE);
-        assert!(gronde(5900) == Some(100) && gronde(3000).is_none());
+        // Au temps reel, trois minutes toutes les quatre-vingt-dix ; a l'ancien rythme, dix secondes quatre fois par jour.
+        let h = |s: f64| s / crate::temps::JOUR;
+        assert!(jet(0.0, 1.0).is_some_and(|h| h < 5.0) && jet(h(90.0), 1.0).is_some_and(|h| h > 30.0) && jet(h(181.0), 1.0).is_none());
+        let coule = |e: f64| (0..86_400).filter(|t| jet(h(*t as f64 + 0.5), e).is_some()).count();
+        assert_eq!((coule(1.0), coule(144.0)), (16 * 180, 4 * 1440));
+        assert!(gronde(h(5392.0), 1.0).is_some_and(|r| (r - 8.0).abs() < 1e-6) && gronde(h(3000.0), 1.0).is_none());
     }
 }

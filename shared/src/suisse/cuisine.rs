@@ -9,6 +9,7 @@
 use crate::apport::*;
 use crate::craft::{add, add_any, Recipe};
 use crate::items::*;
+use crate::temps::{HEURE, JOUR, MINUTE};
 use crate::usa::machines::Recette;
 
 const fn r(machine: crate::blocks::B, entre: Id, sort: Id, n: u8, temps: f64) -> Recette {
@@ -17,16 +18,16 @@ const fn r(machine: crate::blocks::B, entre: Id, sort: Id, n: u8, temps: f64) ->
 
 /// Ce que font les machines de la cuisine suisse. Conche : c'est le plus long, comme en vrai.
 pub static RECETTES: &[Recette] = &[
-    r(TORREFACTEUR, KAKAO_MAME, FEVES_TORREFIEES, 1, 10.0),
+    r(TORREFACTEUR, KAKAO_MAME, FEVES_TORREFIEES, 1, 25.0 * MINUTE),
     r(BROYEUR, FEVES_TORREFIEES, PATE_CACAO, 1, 8.0),
-    r(CONCHE, PATE_CACAO, CHOCOLAT_NOIR, 2, 60.0),
+    r(CONCHE, PATE_CACAO, CHOCOLAT_NOIR, 2, 24.0 * HEURE),
     // Le poele chauffe la piece, et cuit doucement.
-    r(POELE, CHATAIGNE, CHATAIGNES_GRILLEES, 1, 12.0),
-    r(POELE, POMME_DE_TERRE, POMME_DE_TERRE_CUITE, 1, 12.0),
-    r(POELE, PRESURE, SERAC_GRILLE, 1, 16.0),
-    // La viande sechee des vallees et des Grisons, a la claie.
-    r(SECHOIR, RAW_MEAT, VIANDE_GRISONS, 1, 90.0),
-    r(SECHOIR, BOEUF_CRU, VIANDE_GRISONS, 2, 90.0),
+    r(POELE, CHATAIGNE, CHATAIGNES_GRILLEES, 1, 25.0 * MINUTE),
+    r(POELE, POMME_DE_TERRE, POMME_DE_TERRE_CUITE, 1, 45.0 * MINUTE),
+    r(POELE, PRESURE, SERAC_GRILLE, 1, 10.0 * MINUTE),
+    // La viande sechee des vallees et des Grisons, a la claie : dix semaines.
+    r(SECHOIR, RAW_MEAT, VIANDE_GRISONS, 1, 70.0 * JOUR),
+    r(SECHOIR, BOEUF_CRU, VIANDE_GRISONS, 2, 70.0 * JOUR),
 ];
 
 /// Le broyeur et la conche se tournent a la main ou a la roue.

@@ -1297,17 +1297,17 @@ pub fn smelt_xp(input: Id) -> f64 {
 pub fn grills(id: Id) -> bool {
     smelt(id).is_some_and(|r| meal(r).is_some() || r == DRIED_TEA)
 }
-/// Ce qu'un kamado bien mene brule (W). Le temps du monde va cent quarante-quatre fois plus vite que le notre : un charbon de
-/// bois (44 kilos) y tient quatre-vingts secondes, un tronc neuf minutes, un baton moins d'une demi-seconde.
+/// Ce qu'un kamado bien mene brule (W) : un charbon de bois (44 kilos) y tient trois heures, un tronc un peu moins d'un jour, un
+/// baton une minute.
 const FOYER: f64 = 119e3;
-/// Une minute de jeu fait deux heures quarante-huit de feu.
-const VITE: f64 = 144.0;
 fn secondes(joules: f64) -> f64 {
-    joules / FOYER / VITE
+    joules / FOYER
 }
-/// Duree de combustion en secondes (0 = pas un combustible) : la chaleur que donnent vraiment ses kilos.
+/// Un objet de mod ou de conte compte en secondes de l'ancien rythme, ou le jour durait dix minutes.
+const CONTE: f64 = 144.0;
+/// Duree de combustion en secondes du monde (0 = pas un combustible) : la chaleur que donnent vraiment ses kilos.
 pub fn fuel(id: Id) -> f64 {
-    if let Some(f) = crate::mods::with_item(id, |d| d.fuel as f64) {
+    if let Some(f) = crate::mods::with_item(id, |d| d.fuel as f64 * CONTE) {
         return f;
     }
     // Ce que la table des matieres ne connait pas (l'huile, la laine), avec ses kilos et sa chaleur ; et ce qui n'existe que
@@ -1317,7 +1317,7 @@ pub fn fuel(id: Id) -> f64 {
         // Le bois des tiges de Yomi ne brule pas.
         x if crate::woods::of(x as B).is_some_and(|(_, e)| crate::woods::is_yomi(e)) => 0.0,
         // G47 : le baton de braise du wanyūdō.
-        HONOO_BO => 120.0,
+        HONOO_BO => 120.0 * CONTE,
         // Un seau de lave n'a que sa chaleur a donner : de quoi tiedir le four.
         LAVA_BUCKET => kg(1.3),
         crate::apport::PETROLE => kg(43.0),
@@ -1339,9 +1339,6 @@ pub fn fuel(id: Id) -> f64 {
         }),
     }
 }
-
-/// Dix secondes par objet, comme le four de Minecraft (200 ticks).
-pub const COOK_TIME: f64 = 10.0;
 
 #[cfg(test)]
 mod tests {
@@ -1530,7 +1527,9 @@ mod tests {
         // Un combustible dure ce que valent ses kilos.
         let (houille, sumi, tronc, planche) = (fuel(COAL), fuel(CHARCOAL), fuel(LOG as Id), fuel(PLANKS as Id));
         assert!((fuel(COAL_BLOCK as Id) / houille - 9.0).abs() < 1e-6 && (tronc / planche - 4.0).abs() < 1e-6, "{houille} {tronc} {planche}");
-        assert!((70.0..90.0).contains(&sumi) && (230.0..260.0).contains(&houille) && (500.0..600.0).contains(&tronc) && fuel(STICK) < 1.0, "{sumi} {houille} {tronc}");
+        // Un tronc de six cents kilos tient un four de potier presque un jour ; un sac de houille, dix heures.
+        let h = crate::temps::HEURE;
+        assert!((3.0..3.5).contains(&(sumi / h)) && (9.0..10.5).contains(&(houille / h)) && (20.0..24.0).contains(&(tronc / h)) && fuel(STICK) < 150.0, "{sumi} {houille} {tronc}");
         assert!(fuel(STONE as Id) == 0.0 && fuel(IRON_INGOT) == 0.0 && fuel(RAW_IRON) == 0.0);
     }
 
@@ -1776,8 +1775,8 @@ mod tests {
             for form in forms {
                 assert_eq!(out([0, 0, 0, 0, form, 0, 0, 0, 0]), Some((w::planks(e) as Id, 4)), "{}", name(form));
                 assert_eq!((smelt(form), smelt_xp(form)), (Some(CHARCOAL), 0.15), "{}", name(form));
-                // Six cents kilos de bois : neuf minutes de feu.
-                assert!((400.0..600.0).contains(&fuel(form)), "{} : {}", name(form), fuel(form));
+                // Six cents kilos de bois : presque un jour de four.
+                assert!((16.0..24.0).contains(&(fuel(form) / crate::temps::HEURE)), "{} : {}", name(form), fuel(form));
                 assert!(fits(ANY_LOG, form) && fits(own, form) && !fits(other, form) && !fits(ANY_PLANKS, form), "{}", name(form));
             }
             assert_eq!(out([log, log, 0, log, log, 0, 0, 0, 0]), Some((wood, 3)));

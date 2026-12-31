@@ -1,6 +1,6 @@
 //! Le ciel de la Terre (lots K1, K2 et K5 du plan, `docs/plan-terre/06-interieur-ciel.md`) : ou sont le soleil et la lune,
-//! a la date et a l'heure du jeu. Le jeu garde son rythme (un jour en dix minutes, ou celui de la regle `duree_du_jour`) ;
-//! tout le reste est vrai : les saisons, le jour et la nuit polaires, les phases, les eclipses.
+//! a la date et a l'heure du jeu. Le temps y va a l'allure de la regle `echelle_du_temps` (×1, le temps reel) ;
+//! tout est vrai : les saisons, le jour et la nuit polaires, les phases, les eclipses.
 //!
 //! Les formules sont celles de Jean Meeus (« Astronomical Algorithms ») : le soleil a un centieme de degre pres, la lune a
 //! quelques centiemes. Trois reperes :

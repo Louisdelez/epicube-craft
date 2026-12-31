@@ -33,7 +33,7 @@ impl Server {
     /// Le bout d'une liane de Yomi au tick aleatoire (GrowingPlantHeadBlock.randomTick) : avant 25, une fois sur
     /// dix, il pousse d'une case dans l'air devant lui, un age de plus ; derriere, il devient corps.
     pub(crate) fn tick_yomi_vine(&mut self, p: [i32; 3], b: B, m: u8) {
-        if m >= y::VINE_MAX_AGE || self.rng.d() >= y::VINE_GROW {
+        if m >= y::VINE_MAX_AGE || !self.arrive(shared::temps::conte(shared::temps::COUP / y::VINE_GROW)) {
             return;
         }
         let next = [p[0], p[1] + y::vine_dir(b), p[2]];

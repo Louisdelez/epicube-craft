@@ -99,7 +99,7 @@ impl App {
             let neige = shared::gen::precip_at(g, x, ici[1].floor() as i32, z) == 2;
             self.tempete.cible = ciel::temps(self.dim, p, neige, self.rain_on, self.thunder_on && self.rain_on, heure, jour);
             self.tempete.geyser = ciel::geyser(self.dim, g, x, z, 160);
-            self.tempete.avalanches = if ciel::avalanches(self.dim) { shared::suisse::avalanches::avalanches(g, ici[0], ici[2], 320.0, jour, heure) } else { Vec::new() };
+            self.tempete.avalanches = if ciel::avalanches(self.dim) { shared::suisse::avalanches::avalanches(g, ici[0], ici[2], 320.0, jour, heure, self.echelle) } else { Vec::new() };
             let vues: Vec<u32> = self.tempete.avalanches.iter().map(|a| a.couloir.grain).collect();
             self.tempete.arrets.retain(|k, _| vues.contains(k));
             for a in self.tempete.avalanches.clone() {
@@ -153,7 +153,7 @@ impl App {
         if self.thunder > 0.2 && self.thunder_on {
             let g = self.graine();
             let ici = self.abs(self.pos);
-            for t in ciel::tornades(self.dim, g, ici[0], ici[2], 420.0, jour, heure) {
+            for t in ciel::tornades(self.dim, g, ici[0], ici[2], 420.0, jour, heure, self.echelle) {
                 if self.tempete.domptees.contains(&t.grain) {
                     continue;
                 }
@@ -181,7 +181,7 @@ impl App {
             return;
         }
         let ici = self.abs(self.pos);
-        if let Some(h) = merveilles::jet((self.time as f64 * 24_000.0) as u64) {
+        if let Some(h) = merveilles::jet(self.time as f64, self.echelle) {
             if let Some(g) = self.tempete.geyser {
                 let d = (ici[0] - g[0] as f64 - 0.5).hypot(ici[2] - g[2] as f64 - 0.5);
                 if d < merveilles::GORGE && ici[1] > g[1] as f64 - 6.0 && ici[1] < g[1] as f64 + h {
@@ -254,7 +254,7 @@ impl App {
         } else if souffle > 9.0 && !self.underwater {
             pose(self, (souffle - 9.0).min(14.0) * 0.12, [186, 178, 156, 200], souffle * 0.8, 0.4, 1.0, tsubu::ASH);
         }
-        if let (Some(g), Some(h)) = (self.tempete.geyser, merveilles::jet((self.time as f64 * 24_000.0) as u64)) {
+        if let (Some(g), Some(h)) = (self.tempete.geyser, merveilles::jet(self.time as f64, self.echelle)) {
             let pied = self.loc([g[0] as f64 + 0.5, g[1] as f64 - 0.5, g[2] as f64 + 0.5]);
             let monte = shared::kanketsu::LIFT * 2.2;
             for k in 0..26 {
@@ -315,7 +315,7 @@ impl App {
                 }
             }
         }
-        if let (Some(g), Some(h)) = (self.tempete.geyser, merveilles::jet((self.time as f64 * 24_000.0) as u64)) {
+        if let (Some(g), Some(h)) = (self.tempete.geyser, merveilles::jet(self.time as f64, self.echelle)) {
             let pied = self.loc([g[0] as f64 + 0.5, g[1] as f64 - 0.4, g[2] as f64 + 0.5]);
             let h = h as f32;
             for k in 0..14 {

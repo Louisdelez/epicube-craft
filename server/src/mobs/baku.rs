@@ -119,8 +119,11 @@ impl Server {
 
     /// Le tick au hasard d'un oeuf : il se planifie son prochain degre (s'il ne l'a deja).
     pub(crate) fn tick_baku_egg(&mut self, p: [i32; 3]) {
-        let delay = self.baku_egg_delay(p);
-        self.world.schedule(p, BAKU_TAMAGO, delay, 0);
+        let delay = shared::temps::conte(self.baku_egg_delay(p) as f64 * DT);
+        if self.couve(p) >= delay {
+            self.world.vecu.pontes.remove(&p);
+            self.world.schedule(p, BAKU_TAMAGO, 1, 0);
+        }
     }
 
     /// Un degre de l'oeuf : il se fend, ou eclot en petit baku.

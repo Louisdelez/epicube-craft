@@ -34,6 +34,12 @@ pub(crate) struct Hook {
     sent: (Vec3, bool),
 }
 
+/// Les ticks avant que quelque chose approche : en moyenne quarante-deux minutes du monde ; une ligne amorcee les raccourcit.
+fn attente(rng: &mut Rng, echelle: f64, lure: i32) -> i32 {
+    let part = (rng.range(100, 601) - lure * 100).max(20) as f64 / 350.0;
+    ((part * shared::temps::TOUCHE / echelle / DT) as i32).max(20)
+}
+
 impl Server {
     /// Clic droit avec la canne : lancer le flotteur, ou ferrer s'il est deja a l'eau.
     pub(crate) fn rod_use(&mut self, id: u32) {
@@ -144,7 +150,7 @@ impl Server {
                                 h.state = HookState::Water;
                                 h.pos = Vec3::new(next.x, cell[1] as f64 + 0.9, next.z);
                                 h.vel = Vec3::ZERO;
-                                h.wait = (self.rng.range(100, 601) - lure * 100).max(1);
+                                h.wait = attente(&mut self.rng, self.game.echelle(), lure);
                             }
                             Some((b, m)) if blocks::solid(b, m) => {
                                 h.state = HookState::Ground;
@@ -165,7 +171,7 @@ impl Server {
                     } else if h.nibble > 0 {
                         h.nibble -= 1;
                         if h.nibble == 0 {
-                            h.wait = (self.rng.range(100, 601) - lure * 100).max(1);
+                            h.wait = attente(&mut self.rng, self.game.echelle(), lure);
                         }
                     } else if h.approach > 0 {
                         h.approach -= 1;

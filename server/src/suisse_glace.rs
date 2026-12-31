@@ -47,7 +47,7 @@ impl Server {
 
     /// Un tick au hasard sur la glace bleue de glacier : au chaud, elle fond.
     pub(crate) fn fond_glace_glacier(&mut self, p: [i32; 3]) {
-        if shared::terre::chaud(self.dim) || self.block_lit(p, 11) {
+        if (shared::terre::chaud(self.dim) || self.block_lit(p, 11)) && self.arrive(shared::temps::GLACE_DE_GLACIER) {
             self.melt_ice(p);
         }
     }
@@ -114,6 +114,7 @@ mod tests {
     #[test]
     fn la_glace_de_glacier_fond_au_chaud() {
         let mut srv = Server::new(7, None);
+        srv.temps.hasard = Some(1e9);
         srv.world.ensure((0, 0));
         assert!(crate::sim::ticks_randomly(GLACE_GLACIER));
         let p = [8, 200, 8];

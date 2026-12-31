@@ -135,6 +135,7 @@ mod tests {
                     srv.breed_cycle();
                 }
             }
+            srv.mettre_bas();
             let petits: Vec<u32> = srv.mobs.iter().filter(|m| m.age < 0.0).map(|m| m.espece()).collect();
             assert_eq!(petits, vec![e], "un petit {}", mk::label(e));
             let saves = srv.mob_saves();

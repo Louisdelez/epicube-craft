@@ -2462,7 +2462,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 y += bh + gap;
             }
-            // Regles de la partie : la difficulte se change ici ; le mode de jeu, si le monde l'autorise.
+            // Regles de la partie : la difficulte et l'allure du temps se changent ici ; le mode de jeu, si le monde l'autorise.
+            let mut drag = sh.drag;
             if let Some(g) = sh.game.as_mut() {
                 if wd.button(x, y, bw, bh, &format!("Mode de jeu : {}", shared::rules::mode_name(g.mode))) {
                     g.cycle_mode();
@@ -2473,7 +2474,21 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     g.cycle_difficulty();
                 }
                 y += bh + gap;
+                // L'allure du temps : le temps reel, ou plus vite.
+                use shared::temps;
+                let c = g.echelle_voulue.unwrap_or((g.echelle * 100.0).round() as i32);
+                let haut = (temps::CRANS.len() - 1) as f32;
+                let mut v = temps::CRANS.iter().position(|k| *k >= c).unwrap_or(temps::CRANS.len() - 1) as f32 / haut;
+                let avant = v;
+                let mot = if c == temps::REEL { "Temps : ×1, réel".to_string() } else { format!("Temps : {}, jour de {}", temps::ecrire(c), temps::jour_dure(c)) };
+                wd.slider(63, x, y, bw, bh, &mot, &mut v, &mut drag);
+                if v != avant {
+                    g.echelle_voulue = Some(temps::CRANS[(v * haut).round() as usize]);
+                }
+                g.choisir_l_echelle(drag == Some(63));
+                y += bh + gap;
             }
+            sh.drag = drag;
             let hosting = sh.party_lines();
             let leave = match (&hosting, sh.is_local()) {
                 (Some(_), _) => "Arrêter la partie",

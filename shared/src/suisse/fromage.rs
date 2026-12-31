@@ -6,29 +6,33 @@
 //!    montagne un fromage a racler, celui de l'alpage seul la meule d'alpage.
 //! 4. Posee en **cave** (sombre, fraiche, en pierre, sur son etagere ou a meme la pierre), la meule murit en jours de
 //!    jeu, meme quand personne n'est la : son age se compte sur l'horloge du monde, pas sur ses ticks. Il lui faut du
-//!    sel : chaque frottee lui donne quatre jours ; oubliee, elle durcit sans se perdre, et ne murit plus avant la
+//!    sel : chaque frottee lui donne une semaine ; oubliee, elle durcit sans se perdre, et ne murit plus avant la
 //!    frottee suivante.
 //!
-//! | Age | Jours en cave | Ce qu'elle donne |
-//! |---|---|---|
-//! | jeune | 1 | un bon repas simple, elle fond bien |
-//! | mi-vieille | 4 | elle nourrit longtemps |
-//! | vieille | 12 | la meilleure pour les echanges |
+//! Les jours en cave sont les vrais (`docs/plan-temps.md`) :
+//!
+//! | Age | Pate molle | A racler | Alpage | Ce qu'elle donne |
+//! |---|---|---|---|---|
+//! | jeune | 14 | 90 | 150 | un bon repas simple, elle fond bien |
+//! | mi-vieille | 25 | 120 | 270 | elle nourrit longtemps |
+//! | vieille | 45 | 180 | 420 | la meilleure pour les echanges |
 use crate::apport::*;
 use crate::blocks::{self, B};
 use crate::craft::{add, add_any, Recipe, ANY_PLANKS, ANY_WOOD_SLAB};
 use crate::items::{self, Id, Stack};
+use crate::temps::HEURE;
 use crate::usa::machines::Recette;
 use crate::usa::meubles::Mat;
 
-/// Les recettes des machines du fromage : ce qui entre, ce qui sort, combien, en combien de secondes.
+/// Les recettes des machines du fromage : ce qui entre, ce qui sort, combien, en combien de secondes du monde. Le caille se fait
+/// en deux heures, la presse serre toute la nuit.
 pub static RECETTES: &[Recette] = &[
-    Recette { machine: CHAUDRON_CUIVRE, entre: EMPRESURE_PLAINE, sort: CAILLE_PLAINE, n: 1, temps: 20.0 },
-    Recette { machine: CHAUDRON_CUIVRE, entre: EMPRESURE_MONTAGNE, sort: CAILLE_MONTAGNE, n: 1, temps: 20.0 },
-    Recette { machine: CHAUDRON_CUIVRE, entre: EMPRESURE_ALPAGE, sort: CAILLE_ALPAGE, n: 1, temps: 20.0 },
-    Recette { machine: PRESSE_FROMAGE, entre: CAILLE_PLAINE, sort: MEULE_PLAINE, n: 1, temps: 12.0 },
-    Recette { machine: PRESSE_FROMAGE, entre: CAILLE_MONTAGNE, sort: MEULE_MONTAGNE, n: 1, temps: 12.0 },
-    Recette { machine: PRESSE_FROMAGE, entre: CAILLE_ALPAGE, sort: MEULE_ALPAGE, n: 1, temps: 12.0 },
+    Recette { machine: CHAUDRON_CUIVRE, entre: EMPRESURE_PLAINE, sort: CAILLE_PLAINE, n: 1, temps: 2.0 * HEURE },
+    Recette { machine: CHAUDRON_CUIVRE, entre: EMPRESURE_MONTAGNE, sort: CAILLE_MONTAGNE, n: 1, temps: 2.0 * HEURE },
+    Recette { machine: CHAUDRON_CUIVRE, entre: EMPRESURE_ALPAGE, sort: CAILLE_ALPAGE, n: 1, temps: 2.0 * HEURE },
+    Recette { machine: PRESSE_FROMAGE, entre: CAILLE_PLAINE, sort: MEULE_PLAINE, n: 1, temps: 18.0 * HEURE },
+    Recette { machine: PRESSE_FROMAGE, entre: CAILLE_MONTAGNE, sort: MEULE_MONTAGNE, n: 1, temps: 18.0 * HEURE },
+    Recette { machine: PRESSE_FROMAGE, entre: CAILLE_ALPAGE, sort: MEULE_ALPAGE, n: 1, temps: 18.0 * HEURE },
 ];
 
 /// La presse se tourne a la main ; le chaudron veut son feu.
@@ -43,11 +47,14 @@ pub fn rendu(entre: Id) -> Option<Id> {
 
 // ---------------------------------------------------------------- la meule en cave
 
-/// Les jours en cave de chaque age, et ceux qu'une frottee de sel tient.
-pub const JEUNE: f64 = 1.0;
-pub const MI_VIEILLE: f64 = 4.0;
-pub const VIEILLE: f64 = 12.0;
-pub const SEL_TIENT: f64 = 4.0;
+/// Les jours en cave de chaque age, de la pate molle a la meule d'alpage ; et ceux qu'une frottee de sel tient.
+pub const AGES: [[f64; 3]; 3] = [[14.0, 25.0, 45.0], [90.0, 120.0, 180.0], [150.0, 270.0, 420.0]];
+pub const SEL_TIENT: f64 = 7.0;
+
+/// Les jours ou cette meule devient jeune, mi-vieille, vieille.
+pub fn ages(b: B) -> [f64; 3] {
+    AGES[MEULES.iter().position(|m| *m == b).unwrap_or(0)]
+}
 
 /// Les trois meules, de la plaine a l'alpage.
 pub const MEULES: [B; 3] = [MEULE_PLAINE, MEULE_MONTAGNE, MEULE_ALPAGE];
@@ -116,8 +123,8 @@ impl Meule {
         self.sel = maintenant;
     }
 
-    pub fn age(&self) -> u8 {
-        [JEUNE, MI_VIEILLE, VIEILLE].iter().filter(|j| self.mur >= **j - 1e-9).count() as u8
+    pub fn age(&self, b: B) -> u8 {
+        ages(b).iter().filter(|j| self.mur >= **j - 1e-9).count() as u8
     }
 
     /// Son sel ne tient plus : elle durcit.
@@ -242,34 +249,38 @@ mod tests {
         assert_eq!(crate::craft::smelt(POMME_DE_TERRE), Some(POMME_DE_TERRE_CUITE));
     }
 
-    /// Les ages : un jour, quatre, douze ; le sel tient quatre jours, puis elle durcit sans se perdre ni murir.
+    /// Les ages d'une pate molle : deux semaines, vingt-cinq jours, quarante-cinq ; le sel tient une semaine, puis elle durcit sans
+    /// se perdre ni murir. La meule d'alpage prend cinq mois, neuf, quatorze.
     #[test]
     fn la_meule_murit_a_l_horloge() {
+        let b = MEULE_PLAINE;
         let mut m = Meule::posee(10.0);
-        m.avance(10.5, true);
-        assert_eq!(m.age(), 0);
-        m.avance(11.0, true);
-        assert_eq!(m.age(), 1);
+        m.avance(16.0, true);
+        assert_eq!((m.age(b), m.durcie(16.0)), (0, false));
         // Hors de la cave, rien ne se compte.
-        m.avance(12.0, false);
-        assert_eq!((m.mur, m.age()), (1.0, 1));
-        // Le sel n'a tenu que jusqu'au jour 14 : oubliee jusqu'au jour 30, elle a durci a mi-vieille.
-        m.avance(30.0, true);
-        assert_eq!((m.mur, m.age(), m.durcie(30.0)), (3.0, 1, true));
-        m.saler(30.0);
-        assert!(!m.durcie(30.5));
-        m.avance(31.0, true);
-        assert_eq!(m.age(), 2);
+        m.saler(16.0);
+        m.avance(18.0, false);
+        assert_eq!(m.mur, 6.0);
+        // Le sel n'a tenu que jusqu'au jour 23 : oubliee jusqu'au jour 60, elle a durci.
+        m.avance(60.0, true);
+        assert_eq!((m.mur, m.age(b), m.durcie(60.0)), (11.0, 0, true));
         // Salee a temps, elle va jusqu'au bout.
-        for j in [34.0, 38.0, 42.0] {
-            m.avance(j, true);
+        let (mut j, mut vus) = (60.0, Vec::new());
+        while m.age(b) < 3 {
             m.saler(j);
+            assert!(!m.durcie(j + 0.5));
+            j += 1.0;
+            m.avance(j, true);
+            if vus.last() != Some(&m.age(b)) {
+                vus.push(m.age(b));
+            }
         }
-        m.avance(46.0, true);
-        assert!(m.mur >= VIEILLE && m.age() == 3 && !m.durcie(46.0));
+        assert_eq!((vus, j), (vec![0, 1, 2, 3], 94.0));
         // L'horloge qui recule (un monde rouvert) ne retire rien.
         m.avance(20.0, true);
-        assert!(m.mur >= VIEILLE);
+        assert_eq!(m.mur, 45.0);
+        // A quarante-cinq jours, une meule d'alpage est encore toute jeune.
+        assert_eq!((m.age(MEULE_ALPAGE), ages(MEULE_ALPAGE)[0]), (0, 150.0));
         // Ce qu'on en prend.
         for b in MEULES {
             assert_eq!(rend(b, meta(1, 0, false)), Some(vec![Stack::new(b as Id, 1)]));

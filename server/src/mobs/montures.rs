@@ -819,7 +819,7 @@ impl Server {
             used = true;
         }
         let mut grown = None;
-        if m.age < 0.0 && grow > 0.0 && !m.age_lock {
+        if m.age < 0.0 && grow > 0.0 && !m.age_lock && !shared::temps::vraie(m.kind) {
             m.age = (m.age + grow).min(0.0);
             if m.age >= 0.0 {
                 grown = Some(Self::mob_msg(m));
@@ -1314,12 +1314,12 @@ mod tests {
         hold(&mut srv, items::GOLDEN_DAIKON, 1);
         srv.interact(1, v);
         assert!(mob(&srv, v).love > 0.0);
-        // Un petit grandit de 60 s.
+        // Un petit grandit a son heure : manger ne le presse pas.
         let foal = srv.next_drop;
         srv.spawn_mob(mk::UMA, Vec3::new(-3.5, 300.0, 0.5), -100.0, 20.0);
         hold(&mut srv, items::APPLE, 1);
         srv.interact(1, foal);
-        assert_eq!(mob(&srv, foal).age, -40.0);
+        assert_eq!(mob(&srv, foal).age, -100.0);
     }
 
     #[test]
@@ -1439,6 +1439,7 @@ mod tests {
         for _ in 0..4 {
             srv.breed_cycle();
         }
+        srv.mettre_bas();
         let mule = srv.mobs.iter().find(|m| m.kind == mk::RABA).expect("un raba");
         assert!(mule.age < 0.0 && mule.pet.owner.is_none());
         assert!((0.1125..=0.3375).contains(&mule.steed.stats[1]));
@@ -1606,6 +1607,7 @@ mod tests {
         for _ in 0..4 {
             srv.breed_cycle();
         }
+        srv.mettre_bas();
         let baby = srv.mobs.iter().find(|m| m.kind == mk::KAMOSHIKA && m.age < 0.0).expect("un petit");
         assert!((1..=5).contains(&baby.steed.strength));
         assert!(matches!(baby.pet.variant, 1 | 3));

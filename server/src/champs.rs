@@ -121,8 +121,7 @@ impl Server {
             return;
         }
         if m & DOOR_UPPER == 0 && crop_stage(m) < CROP_RIPE && self.bright(p, 9) {
-            let chance = self.growth_chance(p, b);
-            if self.rng.chance(chance) {
+            for _ in 0..self.stades(p, b) {
                 self.champ_grandit(p, 1);
             }
         }
@@ -190,6 +189,7 @@ mod tests {
     fn le_mais_suit_sa_contree() {
         for (contree, v) in [(c::HERBES_HAUTES, 1.0), (c::SONORA, 0.25), (c::SOMMETS, 0.0)] {
             let (mut srv, p) = champ(USA, contree);
+            srv.temps.hasard = Some(shared::temps::JOUR);
             assert_eq!(srv.vitesse(p, MAIS), v, "{}", contree.name());
             assert_eq!(srv.terre_refuse(p, MAIS).is_some(), v == 0.0);
             srv.world.set(p, MAIS, crop_meta(0));

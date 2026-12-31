@@ -15,7 +15,7 @@ pub fn is_oven(b: B) -> bool {
     matches!(b, FURNACE | SMOKER) || crate::apport::machine_de(b)
 }
 
-/// Ce que le four ou la machine `b` fait de `id` : l'objet, combien, et en combien de secondes (avant `speed`).
+/// Ce que le four ou la machine `b` fait de `id` : l'objet, combien, et en combien de secondes du monde (avant `speed`).
 pub fn donne(b: B, id: Id) -> Option<(Id, u8, f64)> {
     if crate::apport::machine_de(b) {
         return crate::usa::machines::recette(b, id).map(|r| (r.sort, r.n, r.temps));
@@ -23,7 +23,7 @@ pub fn donne(b: B, id: Id) -> Option<(Id, u8, f64)> {
     if !cooks(b, id) {
         return None;
     }
-    crate::craft::smelt(id).map(|x| (x, 1, crate::craft::COOK_TIME))
+    crate::craft::smelt(id).map(|x| (x, 1, crate::temps::cuisson(id)))
 }
 
 pub fn facing(m: u8) -> usize {
@@ -49,7 +49,7 @@ pub fn duree(b: B, entre: Option<Id>) -> f64 {
     if b == crate::apport::DERRICK {
         return crate::usa::machines::POMPE_TEMPS;
     }
-    entre.and_then(|i| donne(b, i)).map_or(crate::craft::COOK_TIME, |r| r.2)
+    entre.and_then(|i| donne(b, i)).map_or(crate::temps::HEURE, |r| r.2)
 }
 
 /// Ce que le four `b` accepte de cuire.

@@ -506,7 +506,7 @@ impl Server {
                 let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return true };
                 if food && m.age < 0.0 && !m.age_lock {
                     // Comme les autres animaux : la nourriture fait grandir un petit, donne l'envie a un adulte.
-                    m.age *= 0.9;
+                    m.mange_et_grandit();
                     true
                 } else if food && m.age >= 0.0 && m.love <= 0.0 && m.breed_cd <= 0.0 {
                     m.love = mk::LOVE_TIME;
@@ -1393,6 +1393,7 @@ mod tests {
         for _ in 0..5 {
             srv.breed_cycle();
         }
+        srv.mettre_bas();
         let babies: Vec<&Mob> = srv.mobs.iter().filter(|m| m.kind == mk::OKAMI && m.age < 0.0).collect();
         assert_eq!(babies.len(), 1, "un seul petit, des deux apprivoises");
         let baby = babies[0];
@@ -1512,6 +1513,7 @@ mod tests {
         for _ in 0..10 {
             srv.breed_cycle();
         }
+        srv.mettre_bas();
         let baby = srv.mobs.iter().find(|m| !before.contains(&m.id) && m.kind == mk::SHEEP).expect("un petit");
         assert_eq!(baby.pet.variant, dyes::PINK);
     }

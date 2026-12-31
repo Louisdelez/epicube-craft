@@ -20,6 +20,7 @@
 use super::*;
 use shared::blocks::*;
 use shared::signal::DIRS4;
+use shared::temps as vrai;
 
 fn up(p: [i32; 3], dy: i32) -> [i32; 3] {
     [p[0], p[1] + dy, p[2]]
@@ -47,8 +48,14 @@ impl Server {
             if m < 7 {
                 self.world.set(p, FARMLAND, 7);
             }
-        } else if m > 0 {
-            self.world.set(p, FARMLAND, m - 1);
+            return;
+        }
+        let n = self.crans(vrai::TERRE_SECHE, 8) as u8;
+        if n == 0 {
+            return;
+        }
+        if m > 0 {
+            self.world.set(p, FARMLAND, m.saturating_sub(n));
         } else if !keeps_farmland(self.block_at(up(p, 1)).0) {
             self.world.set(p, DIRT, 0);
         }
@@ -104,11 +111,18 @@ impl Server {
     /// (SpreadingSnowyDirtBlock).
     pub(crate) fn tick_grass(&mut self, p: [i32; 3], b: B) {
         if !self.can_be_grass(p) {
-            self.world.set(p, DIRT, 0);
+            if self.arrive(vrai::HERBE_ETOUFFEE) {
+                self.world.set(p, DIRT, 0);
+            }
+            return;
+        }
+        // Quarante-cinq cases autour : chacune est gagnee en un an ou deux.
+        let essais = self.crans(vrai::HERBE / 45.0, 200);
+        if essais == 0 {
             return;
         }
         // La lumiere coute cher a chercher : seulement s'il y a de la terre a gagner (presque jamais, dans un pre).
-        let gagne: Vec<[i32; 3]> = (0..4)
+        let gagne: Vec<[i32; 3]> = (0..essais)
             .map(|_| [p[0] + self.rng.range(0, 3) - 1, p[1] + self.rng.range(0, 5) - 3, p[2] + self.rng.range(0, 3) - 1])
             .collect::<Vec<_>>()
             .into_iter()
@@ -122,6 +136,18 @@ impl Server {
     }
 
     /// Une pousse avance d'une etape (bit 3 de la meta) ; a la seconde, c'est un arbre.
+    /// La pousse vit ses annees : la moitie pour devenir un baliveau, la moitie pour devenir un arbre.
+    pub(crate) fn pousse_d_arbre(&mut self, p: [i32; 3], b: B, m: u8) {
+        let Some(essence) = shared::woods::sapling_of(b) else { return };
+        let n = self.crans(vrai::arbre(essence) / 2.0, 2);
+        if n > 0 {
+            self.advance_tree(p, m);
+        }
+        if n > 1 && m & 8 == 0 && self.block_at(p).0 == b {
+            self.advance_tree(p, m | 8);
+        }
+    }
+
     pub(crate) fn advance_tree(&mut self, p: [i32; 3], m: u8) {
         let Some((b, _)) = self.world.get(p) else { return };
         if m & 8 == 0 {
@@ -133,6 +159,24 @@ impl Server {
 
     /// Le cactus au tick aleatoire (CactusBlock.randomTick).
     pub(crate) fn tick_cactus(&mut self, p: [i32; 3], m: u8) {
+        self.grandir(p, m, CACTUS, vrai::CACTUS / 16.0, 48, Server::cactus_pousse);
+    }
+
+    /// Ce qui pousse par le haut : autant de crans qu'il s'en est passe, le bloc neuf prenant la suite de l'ancien.
+    pub(crate) fn grandir(&mut self, mut p: [i32; 3], mut m: u8, b: B, cran: f64, max: u32, pousse: fn(&mut Server, [i32; 3], u8)) {
+        for _ in 0..self.crans(cran, max) {
+            pousse(self, p, m);
+            if self.block_at(up(p, 1)).0 == b {
+                p = up(p, 1);
+            }
+            m = match self.block_at(p) {
+                (x, m) if x == b => m,
+                _ => return,
+            };
+        }
+    }
+
+    fn cactus_pousse(&mut self, p: [i32; 3], m: u8) {
         let top = up(p, 1);
         if self.block_at(top).0 != AIR {
             return;
@@ -167,6 +211,10 @@ impl Server {
 
     /// Le satokibi au tick aleatoire (SugarCaneBlock.randomTick).
     pub(crate) fn tick_cane(&mut self, p: [i32; 3], m: u8) {
+        self.grandir(p, m, SATOKIBI, vrai::CANNE / 16.0, 48, Server::canne_pousse);
+    }
+
+    fn canne_pousse(&mut self, p: [i32; 3], m: u8) {
         if self.block_at(up(p, 1)).0 != AIR {
             return;
         }
@@ -187,9 +235,12 @@ impl Server {
 
     /// Un champignon au tick aleatoire (MushroomBlock.randomTick) : il s'etend s'il n'y en a pas deja cinq autour.
     pub(crate) fn tick_mushroom(&mut self, p: [i32; 3], b: B) {
-        if self.rng.range(0, 25) != 0 {
-            return;
+        for _ in 0..self.crans(vrai::CHAMPIGNON, 5) {
+            self.champignon_essaime(p, b);
         }
+    }
+
+    pub(crate) fn champignon_essaime(&mut self, p: [i32; 3], b: B) {
         let mut left = 5;
         for dy in -1..=1 {
             for dz in -4..=4 {
@@ -364,7 +415,11 @@ impl Server {
     /// Le bambou au tick aleatoire : 16 de haut au plus ; la tige nouvelle s'arrete (bit 3) une fois sur quatre
     /// des 11 de haut, et toujours a 16.
     pub(crate) fn tick_bamboo(&mut self, p: [i32; 3], m: u8) {
-        if m & BAMBOO_STOP != 0 || self.rng.range(0, 3) != 0 || self.block_at(up(p, 1)).0 != AIR || !self.bright(up(p, 1), 9) {
+        self.grandir(p, m, BAMBOO, vrai::BAMBOU, 16, Server::bambou_pousse);
+    }
+
+    fn bambou_pousse(&mut self, p: [i32; 3], m: u8) {
+        if m & BAMBOO_STOP != 0 || self.block_at(up(p, 1)).0 != AIR || !self.bright(up(p, 1), 9) {
             return;
         }
         let tall = self.bamboo_below(p) + 1;
@@ -376,9 +431,21 @@ impl Server {
     /// La liane tsuta au tick aleatoire : une fois sur quatre, si la regle le permet, elle s'etend (voir
     /// `shared::tsuta::spread`).
     pub(crate) fn tick_vine(&mut self, p: [i32; 3], m: u8) {
-        if !self.game.on(shared::gamerules::SPREAD_VINES) || self.rng.range(0, 4) != 0 {
+        if !self.game.on(shared::gamerules::SPREAD_VINES) {
             return;
         }
+        // (Six sens possibles, tires au hasard.)
+        let mut m = m;
+        for _ in 0..self.crans(vrai::LIERRE / 6.0, 48) {
+            self.lierre_court(p, m);
+            m = match self.block_at(p) {
+                (TSUTA, m) => m,
+                _ => return,
+            };
+        }
+    }
+
+    fn lierre_court(&mut self, p: [i32; 3], m: u8) {
         let world = &self.world;
         let get = |q: [i32; 3]| world.get(q).unwrap_or((AIR, 0));
         if let Some((q, n)) = shared::tsuta::spread(&get, p, m, &mut self.rng, self.world.plancher().max(-(1 << 20)), self.world.plafond()) {
@@ -390,9 +457,21 @@ impl Server {
 
     /// Le bout d'une liane hozuki au tick aleatoire (GrowingPlantHeadBlock.randomTick) : avant 25, une fois sur dix,
     /// il pousse d'une case dans l'air du dessous, un cran plus vieux, mur une fois sur neuf (0,11).
-    pub(crate) fn tick_hozuki(&mut self, p: [i32; 3], m: u8) {
+    pub(crate) fn tick_hozuki(&mut self, mut p: [i32; 3], m: u8) {
+        let mut m = m;
+        for _ in 0..self.crans(vrai::HOZUKI, 26) {
+            self.hozuki_descend(p, m);
+            if self.block_at(up(p, -1)).0 != HOZUKI {
+                return;
+            }
+            p = up(p, -1);
+            m = self.block_at(p).1;
+        }
+    }
+
+    fn hozuki_descend(&mut self, p: [i32; 3], m: u8) {
         let age = m & 31;
-        if age >= HOZUKI_AGE_MAX || self.rng.d() >= 0.1 || p[1] < 1 {
+        if age >= HOZUKI_AGE_MAX || p[1] < 1 {
             return;
         }
         let below = up(p, -1);
@@ -439,8 +518,10 @@ impl Server {
     /// La pousse de bambou au tick aleatoire (BambooSaplingBlock) : une fois sur trois, sous le ciel ou une
     /// lumiere de 9, elle sort sa premiere tige.
     pub(crate) fn tick_takenoko(&mut self, p: [i32; 3]) {
-        if self.rng.range(0, 3) == 0 && self.block_at(up(p, 1)).0 == AIR && self.bright(up(p, 1), 9) {
+        if self.block_at(up(p, 1)).0 == AIR && self.bright(up(p, 1), 9) && self.arrive(vrai::TAKENOKO) {
             self.grow_takenoko(p);
+            let m = self.block_at(up(p, 1)).1;
+            self.tick_bamboo(up(p, 1), m);
         }
     }
 
@@ -460,11 +541,13 @@ impl Server {
     /// l'age 25, dans une source d'eau au-dessus.
     pub(crate) fn tick_kelp(&mut self, p: [i32; 3], m: u8) {
         let age = m - blocks::KELP;
-        let top = up(p, 1);
-        if age >= 25 || self.block_at(top) != (WATER, 0) || self.rng.d() >= 0.14 {
-            return;
+        for k in 0..self.crans(vrai::KOMBU, 25) as u8 {
+            let top = up(p, k as i32 + 1);
+            if age + k >= 25 || self.block_at(top) != (WATER, 0) {
+                return;
+            }
+            self.world.set(top, WATER, blocks::KELP + age + k + 1);
         }
-        self.world.set(top, WATER, blocks::KELP + age + 1);
     }
 
     /// Coupe le kombu en `p` et tout ce qui pousse au-dessus : l'eau reste, les tiges tombent en objets.
@@ -722,12 +805,16 @@ mod tests {
         let (mut srv, c) = lab();
         let soil = [c[0], c[1] - 1, c[2]];
         srv.world.set(soil, FARMLAND, 7);
-        // Sans eau ni pluie : un cran par tick aleatoire, puis la terre.
-        for want in (0..7).rev() {
-            srv.tick_farmland(soil, get(&srv, soil).1);
-            assert_eq!(get(&srv, soil), (FARMLAND, want));
+        // Sans eau ni pluie : un cran par jour, puis la terre.
+        srv.temps.hasard = Some(vrai::TERRE_SECHE);
+        let (mut eau, mut jours) = (7, 0);
+        while get(&srv, soil).0 == FARMLAND {
+            srv.tick_farmland(soil, eau);
+            let m = get(&srv, soil).1;
+            assert!(m <= eau, "elle ne se mouille pas toute seule");
+            (eau, jours) = (m, jours + 1);
         }
-        srv.tick_farmland(soil, 0);
+        assert!((3..=30).contains(&jours), "{jours} jours");
         assert_eq!(get(&srv, soil).0, DIRT, "seche et nue : redevient terre");
         // Sous une culture, elle reste labouree.
         srv.world.set(soil, FARMLAND, 0);
@@ -753,6 +840,7 @@ mod tests {
     #[test]
     fn crops_need_light() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(vrai::STADE);
         let soil = [c[0], c[1] - 1, c[2]];
         srv.world.set(soil, FARMLAND, 7);
         srv.world.set(c, WHEAT, 0);
@@ -787,6 +875,7 @@ mod tests {
     #[test]
     fn saplings_take_two_steps() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(vrai::AN);
         srv.world.set([c[0], c[1] - 1, c[2]], DIRT, 0);
         srv.world.set(c, SAPLING, 0);
         srv.advance_tree(c, 0);
@@ -814,13 +903,16 @@ mod tests {
         let (mut srv, c) = lab();
         srv.world.set([c[0], c[1] - 1, c[2]], SAND, 0);
         srv.world.set(c, CACTUS, 0);
-        // A chaque tick aleatoire, un cran d'age ; au seizieme, un bloc de plus.
-        for _ in 0..15 {
-            srv.tick_cactus(c, get(&srv, c).1);
+        // Un cran d'age tous les ans ou presque ; au seizieme, un bloc de plus.
+        srv.temps.hasard = Some(vrai::CACTUS / 16.0);
+        let mut ans = 0;
+        while get(&srv, [c[0], c[1] + 1, c[2]]).0 != CACTUS {
+            let age = get(&srv, c).1;
+            srv.tick_cactus(c, age);
+            assert!(get(&srv, c).1 >= age || get(&srv, c).1 == 0);
+            ans += 1;
         }
-        assert_eq!(get(&srv, c), (CACTUS, 15));
-        srv.tick_cactus(c, 15);
-        assert_eq!(get(&srv, [c[0], c[1] + 1, c[2]]), (CACTUS, 0));
+        assert!((5..=40).contains(&ans), "{ans} ans pour un metre");
         assert_eq!(get(&srv, c), (CACTUS, 0));
         // Trois de haut au plus (une fleur peut tout de meme eclore au sommet).
         for _ in 0..400 {
@@ -838,7 +930,7 @@ mod tests {
         for _ in 0..400 {
             let top = [c[0], c[1] + 3, c[2]];
             srv.world.set(top, AIR, 0);
-            srv.tick_cactus([c[0], c[1] + 2, c[2]], 8);
+            srv.cactus_pousse([c[0], c[1] + 2, c[2]], 8);
             flowers += (get(&srv, top).0 == CACTUS_FLOWER) as i32;
         }
         assert!((70..130).contains(&flowers), "{flowers} fleurs sur 400");
@@ -866,6 +958,7 @@ mod tests {
     #[test]
     fn kokemomo_grows_gives_berries_and_pricks() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(0.259 * vrai::AIRELLE);
         srv.world.set([c[0], c[1] - 1, c[2]], GRASS, 0);
         let (mut grew, n) = (0, 5000);
         for _ in 0..n {
@@ -898,6 +991,7 @@ mod tests {
     #[test]
     fn satokibi_needs_water_and_stops_at_three() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(vrai::CANNE / 4.0);
         let ground = [c[0], c[1] - 1, c[2]];
         srv.world.set(ground, SAND, 0);
         assert!(!srv.cane_ok(c), "sans eau a cote du pied");
@@ -923,6 +1017,7 @@ mod tests {
     #[test]
     fn mushrooms_spread_in_the_shade_up_to_five() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(vrai::CHAMPIGNON / 25.0);
         // A ciel ouvert, un champignon ne tient pas.
         assert!(!srv.mushroom_ok(c));
         roof(&mut srv, c[1] + 1);
@@ -948,6 +1043,7 @@ mod tests {
     #[test]
     fn grass_dies_in_the_dark_and_spreads_in_the_light() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(vrai::HERBE);
         let g = [c[0], c[1] - 1, c[2]];
         srv.world.set(g, GRASS, 0);
         for dx in 1..=2 {
@@ -976,6 +1072,7 @@ mod tests {
     #[test]
     fn kombu_grows_in_water_and_is_cut() {
         let (mut srv, c) = lab();
+        srv.temps.hasard = Some(vrai::KOMBU / 5.0);
         // Un bassin de 3 x 3, profond de 6, plein de sources.
         for y in c[1]..c[1] + 6 {
             for dz in -1..=1 {

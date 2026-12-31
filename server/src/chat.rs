@@ -7,6 +7,7 @@ use super::*;
 use shared::commands::{self as cmd, Arg};
 use shared::proto::chat;
 use shared::rules;
+use shared::usa::dits::dit;
 
 /// La date et l'heure (UTC) d'un signalement : « 2026-12-08 12:34:56 ».
 fn date_now() -> String {
@@ -284,6 +285,17 @@ impl Server {
                 let avance = if shared::terre::globe(src.dim) { shared::planete::globe::latlon_de(src.pos[0], src.pos[2]).1 / 360.0 } else { 0.0 };
                 self.cmd_time(args, avance)
             }
+            "echelle" => {
+                if let Some(mot) = args.first() {
+                    let c = shared::temps::lire(mot).ok_or("De ×1, le temps réel, à ×1440 : /echelle 2")?;
+                    if !self.choisir_l_echelle(id, c) {
+                        return Err("Seul l'hôte ou un opérateur règle l'allure du temps".into());
+                    }
+                    return Ok(String::new());
+                }
+                let c = self.game.get(shared::gamerules::ECHELLE_DU_TEMPS);
+                Ok(dit("Échelle du temps : {}. Un jour dure {}.", &[&shared::temps::ecrire(c), &shared::temps::jour_dure(c)]))
+            }
             "tp" => self.cmd_tp(id, args),
             "terre" => self.aller_sur_terre(id).map(|_| String::new()),
             "astral" => self.passer_l_astral(id).map(|_| String::new()),
@@ -332,13 +344,14 @@ impl Server {
             }
             "meteo" => {
                 let kind = cmd::index_of(&cmd::WEATHERS, args[0]).ok_or_else(|| format!("Meteo inconnue : {}. Choix : {}", args[0], cmd::WEATHERS.join(", ")))?;
-                // Comme /weather de Minecraft : une duree (des ticks, ou 300s, 1d), sinon celle du cycle (pluie 10 a 20
-                // minutes, orage 3 a 13, ciel clair 10 minutes a 2 heures et demie).
+                // Une duree a la montre du joueur (des ticks, ou 300s, 1d), sinon celle du cycle, en temps du monde (pluie de trois
+                // a douze heures, orage d'une a quatre, ciel clair de douze heures a six jours).
+                let grains = |ticks: i64| ((ticks as f64 * DT * self.echelle() / crate::temps::GRAIN).ceil() as i64).max(1);
                 let ticks = match args.get(1) {
-                    Some(w) => shared::selecteur::ticks(w).filter(|n| (1..=20_000_000).contains(n)).ok_or_else(|| format!("Duree invalide : {w} (des ticks, ou 300s, 1d)"))?,
-                    None if kind == 2 => self.rng.range(3600, 15601) as i64,
-                    None if kind == 1 => self.rng.range(12000, 24001) as i64,
-                    None => self.rng.range(12000, 180001) as i64,
+                    Some(w) => shared::selecteur::ticks(w).filter(|n| (1..=20_000_000).contains(n)).map(grains).ok_or_else(|| format!("Duree invalide : {w} (des ticks, ou 300s, 1d)"))?,
+                    None if kind == 2 => self.rng.range(1000, 4001) as i64,
+                    None if kind == 1 => self.rng.range(3000, 12001) as i64,
+                    None => self.rng.range(12000, 144001) as i64,
                 };
                 self.set_weather(kind as u8, ticks);
                 Ok(format!("Meteo : {}", cmd::WEATHERS[kind as usize]))
