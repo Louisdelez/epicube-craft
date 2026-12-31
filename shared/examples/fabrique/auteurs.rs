@@ -247,18 +247,41 @@ fn armure(id: Id, slot: u8, t: u8) -> Option<Ouvrage> {
     Some(b.o)
 }
 
-/// Un four : une masse, son foyer, ses prises d'air, sa cheminee.
+/// La taille de ce nom, dans le sens ou elle remplit le mieux ce que dit `f` (dans une case, de 0 a 1).
+fn taille_ou(nom: &str, f: impl Fn(f64, f64, f64) -> bool) -> (u8, u8) {
+    use shared::science::taille as ta;
+    let t = ta::TAILLES.iter().position(|t| t.nom == nom).unwrap() as u8;
+    let bon = |s: u8| (0..512).filter(|i| { let p = [i % 8, i / 64, i / 8 % 8].map(|v| (v as f64 + 0.5) / 8.0); ta::dedans((t, s), p) == f(p[0], p[1], p[2]) }).count();
+    (t, ta::sens(t).into_iter().max_by_key(|s| bon(*s)).unwrap())
+}
+
+/// Un four de terre : un dome d'argile sur un socle de pierre, la bouche devant, sa porte et sa prise d'air qui coulissent entre deux
+/// rebords, la cheminee dessus et sa cle.
 fn four(id: Id) -> Ouvrage {
-    let pierre = sorte("granite", craft::ANY_STONE);
+    let (pierre, terre) = (sorte("granite", craft::ANY_STONE), massif("argile"));
+    // Une dalle de pierre qui coulisse d'ouest en est, un doigt de jeu.
+    let glisse = Corps { matiere: rang("granite").unwrap(), forme: Forme::Coulisse, mesure: 3_000, axe: 0, taille: (0, 0) };
+    let debout = glisse.en(taille_ou("Dalle", |_, _, z| z < 0.5));
+    let d = |a: usize, b: usize, v: usize| (a..b).contains(&v);
+    // Un rond un peu carre, de ce rayon (en cubes), autour du milieu du four.
+    let rond = |r: f64, x: usize, z: usize| ((x as f64 - 3.5).abs().powi(3) + (z as f64 - 3.5).abs().powi(3)).cbrt() < r;
     let mut b = Bati::neuf(id, 125.0, [8, 8, 8]);
-    b.etape("Le cendrier et la grille", "La fente du bas laisse entrer l'air ; il monte par la grille, au milieu des braises. Sans elle, le feu s'étouffe.").case(pierre, |_, y, _| y < 2);
-    b.vide(|x, y, z| y < 1 && (3..5).contains(&x) && z >= 2);
-    b.vide(|x, y, z| y == 1 && (3..5).contains(&x) && (2..6).contains(&z));
-    b.etape("Le foyer", "Les braises tiennent sur la grille, l'épaisseur d'une main ; ce qui cuit se pose dessus, par le guichet.").case(pierre, |_, y, _| (2..6).contains(&y));
-    b.vide(|x, y, z| (2..6).contains(&y) && (2..6).contains(&x) && (2..6).contains(&z));
-    b.vide(|x, y, z| (3..5).contains(&y) && (3..5).contains(&x) && z >= 6);
-    b.etape("La cheminée", "L'air chaud y monte et tire l'air frais. Un étage de plus tire mieux ; et en brique, qui retient la chaleur, le même four gagne trois cents degrés.").case(pierre, |_, y, _| y >= 6);
-    b.vide(|x, y, z| y >= 6 && (3..5).contains(&x) && (3..5).contains(&z));
+    b.etape("Le socle et le cendrier", "De la pierre, à plat sur la terre. La fente du bas laisse entrer l'air ; il monte au milieu des braises. Sans elle, le feu s'étouffe.").case(pierre, |x, y, z| y < 2 && z < 7 && rond(4.4, x, z));
+    b.vide(|x, y, z| d(3, 5, x) && (y < 1 && z >= 2 || y == 1 && d(2, 6, z)));
+    b.etape("Le foyer", "De l'argile mêlée de paille hachée, montée à la main, deux paumes d'épaisseur. Le premier feu la cuit.").case(terre, |x, y, z| d(2, 6, y) && z < 7 && rond(if y < 5 { 4.4 } else { 4.0 }, x, z));
+    b.vide(|x, y, z| d(2, 6, y) && d(2, 6, x) && d(2, 6, z) && (y < 5 || d(3, 5, x) || d(3, 5, z)));
+    b.etape("La bouche", "On y passe le bras et la pelle. Le seuil retient les braises.");
+    b.vide(|x, y, z| d(3, 5, y) && d(3, 5, x) && z == 6);
+    b.etape("Le dôme", "La voûte renvoie la chaleur vers la sole : c'est elle qui dore le pain.").case(terre, |x, y, z| y == 6 && (rond(3.4, x, z) || d(6, 8, x) && d(3, 5, z)));
+    b.case(terre, |x, y, z| y == 6 && d(6, 8, x) && d(2, 6, z));
+    b.vide(|x, y, z| y == 6 && d(3, 5, x) && d(3, 5, z));
+    b.etape("La cheminée", "L'air chaud y monte et tire l'air frais. Un étage de plus tire mieux.").case(terre, |x, y, z| y == 7 && d(2, 8, x) && d(2, 6, z) && !(d(3, 7, x) && d(3, 5, z)));
+    // La fente ou passe la cle, couverte.
+    b.case(terre.en(taille_ou("Dalle", |_, y, _| y >= 0.5)), |x, y, z| y == 7 && d(5, 7, x) && d(3, 5, z));
+    b.etape("La façade", "La porte et la prise d'air se rangent dans l'épaisseur du mur, derrière une feuille de pierre.").case(pierre, |x, y, z| z == 7 && d(2, 8, x) && y < 6 && (d(1, 3, y) || y == 5 || x == 2 || x == 7));
+    b.case(pierre.en(taille_ou("Dalle", |_, _, z| z >= 0.5)), |x, y, z| z == 7 && d(5, 7, x) && (y == 0 || d(3, 5, y)));
+    b.etape("La porte, la prise d'air et la clé", "Trois dalles qui coulissent. Porte fermée, la chaleur reste ; prise d'air ouverte, le feu s'anime ; clé fermée, le four garde sa chaleur toute une nuit.").case(debout, |x, y, z| z == 7 && d(3, 5, x) && (y == 0 || d(3, 5, y)));
+    b.case(glisse.en(taille_ou("Dalle", |_, y, _| y < 0.5)), |x, y, z| y == 7 && d(3, 5, x) && d(3, 5, z));
     b.o
 }
 
@@ -313,6 +336,23 @@ pub fn ouvrage(e: &Entrees, id: Id) -> Option<Ouvrage> {
             b.etape("Le corps", "Rentrer les flancs au marteau, pour que les coups descendent droit.").case(massif("fer"), |x, y, z| (2..6).contains(&y) && (8..14).contains(&x) && (1..5).contains(&z));
             b.etape("La table", "Dresser le dessus à la lime : une enclume bosselée marque tout ce qu'on y bat.").case(massif("fer"), |x, y, _| y >= 6 && (4..18).contains(&x));
             b.etape("La bigorne", "Étirer la pointe sur laquelle on cintrera les anneaux.").case(massif("fer"), |x, y, z| x < 4 && y >= [8, 7, 7, 6][x] && if x < 2 { (2..4).contains(&z) } else { (1..5).contains(&z) });
+            Some(b.o)
+        }
+        // Trois compartiments dans une auge de chene : l'eau, la saumure, l'huile.
+        _ if id == bl::ENCHANT_TABLE as Id => {
+            let mut b = Bati::neuf(id, 100.0, [10, 7, 10]);
+            let d = |a: usize, b: usize, v: usize| (a..b).contains(&v);
+            // Des planches de cinq centimetres : ou est le plein, dans la case.
+            let dalle = |f: fn(f64, f64, f64) -> bool| bois().en(taille_ou("Dalle", f));
+            b.etape("Le fond", "Des madriers de chêne, jointifs, calfatés à l'étoupe : le bois gonfle, et ne fuit plus.").case(dalle(|_, y, _| y < 0.5), |x, y, z| y == 0 && d(1, 9, x) && d(1, 9, z));
+            b.etape("Les flancs", "Des planches de deux doigts, assemblées à queues droites dans quatre montants.").case(bois(), |x, y, z| y > 0 && (x == 1 || x == 8) && (z == 1 || z == 8));
+            b.case(dalle(|x, _, _| x < 0.5), |x, y, z| y > 0 && x == 1 && d(2, 8, z));
+            b.case(dalle(|x, _, _| x >= 0.5), |x, y, z| y > 0 && x == 8 && d(2, 8, z));
+            b.case(dalle(|_, _, z| z < 0.5), |x, y, z| y > 0 && z == 1 && d(2, 8, x));
+            b.case(dalle(|_, _, z| z >= 0.5), |x, y, z| y > 0 && z == 8 && d(2, 8, x));
+            b.etape("Les deux cloisons", "L'eau trempe vif, la saumure plus vif encore, l'huile en douceur : chacune son compartiment.").case(dalle(|x, _, _| x < 0.5), |x, y, z| d(1, 6, y) && (x == 4 || x == 6) && d(2, 8, z));
+            b.etape("Les cercles", "Du feuillard de fer, posé à chaud : il serre en refroidissant.").case(feuille("fer", 3_000, 0), |x, y, z| (y == 1 || y == 5) && (x == 0 || x == 9) && d(1, 9, z));
+            b.case(feuille("fer", 3_000, 4), |x, y, z| (y == 1 || y == 5) && (z == 0 || z == 9) && d(1, 9, x));
             Some(b.o)
         }
         _ if id == bl::WIRE as Id => {

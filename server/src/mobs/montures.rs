@@ -191,6 +191,13 @@ pub(crate) fn gear_total(m: &Mob, gear: &[Slot]) -> usize {
     gear_slots(m.kind, m.steed.chest, m.steed.strength) + if sacoches { SACOCHES } else { 0 }
 }
 
+/// Ce que portent ses paniers et ses sacoches.
+pub(crate) fn paniers(m: &Mob, gear: &[Slot]) -> Option<shared::rangement::Dedans> {
+    let sacoches = gear_total(m, gear) > gear_slots(m.kind, m.steed.chest, m.steed.strength);
+    let malle = gear_slots(m.kind, m.steed.chest, m.steed.strength) > 2;
+    shared::rangement::de_la_bete(m.kind, m.steed.strength, malle, sacoches)
+}
+
 /// La monture porte sa selle.
 pub(crate) fn saddled(world: &World, id: u32) -> bool {
     world.cargo.get(&id).and_then(|s| s.get(SADDLE_SLOT)).is_some_and(|s| s.is_some_and(|st| matches!(st.id, items::SADDLE | shared::apport::SELLE_ETRIERS)))
@@ -1564,7 +1571,7 @@ mod tests {
         assert!(!gear_accepts(mk::KAMOSHIKA, SADDLE_SLOT, items::SADDLE) && gear_accepts(mk::KAMOSHIKA, 5, items::APPLE));
         srv.clients.get_mut(&1).unwrap().sneaking = true;
         srv.interact(1, v);
-        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Window { kind: shared::proto::WindowKind::Llama })));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Window { kind: shared::proto::WindowKind::Llama, .. })));
         // Sauvegardee : sa force et sa malle reviennent.
         srv.world.cargo.get_mut(&v).unwrap()[10] = Some(Stack::new(items::APPLE, 3));
         let save = srv.mob_saves().into_iter().find(|s| s.kind == mk::KAMOSHIKA).unwrap();

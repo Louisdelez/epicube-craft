@@ -29,11 +29,11 @@ impl Server {
             self.world.chests.insert(p, vec![None; n]);
             return;
         };
-        if v.len() == n {
-            return;
-        }
         if v.len() < n {
             v.resize(n, None);
+        }
+        // (Un creux tient autant de choses qu'il en entre : sa liste s'allonge.)
+        if v.len() == n || shared::rangement::du_bloc(b, false).is_some() && !shared::woods::is_shelf(b) && b != shared::haniwa::HANIWA {
             return;
         }
         let extra: Vec<Stack> = v.drain(n..).flatten().collect();
@@ -293,9 +293,9 @@ impl Server {
             (None, back) => slots[i] = back,
             (Some(rest), None) => slots[i] = Some(rest),
             (Some(rest), Some(back)) => {
-                // Le seau rempli (ou la fiole) cherche une autre case ; sinon il tombe.
+                // Le seau rempli (ou la fiole) reste s'il y tient ; sinon il tombe.
                 slots[i] = Some(rest);
-                if let Some(out) = add_to(slots, back) {
+                if let Some(out) = self.store_add(pos, back) {
                     self.drop_front(mouth, dv, out);
                 }
             }
@@ -438,12 +438,9 @@ impl Server {
         } else if let Some(b) = into.filter(|b| matches!(*b, DROPPER | DISPENSER | HOPPER | ARTISAN)) {
             // Face a un conteneur, l'objet y entre directement ; s'il est plein, rien ne bouge.
             self.fit_container(to, b);
-            let dst = self.world.chests.get_mut(&to).expect("conteneur");
-            let placed = if b == ARTISAN { artisan_insert(dst, one) } else { add_to(dst, one).is_none() };
-            if !placed {
+            if self.store_add(to, one).is_some() {
                 return;
             }
-            self.cont_dirty.insert(to);
         } else {
             self.drop_front(mouth, dv, one);
         }
@@ -456,38 +453,8 @@ impl Server {
     }
 }
 
-/// La case du milieu de l'artisan karakuri tient son modele : l'objet qu'il refait. Les autres tiennent la matiere.
+/// La place du milieu de l'artisan karakuri tient son modele : l'objet qu'il refait. Tout le reste est la matiere, entassee dans son bati.
 pub(crate) const MODELE: usize = 4;
-/// L'artisan karakuri accepte-t-il cet objet dans la case `k` ? Pas dans celle du modele, ni dans une case condamnee ou pleine ; une case
-/// vide, toujours ; une case du meme objet, s'il n'y a pas plus loin une case libre ou moins remplie du meme objet.
-pub(crate) fn artisan_accepts(slots: &[Slot], k: usize, st: &Stack) -> bool {
-    if k == MODELE {
-        return false;
-    }
-    match slots[k] {
-        Some(x) if x.id == items::LOCKED_SLOT => false,
-        None => true,
-        Some(x) if !items::same(&x, st) || x.n >= items::max_stack(x.id) => false,
-        Some(x) => !slots.iter().enumerate().skip(k + 1).any(|(j, o)| j != MODELE && match o {
-            None => true,
-            Some(y) => items::same(y, st) && y.n < x.n,
-        }),
-    }
-}
-
-/// Range un objet dans l'artisan comme le ferait une tremie. Vrai si c'est fait.
-pub(crate) fn artisan_insert(slots: &mut [Slot], st: Stack) -> bool {
-    for k in 0..slots.len() {
-        if artisan_accepts(slots, k, &st) {
-            match &mut slots[k] {
-                None => slots[k] = Some(Stack { n: 1, ..st }),
-                Some(x) => x.n += 1,
-            }
-            return true;
-        }
-    }
-    false
-}
 
 impl Server {
     /// L'artisan karakuri refait l'objet de sa case du milieu, d'apres son schema, avec la matiere des autres cases ; il l'ejecte par
@@ -516,7 +483,7 @@ impl Server {
             }
         }
         // Les chutes restent dans l'artisan, reunies ; ce qui n'y tient pas sort avec l'objet.
-        let mut rests: Vec<Stack> = Vec::new();
+        let mut reunies: Vec<Stack> = Vec::new();
         for mut st in rendus {
             for s in sac.iter_mut() {
                 if let Some((reste, entiers)) = s.as_ref().and_then(|a| shared::sortes::reunir(a, &st)) {
@@ -529,10 +496,7 @@ impl Server {
                 }
             }
             if st.n > 0 {
-                match (0..sac.len()).find(|k| artisan_accepts(&sac, *k, &st) && self.world.chests[&pos][*k].is_none_or(|x| x.id != items::LOCKED_SLOT)) {
-                    Some(k) => sac[k] = Some(Stack { n: st.n + sac[k].map_or(0, |s| s.n), ..st }),
-                    None => rests.push(st),
-                }
+                reunies.push(st);
             }
         }
         if let Some(slots) = self.world.chests.get_mut(&pos) {
@@ -540,6 +504,7 @@ impl Server {
                 *s = sac[k];
             }
         }
+        let rests: Vec<Stack> = reunies.into_iter().filter_map(|st| self.store_add(pos, st)).collect();
         let d = sg::facing6(m);
         let to = add(pos, d);
         let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
@@ -553,8 +518,7 @@ impl Server {
                 left = self.store_add(to, out);
             } else if let Some(b) = self.world.get(to).map(|x| x.0).filter(|b| matches!(*b, DROPPER | DISPENSER | HOPPER)) {
                 self.fit_container(to, b);
-                left = add_to(self.world.chests.get_mut(&to).expect("conteneur"), out);
-                self.cont_dirty.insert(to);
+                left = self.store_add(to, out);
             }
             if let Some(rest) = left {
                 let vel = dv * 3.0 + Vec3::new(self.rng.d() - 0.5, 0.6, self.rng.d() - 0.5) * 0.4;
@@ -761,9 +725,8 @@ mod tests {
         old[20] = Some(Stack::new(STONE as shared::items::Id, 10));
         srv.world.chests.insert(p, old);
         srv.fit_container(p, DROPPER);
-        assert_eq!(srv.world.chests[&p].len(), 9);
-        let fallen: u32 = srv.drops.iter().map(|d| d.stack.n as u32).sum();
-        assert_eq!(fallen, 3 * 64 + 10, "les trois piles de terre et la pierre en trop tombent");
+        assert!(srv.drops.is_empty() && srv.world.chests[&p].iter().flatten().count() > 9, "rien ne s'en perd, on ne peut qu'en reprendre");
+        assert_eq!(srv.store_add(p, Stack::new(items::APPLE, 1)).map(|s| s.n), Some(1), "il deborde deja");
         // Le tirage au hasard est equitable entre les cases pleines.
         let (mut srv, p) = lab(DISPENSER);
         srv.world.chests.insert(p, vec![Some(Stack::new(DIRT as shared::items::Id, 1)), None, Some(Stack::new(DIRT as shared::items::Id, 1)), None, None, None, None, None, Some(Stack::new(DIRT as shared::items::Id, 1))]);
@@ -781,11 +744,10 @@ mod tests {
         // Une tremie tournee vers le bas (face 3), sur un composteur.
         srv.world.set([8, 301, 8], COMPOSTER, 0);
         srv.world.set(hopper, HOPPER, 3);
-        srv.world.chests.insert(hopper, vec![None; 27]);
+        srv.world.chests.insert(hopper, vec![None; 5]);
         srv.spawn_drop(Vec3::new(8.5, 303.1, 8.5), Vec3::ZERO, Stack::new(items::SEEDS, 20), 0.0);
         srv.drops[0].delay = 0.0;
         srv.tick_hoppers();
-        assert_eq!(srv.world.chests[&hopper].len(), 5, "cinq cases");
         assert!(srv.drops.is_empty(), "la pile entiere est avalee");
         // Elle remplit le composteur, une graine par passage.
         for _ in 0..60 {
@@ -831,24 +793,23 @@ mod artisan_tests {
         let modele = Stack::new(CRAFT as shared::items::Id, 1);
         srv.world.chests.insert(p, vec![Some(planks), Some(planks), Some(lock), Some(planks), Some(modele), Some(planks), Some(lock), Some(lock), Some(lock)]);
         srv.artisan_craft(p, 0);
+        // Un etabli d'un metre n'entre pas dans un coffre : il tombe devant ; un baton, si.
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == CRAFT as shared::items::Id).count(), 1, "un etabli par terre");
+        srv.world.chests.get_mut(&p).unwrap()[MODELE] = Some(Stack::new(items::STICK, 1));
+        srv.artisan_craft(p, 0);
         let chest = &srv.world.chests[&[9, 301, 8]];
-        assert_eq!(chest.iter().flatten().find(|s| s.id == CRAFT as shared::items::Id).map(|s| s.n), Some(1), "un etabli dans le coffre");
+        assert!(chest.iter().flatten().any(|s| s.id == items::STICK), "des batons dans le coffre");
+        srv.world.chests.get_mut(&p).unwrap()[MODELE] = Some(modele);
         assert_eq!(srv.world.chests[&p][MODELE], Some(modele), "le modele reste");
         let reste: u32 = srv.world.chests[&p].iter().flatten().filter(|s| s.id == PLANKS as shared::items::Id).map(|s| s.n as u32).sum();
         assert!((4..16).contains(&reste), "{reste} planches");
-        // Une tremie y range comme dans Minecraft : jamais dans un verrou, d'abord la case libre ou la moins
-        // remplie du meme objet.
-        let slots = srv.world.chests.get_mut(&p).unwrap();
-        for (k, n) in [(0, 5), (1, 3), (3, 5), (5, 5)] {
-            slots[k] = Some(Stack::new(PLANKS as shared::items::Id, n));
+        // Une tremie y entasse ce qui y tient, jamais a la place du modele.
+        srv.world.chests.insert(p, vec![None, None, None, None, Some(modele), None, None, None, None]);
+        for _ in 0..12 {
+            let _ = srv.store_add(p, Stack::new(PLANKS as shared::items::Id, 1));
         }
-        assert!(artisan_insert(slots, Stack::new(PLANKS as shared::items::Id, 1)));
-        assert_eq!(slots[1].map(|s| s.n), Some(4), "la case de 3 passe avant celle de 5");
-        let mut full: Vec<Slot> = vec![Some(lock); 9];
-        assert!(!artisan_insert(&mut full, Stack::new(PLANKS as shared::items::Id, 1)), "tout est condamne");
-        // La balance compte les cases pleines ou condamnees.
-        let get = |srv: &Server| srv.world.chests[&p].iter().flatten().count();
-        assert_eq!(get(&srv), 9);
+        let mis: u32 = srv.world.chests[&p].iter().flatten().filter(|s| s.id == PLANKS as shared::items::Id).map(|s| s.n as u32).sum();
+        assert_eq!((mis, srv.world.chests[&p][MODELE]), (3, Some(modele)), "trois panneaux d'un metre, cinq cents kilos au plus");
         // Sans recette, rien ne sort.
         let (mut srv2, before) = (srv, 0);
         let _ = before;
@@ -859,8 +820,7 @@ mod artisan_tests {
         let art = shared::nobori::pack(&[(shared::nobori::CIRCLE, shared::dyes::RED)]);
         srv2.world.chests.insert(p, vec![Some(Stack::new(white, 1)), None, None, None, None, None, None, None, None]);
         // Une tremie ne mele pas les bannieres a motifs aux bannieres nues.
-        let slots = srv2.world.chests.get_mut(&p).unwrap();
-        assert!(artisan_insert(slots, Stack { art, ..Stack::new(white, 1) }));
-        assert_eq!(slots.iter().flatten().map(|s| (s.n, s.art)).collect::<Vec<_>>(), vec![(1, 0), (1, art)]);
+        assert!(srv2.store_add(p, Stack { art, ..Stack::new(white, 1) }).is_none());
+        assert_eq!(srv2.world.chests[&p].iter().flatten().map(|s| (s.n, s.art)).collect::<Vec<_>>(), vec![(1, 0), (1, art)]);
     }
 }

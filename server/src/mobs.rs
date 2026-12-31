@@ -1431,9 +1431,9 @@ impl Server {
             gear.resize(2, None);
             let slots = if slots >= 2 { montures::gear_total(&m, &gear) } else { slots };
             if slots > 2 {
-                gear.extend(s.cargo.into_iter().take(slots - 2));
+                gear.extend(s.cargo);
             }
-            gear.resize(slots, None);
+            gear.resize(if slots > 2 { slots.max(gear.len()) } else { slots }, None);
             if gear.iter().any(|g| g.is_some()) {
                 self.world.cargo.insert(id, gear);
             }
@@ -1442,7 +1442,7 @@ impl Server {
         let n = mk::cargo_slots(s.kind);
         if n > 0 {
             let mut cargo = s.cargo;
-            cargo.resize(n, None);
+            cargo.resize(n.max(cargo.len()), None);
             self.world.cargo.insert(id, cargo);
         }
     }

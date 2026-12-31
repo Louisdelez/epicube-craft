@@ -121,12 +121,7 @@ impl Server {
         let key = match win {
             Win::Chest(p) if self.world.get(p).is_some_and(|(b, _)| shared::blocks::is_store(b)) => k::OPEN_CHEST,
             Win::Shinbitsu(_) => k::OPEN_ENDERCHEST,
-            Win::Furnace(_) => k::FURNACE,
-            Win::Anvil(_) => k::ANVIL,
-            Win::Brewing(_) => k::BREWING,
-            Win::Grindstone(_) => k::GRINDSTONE,
             Win::Loom(_) => k::LOOM,
-            Win::Kajiba(_) => k::SMITHING,
             Win::Toro(_) => k::BEACON,
             Win::Ezudai(_) => k::CARTOGRAPHY,
             Win::Trade(_) => k::TALKED,

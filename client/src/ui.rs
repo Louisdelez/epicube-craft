@@ -409,6 +409,8 @@ impl Ui {
 
     /// Icone d'une pile, avec sa quantite et sa barre d'usure.
     pub fn item(&mut self, x: f32, y: f32, size: f32, st: &Stack) {
+        let (id, art) = crate::pieces::reel(st.id, st.art);
+        let st = &Stack { id, art, ..*st };
         match self.dials.and_then(|d| d.needle(st)) {
             Some(a) => self.dial(x, y, size, st.id, a),
             None if st.id == shared::apport::PIECE as shared::items::Id || st.id == shared::apport::OUVRAGE || crate::pieces::dessine(st.id, st.art) => self.tile(x, y, size, crate::pieces::tuile(st.art), 1.0, [1.0; 4]),
@@ -484,7 +486,7 @@ impl Ui {
             self.rect(x + s, y + size - 3.0 * s, ((size - 2.0 * s) * k / s).ceil() * s, s, [1.0 - k, 0.3 + 0.6 * k, 0.2, 1.0]);
         }
         // G7 : une bourse qui tient quelque chose montre son remplissage (bleu ; rouge, pleine).
-        if let Some((width, full)) = shared::kinchaku::bar(crate::kinchaku::weight(st)) {
+        if let Some((width, full)) = shared::kinchaku::bar(crate::kinchaku::plein(st)) {
             let col = if full { [1.0, 0.33, 0.33, 1.0] } else { [0.44, 0.44, 1.0, 1.0] };
             self.rect(x + s, y + size - 3.0 * s, size - 2.0 * s, 2.0 * s, INK);
             self.rect(x + s, y + size - 3.0 * s, ((size - 2.0 * s) * width as f32 / 13.0 / s).ceil() * s, s, col);

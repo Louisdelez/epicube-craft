@@ -1880,45 +1880,36 @@ fn tresors(l: &mut List) {
         specks(a, pc(super::TAMA_PAL, 'm'), 0.035, 4, 418)
     });
 
-    // L'autel d'enchantement : le plateau de laque rouge frappe d'un sceau dore, dans un cadre sombre ; ses flancs de
-    // pierre sombre aux cannelures violettes, sous la laque.
-    l.add(t::ENCHANT_TOP, "autel d'enchantement dessus", Kind::Framed, |r| {
+    // Le bac de trempe : une auge de chene cerclee de fer, et ses trois bains, l'eau, la saumure et l'huile.
+    l.add(t::ENCHANT_TOP, "bac de trempe dessus", Kind::Framed, |r| {
         let w = thin(r);
         shape(r, 877, true, move |x, y| {
             let edge = x.min(y).min(32.0 - x).min(32.0 - y);
-            let d = (x - 16.0).hypot(y - 16.0);
-            let ring = |x: f32, y: f32| ((x - 16.0).hypot(y - 16.0) - 7.7).abs() < 1.2 || (x - 16.0).hypot(y - 16.0) < 2.3;
-            if edge < 3.0 {
-                px(if edge >= 3.0 - w && (x > 29.0 - w || y > 29.0 - w) { 0x1E1828 } else { 0x282034 }, G::Stone)
-            } else if ring(x, y) {
-                pxh(lit(0xE8B93A, rim(ring, x, y, w)), G::Flat, 0.8, 0.7)
+            let mur = edge < 4.0 || (x - 11.6).abs() < 1.2 || (x - 20.4).abs() < 1.2;
+            if edge < 1.2 {
+                pxh(if x < 1.2 || y < 1.2 { 0x7A7F88 } else { 0x565B64 }, G::Flat, 0.6, 0.6)
+            } else if mur {
+                px(if edge >= 4.0 - w && edge < 4.0 { 0x5E4220 } else if (x + y * 0.13).rem_euclid(5.0) < w { 0x7D5A2E } else { 0x9A7340 }, G::Fine)
             } else {
-                let shadow = edge < 3.0 + w && (x < 4.0 || y < 4.0);
-                let _ = d;
-                px(if shadow { 0x6A1A1E } else { 0x8C2228 }, G::Fine)
+                // L'ombre du bord, puis un reflet.
+                let (bain, clair) = if x < 11.0 { (0x3C78A6, 0x8FC4E2) } else if x < 20.0 { (0x6FA6AC, 0xC4E4E2) } else { (0x6E4A14, 0xC08A32) };
+                let ombre = y < 5.4 || (x < 5.4 || (12.8..14.2).contains(&x) || (21.6..23.0).contains(&x));
+                let reflet = ((x + y * 0.6).rem_euclid(9.0) - 4.5).abs() < 0.5 && (y * 0.5).sin() > 0.2;
+                px(if reflet { clair } else if ombre { tone(bain, 0.68) } else { bain }, G::Flat)
             }
         })
     });
-    l.add(t::ENCHANT_SIDE, "autel d'enchantement flanc", Kind::Framed, |r| {
+    l.add(t::ENCHANT_SIDE, "bac de trempe flanc", Kind::Framed, |r| {
         let w = thin(r);
         shape(r, 878, true, move |x, y| {
-            let edge = x.min(y).min(32.0 - x).min(32.0 - y);
-            if edge < 1.6 {
-                px(0x18141F, G::Flat)
-            } else if (y - 9.6).abs() < 1.0 {
-                pxh(0xE8B93A, G::Flat, 0.8, 0.7)
-            } else if y < 9.6 {
-                px(if y < 1.6 + w { tone(0x8C2228, 1.15) } else { 0x8C2228 }, G::Fine)
+            if (y - 7.0).abs() < 1.8 || (y - 25.0).abs() < 1.8 {
+                let c = if y < 16.0 { 7.0 } else { 25.0 };
+                let rivet = (x.rem_euclid(8.0) - 4.0).hypot(y - c) < 0.9;
+                pxh(if rivet { 0xA9AEB6 } else if y < c - 1.8 + w { 0x8A8F98 } else if y > c + 1.8 - w { 0x3E424A } else { 0x666B74 }, G::Flat, 0.6, 0.6)
             } else {
-                // Les cannelures : un creux violet, son bord d'en bas a droite eclaire.
-                let u = x.rem_euclid(8.0);
-                if (u - 4.0).abs() < 0.6 + w * 0.5 {
-                    px(0x624A96, G::Flat)
-                } else if (u - 4.0 - w).abs() < w * 0.5 + 0.1 {
-                    px(0x3E3452, G::Flat)
-                } else {
-                    px(if y < 10.6 + w { 0x221C2E } else { 0x2C243A }, G::Stone)
-                }
+                // Les douves.
+                let u = x.rem_euclid(5.34);
+                px(if u < w { 0x5E4220 } else if u < 2.0 * w { 0xB08850 } else if ((x / 5.34).floor() as i32) % 2 == 0 { 0x9A7340 } else { 0x8E6A3A }, G::Fine)
             }
         })
     });

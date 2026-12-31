@@ -167,10 +167,11 @@ fn une_partie_commencee_aux_usa_va_aussi_loin() {
     assert!(voulu.is_empty(), "une chose des USA demande le Japon : {}", voulu.join(", "));
     // Les objets des deux rives demandent le voyage, sauf huit : le quartier japonais a son sugi et son hinoki, les
     // tresors une perle et un eclat de tamahagane, et deux se trouvent tout faits dans un coffre de donjon. Et cinq autres,
-    // dont la matiere est la meme des deux cotes : de la paille, du papier, une algue, du riz.
+    // dont la matiere est la meme des deux cotes : de la paille, du papier, une algue, du riz. La poudre noire aussi, qu'un
+    // coffre de mine garde encore.
     let sans_voyage = {
         use shared::apport::*;
-        [BOUSSOLE_RIVES, ATLAS, SOUDURE, POP_CORN, WAGON_SALON, LOCO_PACIFIQUE, SHOJI_VERRE as Id, BAIN_BOIS as Id, SAC_COUCHAGE, MANTEAU_PLUIE, LAMPE_TEMPETE as Id, ROULEAU_AVOCAT, DAIFUKU]
+        [BOUSSOLE_RIVES, ATLAS, SOUDURE, POP_CORN, WAGON_SALON, LOCO_PACIFIQUE, SHOJI_VERRE as Id, BAIN_BOIS as Id, SAC_COUCHAGE, MANTEAU_PLUIE, LAMPE_TEMPETE as Id, ROULEAU_AVOCAT, DAIFUKU, HANABI_VERT]
     };
     let faciles: Vec<String> = croises.iter().filter(|i| tout.contains(i) && !sans_voyage.contains(i)).map(|i| name(*i)).collect();
     assert!(faciles.is_empty(), "se fait sans le Japon : {}", faciles.join(", "));

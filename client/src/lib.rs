@@ -70,6 +70,7 @@ mod pieces;
 mod engins;
 mod toile;
 mod pixel_science;
+mod postes;
 mod carte_ciel;
 mod encyclopedie;
 mod vue_globe;
@@ -734,7 +735,7 @@ enum Tex<'a> {
 /// Ce qui se dessine a chaque image : ce que portent les tanas, la cloche des bonsho, les tessons des jarres haniwa
 /// (G105 : les kakejiku et les tokonoma sont des entites, voir `push_hanging`).
 fn shows_items(b: B) -> bool {
-    shared::woods::is_shelf(b) || shared::bonsho::est(b) || b == shared::haniwa::HANIWA || b == shared::apport::PIECE
+    shared::woods::is_shelf(b) || shared::bonsho::est(b) || b == shared::haniwa::HANIWA || b == shared::apport::PIECE || shared::ro::bati(b)
 }
 
 /// G105 : une entite accrochee (voir `shared::kakeru`) : la peinture du kakejiku, sa part dans chaque case, contre
@@ -2378,14 +2379,6 @@ pub struct App {
     /// Orientation du buste, qui suit le regard avec un temps de retard, et pas de marche, pour se voir soi-meme.
     body_yaw: f32,
     walk: f32,
-    /// Premiere rangee affichee de l'inventaire creatif.
-    pub palette_row: usize,
-    /// Le four ou la machine ouverte.
-    pub oven: B,
-    /// Ce que cette machine sait travailler.
-    pub smelt_list: Vec<shared::items::Id>,
-    /// La rangee du haut du panneau « Fabriquer ».
-    pub book_row: usize,
     /// G13 : l'onglet du creatif, la recherche, et la liste qu'ils donnent (gardee d'une image a l'autre).
     pub creative_tab: u8,
     pub creative_search: String,
@@ -2761,10 +2754,6 @@ pub struct App {
     /// La liste des joueurs montree sans tenir Tab (vitrine `EPICUBE_DEMO=ecran`).
     show_tab: bool,
     sidebar: Option<(String, Vec<(String, i32)>)>,
-    /// Pile du curseur qu'on glisse sur des cases : (0 gauche, 1 droit, 2 molette ; cases survolees).
-    drag: Option<(u8, Vec<shared::proto::SlotRef>)>,
-    /// Dernier clic dans une fenetre (case, instant), pour reconnaitre le double-clic.
-    last_click: Option<(shared::proto::SlotRef, f32)>,
     cursor: Slot,
     craft: Vec<Slot>,
     craft_out: Slot,
@@ -2778,9 +2767,6 @@ pub struct App {
     /// Experience : niveau, et part du suivant deja acquise.
     xp_level: u32,
     xp_progress: f32,
-    /// Ce que propose l'autel d'enchantement ouvert, et le nombre de bibliotheques qui l'entourent.
-    offers: Vec<shared::ench::Offer>,
-    shelves: u8,
     /// Le motif choisi au metier hataori ouvert, tel que le serveur le tient.
     loom_sel: Option<u8>,
     /// Les bannieres nobori de chaque chunk charge (leur case, en coordonnees locales) : elles se dessinent a
@@ -2817,7 +2803,6 @@ pub struct App {
     /// Le phare ouvert : le niveau de sa pyramide et sa meta (`ServerMsg::ToroState`) ; et les pouvoirs choisis
     /// dans sa fenetre, pas encore payes.
     toro: (u8, u8),
-    toro_pick: (Option<u8>, u8),
     /// Le panneau que l'on est en train d'ecrire, quand le serveur nous en a ouvert une face.
     sign_edit: Option<kanban::Editor>,
     /// Le livre ouvert (voir `livre`), et les titres et auteurs des soshi que le serveur nous a nommes.
@@ -2860,12 +2845,7 @@ pub struct App {
     attrs: HashMap<(bool, u32), Vec<(u8, f64)>>,
     waypoints: Vec<shared::repere::Waypoint>,
     xp_seen: f32,
-    /// G7 : le champ du nom de l'enclume, et l'objet (genre, nom) pour lequel on l'a rempli.
-    anvil_field: String,
-    anvil_for: Option<(shared::items::Id, u64)>,
     unbag_t: f32,
-    /// G7 : l'objet choisi a la molette dans la bourse survolee.
-    bag_sel: Option<(shared::proto::SlotRef, usize)>,
     /// La creature sous le viseur (son nom s'y lit).
     aimed_mob: Option<u32>,
     /// Sur la vraie Terre : l'espece ou le mineral que l'on regarde (`encyclopedie`).
@@ -2873,7 +2853,8 @@ pub struct App {
     /// Le joueur vise, s'il passe devant le bloc ou la creature (lu par les extensions).
     aimed_player: Option<u32>,
     cont: Vec<Slot>,
-    cont_prog: [f32; 2],
+    /// La place et la charge de ce que l'on a ouvert (`shared::rangement`).
+    creux: Option<shared::rangement::Dedans>,
     hp: f32,
     hunger: f32,
     /// Effets en cours : (genre, niveau, ticks restants, negatif sans fin), decomptes ici entre deux envois.
@@ -3005,10 +2986,6 @@ impl App {
             cam: 0,
             body_yaw: 0.0,
             walk: 0.0,
-            palette_row: 0,
-            oven: shared::blocks::FURNACE,
-            smelt_list: Vec::new(),
-            book_row: 0,
             creative_tab: shared::creatif::SEARCH,
             creative_search: String::new(),
             creative_cache: Default::default(),
@@ -3227,8 +3204,6 @@ impl App {
             transfer: None,
             show_tab: false,
             sidebar: None,
-            drag: None,
-            last_click: None,
             cursor: None,
             craft: vec![None; 9],
             craft_out: None,
@@ -3239,8 +3214,6 @@ impl App {
             trade_xp: [0; 3],
             xp_level: 0,
             xp_progress: 0.0,
-            offers: Vec::new(),
-            shelves: 0,
             loom_sel: None,
             banners: HashMap::new(),
             signs: HashMap::new(),
@@ -3259,7 +3232,6 @@ impl App {
             bells: HashMap::new(),
             songs: HashMap::new(),
             toro: (0, 0),
-            toro_pick: (None, 0),
             sign_edit: None,
             book: None,
             hinagata: None,
@@ -3286,15 +3258,12 @@ impl App {
             attrs: HashMap::new(),
             waypoints: Vec::new(),
             xp_seen: -100.0,
-            anvil_field: String::new(),
-            anvil_for: None,
             unbag_t: 0.0,
-            bag_sel: None,
             aimed_mob: None,
             vise_vrai: None,
             aimed_player: None,
             cont: Vec::new(),
-            cont_prog: [0.0; 2],
+            creux: None,
             hp: 20.0,
             hunger: 20.0,
             effects: Vec::new(),
@@ -3810,6 +3779,19 @@ impl App {
                     }
                 }
                 m @ ServerMsg::Machine(_) => self.bureau.recevoir(m),
+                ServerMsg::Poste(Some(p)) => {
+                    if self.bureau.ouvert && self.bureau.commun.poste.is_some() {
+                        self.bureau.commun.poste = Some(p);
+                    } else if self.window == WindowKind::None && !self.dead() && !self.bureau.ouvert {
+                        self.bureau.ouvrir_poste(self.loc_cell(p.pos()), p);
+                        self.chat.open = false;
+                    }
+                }
+                ServerMsg::Poste(None) => {
+                    if self.bureau.commun.poste.is_some() {
+                        self.bureau.fermer();
+                    }
+                }
                 ServerMsg::Ouvrages { list } => list.iter().filter_map(|o| shared::science::ouvrage::Ouvrage::lire(o)).for_each(|o| {
                     pieces::apprendre_ouvrage(o);
                 }),
@@ -3861,7 +3843,6 @@ impl App {
                 }
                 ServerMsg::ToroState { levels, meta } => {
                     self.toro = (levels, meta);
-                    self.toro_pick = (shared::toro::primary(meta), shared::toro::secondary(meta));
                 }
                 ServerMsg::OpenBook { book, written, lectern, page, .. } => {
                     if self.window == WindowKind::None && !self.dead() {
@@ -4078,24 +4059,26 @@ impl App {
                     self.craft = craft;
                     self.craft_out = craft_out;
                 }
-                ServerMsg::Window { kind } => {
+                ServerMsg::Window { kind, bloc, mob } => {
                     if kind != self.window {
                         audio::play(if kind == WindowKind::None { "ferme" } else { "ouvre" }, 0.6);
                     }
                     self.window = kind;
-                    self.book_row = 0;
-                    if kind == WindowKind::Furnace {
-                        // Le four, ou la machine qu'on vient d'ouvrir : son nom et ses recettes.
-                        self.oven = self.target.map(|(p, _)| self.world.block(p.x, p.y, p.z).0).filter(|b| shared::ro::is_oven(*b)).unwrap_or(shared::blocks::FURNACE);
-                        self.smelt_list = shared::usa::machines::entrees(self.oven);
-                    }
                     self.loom_sel = None;
                     self.cont.clear();
-                    self.cont_prog = [0.0; 2];
+                    if kind == WindowKind::None {
+                        self.bureau.oublier_les_cases();
+                    } else {
+                        self.trades.clear();
+                        self.bureau.ouvrir_cases(kind, bloc, mob);
+                        if let Some(c) = &mut self.bureau.commun.cases {
+                            (c.onglet, c.recherche) = (self.creative_tab, self.creative_search.clone());
+                        }
+                        self.chat.open = false;
+                    }
                 }
-                ServerMsg::Container { slots, progress } => {
-                    self.cont = slots;
-                    self.cont_prog = [progress[0] as f32, progress[1] as f32];
+                ServerMsg::Container { slots, creux } => {
+                    (self.cont, self.creux) = (slots, creux);
                 }
                 ServerMsg::Stats { hp, hunger, air, absorb, fire, frozen } => {
                     let (hp, hunger, air) = (hp as f32, hunger as f32, air as f32);
@@ -4614,9 +4597,6 @@ impl App {
                         self.xp_seen = self.clock;
                     }
                     (self.xp_level, self.xp_progress) = (level, progress);
-                }
-                ServerMsg::Offers { offers, shelves } => {
-                    (self.offers, self.shelves) = (offers, shelves);
                 }
                 ServerMsg::Trades { title, level, xp, offers } => {
                     self.trade_title = title;
@@ -5960,64 +5940,12 @@ impl App {
         }
     }
 
-    /// G7 : le champ du nom de l'enclume. Il reprend le nom de l'objet pose a gauche quand celui-ci change
-    /// (AnvilScreen.slotChanged), et dit au serveur chaque changement. Vrai s'il prend le clavier.
-    fn anvil_keys(&mut self, inp: &Input) -> bool {
-        if self.window != WindowKind::Anvil {
-            self.anvil_for = None;
-            return false;
-        }
-        let left = self.craft.first().copied().flatten();
-        let now = left.map(|st| (st.id, st.name));
-        if now != self.anvil_for {
-            self.anvil_for = now;
-            self.anvil_field = left.map_or(String::new(), |st| kinchaku::label(&st));
-            self.net.send(ClientMsg::AnvilName { name: self.anvil_field.clone() });
-        }
-        if left.is_none() {
-            return false;
-        }
-        let mut changed = false;
-        for _ in 0..inp.backspace {
-            changed |= self.anvil_field.pop().is_some();
-        }
-        for ch in inp.text.chars() {
-            if !ch.is_control() && self.anvil_field.chars().count() < shared::nafuda::MAX_LEN {
-                self.anvil_field.push(ch);
-                changed = true;
-            }
-        }
-        if changed {
-            self.net.send(ClientMsg::AnvilName { name: self.anvil_field.clone() });
-        }
-        true
-    }
-
-    /// G13 : la recherche de l'inventaire creatif, quand son onglet est ouvert : le clavier y ecrit.
-    fn creative_keys(&mut self, inp: &Input) -> bool {
-        if self.window != WindowKind::Inventory || self.mode != shared::rules::CREATIVE || self.creative_tab != shared::creatif::SEARCH {
-            return false;
-        }
-        let before = self.creative_search.len();
-        for _ in 0..inp.backspace {
-            self.creative_search.pop();
-        }
-        for ch in inp.text.chars() {
-            if !ch.is_control() && self.creative_search.chars().count() < 50 {
-                self.creative_search.push(ch);
-            }
-        }
-        if self.creative_search.len() != before {
-            self.palette_row = 0;
-        }
-        true
-    }
-
     fn close_window(&mut self) {
         if self.window != WindowKind::None {
             audio::play("ferme", 0.6);
         }
         self.window = WindowKind::None;
+        self.bureau.oublier_les_cases();
         self.net.send(ClientMsg::CloseWindow);
     }
 
@@ -6511,6 +6439,12 @@ impl App {
         }
         // Le bureau de l'atelier : tout est a ses fenetres.
         if self.bureau.ouvert {
+            // La touche du sac referme ce que l'on a ouvert, sauf quand on ecrit.
+            let c = &self.bureau.commun;
+            if (c.cases.is_some() || c.poste.is_some()) && self.bureau.fen.mem.focus == 0 && inp.pressed.contains(&self.keys.key(controls::Act::Inventory)) {
+                audio::play("ferme", 0.6);
+                self.bureau.fermer();
+            }
             return false;
         }
         if let Some(m) = self.mains.as_mut() {
@@ -6544,20 +6478,6 @@ impl App {
                 livre::page_sound();
             }
             self.book_outcome(out);
-            return false;
-        }
-        // G13 : la recherche du creatif prend le clavier ; Echap ferme l'inventaire.
-        if self.creative_keys(inp) {
-            if inp.pressed.contains(&KeyCode::Escape) {
-                self.close_window();
-            }
-            return false;
-        }
-        // L'enclume : le clavier ecrit le nom a donner ; Echap la ferme.
-        if self.anvil_keys(inp) {
-            if inp.pressed.contains(&KeyCode::Escape) {
-                self.close_window();
-            }
             return false;
         }
         // T ouvre le chat ; « / » l'ouvre sur une commande (quelle que soit la disposition du clavier).
@@ -8499,62 +8419,6 @@ impl App {
                     self.inbox.push_back(ServerMsg::Died { message: "Aiko tombe de trop haut".into(), score: 42 });
                     self.hp = 0.0;
                 }
-                // Fenetres de l'autel et de l'enclume, garnies sans passer par le serveur : pour en voir la mise en page.
-                Some(w @ ("autel" | "enclume")) => {
-                    use shared::ench as e;
-                    let katana = items::Stack::new(items::tool_id(items::SWORD, 2), 1);
-                    (self.xp_level, self.xp_progress, self.shelves) = (30, 0.4, 15);
-                    self.craft = vec![None; 9];
-                    if w == "autel" {
-                        self.window = WindowKind::Enchant;
-                        (self.craft[0], self.craft[1]) = (Some(katana), Some(items::Stack::new(items::GUNJO, 2)));
-                        self.offers = e::offers(katana.id, 15, 7);
-                    } else {
-                        self.window = WindowKind::Anvil;
-                        self.craft[0] = Some(items::Stack { ench: e::Ench::NONE.with(e::SHARPNESS, 2).with(e::UNBREAKING, 3), dur: 90, ..katana });
-                        self.craft[1] = Some(items::Stack { ench: e::Ench::NONE.with(e::SHARPNESS, 2).with(e::LOOTING, 1), ..katana });
-                    }
-                    self.inv[0] = self.craft[0];
-                    self.mode = shared::rules::SURVIVAL;
-                }
-                // La fenetre du metier hataori, garnie de meme : une banniere a motifs, une teinture, un motif choisi.
-                Some("metier") => {
-                    use shared::{dyes, nobori as n};
-                    let art = n::pack(&[(n::CIRCLE, dyes::RED), (n::BORDER, dyes::BLACK)]);
-                    self.craft = vec![None; 9];
-                    self.window = WindowKind::Loom;
-                    self.craft[0] = Some(items::Stack { art, ..items::Stack::new(dyes::banner(dyes::WHITE), 3) });
-                    self.craft[1] = Some(items::Stack::new(dyes::dye(dyes::BLUE), 5));
-                    self.loom_sel = Some(n::TRIANGLES_BOTTOM);
-                    self.craft_out = n::woven(self.craft[0], self.craft[1], self.loom_sel);
-                    self.inv[0] = self.craft[0];
-                    self.inv[1] = n::katagami_of(n::KIKU).map(|id| items::Stack::new(id, 1));
-                    self.mode = shared::rules::SURVIVAL;
-                }
-                // La fenetre du phare tōrō : une pyramide complete, la celerite choisie, un diamant pour payer.
-                Some("phare") => {
-                    use shared::{effects as fx, toro};
-                    self.craft = vec![None; 9];
-                    self.window = WindowKind::Beacon;
-                    self.toro = (4, toro::meta(Some(fx::SPEED), toro::REGEN));
-                    self.toro_pick = (Some(fx::HASTE), toro::DOUBLE);
-                    self.craft[0] = Some(items::Stack::new(items::DIAMOND, 1));
-                    self.inv[0] = Some(items::Stack::new(items::KOBAN, 12));
-                    self.inv[1] = Some(items::Stack::new(shared::toro::TORO as items::Id, 1));
-                    self.mode = shared::rules::SURVIVAL;
-                }
-                // La fenetre de la kajiba : le gabarit, une epee de diamant enchantee, un lingot de tamahagane.
-                Some("forge") => {
-                    self.craft = vec![None; 9];
-                    self.window = WindowKind::Smithing;
-                    let sword = items::Stack { ench: shared::ench::Ench::NONE.with(shared::ench::SHARPNESS, 4), ..items::Stack::new(items::tool_id(items::SWORD, 3), 1) };
-                    self.craft[0] = Some(items::Stack::new(items::TAMA_GABARIT, 2));
-                    self.craft[1] = Some(sword);
-                    self.craft[2] = Some(items::Stack::new(items::TAMAHAGANE, 1));
-                    self.craft_out = shared::kajiba::result(self.craft[0], self.craft[1], self.craft[2]);
-                    self.inv[0] = Some(items::Stack::new(items::TAMA_GABARIT, 1));
-                    self.mode = shared::rules::SURVIVAL;
-                }
                 // Un cahier ouvert sur sa deuxieme page, et un autre en cours de signature ; des livres dans la main.
                 Some(w @ ("livre" | "signature")) => {
                     let pages = vec!["Premier jour.\nLe village dort sous la neige.".into(), "Au matin, les grues sont revenues sur la riviere ; je les ai suivies jusqu'au torii du col, ou le vent sentait le cedre et la fumee des forges.\n\nDemain, la montagne.".into()];
@@ -8659,9 +8523,13 @@ impl App {
         if self.bureau.ouvert {
             let p = self.bureau.pos;
             let mains = self.bureau.commun.machine.quoi as usize == shared::ateliers::MAINS;
-            if self.dead() || !mains && shared::ateliers::machine(self.world.block(p[0], p[1], p[2]).0).is_none() {
+            let poste = self.bureau.commun.poste.is_some() || self.bureau.commun.cases.is_some();
+            if self.dead() || !poste && !mains && shared::ateliers::machine(self.world.block(p[0], p[1], p[2]).0).is_none() {
                 self.bureau.fermer();
             }
+        }
+        if self.bureau.commun.cases.is_none() {
+            self.window = WindowKind::None;
         }
         for m in std::mem::take(&mut self.bureau.commun.envois) {
             self.net.send(m);
@@ -8732,7 +8600,13 @@ impl App {
                 let c = &mut self.bureau.commun;
                 self.bureau.ecran = (w, h);
                 (c.creatif, c.inv) = (self.mode == shared::rules::CREATIVE, self.inv.clone());
-                self.bureau.image(inp, (w, h), self.clock, dt);
+                self.montrer_les_cases();
+                // La fenetre d'une extension couvre l'ecran du jeu : la souris est a elle.
+                let rien = Input::default();
+                let a_elle = self.bureau.commun.cases.is_some() && self.ext_screen_open();
+                self.bureau.image(if a_elle { &rien } else { inp }, (w, h), self.clock, dt);
+                self.bureau.commun.vitrine.garnir(shapes, models);
+                self.exaucer();
             }
             // Les champs et les boutons de l'ecran du hinagata.
             if inp.lmb_click {
@@ -8828,48 +8702,6 @@ impl App {
                 if self.swing > before && !self.swing_told {
                     self.net.send(ClientMsg::Swing { miss: false });
                 }
-            } else if self.window != WindowKind::None && self.ext_screen_open() {
-                // La fenetre d'une extension couvre l'ecran du jeu : la souris est a elle.
-            } else if self.window != WindowKind::None {
-                if inp.lmb_click || inp.rmb_click || inp.mmb_click {
-                    let button = if inp.lmb_click { 0 } else if inp.rmb_click { 1 } else { 2 };
-                    self.ui_click(inp, w, h, s, button);
-                }
-                self.ui_drag(inp, w, h, s);
-                if !self.chat.open {
-                    self.ui_keys(inp, w, h, s);
-                }
-            }
-            // G7 : la molette sur un kinchaku choisit l'objet que l'on en reprendra (BundleMouseActions) ; la souris
-            // ailleurs, le choix s'oublie.
-            let over_bag = if !grabbed && self.window != WindowKind::None && !self.ext_screen_open() {
-                self.hovered_slot(inp, w, h, s).filter(|r| self.slot_stack(*r).is_some_and(|st| shared::kinchaku::is(st.id) && st.art != 0))
-            } else {
-                None
-            };
-            if let Some((r, _)) = self.bag_sel.filter(|(r, _)| Some(*r) != over_bag) {
-                self.bag_sel = None;
-                self.net.send(ClientMsg::BagPick { slot: r, index: -1 });
-            }
-            // Une extension tient la molette (Souris d'inventaire) : le recueil et la palette ne defilent pas.
-            let wheel_held = !self.ext.borrow().io.wheel.borrow().is_empty();
-            if wheel_held {
-            } else if let (Some(r), true) = (over_bag, inp.scroll != 0.0) {
-                let len = self.slot_stack(r).map_or(0, |st| shared::kinchaku::shown(kinchaku::bag(&st).len()));
-                if len > 0 {
-                    let cur = self.bag_sel.map(|(_, k)| k as i64).unwrap_or(-1);
-                    let next = if inp.scroll > 0.0 { cur - 1 } else { cur + 1 }.rem_euclid(len as i64) as usize;
-                    self.bag_sel = Some((r, next));
-                    self.net.send(ClientMsg::BagPick { slot: r, index: next as i16 });
-                }
-            } else if !grabbed && self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE && inp.scroll != 0.0 {
-            // Inventaire creatif : la molette fait defiler les objets.
-                let rows = self.creative_items().len().div_ceil(7);
-                self.palette_row = if inp.scroll > 0.0 { self.palette_row.saturating_sub(1) } else { (self.palette_row + 1).min(rows.saturating_sub(4)) };
-            } else if !grabbed && matches!(self.window, WindowKind::Inventory | WindowKind::Furnace) && inp.scroll != 0.0 {
-                // La molette fait defiler ce que l'on peut faire.
-                let rows = if self.window == WindowKind::Furnace { self.smelt_list.len() } else { self.a_fabriquer().1.len() }.div_ceil(7);
-                self.book_row = if inp.scroll > 0.0 { self.book_row.saturating_sub(1) } else { (self.book_row + 1).min(rows.saturating_sub(4)) };
             }
         }
         if !grabbed || !active {
@@ -10197,8 +10029,8 @@ impl App {
                 let i = idx(lx, ly, lz);
                 let (b, m) = (c.b[i], c.m[i]);
                 // Une piece de l'atelier : sa forme, sa chaleur, la rotation de son rotor depuis la derniere nouvelle.
-                if b == shared::apport::PIECE {
-                    let art = c.art_at(lx, ly, lz);
+                if b == shared::apport::PIECE || shared::ro::bati(b) {
+                    let art = if b == shared::apport::PIECE { c.art_at(lx, ly, lz) } else { pieces::four(b, m).unwrap_or(0) };
                     // Contre une autre piece, sa peau se prolonge chez elle.
                     let suite = (0..6).filter(|f| { let n = mesh::FACES[*f].0; self.world.block(p[0] + n[0], p[1] + n[1], p[2] + n[2]).0 == shared::apport::PIECE }).fold(0, |a, f| a | 1 << f);
                     let Some(v) = pieces::vue_suivie(art, suite) else { continue };
@@ -12125,7 +11957,7 @@ impl App {
         let mut profiles: HashMap<u64, usize> = self.others.values().map(|r| (shared::dokuro::profile_key(&r.name), r.slot)).collect();
         profiles.insert(shared::dokuro::profile_key(&self.my_name), skin::OWN);
         skin::set_profiles(profiles);
-        self.draw_ui(&mut ui, inp, grabbed && active, &gfx.backend, gfx.meshes.len(), models, s);
+        self.draw_ui(&mut ui, inp, grabbed && active, &gfx.backend, gfx.meshes.len(), s);
         self.ext_world_draw(&mut overlay, &mut through);
         let here = self.abs(self.pos);
         if let Some(m) = self.mods.as_mut() {

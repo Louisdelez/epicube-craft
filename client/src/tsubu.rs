@@ -493,23 +493,6 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
         bk::ZENITH_PORTAL => {
             puff(p.as_vec3() + Vec3::new(r(), 0.8, r()), Vec3::ZERO, 0.8, SMOKE, -0.2);
         }
-        // L'autel : des glyphes partent des bibliotheques a deux pas et filent vers lui.
-        bk::ENCHANT_TABLE => {
-            for dz in -2..=2i32 {
-                for dx in -2..=2i32 {
-                    if dx.abs() != 2 && dz.abs() != 2 {
-                        continue;
-                    }
-                    for dy in 0..=1 {
-                        if (a.get)(p.x + dx, p.y + dy, p.z + dz).0 == bk::BOOKSHELF && r() < 1.0 / 16.0 {
-                            let from = c + Vec3::new(dx as f32 + r() - 0.5, dy as f32 + r() * 0.5, dz as f32 + r() - 0.5);
-                            let to = c + Vec3::Y * 0.7;
-                            puff(from, (to - from) / 1.1, 1.1, GLYPH, 0.0);
-                        }
-                    }
-                }
-            }
-        }
         bk::LAVA => {
             // Une bulle de lave saute de la surface (une fois sur cent).
             if (a.get)(p.x, p.y + 1, p.z).0 == bk::AIR && r() < 0.01 {
@@ -622,7 +605,7 @@ mod tests {
         }
     }
 
-    /// F4 : les torches fument et flambent, l'eau goutte sous le plafond, les bibliotheques envoient des glyphes,
+    /// F4 : les torches fument et flambent, l'eau goutte sous le plafond,
     /// chaque tsubu a son allure.
     #[test]
     fn blocks_smoke_drip_and_glow() {
@@ -631,8 +614,6 @@ mod tests {
                 (0, 70, 0) => (bk::TORCH, 0),
                 (5, 70, 0) => (bk::WATER, 0),
                 (5, 69, 0) => (bk::STONE, 0),
-                (10, 70, 0) => (bk::ENCHANT_TABLE, 0),
-                (12, 70, 0) => (bk::BOOKSHELF, 0),
                 (_, y, _) if y < 60 => (bk::STONE, 0),
                 _ => (bk::AIR, 0),
             }
@@ -649,11 +630,6 @@ mod tests {
         assert!(!out.is_empty() && out.iter().all(|p| p.tile == DRIP_WATER && p.pos.y < 69.0), "gouttes : {}", out.len());
         // Elle tombe de 68,95 au sol (59 + 1) en un peu plus de 1,3 s.
         assert!((out[0].life - (2.0f32 * 9.9 / 10.0).sqrt()).abs() < 0.01);
-        out.clear();
-        for _ in 0..200 {
-            animate(IVec3::new(10, 70, 0), &a, &mut r, &mut out);
-        }
-        assert!(out.iter().any(|p| p.tile == GLYPH && p.vel.x < 0.0));
         for t in BASE..BASE + COUNT {
             assert!(look(t, 1.0).is_some(), "tsubu sans allure : {t}");
         }

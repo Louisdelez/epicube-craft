@@ -129,7 +129,7 @@ pub fn tas(c: &Compo, kg: f64, t: f64) -> Charge {
 fn groupe(k: u8) -> Groupe {
     SUBSTANCES[k as usize].groupe
 }
-fn metal(k: u8) -> bool {
+pub fn metal(k: u8) -> bool {
     matches!(groupe(k), Groupe::Fer | Groupe::Metal)
 }
 
@@ -251,7 +251,17 @@ pub fn au_four(id: Id, insiste: bool) -> bool {
         let part = |mot: &str| c.iter().filter(|x| SUBSTANCES[x.0 as usize].mot == mot).map(|x| x.1).sum::<f64>();
         part("silice") > 0.4 && part("alumine") > 0.1 && part("silice") + part("alumine") > 0.55
     });
-    !roche && (premiere || insiste)
+    let braise = matches!(id, crate::items::COAL | crate::items::CHARCOAL) || id == bl::COAL_BLOCK as Id;
+    !roche && (premiere || insiste || braise)
+}
+
+/// Ce que cette chose verse dans un foyer : ses kilos, et de quoi. Une chute de bois brule comme sa planche.
+pub fn se_jette(st: &Stack, insiste: bool) -> Option<(f64, Arc<Compo>)> {
+    if st.id == crate::apport::LOT {
+        return compo(st.art).map(|c| (masse(st.art), c));
+    }
+    let (id, kg) = crate::sortes::chute(st).map_or((st.id, None), |(id, kg)| (id, Some(kg)));
+    brut(id).filter(|_| au_four(id, insiste)).map(|(un, c)| (kg.unwrap_or(un), c))
 }
 
 /// Les objets du tableau des elements et du monde des mineraux dont une substance a la formule.

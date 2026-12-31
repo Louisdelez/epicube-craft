@@ -301,11 +301,7 @@ impl Server {
     }
     /// Le plan d'un four que le jeu connait : un kamado, un gril.
     pub(crate) fn plan_du_four(b: items::Id) -> Option<sc::Plan> {
-        if ![blocks::FURNACE as items::Id, blocks::SMOKER as items::Id].contains(&b) {
-            return None;
-        }
-        let l = shared::modeles::de(b)?.ouvrage().en_blocs().ok()?;
-        l.into_iter().next().map(|x| x.1)
+        shared::ro::plan_du_four(b).cloned()
     }
     /// Ce que donne un ouvrage fini. S'il est exactement celui d'un objet du jeu, c'est cet objet ; si c'est une arme ou un outil a sa
     /// facon, il sert comme les autres, avec son dessin. Une seule piece d'un metre se pose et se tourne comme un bloc.

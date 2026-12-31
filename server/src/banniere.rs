@@ -255,7 +255,7 @@ mod tests {
         hold(&mut srv, Some(Stack::new(white, 1)));
         srv.use_item(1, Some((at, [at[0], at[1], at[2] - 1])));
         assert_eq!(srv.clients[&1].window, Win::Loom(at));
-        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Window { kind: WindowKind::Loom })));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Window { kind: WindowKind::Loom, .. })));
         // Chaque case n'accepte que ce qu'elle attend.
         let cl = srv.clients.get_mut(&1).unwrap();
         cl.inv[0] = Some(Stack::new(white, 5));

@@ -171,7 +171,7 @@ pub static DITS: &[Dit] = &[
 
 /// Les phrases de tous les pays.
 fn toutes() -> impl Iterator<Item = &'static Dit> {
-    DITS.iter().chain(crate::suisse::dits::DITS).chain(crate::dits_science::DITS).chain(crate::dits_ateliers::DITS)
+    DITS.iter().chain(crate::suisse::dits::DITS).chain(crate::dits_science::DITS).chain(crate::dits_ateliers::DITS).chain(crate::dits_postes::DITS)
 }
 
 fn rang(fr: &str) -> Option<&'static Dit> {

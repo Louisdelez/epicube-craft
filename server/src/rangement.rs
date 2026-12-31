@@ -1,6 +1,8 @@
 //! Le rangement (voir `shared::kura`) : le tansu double, qui montre les cases de ses deux moities, et le taru, qui
-//! s'ouvre sous un bloc et montre son couvercle ouvert tant qu'on y regarde.
+//! s'ouvre sous un bloc et montre son couvercle ouvert tant qu'on y regarde. Rien n'y entre que ce qui y tient vraiment, unite par unite
+//! (`shared::rangement`) : tout ce qui se range, de la main, d'une tremie ou d'une bete, passe par `add_parts` ou `charger`.
 use super::*;
+use shared::rangement::{self as rg, Dedans};
 use shared::blocks::{is_chest, TARU};
 use shared::kura;
 
@@ -13,28 +15,78 @@ pub(crate) fn chest_parts(world: &World, p: [i32; 3]) -> Vec<[i32; 3]> {
     }
 }
 
-/// La case `i` de ce que montre le rangement en `p` : dans la premiere moitie, puis dans la seconde.
+/// La chose `i` de ce que montre le rangement en `p` : dans la premiere moitie, puis dans la seconde.
 pub(crate) fn part_slot(world: &mut World, p: [i32; 3], i: usize) -> Option<&mut Slot> {
     let parts = chest_parts(world, p);
-    if parts.len() == 2 {
-        let (q, k) = if i < 27 { (parts[0], i) } else { (parts[1], i - 27) };
-        world.chests.get_mut(&q).and_then(|v| v.get_mut(k))
-    } else {
-        world.chests.get_mut(&p).and_then(|v| v.get_mut(i))
-    }
+    let n = world.chests.get(&parts[0]).map_or(0, |v| v.len());
+    let (q, k) = if i < n || parts.len() < 2 { (parts[0], i) } else { (parts[1], i - n) };
+    world.chests.get_mut(&q).and_then(|v| v.get_mut(k))
 }
 
-/// Range `st` dans les moities du rangement en `p`, l'une apres l'autre ; rend ce qui n'a pas tenu.
-pub(crate) fn add_parts(world: &mut World, p: [i32; 3], st: Stack) -> Option<Stack> {
-    let mut left = Some(st);
-    for q in chest_parts(world, p) {
-        let Some(s) = left else { break };
-        left = match world.chests.get_mut(&q) {
-            Some(ch) => add_to(ch, s),
-            None => Some(s),
-        };
+/// Le creux du rangement en `p` : ses deux moities n'en font qu'un.
+pub(crate) fn creux(world: &World, p: [i32; 3]) -> Option<Dedans> {
+    rg::du_bloc(world.bloc_de(p), chest_parts(world, p).len() == 2)
+}
+
+/// Celui d'une malle jumelle ou d'un casier de la poste.
+pub(crate) fn creux_jumeau(vie: &crate::vie::Vie, paire: u64) -> Dedans {
+    if vie.casiers.values().any(|p| *p == paire) { rg::PLATEAU } else { rg::COFFRE }
+}
+
+/// Ce qui n'est pas de la matiere rangee (le modele de l'artisan, la selle d'une bete) se masque : ni place, ni poids.
+fn masquer(l: &mut [Slot], hors: &[usize]) {
+    for k in hors {
+        if let Some(s) = l.get_mut(*k) {
+            *s = Some(Stack::new(items::LOCKED_SLOT, 1));
+        }
     }
-    left
+}
+fn hors_du_creux(b: shared::blocks::B) -> &'static [usize] {
+    if b == shared::blocks::ARTISAN { &[crate::lanceur::MODELE] } else { &[] }
+}
+
+/// Met `st` dans cette liste, ce qui en tient dans `d` ; rend le reste. `hors` : ce qui n'est pas de la matiere rangee.
+pub(crate) fn mettre(d: &Dedans, l: &mut Vec<Slot>, hors: &[usize], st: Stack) -> Option<Stack> {
+    let vrais: Vec<Slot> = hors.iter().map(|k| l.get(*k).copied().flatten()).collect();
+    masquer(l, hors);
+    let reste = rg::ajouter(d, l, st);
+    for (k, s) in hors.iter().zip(vrais) {
+        if let Some(x) = l.get_mut(*k) {
+            *x = s;
+        }
+    }
+    reste
+}
+
+/// Range `st` dans le rangement en `p`, ce qui en tient ; rend ce qui n'est pas entre. Les nouvelles choses vont au bout : le rang de
+/// celles que l'on regarde ne change pas.
+pub(crate) fn add_parts(world: &mut World, p: [i32; 3], st: Stack) -> Option<Stack> {
+    let parts = chest_parts(world, p);
+    let Some(d) = creux(world, p) else {
+        return match world.chests.get_mut(&p) {
+            Some(ch) => add_to(ch, st),
+            None => Some(st),
+        };
+    };
+    if parts.iter().any(|q| !world.chests.contains_key(q)) {
+        return Some(st);
+    }
+    let mut tout = all_slots(world, p);
+    let reste = mettre(&d, &mut tout, hors_du_creux(world.bloc_de(p)), st);
+    let n = if parts.len() == 2 { world.chests[&parts[0]].len() } else { tout.len() };
+    let fin = tout.split_off(n);
+    if parts.len() == 2 {
+        world.chests.insert(parts[1], fin);
+    }
+    world.chests.insert(parts[0], tout);
+    reste
+}
+
+/// Oublie les places vides au bout d'une liste qui s'etait allongee.
+pub(crate) fn tasser(v: &mut Vec<Slot>, n: usize) {
+    while v.len() > n && v.last().is_some_and(|s| s.is_none()) {
+        v.pop();
+    }
 }
 
 /// Toutes les cases que montre le rangement en `p`, a la suite.
@@ -124,7 +176,66 @@ impl Server {
         }
     }
 
-    /// Range `st` dans le rangement en `p` (dans la premiere moitie, puis la seconde) ; rend ce qui n'a pas tenu.
+    /// Le creux que montre la fenetre de ce joueur, ce qu'il tient, et ce qui n'y compte pas (masque).
+    pub(crate) fn creux_ouvert(&self, id: u32) -> Option<(Dedans, Vec<Slot>)> {
+        let c = self.clients.get(&id)?;
+        let espece = |v: u32| self.mobs.iter().find(|m| m.id == v);
+        let (d, mut l, hors): (Dedans, Vec<Slot>, &[usize]) = match c.window {
+            Win::Chest(p) => (creux(&self.world, p)?, all_slots(&self.world, p), hors_du_creux(self.world.bloc_de(p))),
+            Win::Shinbitsu(_) => (rg::COFFRE, c.ender.clone(), &[]),
+            Win::Jumelle(_, k) => (creux_jumeau(&self.vie, k), self.vie.malles.get(&k)?.clone(), &[]),
+            Win::Cart(v) => (rg::du_vehicule(espece(v)?.kind)?, self.world.cargo.get(&v)?.clone(), &[]),
+            Win::Mount(v) => {
+                let l = self.world.cargo.get(&v)?.clone();
+                (mobs::montures::paniers(espece(v)?, &l)?, l, &[mobs::montures::SADDLE_SLOT, mobs::montures::ARMOR_SLOT])
+            }
+            _ => return None,
+        };
+        masquer(&mut l, hors);
+        Some((d, l))
+    }
+
+    /// Range `st` dans ce que montre la fenetre de ce joueur ; rend ce qui n'est pas entre.
+    pub(crate) fn charger(&mut self, id: u32, st: Stack) -> Option<Stack> {
+        let Some((d, _)) = self.creux_ouvert(id) else { return Some(st) };
+        let Some(win) = self.clients.get(&id).map(|c| c.window) else { return Some(st) };
+        if let Some(p) = win.dirty_key() {
+            self.cont_dirty.insert(p);
+        }
+        match win {
+            Win::Chest(p) => self.store_add(p, st),
+            Win::Shinbitsu(_) => self.clients.get_mut(&id).map_or(Some(st), |c| {
+                c.inv_dirty = true;
+                rg::ajouter(&d, &mut c.ender, st)
+            }),
+            Win::Jumelle(_, k) => self.vie.malles.get_mut(&k).map_or(Some(st), |v| rg::ajouter(&d, v, st)),
+            Win::Cart(v) => self.world.cargo.get_mut(&v).map_or(Some(st), |l| rg::ajouter(&d, l, st)),
+            Win::Mount(v) => self.world.cargo.get_mut(&v).map_or(Some(st), |l| mettre(&d, l, &[mobs::montures::SADDLE_SLOT, mobs::montures::ARMOR_SLOT], st)),
+            _ => Some(st),
+        }
+    }
+
+    /// Apres la fenetre : les listes qui s'etaient allongees reprennent leur longueur.
+    pub(crate) fn refermer(&mut self, id: u32, win: Win) {
+        match win {
+            Win::Chest(p) if self.store_viewers(p) == 0 => {
+                for q in chest_parts(&self.world, p) {
+                    let n = blocks::container_slots(self.world.bloc_de(q));
+                    if let Some(v) = self.world.chests.get_mut(&q) {
+                        tasser(v, n);
+                    }
+                }
+            }
+            Win::Shinbitsu(_) => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    tasser(&mut c.ender, shared::shinbitsu::SLOTS);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Range `st` dans le rangement en `p` ; rend ce qui n'a pas tenu.
     pub(crate) fn store_add(&mut self, p: [i32; 3], st: Stack) -> Option<Stack> {
         for q in chest_parts(&self.world, p) {
             self.cont_dirty.insert(q);
@@ -211,5 +322,59 @@ mod tests {
         assert_eq!(srv.world.get(barrel), Some((TARU, 2 | kura::OPEN)));
         srv.close_window(1);
         assert_eq!(srv.world.get(barrel), Some((TARU, 2)));
+    }
+
+    /// Un coffre n'est pas sans fond : ce qui est trop grand reste dehors, sa charge s'arrete a cinq cents kilos, un sac y pese ce qu'il
+    /// tient, et deux coffres joints en font un plus long.
+    #[test]
+    fn un_rangement_ne_prend_que_ce_qui_y_tient() {
+        let (mut srv, c) = lab();
+        srv.world.set(c, CHEST, 0);
+        let _rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 2.5], 0.0, None);
+        srv.open_store(1, c);
+        let va = |srv: &mut Server, st: Stack, n: u8| {
+            srv.clients.get_mut(&1).unwrap().inv[0] = Some(st);
+            srv.on_msg(1, ClientMsg::Porter { de: SlotRef::Inv(0), vers: None, n });
+            let reste = srv.clients[&1].inv[0].map_or(0, |s| s.n);
+            srv.clients.get_mut(&1).unwrap().inv[0] = None;
+            st.n - reste
+        };
+        // Un bloc d'un metre n'entre pas dans quatre-vingt-deux centimetres.
+        assert_eq!(va(&mut srv, Stack::new(STONE as items::Id, 3), 1), 0, "un metre cube de pierre");
+        // Un quartier de charbon, 150 kg et 80 cm : un seul y passe.
+        assert_eq!(va(&mut srv, Stack::new(items::COAL, 9), 255), 1, "il ne reste pas la place d'un autre");
+        srv.world.chests.insert(c, vec![None; 27]);
+        // Du fer en lots de deux cents kilos : petit, mais il n'en porte que deux.
+        let fer = shared::lots::objet(shared::lots::apprendre(vec![(shared::science::substances::de("fer") as u8, 1.0)]), 200.0).unwrap();
+        assert_eq!([(); 3].map(|_| va(&mut srv, fer, 1)), [1, 1, 0], "cinq cents kilos au plus");
+        assert!(rg::kilos(&all_slots(&srv.world, c)) <= 500.0);
+        // Rien n'est perdu ni double.
+        srv.world.chests.insert(c, vec![None; 27]);
+        assert_eq!(va(&mut srv, Stack::new(items::APPLE, 64), 255), 64, "des pommes, une a une");
+        let l = all_slots(&srv.world, c);
+        assert!(rg::tient(&rg::COFFRE, &l) && l.iter().flatten().map(|s| s.n as u32).sum::<u32>() == 64);
+        // Ce qui est trop long pour lui entre dans deux coffres joints, et la moitie qui reste ne garde que sa part.
+        let long = (1..4000).map(|i| Stack::new(i, 1)).find(|s| rg::refus(&rg::COFFRE, &[], s) == Some(rg::Refus::TropGrand) && rg::refus(&rg::DOUBLE, &[], s).is_none());
+        let long = long.expect("il y a des choses de plus d'un metre");
+        assert_eq!(va(&mut srv, long, 1), 0, "{}", items::name(long.id));
+        srv.close_window(1);
+        srv.world.set(c, CHEST, kura::meta(3, kura::LEFT));
+        let autre = [c[0] + 1, c[1], c[2]];
+        srv.world.set(autre, CHEST, kura::meta(3, kura::RIGHT));
+        assert_eq!(chest_parts(&srv.world, c).len(), 2);
+        srv.open_store(1, c);
+        assert_eq!(va(&mut srv, long, 1), 1, "{} dans un coffre double", items::name(long.id));
+        srv.close_window(1);
+        // Une tremie ne pousse pas ce qui n'entrerait pas ; elle garde le reste.
+        let t = [c[0] + 4, c[1], c[2]];
+        srv.world.set(t, shared::blocks::HOPPER, 0);
+        assert!(!srv.insert_into(t, Stack::new(STONE as items::Id, 1), [0, -1, 0]));
+        assert!(srv.insert_into(t, Stack::new(items::APPLE, 1), [0, -1, 0]));
+        assert!(!srv.insert_into(t, Stack::new(items::COAL, 1), [0, -1, 0]), "quatre-vingts centimetres, dans trente-quatre");
+        // Un sac range pese ce qu'il tient.
+        let sac = Stack { art: 0xfeed, ..Stack::new(shared::kinchaku::KINCHAKU, 1) };
+        let vide = shared::pesee::kilos(&sac);
+        rg::retenir(sac.art, [Stack::new(items::IRON_INGOT, 1)]);
+        assert!(shared::pesee::kilos(&sac) > vide + 0.5, "{vide}");
     }
 }

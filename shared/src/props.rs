@@ -506,7 +506,7 @@ const ROWS: &[Row] = &[
     (WISTERIA, "glycine_celeste", 0.4, 0.4, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (GATEWAY, "porte_celeste", -1.0, 3600000.0, 15, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (VERMILION, "bois_vermillon", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
-    (ENCHANT_TABLE, "autel_enchantement", 5.0, 1200.0, 7, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
+    (ENCHANT_TABLE, "autel_enchantement", 2.5, 2.5, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
     (BOOKSHELF, "bibliotheque", 1.5, 1.5, 0, T_HACHE, 0, false, (30, 20), false, P_NORMAL),
     (ANVIL, "enclume", 5.0, 1200.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
     (PLANK_SLAB, "demi_planches", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),

@@ -97,7 +97,8 @@ static FILON: &[Butin] = &[
     (items::DIAMOND, 2, 5, 0.55),
     (items::MAKIMONO, 1, 1, 0.5),
     (items::tool_id(items::PICK, 3), 1, 1, 0.3),
-    (EXPLOSIVE as Id, 1, 4, 0.5),
+    // (De la poudre : un bloc d'explosif fait un metre, il ne tiendrait pas dans le coffre.)
+    (crate::items::SPORE, 4, 12, 0.5),
     (a::BATEE, 1, 1, 0.4),
     (a::SALOPETTE, 1, 1, 0.4),
     (POWERED_RAIL as Id, 4, 10, 0.5),
@@ -149,7 +150,8 @@ static EQUIPE: &[Butin] = &[
     (items::COAL, 6, 18, 0.8),
     (RAIL as Id, 12, 32, 0.8),
     (POWERED_RAIL as Id, 4, 12, 0.5),
-    (EXPLOSIVE as Id, 1, 4, 0.5),
+    // (De la poudre : un bloc d'explosif fait un metre, il ne tiendrait pas dans le coffre.)
+    (crate::items::SPORE, 4, 12, 0.5),
     (a::BANJO, 1, 1, 0.3),
     (a::PAIN_MAIS, 1, 3, 0.4),
     (items::DIAMOND, 1, 4, 0.45),

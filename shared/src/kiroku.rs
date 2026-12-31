@@ -66,7 +66,7 @@ customs! {
     SMITHING = 38, "interact_with_smithing_table", "Kajiba utilisées", Count;
     BEACON = 39, "interact_with_beacon", "Tōrō utilisés", Count;
     CARTOGRAPHY = 40, "interact_with_cartography_table", "Ezudai utilisés", Count;
-    ENCHANT_ITEM = 41, "enchant_item", "Objets enchantés", Count;
+    ENCHANT_ITEM = 41, "enchant_item", "Pièces trempées", Count;
     TRADED = 42, "traded_with_villager", "Échanges avec les villageois", Count;
     TALKED = 43, "talked_to_villager", "Conversations avec les villageois", Count;
     SLEEP = 44, "sleep_in_bed", "Nuits dans un futon", Count;

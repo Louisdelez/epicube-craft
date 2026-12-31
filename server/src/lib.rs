@@ -24,6 +24,7 @@ mod champs;
 mod fromage;
 mod terroir;
 mod temps;
+mod forge;
 mod fours;
 mod cuisson;
 mod portees;
@@ -44,6 +45,7 @@ mod feu;
 mod garde;
 mod mains;
 mod portes;
+mod postes;
 mod golem;
 mod kanban;
 mod lanceur;
@@ -220,25 +222,15 @@ enum Event {
 enum Win {
     None,
     Inventory,
-    Furnace([i32; 3]),
     Chest([i32; 3]),
     /// Echange avec le villageois de cet identifiant.
     Trade(u32),
-    /// Autel d'enchantement pose a cet endroit.
-    Enchant([i32; 3]),
-    /// Enclume, et meule toishi, posees a cet endroit.
-    Anvil([i32; 3]),
-    Grindstone([i32; 3]),
-    /// Alambic yakuen pose a cet endroit (ses cinq cases sont celles d'un coffre).
-    Brewing([i32; 3]),
     /// Le coffre (ou la tremie) d'un vehicule : daihachi a malle, daihachi-entonnoir, fune a malle.
     Cart(u32),
     /// Le harnachement d'une monture : selle, bajo, malle (voir `mobs::montures`).
     Mount(u32),
     /// Metier hataori pose a cet endroit : la banniere, la teinture et le katagami dans les cases d'artisanat 0 a 2.
     Loom([i32; 3]),
-    /// Kajiba posee a cet endroit : le gabarit, la piece et le metal dans les cases d'artisanat 0 a 2.
-    Kajiba([i32; 3]),
     /// Phare tōrō pose a cet endroit : le paiement dans la case d'artisanat 0.
     Toro([i32; 3]),
     /// Ezu-dai pose a cet endroit : l'ezu dessine et ce qu'on y ajoute dans les cases d'artisanat 0 et 1.
@@ -254,17 +246,11 @@ impl Win {
         match self {
             Win::None => WindowKind::None,
             Win::Inventory => WindowKind::Inventory,
-            Win::Furnace(_) => WindowKind::Furnace,
             Win::Chest(_) => WindowKind::Chest,
             Win::Trade(_) => WindowKind::Trade,
-            Win::Enchant(_) => WindowKind::Enchant,
-            Win::Anvil(_) => WindowKind::Anvil,
-            Win::Grindstone(_) => WindowKind::Grindstone,
-            Win::Brewing(_) => WindowKind::Brewing,
             Win::Cart(_) => WindowKind::Chest,
             Win::Mount(_) => WindowKind::Mount,
             Win::Loom(_) => WindowKind::Loom,
-            Win::Kajiba(_) => WindowKind::Smithing,
             Win::Toro(_) => WindowKind::Beacon,
             Win::Ezudai(_) => WindowKind::Cartography,
             Win::Shinbitsu(_) | Win::Jumelle(..) => WindowKind::Chest,
@@ -272,7 +258,7 @@ impl Win {
     }
     fn pos(self) -> Option<[i32; 3]> {
         match self {
-            Win::Furnace(p) | Win::Chest(p) | Win::Brewing(p) => Some(p),
+            Win::Chest(p) => Some(p),
             _ => None,
         }
     }
@@ -851,12 +837,11 @@ struct Client {
     trims_sent: [u16; 4],
     /// Les couleurs annoncees de son cuir teint (`somekawa::code`).
     tints_sent: [u32; 4],
-    /// Points d'experience, et la graine des offres de l'autel (elle change a chaque enchantement pose).
+    /// Points d'experience.
     xp: u32,
     xp_dirty: bool,
     /// G22 : le tick du dernier gong de palier (lastLevelUpTime).
     level_up_at: u64,
-    xp_seed: u64,
     held_sent: shared::items::Id,
     /// Les motifs (des bannieres tenues) annonces avec la tenue.
     art_sent: [u64; 2],
@@ -1230,6 +1215,8 @@ struct Server {
     /// Les ouvrages des ateliers, la machine que chacun a ouverte (voir `ateliers`).
     ouvrages: std::collections::BTreeSet<u64>,
     postes: HashMap<u32, [i32; 3]>,
+    /// Le poste (un four, une enclume...) que chacun a ouvert.
+    devant: HashMap<u32, postes::Ouvert>,
     /// Le contenu des jūbako-objets, sous leur cle (voir `jubako`).
     jubako: HashMap<u64, Vec<Slot>>,
     /// Les noms donnes aux objets, sous leur cle (voir `nafuda`).
@@ -1596,6 +1583,7 @@ impl Server {
             plans: science::load(&save_dir_for_rules),
             ouvrages: ateliers::load(&save_dir_for_rules),
             postes: HashMap::new(),
+            devant: HashMap::new(),
             jubako: jubako::load(&save_dir_for_rules),
             names: nafuda::load(&save_dir_for_rules),
             bags: kinchaku::load(&save_dir_for_rules),
@@ -2145,7 +2133,6 @@ impl Client {
                         xp: 0,
                         xp_dirty: false,
                         level_up_at: 0,
-                        xp_seed: 0,
                         held_sent: 0,
                         art_sent: [0; 2],
                         head_sent: 0,
@@ -2477,7 +2464,6 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
 }
 
 
-pub use shared::ench::anvil;
 
 /// Degats qu'ajoute le Tranchant d'une lame.
 /// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei, hone-uma et kusare-uma.
@@ -2646,7 +2632,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, malles: &'a mut std::co
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
         SlotRef::Armor(i) => c.armor.get_mut(i as usize),
         SlotRef::Craft(i) => {
-            let ok = (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Toro(_)) && i == 0) || (matches!(win, Win::Kajiba(_)) && i < 3) || (matches!(win, Win::Ezudai(_)) && i < 2);
+            let ok = (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Toro(_)) && i == 0) || (matches!(win, Win::Ezudai(_)) && i < 2);
             if ok {
                 c.craft.get_mut(i as usize)
             } else {
@@ -2654,14 +2640,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, malles: &'a mut std::co
             }
         }
         SlotRef::Cont(i) => match win {
-            Win::Furnace(p) => world.furnaces.get_mut(&p).and_then(|f| match i {
-                0 => Some(&mut f.input),
-                1 => Some(&mut f.fuel),
-                2 => Some(&mut f.output),
-                _ => None,
-            }),
             Win::Chest(p) => rangement::part_slot(world, p, i as usize),
-            Win::Brewing(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)).filter(|_| i < 5),
             Win::Cart(v) | Win::Mount(v) => world.cargo.get_mut(&v).and_then(|s| s.get_mut(i as usize)),
             Win::Shinbitsu(_) => c.ender.get_mut(i as usize),
             Win::Jumelle(_, k) => malles.get_mut(&k).and_then(|v| v.get_mut(i as usize)),
@@ -3094,7 +3073,7 @@ impl Server {
                 | ClientMsg::Swing { .. }
                 | ClientMsg::Interact { .. }
                 | ClientMsg::Click { .. }
-                | ClientMsg::FillFurnace { .. }
+                | ClientMsg::Porter { .. }
                 | ClientMsg::DropItem { .. }
                 | ClientMsg::Shoot { .. }
                 | ClientMsg::Block(_)
@@ -3109,6 +3088,7 @@ impl Server {
                 | ClientMsg::SignText { .. }
                 | ClientMsg::Hinagata { .. }
                 | ClientMsg::Ouvrage { .. }
+                | ClientMsg::Poste { .. }
                 | ClientMsg::Touches { .. }
                 | ClientMsg::Engin { .. }
                 | ClientMsg::Kumiki { .. }
@@ -3285,27 +3265,22 @@ impl Server {
                 None => self.open_window(id, Win::Inventory),
             },
             ClientMsg::CloseWindow => self.close_window(id),
-            ClientMsg::Click { .. } | ClientMsg::SlotKey { .. } | ClientMsg::Collect { .. } | ClientMsg::ThrowSlot { .. } | ClientMsg::Spread { .. } => {
-                // Prendre ce qui sort d'un four rend l'experience des cuissons.
-                let watch = self.furnace_out(id);
+            ClientMsg::Click { .. } | ClientMsg::Porter { .. } | ClientMsg::SlotKey { .. } | ClientMsg::Collect { .. } | ClientMsg::ThrowSlot { .. } | ClientMsg::Spread { .. } => {
                 match msg {
                     ClientMsg::Click { slot, right, shift } => self.click(id, slot, right, shift),
+                    ClientMsg::Porter { de, vers, n } => self.deplacer(id, de, vers, n),
                     ClientMsg::SlotKey { slot, key } => self.slot_key(id, slot, key),
                     ClientMsg::Collect { .. } => self.collect(id),
                     ClientMsg::ThrowSlot { slot, all } => self.throw_slot(id, slot, all),
                     ClientMsg::Spread { slots, mode } => self.spread(id, slots, mode),
                     _ => {}
                 }
-                if let Some((p, n)) = watch {
-                    if self.world.furnaces.get(&p).map_or(0, |f| f.output.map_or(0, |s| s.n)) < n {
-                        self.pop_furnace_xp(id, p);
-                    }
-                }
                 self.loom_settle(id, None);
             }
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
             ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
             ClientMsg::Ouvrage { pos, ordre } => self.ouvrage_msg(id, pos, ordre),
+            ClientMsg::Poste { pos, geste } => self.poste_msg(id, pos, geste),
             ClientMsg::Mesure { pos } => self.mesurer(id, pos),
             ClientMsg::Touches { pos, bits, fini } => self.toucher_clavier(id, pos, bits, fini),
             ClientMsg::Hinagata { pos, mode, data, action } => self.hinagata_msg(id, pos, mode, &data, action),
@@ -3319,7 +3294,6 @@ impl Server {
             ClientMsg::SwapHands => self.swap_hands(id),
             ClientMsg::LeaveBed => self.wake(id),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
-            ClientMsg::FillFurnace { input, all } => self.fill_furnace(id, input, all),
             ClientMsg::DropItem { all } => self.drop_selected(id, all),
             ClientMsg::Attack { id: mob, sprint } => {
                 self.act(id, act::SWING);
@@ -3368,8 +3342,6 @@ impl Server {
                     self.broadcast_all(ServerMsg::PlayerSkin { id, data }, Some(id));
                 }
             }
-            ClientMsg::Enchant { index } => self.enchant(id, index as usize),
-            ClientMsg::Forge => self.forge(id),
             // Les touches d'un passager : elles conduisent son vehicule (voir `bateau`).
             ClientMsg::Steer { keys } => {
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| c.riding.is_some()) {
@@ -3403,7 +3375,8 @@ impl Server {
             ClientMsg::Interact { id: mob } => self.interact(id, mob),
             ClientMsg::Engin { id: engin, piece, face, ou, coup } => self.engin_use(id, engin, piece, face, ou, coup),
             ClientMsg::AnvilName { name } => {
-                if let Some(c) = self.clients.get_mut(&id).filter(|c| matches!(c.window, Win::Anvil(_))) {
+                let forge = self.devant.get(&id).is_some_and(|o| o.tache.is_some());
+                if let Some(c) = self.clients.get_mut(&id).filter(|_| forge) {
                     c.anvil_name = Some(shared::nafuda::clean(&name));
                 }
             }
@@ -3702,9 +3675,9 @@ impl Server {
             c.rest = s.rest;
             c.warning = s.warning;
             c.death = s.death;
-            for (dst, src) in c.ender.iter_mut().zip(s.ender) {
-                *dst = src;
-            }
+            let n = c.ender.len().max(s.ender.len());
+            c.ender = s.ender;
+            c.ender.resize(n, None);
             // Les quatre pieces portees suivent les 36 cases du sac dans le fichier.
             // L'inventaire, l'armure, puis la main gauche (absente des sauvegardes d'avant).
             for (dst, src) in c.inv.iter_mut().chain(c.armor.iter_mut()).chain(std::iter::once(&mut c.offhand)).zip(s.inv) {
@@ -3827,7 +3800,7 @@ impl Server {
                 c.craft[0] = Some(Stack { art: 0, ..Stack::new(items::EZU, 1) });
                 c.craft[1] = Some(Stack::new(items::WASHI, 3));
                 c.window = Win::Ezudai([self.spawn[0].floor() as i32 - 2, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32 + 3]);
-                c.send(ServerMsg::Window { kind: WindowKind::Cartography });
+                c.send(ServerMsg::Window { kind: WindowKind::Cartography, bloc: shared::ezu::EZUDAI, mob: 0 });
             }
         }
         // EPICUBE_DEMO=bannieres : une banniere a motifs en main, de quoi en tisser d'autres.
@@ -4383,107 +4356,6 @@ impl Server {
         let new = level.saturating_sub(levels);
         c.xp = shared::ench::points_for(new) + (progress * shared::ench::to_next(new) as f32) as u32;
         c.xp_dirty = true;
-    }
-
-    /// Bibliotheques qui entourent un autel : celles a deux blocs de lui, a sa hauteur ou juste au-dessus.
-    fn shelves(&self, at: [i32; 3]) -> u8 {
-        let mut n = 0;
-        for dy in 0..2 {
-            for dz in -2..=2i32 {
-                for dx in -2..=2i32 {
-                    let ring = dx.abs() == 2 || dz.abs() == 2;
-                    // G22 : entre l'autel et l'etagere, de l'air (ou un bloc remplacable) : EnchantingTableBlock.
-                    let between = self.world.get([at[0] + dx / 2, at[1] + dy, at[2] + dz / 2]).is_none_or(|(b, _)| items::replaceable(b));
-                    if ring && between && self.world.get([at[0] + dx, at[1] + dy, at[2] + dz]).is_some_and(|(b, _)| b == blocks::BOOKSHELF) {
-                        n += 1;
-                    }
-                }
-            }
-        }
-        n.min(15)
-    }
-
-    /// Ce que l'autel propose au joueur pour l'objet qu'il y a pose (rien s'il est deja enchante).
-    fn altar_offers(&self, id: u32, at: [i32; 3]) -> (Vec<shared::ench::Offer>, u8) {
-        let shelves = self.shelves(at);
-        let offers = match self.clients.get(&id).and_then(|c| c.craft[0].map(|st| (st, c.xp_seed))) {
-            Some((st, seed)) if st.ench.is_empty() && st.n == 1 => shared::ench::offers(st.id, shelves, seed),
-            _ => Vec::new(),
-        };
-        (offers, shelves)
-    }
-
-    /// Accepte une offre de l'autel : elle coute ses gunjo et ses niveaux (1, 2 ou 3 selon son rang),
-    /// et demande d'avoir atteint le niveau qu'elle affiche.
-    fn enchant(&mut self, id: u32, index: usize) {
-        let Some(Win::Enchant(at)) = self.clients.get(&id).map(|c| c.window) else { return };
-        let (offers, _) = self.altar_offers(id, at);
-        let Some(offer) = offers.get(index) else { return };
-        let fresh = (self.rng.d() * 9.0e18) as u64;
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        let price = index as u32 + 1;
-        let free = c.mode == shared::rules::CREATIVE;
-        let gunjo = c.craft[1].filter(|st| st.id == items::GUNJO).map_or(0, |st| st.n as u32);
-        if !free && (shared::ench::level_of(c.xp).0 < offer.cost as u32 || gunjo < price) {
-            return;
-        }
-        if let Some(st) = c.craft[0].as_mut() {
-            // Un livre enchante devient un makimono.
-            if st.id == items::BOOK {
-                *st = Stack::new(items::MAKIMONO, 1);
-            }
-            st.ench = offer.ench;
-        }
-        if !free {
-            c.craft[1] = c.craft[1].filter(|st| st.n as u32 > price).map(|st| Stack { n: st.n - price as u8, ..st });
-        }
-        c.xp_seed = fresh;
-        c.inv_dirty = true;
-        c.kiroku.add(shared::kiroku::ENCHANT_ITEM, 1);
-        if !free {
-            self.pay_levels(id, price);
-        }
-        self.emaki_event(id, shared::emaki::ev::ENCHANT);
-        self.sound(at, shared::proto::sound::ENCHANT, 0);
-    }
-
-    /// Forge sur l'enclume, comme AnvilMenu : l'objet de gauche recoit la matiere qui le repare, ou un objet
-    /// pareil, ou un makimono ; le prix suit les enchantements et les passages precedents. L'enclume s'abime
-    /// une fois sur huit environ (12 %) : ebrechee, endommagee, puis elle casse.
-    fn forge(&mut self, id: u32) {
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        let Win::Anvil(at) = c.window else { return };
-        let free = c.mode == shared::rules::CREATIVE;
-        let rename = self.anvil_rename(id);
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        let Some(f) = shared::ench::anvil_named(c.craft[0], c.craft[1], free, rename) else { return };
-        if !free && shared::ench::level_of(c.xp).0 < f.cost {
-            return;
-        }
-        let right = c.craft[1].filter(|st| st.n > f.used).map(|st| Stack { n: st.n - f.used, ..st });
-        (c.craft[0], c.craft[1], c.inv_dirty) = (Some(f.out), right, true);
-        if f.out.name != 0 {
-            self.keep_anvil_name(id);
-        }
-        if !free {
-            self.pay_levels(id, f.cost);
-        }
-        let roll = self.rng.d();
-        if !free && roll < 0.12 {
-            match self.world.get(at) {
-                Some((blocks::ANVIL, m)) if m >= 2 => {
-                    self.world.set(at, AIR, 0);
-                    self.close_window(id);
-                    self.sound(at, shared::proto::sound::ANVIL, 1);
-                    return;
-                }
-                Some((blocks::ANVIL, m)) => {
-                    self.world.set(at, blocks::ANVIL, m + 1);
-                }
-                _ => {}
-            }
-        }
-        self.sound(at, shared::proto::sound::ANVIL, 0);
     }
 
     /// Montre aux autres joueurs de sa dimension le geste ou la posture d'un joueur.
@@ -5212,9 +5084,7 @@ impl Server {
             }
             _ if shared::apport::machine_de(b) => self.open_oven(id, pos),
             blocks::YAKUEN => {
-                self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
-                self.world.brewers.entry(pos).or_insert((0, 0));
-                self.open_window(id, Win::Brewing(pos));
+                self.ouvrir_poste(id, pos);
             }
             _ => {}
         }
@@ -5434,13 +5304,9 @@ impl Server {
                     self.open_store(id, pos);
                     return true;
                 }
-                // Une chose deja faite se finit : une banniere au metier, une armure et son maki-e a la forge.
+                // Une chose deja faite se finit : une banniere au metier.
                 blocks::LOOM if self.clients.get(&id).and_then(|c| c.held()).is_some_and(|t| [0, 2].iter().any(|k| shared::nobori::loom_accepts(*k, t))) => {
                     self.open_window(id, Win::Loom(pos));
-                    return true;
-                }
-                blocks::KAJIBA if self.clients.get(&id).and_then(|c| c.held()).is_some_and(|t| [0, 1].iter().any(|k| shared::kajiba::accepts(*k, t))) => {
-                    self.open_window(id, Win::Kajiba(pos));
                     return true;
                 }
                 // Tout le reste se construit a l'atelier ; une piece se tourne, ou son rotor (voir `science`).
@@ -5463,16 +5329,8 @@ impl Server {
                     self.open_window(id, Win::Chest(pos));
                     return true;
                 }
-                blocks::ENCHANT_TABLE => {
-                    self.open_window(id, Win::Enchant(pos));
-                    return true;
-                }
-                blocks::ANVIL => {
-                    self.open_window(id, Win::Anvil(pos));
-                    return true;
-                }
-                blocks::TOISHI => {
-                    self.open_window(id, Win::Grindstone(pos));
+                b if forge::est(b) || b == blocks::YAKUEN => {
+                    self.ouvrir_poste(id, pos);
                     return true;
                 }
                 // Le shinbitsu ne s'ouvre pas sous un bloc plein (EnderChestBlock.useWithoutItem).
@@ -5489,12 +5347,6 @@ impl Server {
                 }
                 shared::ezu::EZUDAI => {
                     self.open_window(id, Win::Ezudai(pos));
-                    return true;
-                }
-                blocks::YAKUEN => {
-                    self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
-                    self.world.brewers.entry(pos).or_insert((0, 0));
-                    self.open_window(id, Win::Brewing(pos));
                     return true;
                 }
                 blocks::TATARA => {
@@ -6698,8 +6550,17 @@ impl Server {
             },
             _ => win.kind(),
         };
+        // Devant quoi l'on est : le client en dessine la vraie chose.
+        let bloc = match win {
+            Win::Chest(p) | Win::Loom(p) | Win::Toro(p) | Win::Ezudai(p) | Win::Shinbitsu(p) | Win::Jumelle(p, _) => self.world.get(p).map_or(0, |x| x.0),
+            _ => 0,
+        };
+        let mob = match win {
+            Win::Trade(v) | Win::Cart(v) | Win::Mount(v) => v,
+            _ => 0,
+        };
         let Some(c) = self.clients.get_mut(&id) else { return };
-        c.send(ServerMsg::Window { kind });
+        c.send(ServerMsg::Window { kind, bloc, mob });
         // Le spectateur regarde sans bruit : ni couvercle, ni son, ni vibration (G11).
         let ghost = c.mode == shared::rules::SPECTATOR;
         if let Some(p) = win.dirty_key() {
@@ -6798,7 +6659,7 @@ impl Server {
         let heard = self.chest_sound_at(win).filter(|_| !ghost);
         let Some(c) = self.clients.get_mut(&id) else { return };
         let back: Vec<Stack> = c.craft.iter_mut().chain(std::iter::once(&mut c.cursor)).filter_map(|s| s.take()).collect();
-        c.send(ServerMsg::Window { kind: WindowKind::None });
+        c.send(ServerMsg::Window { kind: WindowKind::None, bloc: 0, mob: 0 });
         for st in back {
             self.give(id, st);
         }
@@ -6809,6 +6670,7 @@ impl Server {
         if let Some(p) = chest {
             self.musique_fermee(p);
         }
+        self.refermer(id, win);
     }
 
     fn click(&mut self, id: u32, slot: SlotRef, right: bool, shift: bool) {
@@ -6827,10 +6689,16 @@ impl Server {
                 return;
             }
         }
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        if c.dead || c.window == Win::None {
+        if self.clients.get(&id).is_none_or(|c| c.dead || c.window == Win::None) {
             return;
         }
+        // Ce qui se range prend sa vraie place : ce qui n'y tient pas reste dans la main.
+        match slot {
+            SlotRef::Inv(_) if shift && self.creux_ouvert(id).is_some() => return self.ranger_du_sac(id, slot, u8::MAX),
+            SlotRef::Cont(k) if !shift && !self.poser_dedans(id, k, right) => return,
+            _ => {}
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return };
         let win = c.window;
         c.inv_dirty = true;
         if let Some(p) = win.dirty_key() {
@@ -6838,26 +6706,6 @@ impl Server {
         }
 
         if slot == SlotRef::CraftOut {
-            // La meule : on prend l'objet desenchante, les deux cases se vident, l'experience s'en echappe.
-            if let Win::Grindstone(at) = win {
-                let Some((out, points)) = shared::ench::grind(c.craft[0], c.craft[1]) else { return };
-                if shift {
-                    let mut test = c.inv;
-                    if add_to(&mut test, out).is_some() {
-                        return;
-                    }
-                    c.inv = test;
-                } else if c.cursor.is_some() {
-                    return;
-                } else {
-                    c.cursor = Some(out);
-                }
-                (c.craft[0], c.craft[1]) = (None, None);
-                let xp = shared::ench::grind_xp(points, self.rng.d());
-                self.spawn_xp(Vec3::new(at[0] as f64 + 0.5, at[1] as f64 + 0.5, at[2] as f64 + 0.5), xp);
-                self.sound(at, shared::proto::sound::ANVIL, 0);
-                return;
-            }
             // Le metier hataori : on prend la banniere tissee, une banniere et une teinture s'en vont ; le katagami
             // reste. Maj : autant que possible, vers l'inventaire (LoomMenu).
             if let Win::Loom(at) = win {
@@ -6889,34 +6737,6 @@ impl Server {
                 }
                 if woven {
                     self.sound(at, shared::proto::sound::LOOM, 0);
-                }
-                return;
-            }
-            // La kajiba : on prend la piece forgee ; le gabarit, la piece et le metal s'en vont (SmithingMenu.onTake).
-            if let Win::Kajiba(at) = win {
-                let Some(out) = shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]) else { return };
-                if shift {
-                    let mut test = c.inv;
-                    if add_to(&mut test, out).is_some() {
-                        return;
-                    }
-                    c.inv = test;
-                } else if c.cursor.is_none() {
-                    c.cursor = Some(out);
-                } else {
-                    return;
-                }
-                let pattern = c.craft[0].and_then(|t| shared::makie::pattern_of(t.id));
-                for k in 0..3 {
-                    c.craft[k] = c.craft[k].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
-                }
-                self.sound(at, shared::proto::sound::SMITH, 0);
-                // L'emaki : une armure ornee d'un maki-e, et les huit rares.
-                if let Some(k) = pattern {
-                    self.emaki_event(id, shared::emaki::ev::ARMOR_TRIM);
-                    if let Some(bit) = shared::emaki::set::RARE_TRIMS.iter().position(|r| *r == k) {
-                        self.emaki_set(id, shared::emaki::set::TRIMS, bit);
-                    }
                 }
                 return;
             }
@@ -6995,108 +6815,28 @@ impl Server {
                 return;
             }
         }
-        // L'artisan karakuri : un clic, la main vide, sur une case vide la condamne, sur un verrou la rouvre ; rien
-        // ne se pose sur un verrou, rien ne l'emporte.
-        if let (Win::Chest(p), SlotRef::Cont(k)) = (win, slot) {
-            if self.world.get(p).is_some_and(|(b, _)| b == blocks::ARTISAN) {
-                let locked = |w: &World| w.chests.get(&p).and_then(|v| v.get(k as usize).copied().flatten()).is_some_and(|st| st.id == items::LOCKED_SLOT);
-                let empty = self.world.chests.get(&p).and_then(|v| v.get(k as usize)).is_some_and(|s| s.is_none());
-                if locked(&self.world) {
-                    if c.cursor.is_none() && !shift {
-                        if let Some(v) = self.world.chests.get_mut(&p) {
-                            v[k as usize] = None;
-                        }
-                        self.cont_dirty.insert(p);
-                        self.world.signal_dirty = true;
-                    }
-                    return;
-                }
-                if empty && c.cursor.is_none() && !shift {
-                    if let Some(v) = self.world.chests.get_mut(&p) {
-                        v[k as usize] = Some(Stack::new(items::LOCKED_SLOT, 1));
-                    }
-                    self.cont_dirty.insert(p);
-                    self.world.signal_dirty = true;
-                    return;
-                }
-            }
-        }
-        // L'alambic : chaque case n'accepte que ce qui lui revient, et une seule fiole par case.
-        if let (Win::Brewing(_), SlotRef::Cont(k), false) = (win, slot, shift) {
-            if let Some(cur) = c.cursor {
-                if !Server::brewer_accepts(k, &cur) {
-                    return;
-                }
-                if k < 3 {
-                    let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) else { return };
-                    match *t {
-                        None => {
-                            *t = Some(Stack { n: 1, ..cur });
-                            c.cursor = (cur.n > 1).then_some(Stack { n: cur.n - 1, ..cur });
-                        }
-                        Some(here) if cur.n == 1 => {
-                            *t = Some(cur);
-                            c.cursor = Some(here);
-                        }
-                        _ => {}
-                    }
-                    return;
-                }
-            }
-        }
-        // L'autel d'enchantement (EnchantmentMenu) : un seul objet dans la case du haut, du gunjo seulement dessous.
-        if let (Win::Enchant(_), SlotRef::Craft(k), false) = (win, slot, shift) {
-            if let Some(cur) = c.cursor {
-                if k == 1 && cur.id != items::GUNJO {
-                    return;
-                }
-                if k == 0 {
-                    let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) else { return };
-                    match *t {
-                        None => {
-                            *t = Some(Stack { n: 1, ..cur });
-                            c.cursor = (cur.n > 1).then_some(Stack { n: cur.n - 1, ..cur });
-                        }
-                        Some(here) if cur.n == 1 => {
-                            *t = Some(cur);
-                            c.cursor = Some(here);
-                        }
-                        _ => {}
-                    }
-                    return;
-                }
-            }
-        }
-        // Le phare tōrō (BeaconMenu.PaymentSlot) : un seul paiement dans sa case.
-        if let (Win::Toro(_), SlotRef::Craft(_), false) = (win, slot, shift) {
-            if let Some(cur) = c.cursor {
-                if !shared::toro::payment(cur.id) {
-                    return;
-                }
-                let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) else { return };
-                match *t {
-                    None => {
-                        *t = Some(Stack { n: 1, ..cur });
-                        c.cursor = (cur.n > 1).then_some(Stack { n: cur.n - 1, ..cur });
-                    }
-                    Some(here) if cur.n == 1 => {
-                        *t = Some(cur);
-                        c.cursor = Some(here);
-                    }
-                    _ => {}
-                }
+        // Le phare tōrō : une seule offrande dans sa coupelle.
+        if let (Win::Toro(_), SlotRef::Craft(_), false, Some(cur)) = (win, slot, shift, c.cursor) {
+            if !shared::toro::payment(cur.id) {
                 return;
             }
+            let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) else { return };
+            match *t {
+                None => {
+                    *t = Some(Stack { n: 1, ..cur });
+                    c.cursor = (cur.n > 1).then_some(Stack { n: cur.n - 1, ..cur });
+                }
+                Some(here) if cur.n == 1 => {
+                    *t = Some(cur);
+                    c.cursor = Some(here);
+                }
+                _ => {}
+            }
+            return;
         }
         // Le metier hataori : chaque case n'accepte que ce qu'elle attend (la banniere, la teinture, le katagami).
         if let (Win::Loom(_), SlotRef::Craft(k), false) = (win, slot, shift) {
             if c.cursor.is_some_and(|cur| !shared::nobori::loom_accepts(k, cur.id)) {
-                return;
-            }
-        }
-        // La kajiba : chaque case n'accepte que ce qu'elle attend (le gabarit, la piece, le metal).
-        if let (Win::Kajiba(_), SlotRef::Craft(k), false) = (win, slot, shift) {
-            if c.cursor.is_some_and(|cur| !shared::kajiba::accepts(k, cur.id)) {
                 return;
             }
         }
@@ -7113,24 +6853,12 @@ impl Server {
                 return;
             }
         }
-        let take_only = matches!((slot, win), (SlotRef::Cont(2), Win::Furnace(_)));
         if shift {
             // Deplacement rapide vers l'autre zone.
             let Some(st) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot).and_then(|s| s.take()) else { return };
             let left = match (slot, win) {
-                // La boite a musique ne prend que des rekōdo.
-                (SlotRef::Inv(_), Win::Chest(p)) if self.world.bloc_de(p) == shared::apport::BOITE_MUSIQUE && shared::chikuonki::disc(st.id).is_none() => Some(st),
-                (SlotRef::Inv(_), Win::Chest(p)) if self.world.chests.contains_key(&p) => rangement::add_parts(&mut self.world, p, st),
-                (SlotRef::Inv(_), Win::Chest(_)) => Some(st),
-                (SlotRef::Inv(_), Win::Shinbitsu(_)) => add_to(&mut c.ender, st),
-                (SlotRef::Inv(_), Win::Jumelle(_, k)) => match self.vie.malles.get_mut(&k) {
-                    Some(v) => add_to(v, st),
-                    None => Some(st),
-                },
-                (SlotRef::Inv(_), Win::Cart(v)) => match self.world.cargo.get_mut(&v) {
-                    Some(ch) => add_to(ch, st),
-                    None => Some(st),
-                },
+                // (Ce qui se range est passe par `ranger_du_sac`.)
+                (SlotRef::Inv(_), Win::Chest(_) | Win::Shinbitsu(_) | Win::Jumelle(..) | Win::Cart(_)) => Some(st),
                 (SlotRef::Inv(_), Win::Mount(v)) => match (self.world.cargo.get_mut(&v), mount) {
                     (Some(g), Some(kind)) => {
                         use mobs::montures::{gear_accepts, ARMOR_SLOT, SADDLE_SLOT};
@@ -7139,46 +6867,11 @@ impl Server {
                                 g[k] = Some(st);
                                 None
                             }
-                            None if g.len() > 2 => add_to(&mut g[2..], st),
                             None => Some(st),
                         }
                     }
                     _ => Some(st),
                 },
-                // Vers l'alambic : les fioles en bas (une par case), le cristal de braise a la chaleur, puis
-                // l'ingredient en haut.
-                (SlotRef::Inv(_), Win::Brewing(p)) => match self.world.chests.get_mut(&p) {
-                    Some(v) if v.len() >= 5 => {
-                        let mut st = st;
-                        if shared::potion::is_bottle(st.id) {
-                            for k in 0..3 {
-                                if v[k].is_none() && st.n > 0 {
-                                    v[k] = Some(Stack { n: 1, ..st });
-                                    st.n -= 1;
-                                }
-                            }
-                            (st.n > 0).then_some(st)
-                        } else if st.id == shared::potion::ing::FUEL && v[4].is_none_or(|f| f.id == st.id && f.n < 64) {
-                            add_to(&mut v[4..5], st)
-                        } else if shared::potion::is_ingredient(st.id) {
-                            add_to(&mut v[3..4], st)
-                        } else {
-                            Some(st)
-                        }
-                    }
-                    _ => Some(st),
-                },
-                // Vers l'autel : le gunjo dans sa case ; un seul objet a enchanter, si sa case est libre.
-                (SlotRef::Inv(_), Win::Enchant(_)) => {
-                    if st.id == items::GUNJO {
-                        add_to(&mut c.craft[1..2], st)
-                    } else if c.craft[0].is_none() {
-                        c.craft[0] = Some(Stack { n: 1, ..st });
-                        (st.n > 1).then_some(Stack { n: st.n - 1, ..st })
-                    } else {
-                        Some(st)
-                    }
-                }
                 // Vers le metier : chaque objet dans la case qui l'attend (LoomMenu.quickMoveStack).
                 (SlotRef::Inv(_), Win::Loom(_)) => match (0..3u8).find(|k| shared::nobori::loom_accepts(*k, st.id)) {
                     Some(k) => add_to(&mut c.craft[k as usize..k as usize + 1], st),
@@ -7190,21 +6883,11 @@ impl Server {
                     let k = (0..2u8).find(|k| shared::ezu::table_accepts(*k, st.id)).unwrap_or(0) as usize;
                     add_to(&mut c.craft[k..k + 1], st)
                 }
-                // Vers la kajiba : chaque objet dans la case qui l'attend (SmithingMenu.quickMoveStack).
-                (SlotRef::Inv(_), Win::Kajiba(_)) if (0..3u8).any(|k| shared::kajiba::accepts(k, st.id)) => {
-                    let k = (0..3u8).find(|k| shared::kajiba::accepts(*k, st.id)).unwrap_or(0) as usize;
-                    add_to(&mut c.craft[k..k + 1], st)
-                }
                 // Vers le phare : un seul paiement.
                 (SlotRef::Inv(_), Win::Toro(_)) if shared::toro::payment(st.id) && c.craft[0].is_none() => {
                     c.craft[0] = Some(Stack { n: 1, ..st });
                     (st.n > 1).then_some(Stack { n: st.n - 1, ..st })
                 }
-                (SlotRef::Inv(_), Win::Furnace(p)) => match (shared::ro::donne(self.world.bloc_de(p), st.id).is_some(), self.world.furnaces.get_mut(&p)) {
-                    (true, Some(f)) => add_to(std::slice::from_mut(&mut f.input), st),
-                    (_, Some(f)) if craft::fuel(st.id) > 0.0 => add_to(std::slice::from_mut(&mut f.fuel), st),
-                    _ => Some(st),
-                },
                 (SlotRef::Inv(i), _) if i < 9 => add_to(&mut c.inv[9..], st),
                 (SlotRef::Inv(_), _) => add_to(&mut c.inv[..9], st),
                 _ => add_to(&mut c.inv, st),
@@ -7217,9 +6900,9 @@ impl Server {
             let pick = c.bag_pick.filter(|(s, _)| *s == slot).map(|(_, k)| k);
             let mut heard = None;
             if let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) {
-                match kinchaku::click(&mut self.bags, t, &mut cur, right, take_only, pick) {
+                match kinchaku::click(&mut self.bags, t, &mut cur, right, false, pick) {
                     Some(s) => heard = Some(s),
-                    None => slot_click(t, &mut cur, right, take_only),
+                    None => slot_click(t, &mut cur, right, false),
                 }
             }
             c.cursor = cur;
@@ -7991,6 +7674,7 @@ impl Server {
         self.tick_engins();
         self.tick_machines();
         self.tick_cuissons();
+        self.tick_postes();
         crate::chrono::mark("tick_engins");
         self.place_attelages();
         self.tick_horaires();
@@ -8146,14 +7830,10 @@ impl Server {
                 .iter()
                 .filter(|(_, c)| {
                     let (p, bench) = match c.window {
-                        Win::Enchant(p) => (p, blocks::ENCHANT_TABLE),
-                        Win::Anvil(p) => (p, blocks::ANVIL),
-                        Win::Grindstone(p) => (p, blocks::TOISHI),
                         Win::Loom(p) => (p, blocks::LOOM),
                         Win::Toro(p) => (p, shared::toro::TORO),
                         Win::Shinbitsu(p) => (p, shared::shinbitsu::SHINBITSU),
                         Win::Jumelle(p, _) => (p, self.world.get(p).map(|b| b.0).filter(|b| croisees::ouvre_une_paire(*b)).unwrap_or(shared::apport::MALLE_JUMELLE)),
-                        Win::Kajiba(p) => (p, blocks::KAJIBA),
                         Win::Ezudai(p) => (p, shared::ezu::EZUDAI),
                         _ => return false,
                     };
@@ -8543,14 +8223,6 @@ impl Server {
                 self.spawn_xp(at, points);
             }
         }
-        // Devant un autel, ce qui change dans les cases change ce qu'il propose.
-        let altars: Vec<(u32, [i32; 3])> = self.clients.iter().filter(|(_, c)| c.inv_dirty).filter_map(|(id, c)| if let Win::Enchant(at) = c.window { Some((*id, at)) } else { None }).collect();
-        for (id, at) in altars {
-            let (offers, shelves) = self.altar_offers(id, at);
-            if let Some(c) = self.clients.get(&id) {
-                c.send(ServerMsg::Offers { offers, shelves });
-            }
-        }
         // Ce qui change dans les sacs : les exploits « avoir » (inventory_changed).
         let changed: Vec<u32> = self.clients.iter().filter(|(_, c)| c.inv_dirty && c.ready).map(|(id, _)| *id).collect();
         for id in changed {
@@ -8569,10 +8241,7 @@ impl Server {
                     cursor: c.cursor,
                     craft: c.craft.to_vec(),
                     craft_out: match c.window {
-                        Win::Enchant(_) | Win::Anvil(_) => None,
-                        Win::Grindstone(_) => shared::ench::grind(c.craft[0], c.craft[1]).map(|g| g.0),
                         Win::Loom(_) => shared::nobori::woven(c.craft[0], c.craft[1], c.loom),
-                        Win::Kajiba(_) => shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]),
                         Win::Ezudai(_) => shared::ezu::table(c.craft[0], c.craft[1], c.craft[0].and_then(|m| self.maps.all.get(&(m.art as u32))).map(|m| (m.data.scale, m.data.locked))),
                         _ => None,
                     },
@@ -8582,7 +8251,7 @@ impl Server {
                 if let Win::Shinbitsu(_) = c.window {
                     let slots = c.ender.clone();
                     nafuda::tell((&self.books, &self.names, &self.bags, &self.jubako), c, slots.iter());
-                    c.send(ServerMsg::Container { slots, progress: [0.0; 2] });
+                    c.send(ServerMsg::Container { slots, creux: Some(shared::rangement::COFFRE) });
                 }
             }
             if c.xp_dirty {
@@ -8627,7 +8296,7 @@ impl Server {
                 if dirty.contains(&cle_jumelle(k)) {
                     if let Some(v) = self.vie.malles.get(&k) {
                         nafuda::tell((&self.books, &self.names, &self.bags, &self.jubako), c, v.iter());
-                        c.send(ServerMsg::Container { slots: v.clone(), progress: [0.0; 2] });
+                        c.send(ServerMsg::Container { slots: v.clone(), creux: Some(rangement::creux_jumeau(&self.vie, k)) });
                     }
                 }
             }
@@ -8635,33 +8304,17 @@ impl Server {
                 continue;
             }
             match c.window {
-                Win::Furnace(p) if dirty.contains(&p) => {
-                    if let Some(f) = self.world.furnaces.get(&p) {
-                        let flame = if f.burn_max > 0.0 { (f.burn / f.burn_max).clamp(0.0, 1.0) } else { 0.0 };
-                        c.send(ServerMsg::Container {
-                            slots: vec![f.input, f.fuel, f.output],
-                            progress: [flame, f.cook / shared::ro::duree(self.world.bloc_de(p), f.input.map(|s| s.id))],
-                        });
-                    }
-                }
                 Win::Chest(p) if rangement::chest_parts(&self.world, p).iter().any(|q| dirty.contains(q)) => {
                     if self.world.chests.contains_key(&p) {
                         let slots = rangement::all_slots(&self.world, p);
                         nafuda::tell((&self.books, &self.names, &self.bags, &self.jubako), c, slots.iter());
-                        c.send(ServerMsg::Container { slots, progress: [0.0; 2] });
+                        c.send(ServerMsg::Container { slots, creux: rangement::creux(&self.world, p) });
                     }
                 }
                 Win::Cart(v) | Win::Mount(v) if dirty.contains(&wagons::cargo_key(v)) => {
                     if let Some(ch) = self.world.cargo.get(&v) {
-                        c.send(ServerMsg::Container { slots: ch.clone(), progress: [0.0; 2] });
-                    }
-                }
-                Win::Brewing(p) if dirty.contains(&p) => {
-                    if let Some(ch) = self.world.chests.get(&p) {
-                        // La chaleur qui reste, et l'avancement de l'infusion.
-                        let (fuel, time) = self.world.brewers.get(&p).copied().unwrap_or((0, 0));
-                        let brew = if time > 0 { 1.0 - time as f64 / shared::potion::BREW_TICKS as f64 } else { 0.0 };
-                        c.send(ServerMsg::Container { slots: ch.clone(), progress: [fuel as f64 / shared::potion::FUEL_USES as f64, brew] });
+                        let creux = self.mobs.iter().find(|m| m.id == v).and_then(|m| shared::rangement::du_vehicule(m.kind).or_else(|| mobs::montures::paniers(m, ch)));
+                        c.send(ServerMsg::Container { slots: ch.clone(), creux });
                     }
                 }
                 _ => {}

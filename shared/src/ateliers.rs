@@ -270,8 +270,10 @@ impl Machine {
         if !bon {
             return Err(Refus::Matiere);
         }
-        // Un aimant, un bobinage, un piston, une carte : l'atelier de montage, et les machines.
-        if self.simple() && !matches!(c.forme, Forme::Massif | Forme::Fil | Forme::Feuille | Forme::Perce) {
+        // Un aimant, un bobinage, un piston, une carte : l'atelier de montage, et les machines. Une dalle, une planche qui glissent entre
+        // deux rebords, un doigt de jeu : tout le monde sait faire.
+        let porte = c.forme == Forme::Coulisse && !metal && c.mesure >= 1000;
+        if self.simple() && !porte && !matches!(c.forme, Forme::Massif | Forme::Fil | Forme::Feuille | Forme::Perce) {
             return Err(Refus::Forme);
         }
         match c.forme {
@@ -304,7 +306,7 @@ impl Machine {
         }
         if self.bloc == SANS_BLOC {
             // Des pierres ramassees, de la terre, du sable : cela s'empile. Du bois se fend en gros quartiers ; le reste tient dans la main.
-            let tas = |c: &Corps| matches!(c.m().mot, "argile" | "terre" | "sable" | "neige" | "paille" | "charbon" | "charbon_bois" | "feuillage" | "sel" | "corde" | "laine") || c.m().pierre() && (matches!(c.sorte(), crate::craft::ANY_STONE) || c.sorte() == crate::blocks::COBBLE as crate::items::Id);
+            let tas = |c: &Corps| matches!(c.m().mot, "argile" | "terre" | "sable" | "neige" | "paille" | "charbon" | "charbon_bois" | "feuillage" | "sel" | "corde" | "laine") || c.m().pierre() && (matches!(c.sorte(), crate::craft::ANY_STONE) || c.forme == Forme::Coulisse || c.sorte() == crate::blocks::COBBLE as crate::items::Id);
             let gros = |c: &Corps| o.pas >= GROS || o.pas >= PIERRES && tas(c);
             if pese(o, &|c| !gros(c)) > DANS_LA_MAIN {
                 return Err((Refus::SansOutil, o.corps.iter().copied().find(|c| !gros(c))));

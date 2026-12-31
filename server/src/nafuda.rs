@@ -88,12 +88,10 @@ impl Server {
         self.names.get(&st.name).cloned().unwrap_or_else(|| items::label(st))
     }
 
-    /// Le nom qu'aurait l'objet de gauche de l'enclume selon le champ du joueur (None : il garde le sien).
-    pub(crate) fn anvil_rename(&self, id: u32) -> Option<u64> {
-        let c = self.clients.get(&id)?;
-        let field = c.anvil_name.as_ref()?;
-        let left = c.craft[0]?;
-        nafuda::rename(field, left.name, &self.shown_name(&left))
+    /// Le nom qu'aurait la piece posee sur l'enclume selon ce que le joueur y grave (None : il garde le sien).
+    pub(crate) fn anvil_rename(&self, id: u32, piece: &Stack) -> Option<u64> {
+        let field = self.clients.get(&id)?.anvil_name.as_ref()?;
+        nafuda::rename(field, piece.name, &self.shown_name(piece))
     }
 
     /// Garde le nom du champ de l'enclume du joueur, sous sa cle.
@@ -126,7 +124,7 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Client, Server, Stack, Win};
+    use crate::{Client, Server, Stack};
     use shared::items;
     use shared::proto::{ClientMsg, ServerMsg};
 
@@ -141,32 +139,33 @@ mod tests {
         (srv, rx)
     }
 
-    /// A l'enclume : le champ renomme l'objet pour un niveau ; vide, il efface le nom ; la nafuda nommee nomme la
-    /// creature, qui ne s'en va plus.
+    /// A l'enclume, on grave un nom ; vide, il s'efface. La nafuda nommee nomme la creature, qui ne s'en va plus.
     #[test]
     fn rename_at_the_anvil_and_name_a_mob() {
+        use shared::postes::{self as po, Geste, Part};
         let (mut srv, rx) = srv();
-        srv.open_window(1, Win::Anvil([0, 0, 0]));
-        let tag = Stack::new(items::NAFUDA, 1);
-        srv.clients.get_mut(&1).unwrap().craft[0] = Some(tag);
+        let pos = [9, 200, 2];
+        srv.world.set(pos, shared::blocks::ANVIL, 0);
+        assert!(srv.ouvrir_poste(1, pos));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::NAFUDA, 1));
+        let geste = |srv: &mut Server, g: Geste| srv.on_msg(1, ClientMsg::Poste { pos, geste: g });
+        let graver = Geste::Agir { quoi: po::GRAVER, force: 1.0, x: 0.5, y: 0.5 };
+        geste(&mut srv, Geste::Mettre { case: 0, part: Part::Tout, ou: po::PIECE });
         srv.on_msg(1, ClientMsg::AnvilName { name: "Shiro".into() });
-        let f = shared::ench::anvil_named(Some(tag), None, false, srv.anvil_rename(1)).expect("on renomme");
-        assert_eq!(f.cost, 1);
-        srv.on_msg(1, ClientMsg::Forge);
-        let named = srv.clients[&1].craft[0].unwrap();
+        geste(&mut srv, graver);
+        let named = srv.clients[&1].inv[0].unwrap();
         assert_eq!(named.name, shared::nafuda::key("Shiro"));
         assert_eq!(srv.shown_name(&named), "Shiro");
         // Le client apprend le nom.
-        srv.clients.get_mut(&1).unwrap().inv_dirty = true;
         srv.flush();
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::ItemName { ref name, .. } if name == "Shiro")));
-        // Le champ qui redit le nom ne coute rien ; vide, il l'efface.
-        assert!(shared::ench::anvil_named(Some(named), None, false, srv.anvil_rename(1)).is_none());
+        // Vide, il l'efface ; regrave, il revient.
         srv.on_msg(1, ClientMsg::AnvilName { name: String::new() });
-        assert_eq!(shared::ench::anvil_named(Some(named), None, false, srv.anvil_rename(1)).map(|f| f.out.name), Some(0));
+        geste(&mut srv, graver);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.name), Some(0));
+        srv.fermer_poste(1);
 
         // La nafuda sur un cerf : il porte le nom, reste ; la nafuda s'en va.
-        srv.close_window(1);
         let deer = srv.next_drop;
         // Un cerf du jeu, jamais une creature de mod batie sur lui (un autre essai peut en avoir charge un).
         srv.spawn_skin(shared::mobs::COW, 0, glam::DVec3::new(9.5, 200.0, 4.5), 0.0, 10.0);

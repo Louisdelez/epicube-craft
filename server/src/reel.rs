@@ -8,7 +8,7 @@ const TOUR: u64 = 10;
 
 /// Cette pile n'a-t-elle rien a faire sur la Terre ?
 fn magique(s: &Stack) -> bool {
-    fictif::chose(s.id) || s.ench != Default::default()
+    fictif::chose(s.id) || !shared::forge::de_forge(s)
 }
 
 impl Server {
@@ -86,7 +86,7 @@ impl Server {
 mod tests {
     use super::*;
 
-    /// Une perle et une epee enchantee ne restent pas sur la Terre ; elles reviennent ailleurs, entieres.
+    /// Une perle et une epee enchantee ne restent pas sur la Terre ; elles reviennent ailleurs, entieres. Une lame bien trempee, si.
     #[test]
     fn la_besace_garde_ce_qui_est_magique() {
         let mut srv = Server::new(7, None);
@@ -94,15 +94,17 @@ mod tests {
         let id = 1;
         srv.clients.insert(id, Client::new(tx, [0.5, 300.0, 0.5]));
         let mut epee = Stack::new(items::tool_id(items::SWORD, 3), 1);
-        epee.ench = epee.ench.with(shared::ench::SHARPNESS, 3);
+        epee.ench = epee.ench.with(shared::ench::SHARPNESS, 3).with(shared::ench::FIRE_ASPECT, 1);
+        let mut trempee = Stack::new(items::tool_id(items::SWORD, 2), 1);
+        trempee.ench = trempee.ench.with(shared::ench::SHARPNESS, 4).with(shared::ench::UNBREAKING, 2).with_work(3);
         let c = srv.clients.get_mut(&id).unwrap();
         (c.inv, c.mode) = ([None; 36], shared::rules::SURVIVAL);
-        (c.inv[0], c.inv[1], c.inv[2]) = (Some(Stack::new(items::PEARL, 5)), Some(epee), Some(Stack::new(items::APPLE, 2)));
+        (c.inv[0], c.inv[1], c.inv[2], c.inv[3]) = (Some(Stack::new(items::PEARL, 5)), Some(epee), Some(Stack::new(items::APPLE, 2)), Some(trempee));
         srv.ranger_la_magie(id);
         let poches = |srv: &Server| srv.clients[&id].inv.iter().flatten().copied().collect::<Vec<_>>();
-        assert_eq!(poches(&srv), vec![Stack::new(items::APPLE, 2)]);
+        assert_eq!(poches(&srv), vec![Stack::new(items::APPLE, 2), trempee]);
         srv.rendre_la_besace(id);
         let la = poches(&srv);
-        assert!(la.len() == 3 && la.contains(&epee) && la.contains(&Stack::new(items::PEARL, 5)) && srv.vie.besaces.is_empty());
+        assert!(la.len() == 4 && la.contains(&epee) && la.contains(&Stack::new(items::PEARL, 5)) && srv.vie.besaces.is_empty());
     }
 }

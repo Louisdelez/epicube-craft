@@ -455,6 +455,8 @@ mod tests {
             srv.game.set(gr::ECHELLE_DU_TEMPS, e).unwrap();
             let p = [8, 301, 8];
             srv.world.set(p, friteuse, 0);
+            // (Son huile est deja chaude : l'echauffer prend un quart d'heure de plus.)
+            srv.world.science.marches.insert(p, crate::fours::Marche::chaude(178.0));
             let f = srv.world.furnaces.entry(p).or_default();
             (f.input, f.fuel) = (Some(Stack::new(items::RAW_FISH, 1)), Some(Stack::new(items::COAL, 8)));
             let mut n = 0;

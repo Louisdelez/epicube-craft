@@ -152,7 +152,7 @@ impl Atelier {
         if let Some(k) = g.deroulante(num("forme", 0), [x, y, demi, h], &mot(nom(c.forme)), &|| choisies.iter().enumerate().map(|(k, f)| ligne(k as u32, f.1).coche(f.0 == c.forme).eteinte(refus(f.0))).collect()) {
             let f = choisies[k as usize].0;
             let l = mesures(f, pas);
-            c = Corps { taille: if matches!(f, Forme::Massif | Forme::Aimant) { c.taille } else { (0, 0) }, forme: f, mesure: l.iter().copied().find(|x| *x as u32 >= if f == Forme::Grave { m.fin } else { 0 }).max(l.get(l.len() / 2).copied().filter(|_| f != Forme::Grave)).unwrap_or(0), axe: if matches!(f, Forme::Bobine | Forme::Aimant | Forme::Coulisse | Forme::Perce) { c.axe.max(2) } else { 0 }, ..c };
+            c = Corps { taille: if matches!(f, Forme::Massif | Forme::Aimant | Forme::Coulisse) { c.taille } else { (0, 0) }, forme: f, mesure: l.iter().copied().find(|x| *x as u32 >= if f == Forme::Grave { m.fin } else { 0 }).max(l.get(l.len() / 2).copied().filter(|_| f != Forme::Grave)).unwrap_or(0), axe: if matches!(f, Forme::Bobine | Forme::Aimant | Forme::Coulisse | Forme::Perce) { c.axe.max(2) } else { 0 }, ..c };
         }
         let l_ = mesures(c.forme, pas);
         if !l_.is_empty() {

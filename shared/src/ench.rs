@@ -471,14 +471,6 @@ impl Rng {
     }
 }
 
-/// Une offre de l'autel : son prix en niveaux, les enchantements qu'elle pose, et celui qu'elle montre.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Offer {
-    pub cost: u8,
-    pub ench: Ench,
-    pub shown: (u8, u8),
-}
-
 /// Un enchantement tire au hasard, tresors et maledictions compris, a un niveau au hasard (la fonction de
 /// butin « enchant_randomly » des makimono trouves dans les coffres).
 pub fn random_any(seed: u64) -> Ench {
@@ -571,49 +563,6 @@ fn select(rng: &mut Rng, id: Id, cost: u32, treasure: bool) -> Vec<(u8, u8)> {
     out
 }
 
-/// Les trois offres de l'autel pour l'objet `id`, entoure de `shelves` bibliotheques (15 au plus comptent).
-/// `seed` change a chaque enchantement pose par le joueur. Une offre trop faible pour son rang n'est pas faite.
-pub fn offers(id: Id, shelves: u8, seed: u64) -> Vec<Offer> {
-    if !enchantable(id) {
-        return Vec::new();
-    }
-    let b = shelves.min(15) as u32;
-    let mut rng = Rng(seed ^ 0x9E37_79B9_7F4A_7C15);
-    // Les prix (EnchantmentHelper.getEnchantmentCost).
-    let costs: Vec<u32> = (0..3u32)
-        .map(|slot| {
-            let j = rng.below(8) + 1 + (b >> 1) + rng.below(b + 1);
-            let cost = match slot {
-                0 => (j / 3).max(1),
-                1 => j * 2 / 3 + 1,
-                _ => j.max(b * 2),
-            };
-            if cost < slot + 1 {
-                0
-            } else {
-                cost
-            }
-        })
-        .collect();
-    let mut out = Vec::new();
-    for (slot, cost) in costs.into_iter().enumerate() {
-        if cost == 0 {
-            continue;
-        }
-        let mut r = Rng(seed.wrapping_add(slot as u64).wrapping_mul(0x2545_F491_4F6C_DD1D) ^ id as u64);
-        let mut list = select(&mut r, id, cost, false);
-        // Un livre ne recoit pas tout : un enchantement de moins s'il en tire plusieurs.
-        if id == items::BOOK && list.len() > 1 {
-            let k = r.below(list.len() as u32) as usize;
-            list.remove(k);
-        }
-        let Some(&shown) = list.get(r.below(list.len().max(1) as u32) as usize) else { continue };
-        let ench = list.iter().fold(Ench::NONE, |acc, (e, l)| acc.with(*e, *l));
-        out.push(Offer { cost: cost as u8, ench, shown });
-    }
-    out
-}
-
 /// Ce que donne l'enclume (AnvilMenu.createResult) : l'objet obtenu, son prix en niveaux, et combien de
 /// l'objet de droite il consomme. `creative` : tout passe, et rien n'est trop cher.
 pub struct Forged {
@@ -622,7 +571,8 @@ pub struct Forged {
     pub used: u8,
 }
 
-pub fn anvil(left: Option<items::Stack>, right: Option<items::Stack>, creative: bool) -> Option<Forged> {
+#[cfg(test)]
+fn anvil(left: Option<items::Stack>, right: Option<items::Stack>, creative: bool) -> Option<Forged> {
     anvil_named(left, right, creative, None)
 }
 
@@ -727,54 +677,6 @@ pub fn anvil_named(left: Option<items::Stack>, right: Option<items::Stack>, crea
     Some(Forged { out, cost: total, used })
 }
 
-/// Ce que rend la meule toishi pour un ou deux objets (GrindstoneMenu) : les enchantements s'en vont (pas
-/// les maledictions), deux objets pareils se reunissent (+ 5 % d'usure), et les passages a l'enclume
-/// s'effacent. Renvoie l'objet et l'experience qu'elle rend.
-pub fn grind(top: Option<items::Stack>, bottom: Option<items::Stack>) -> Option<(items::Stack, u32)> {
-    let (a, b) = match (top, bottom) {
-        (Some(a), Some(b)) => (a, Some(b)),
-        (Some(a), None) | (None, Some(a)) => (a, None),
-        (None, None) => return None,
-    };
-    let mut out = a;
-    if let Some(b) = b {
-        let max = items::max_dur(a.id);
-        if a.id != b.id || max == 0 || a.n > 1 || b.n > 1 {
-            return None;
-        }
-        out.dur = (a.dur as u32 + b.dur as u32 + max as u32 * 5 / 100).min(max as u32) as u16;
-        // Les maledictions des deux restent.
-        let mut curses = a.ench.curses();
-        for (e, l) in b.ench.curses().list() {
-            curses = curses.with(e, curses.level(e).max(l));
-        }
-        out.ench = curses;
-    } else {
-        if a.ench.is_empty() {
-            return None;
-        }
-        out.ench = a.ench.curses();
-    }
-    // Il ne reste que des maledictions : les passages a l'enclume se recomptent sur elles seules.
-    let n = out.ench.list().len() as u8;
-    out.ench = out.ench.with_work(n);
-    if out.id == items::MAKIMONO && out.ench.is_empty() {
-        out = items::Stack::new(items::BOOK, 1);
-    }
-    let xp_of = |s: Option<items::Stack>| s.map_or(0, |s| s.ench.list().iter().filter(|(e, _)| !DEFS[*e as usize].curse).map(|(e, l)| min_cost(*e, *l)).sum::<u32>());
-    let xp = xp_of(top) + xp_of(bottom);
-    Some((out, xp))
-}
-
-/// L'experience que rend la meule pour `points` (la moitie arrondie au-dessus, plus un tirage de cette moitie).
-pub fn grind_xp(points: u32, roll: f64) -> u32 {
-    if points == 0 {
-        return 0;
-    }
-    let j = points.div_ceil(2);
-    j + (roll * j as f64) as u32
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -837,34 +739,6 @@ mod tests {
     }
 
     #[test]
-    fn the_altar_offers_more_with_shelves_and_stays_put() {
-        let katana = items::tool_id(items::SWORD, 2);
-        let poor = offers(katana, 0, 42);
-        let rich = offers(katana, 15, 42);
-        assert_eq!(rich.len(), 3);
-        assert_eq!(poor, offers(katana, 0, 42), "memes offres tant que rien ne change");
-        assert!(poor.iter().all(|o| o.cost <= 8) && rich[2].cost == 30, "{:?} / {}", poor.iter().map(|o| o.cost).collect::<Vec<_>>(), rich[2].cost);
-        assert!(poor.iter().chain(&rich).all(|o| !o.ench.is_empty() && o.ench.list().iter().all(|(e, l)| primary(*e, katana) && *l <= DEFS[*e as usize].max)));
-        assert!(offers(items::STICK, 15, 1).is_empty());
-        // Jamais Fortune et Toucher de soie ensemble ; jamais de tresor.
-        let pick = items::tool_id(items::PICK, 3);
-        let mut seen = std::collections::HashSet::new();
-        for seed in 0..400 {
-            for o in offers(pick, 15, seed) {
-                assert!(!(o.ench.level(FORTUNE) > 0 && o.ench.level(SILK_TOUCH) > 0));
-                assert!(o.ench.level(MENDING) == 0);
-                seen.extend(o.ench.list().into_iter().map(|(e, _)| e));
-            }
-        }
-        assert!(seen.contains(&EFFICIENCY) && seen.contains(&FORTUNE) && seen.contains(&SILK_TOUCH) && seen.contains(&UNBREAKING));
-        // A 30 niveaux, l'efficacite sort souvent au niveau IV ou V.
-        let high = (0..200).flat_map(|s| offers(pick, 15, s)).filter(|o| o.cost == 30).map(|o| o.ench.level(EFFICIENCY)).max().unwrap();
-        assert!(high >= 4);
-        // Le livre prend tout ce qui n'est pas tresor.
-        assert!(!offers(items::BOOK, 15, 3).is_empty());
-    }
-
-    #[test]
     fn the_anvil_merges_repairs_and_grows_dearer() {
         let katana = items::tool_id(items::SWORD, 2);
         let max = items::max_dur(katana);
@@ -898,19 +772,4 @@ mod tests {
         assert!(anvil(Some(heavy), Some(book), true).is_some(), "en creatif, rien n'est trop cher");
     }
 
-    #[test]
-    fn the_grindstone_strips_all_but_curses() {
-        let katana = items::tool_id(items::SWORD, 2);
-        let mut a = Stack::new(katana, 1);
-        a.ench = Ench::NONE.with(SHARPNESS, 3).with(VANISHING_CURSE, 1).with_work(4);
-        let (out, xp) = grind(Some(a), None).unwrap();
-        assert_eq!(out.ench.list(), vec![(VANISHING_CURSE, 1)]);
-        assert_eq!(out.ench.work(), 1);
-        assert_eq!(xp, min_cost(SHARPNESS, 3));
-        assert_eq!(grind_xp(23, 0.0), 12);
-        let mut book = Stack::new(items::MAKIMONO, 1);
-        book.ench = Ench::NONE.with(MENDING, 1);
-        assert_eq!(grind(Some(book), None).unwrap().0.id, items::BOOK, "un makimono vide redevient un livre");
-        assert!(grind(Some(Stack::new(katana, 1)), None).is_none(), "rien a enlever");
-    }
 }

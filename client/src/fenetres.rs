@@ -157,6 +157,8 @@ impl<'a> Gui<'a> {
         if self.large(t) <= large {
             return t.into();
         }
+        // On coupe ce qui se lit, dans la langue choisie : un nom coupe ne se reconnait plus.
+        let t = &*crate::langue::tr(t);
         let mut s = String::new();
         let mut l = self.large("…");
         for c in t.chars() {
@@ -813,10 +815,10 @@ impl Fenetres {
                     let d = self.depart;
                     for (a, c, dd, max) in [(0, cx, dx, lw), (1, cy, dy, lh)] {
                         if c == 1 {
-                            f.r[a + 2] = (d[a + 2] + dd).clamp(MINI[a], max - d[a]);
+                            f.r[a + 2] = (d[a + 2] + dd).clamp(MINI[a], (max - d[a]).max(MINI[a]));
                         } else if c == -1 {
                             let bout = d[a] + d[a + 2];
-                            f.r[a] = (d[a] + dd).clamp(0.0, bout - MINI[a]);
+                            f.r[a] = (d[a] + dd).clamp(0.0, (bout - MINI[a]).max(0.0));
                             f.r[a + 2] = bout - f.r[a];
                         }
                     }
@@ -906,9 +908,12 @@ impl Fenetres {
             g.plein(r, [NUIT[0], NUIT[1], NUIT[2], 0.96]);
             g.plein([0.0, h - barre, w, (k * 0.5).max(1.0)], FILET);
             let mut x = g.p(4.0);
-            for (genre, d, nom) in crate::bureau::APPLIS {
+            // Devant un poste : lui, et la bibliotheque.
+            let poste = self.l.iter().find(|f| f.app.genre() == crate::bureau::Genre::Poste).map(|f| (crate::bureau::Genre::Poste, f.app.icone(), f.app.titre()));
+            let devant_un_poste = poste.is_some();
+            let applis: Vec<_> = poste.into_iter().chain(crate::bureau::APPLIS.iter().filter(|a| !devant_un_poste || a.0 == crate::bureau::Genre::Bibli).map(|a| (a.0, a.1, mot(a.2)))).collect();
+            for (genre, d, t) in applis {
                 let ou = self.l.iter().position(|f| f.app.genre() == genre);
-                let t = mot(nom);
                 let q = [x, r[1] + g.p(2.0), g.large(&t) + g.p(20.0), barre - g.p(4.0)];
                 let devant = ou.is_some_and(|i| Some(i) == premiere);
                 g.rond(q, 4.0, if devant { NUANCE } else if g.sur(q) { SURVOL } else if ou.is_some() { BOUTON } else { [0.0; 4] });
@@ -941,14 +946,14 @@ impl Fenetres {
             if g.outil(z2, &PLUS, &mot("Interface plus grande"), false) && k * 400.0 < h {
                 self.zoom += 1.0;
             }
-            let m = b.machine_dite();
+            let m = if devant_un_poste { String::new() } else { b.machine_dite() };
             let l = g.large(&m);
             g.dans([z[0] - l - g.p(10.0), r[1], l + k, barre], &m, DOUX, false);
         }
         if let Some(i) = fermer {
             self.l.remove(i);
             g.mem.focus = 0;
-            quitter |= self.l.is_empty();
+            quitter |= self.l.is_empty() || (b.poste.is_some() || b.cases.is_some()) && !self.l.iter().any(|f| f.app.genre() == crate::bureau::Genre::Poste);
         }
         // Echap : ce qui est ouvert se referme d'abord ; puis on revient au jeu.
         let (ui, curseur) = {

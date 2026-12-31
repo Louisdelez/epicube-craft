@@ -235,24 +235,21 @@ impl Server {
                 }
             }
             let above = add(p, [0, 1, 0]);
-            let room = |slots: &[Slot], id: shared::items::Id| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
             let peek = self.hopper_source(above);
             if let Some(Some(st)) = peek {
-                if room(&self.world.chests[&p], st.id) {
+                // Une seule a la fois, si elle passe par l'entonnoir et s'il y reste de la place.
+                let une = Stack { n: 1, ..st };
+                if shared::rangement::combien(&shared::rangement::TREMIE, &self.world.chests[&p], &une) > 0 {
                     self.hopper_take(above, st);
-                    if let Some(dst) = self.world.chests.get_mut(&p) {
-                        add_to(dst, Stack { n: 1, ..st });
-                    }
-                    self.cont_dirty.insert(p);
+                    let _ = self.store_add(p, une);
                 }
             } else if peek.is_some() {
                 // Un conteneur vide au-dessus : rien a tirer.
             } else if let Some(i) = self.drops.iter().position(|dr| dr.delay <= 0.0 && cell_of(dr.pos) == above) {
                 // Une pile tombee sur la tremie y entre d'un coup, autant qu'il y a de place.
                 let st = self.drops[i].stack;
-                let left = self.world.chests.get_mut(&p).and_then(|dst| add_to(dst, st));
+                let left = self.store_add(p, st);
                 if left.map_or(0, |l| l.n) < st.n {
-                    self.cont_dirty.insert(p);
                     match left {
                         Some(l) => self.drops[i].stack = l,
                         None => {
@@ -353,13 +350,13 @@ impl Server {
             Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_insert(to, st),
             // La jarre haniwa : un objet pareil au sien, tant qu'elle n'est pas pleine.
             Some(shared::haniwa::HANIWA) => self.haniwa_insert(to, Stack { n: 1, ..st }),
-            Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
+            Some(b @ (DROPPER | DISPENSER | HOPPER | ARTISAN)) => {
                 self.fit_container(to, b);
-                add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
+                self.store_add(to, st).is_none()
             }
-            Some(ARTISAN) => {
-                self.fit_container(to, ARTISAN);
-                crate::lanceur::artisan_insert(self.world.chests.get_mut(&to).expect("artisan"), st)
+            Some(b) if shared::woods::is_shelf(b) => {
+                self.fit_container(to, b);
+                self.shelf_insert(to, st)
             }
             // Le composteur prend ce qui se composte, tant qu'il n'est pas mur.
             Some(COMPOSTER) => {
@@ -376,7 +373,7 @@ impl Server {
                     true
                 }
             }
-            // L'alambic : par le haut, l'ingredient ; par le cote, le cristal de braise ou une fiole.
+            // L'alambic : par le haut, l'ingredient ; par le cote, de quoi nourrir son feu ou une fiole.
             Some(YAKUEN) => {
                 self.fit_container(to, YAKUEN);
                 let slots = self.world.chests.get_mut(&to).expect("alambic");
@@ -395,7 +392,7 @@ impl Server {
                 };
                 if d[1] < 0 {
                     into(slots, 3)
-                } else if st.id == items::EMBER_CRYSTAL {
+                } else if st.id == shared::potion::ing::FUEL || shared::lots::brut(st.id).is_some_and(|(_, c)| shared::usa::machines::vaut_charbon(&c) > 0.2) {
                     into(slots, 4)
                 } else if matches!(st.id, items::POTION | items::SPLASH_POTION | items::LINGERING_POTION) {
                     (0..3).any(|k| slots[k].is_none() && into(slots, k))
@@ -1428,17 +1425,17 @@ mod tests {
         srv.world.set(top, CHEST, 0);
         srv.world.set(dest, CHEST, 0);
         let mut slots = vec![None; 27];
-        slots[2] = Some(Stack::new(DIRT as shared::items::Id, 3));
+        slots[2] = Some(Stack::new(items::APPLE, 3));
         srv.world.chests.insert(top, slots);
         // Alimentee, la tremie est bloquee.
         srv.world.set(lever, LEVER, 1);
         beats(&mut srv, 20);
         assert_eq!(meta(&srv, hopper) & 8, 8);
-        assert_eq!(items::count(&srv.world.chests[&top], DIRT), 3);
+        assert_eq!(items::count(&srv.world.chests[&top], items::APPLE), 3);
         srv.world.set(lever, LEVER, 0);
         beats(&mut srv, 30);
-        assert_eq!(items::count(&srv.world.chests[&top], DIRT), 0, "le coffre du dessus est vide");
-        assert_eq!(srv.world.chests.get(&dest).map(|s| items::count(s, DIRT as shared::items::Id)), Some(3), "tout est arrive en face");
+        assert_eq!(items::count(&srv.world.chests[&top], items::APPLE), 0, "le coffre du dessus est vide");
+        assert_eq!(srv.world.chests.get(&dest).map(|s| items::count(s, items::APPLE)), Some(3), "tout est arrive en face");
     }
 
     #[test]
@@ -1513,7 +1510,7 @@ mod tests {
         srv.world.set(dropper, DROPPER, 0);
         srv.world.set(chest, CHEST, 0);
         let mut slots = vec![None; 27];
-        slots[4] = Some(Stack::new(DIRT as shared::items::Id, 3));
+        slots[4] = Some(Stack::new(items::APPLE, 3));
         srv.world.chests.insert(dropper, slots);
         srv.world.set(lever, LEVER, 0);
         beats(&mut srv, 3);
@@ -1522,10 +1519,10 @@ mod tests {
             beats(&mut srv, 5);
             srv.world.set(lever, LEVER, 0);
             beats(&mut srv, 3);
-            let got = srv.world.chests.get(&chest).map(|s| items::count(s, DIRT as shared::items::Id)).unwrap_or(0);
+            let got = srv.world.chests.get(&chest).map(|s| items::count(s, items::APPLE)).unwrap_or(0);
             assert_eq!(got, round, "un objet par front montant");
         }
-        assert_eq!(items::count(&srv.world.chests[&dropper], DIRT as shared::items::Id), 1);
+        assert_eq!(items::count(&srv.world.chests[&dropper], items::APPLE), 1);
     }
 
     /// D5f : le carreau d'Arita (la terre cuite emaillee) se pousse en gardant son sens, mais un poussoir collant ne

@@ -9,6 +9,9 @@ pub const DOSSIER: &str = "plans";
 
 /// Une phrase coupee a la largeur donnee ; sans espaces (en japonais), a la lettre.
 pub fn couper(txt: &str, large: f32, s: f32) -> Vec<String> {
+    if txt.contains('\n') {
+        return txt.split('\n').flat_map(|t| couper(t, large, s)).collect();
+    }
     let mut l: Vec<String> = vec![String::new()];
     let mut ici = 0.0;
     for mot in txt.split_inclusive(' ') {

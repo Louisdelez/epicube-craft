@@ -418,7 +418,6 @@ pub fn garder(msg: &ServerMsg) -> bool {
             | S::EditShiken { .. }
             | S::OpenBook { .. }
             | S::Trades { .. }
-            | S::Offers { .. }
             | S::ShieldDown { .. }
             | S::Steed { .. }
             | S::Starving { .. }
@@ -1440,7 +1439,7 @@ mod tests {
         assert!(matches!(&out[2], ServerMsg::PlayerSkin { id: 5, data } if data == &vec![1, 2, 3]));
         out.clear();
         // Ce qui ne regarde que le joueur enregistre est ecarte.
-        for m in [ServerMsg::Teleport { pos: [0.0; 3] }, ServerMsg::Window { kind: shared::proto::WindowKind::Inventory }, ServerMsg::Ping { n: 1 }] {
+        for m in [ServerMsg::Teleport { pos: [0.0; 3] }, ServerMsg::Window { kind: shared::proto::WindowKind::Inventory, bloc: 0, mob: 0 }, ServerMsg::Ping { n: 1 }] {
             tr.traduire(&Entree { t: 2, sorte: sorte::SERVEUR, data: msg_bytes(&m) }, &mut out);
         }
         assert!(out.is_empty());

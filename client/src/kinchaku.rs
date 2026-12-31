@@ -21,6 +21,8 @@ pub fn set_name(key: u64, name: String) {
 }
 
 pub fn set_bag(key: u64, list: Vec<Stack>) {
+    // Ce que tient un sac pese dans ce qui le range.
+    shared::rangement::retenir(key, list.iter().copied());
     STORE.with(|s| s.borrow_mut().bags.insert(key, list));
 }
 
@@ -98,26 +100,21 @@ pub fn bag(st: &Stack) -> Vec<Stack> {
     STORE.with(|s| s.borrow().bags.get(&st.art).cloned().unwrap_or_default())
 }
 
-fn inner_weight(key: u64, depth: u32) -> u32 {
-    if key == 0 || depth > 8 {
-        return 0;
+/// Ce qui est pris de la place d'un sac, de 0 a 1.
+pub fn plein(st: &Stack) -> f64 {
+    let list = bag(st);
+    if list.is_empty() {
+        return 0.0;
     }
-    let list = STORE.with(|s| s.borrow().bags.get(&key).cloned().unwrap_or_default());
-    kc::load(&list, &|k| inner_weight(k, depth + 1))
-}
-
-/// Le poids que porte une bourse, en parts.
-pub fn weight(st: &Stack) -> u32 {
-    if st.id == shared::apport::ATLAS {
-        // L'atlas se compte en pages.
-        (bag(st).len() as u32 * kc::CAPACITY).div_ceil(kc::CARTES as u32)
-    } else if st.id == shared::apport::SAC_GUIDE {
-        (bag(st).len() as u32 * kc::CAPACITY).div_ceil(kc::CASES_DU_GUIDE as u32)
-    } else if kc::is(st.id) {
-        inner_weight(st.art, 0)
-    } else {
-        0
-    }
+    // (Chaque case du sac le demande a chaque image.)
+    thread_local!(static DIT: RefCell<HashMap<(items::Id, u64, usize), f64>> = RefCell::default());
+    DIT.with(|d| {
+        let mut d = d.borrow_mut();
+        if d.len() > 512 {
+            d.clear();
+        }
+        *d.entry((st.id, st.art, list.len())).or_insert_with(|| kc::plein(st.id, &list))
+    })
 }
 
 /// Les lignes de l'infobulle d'une bourse : ce qu'elle tient (douze au plus, `chosen` marque) et son remplissage.
@@ -140,10 +137,9 @@ pub fn lines(st: &Stack, chosen: Option<usize>) -> Vec<String> {
     }
     if st.id == shared::apport::ATLAS {
         out.push(format!("  {}/{} cartes", list.len(), kc::CARTES));
-    } else if st.id == shared::apport::SAC_GUIDE {
-        out.push(format!("  {}/{} cases", list.len(), kc::CASES_DU_GUIDE));
     } else {
-        out.push(format!("  {}/{}", weight(st), kc::CAPACITY));
+        let (d, l) = (kc::dedans(st.id), list.iter().map(|s| Some(*s)).collect::<Vec<_>>());
+        out.push(format!("  {} / {} · {:.1} / {:.0} L", shared::lots::kilos(shared::rangement::kilos(&l)), shared::lots::kilos(d.charge), shared::rangement::litres(&l), d.litres()));
     }
     out
 }

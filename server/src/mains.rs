@@ -151,16 +151,12 @@ impl Server {
             Win::Inventory => {
                 v.extend((0..4).map(SlotRef::Armor));
             }
-            Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_) => v.extend((0..2).map(SlotRef::Craft)),
             Win::Loom(_) => v.extend((0..3).map(SlotRef::Craft)),
             Win::Toro(_) => v.push(SlotRef::Craft(0)),
-            Win::Kajiba(_) => v.extend((0..3).map(SlotRef::Craft)),
             Win::Ezudai(_) => v.extend((0..2).map(SlotRef::Craft)),
-            Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..crate::rangement::all_slots(&self.world, p).len() as u8).map(SlotRef::Cont)),
-            Win::Brewing(_) => v.extend((0..5).map(SlotRef::Cont)),
             Win::Jumelle(_, k) => v.extend((0..self.vie.malles.get(&k).map_or(0, |v| v.len()) as u8).map(SlotRef::Cont)),
-            Win::Shinbitsu(_) => v.extend((0..shared::shinbitsu::SLOTS as u8).map(SlotRef::Cont)),
+            Win::Shinbitsu(_) => v.extend((0..c.ender.len() as u8).map(SlotRef::Cont)),
             Win::Cart(cart) | Win::Mount(cart) => v.extend((0..self.world.cargo.get(&cart).map_or(0, |ch| ch.len()) as u8).map(SlotRef::Cont)),
             _ => {}
         }
@@ -178,30 +174,158 @@ impl Server {
         match slot {
             SlotRef::CraftOut => false,
             SlotRef::Armor(i) => items::armor_slot_of(st.id) == Some(i),
-            SlotRef::Cont(k) if matches!(c.window, Win::Brewing(_)) => Server::brewer_accepts(k, st),
-            // L'autel : sa seconde case ne prend que du gunjo.
-            SlotRef::Craft(1) if matches!(c.window, Win::Enchant(_)) => st.id == items::GUNJO,
             // Le metier hataori : la banniere, la teinture, le katagami, chacun dans sa case.
             SlotRef::Craft(k) if matches!(c.window, Win::Loom(_)) => shared::nobori::loom_accepts(k, st.id),
             SlotRef::Craft(_) if matches!(c.window, Win::Toro(_)) => shared::toro::payment(st.id),
-            SlotRef::Craft(k) if matches!(c.window, Win::Kajiba(_)) => shared::kajiba::accepts(k, st.id),
             SlotRef::Craft(k) if matches!(c.window, Win::Ezudai(_)) => shared::ezu::table_accepts(k, st.id),
             SlotRef::Cont(_) if matches!(c.window, Win::Chest(p) if self.world.bloc_de(p) == shared::apport::BOITE_MUSIQUE) => shared::chikuonki::disc(st.id).is_some(),
-            SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)) && !self.into_jubako(c.window, st),
             // On ne met pas un jūbako dans un jūbako (ShulkerBoxSlot.mayPlace).
             SlotRef::Cont(_) => !self.into_jubako(c.window, st),
             _ => true,
         }
     }
 
-    /// Combien une case garde au plus : une fiole par case d'alambic, un seul objet a enchanter sur l'autel.
-    fn slot_limit(&self, id: u32, slot: SlotRef, st: &Stack) -> u8 {
-        let brewing = self.clients.get(&id).is_some_and(|c| matches!(c.window, Win::Brewing(_)));
-        let altar = self.clients.get(&id).is_some_and(|c| matches!(c.window, Win::Enchant(_)));
-        match slot {
-            SlotRef::Cont(k) if brewing && k < 3 => 1,
-            SlotRef::Craft(0) if altar => 1,
-            _ => items::max_stack(st.id),
+    /// Porte `n` choses d'une case a l'autre (`ClientMsg::Porter`) : les memes regles qu'en cliquant, d'un seul geste.
+    pub(crate) fn deplacer(&mut self, id: u32, de: SlotRef, vers: Option<SlotRef>, n: u8) {
+        let Some(c) = self.clients.get_mut(&id).filter(|c| !c.dead && c.window != Win::None) else { return };
+        let win = c.window;
+        // Ce qu'elle tenait encore revient d'abord au sac.
+        if let Some(reste) = c.cursor.take() {
+            self.give(id, reste);
+        }
+        if vers == Some(de) || n == 0 {
+            return;
+        }
+        if de == SlotRef::CraftOut {
+            return self.click(id, de, false, vers.is_none());
+        }
+        let Some(st) = self.read_slot(id, de).flatten().filter(|s| s.id != items::LOCKED_SLOT) else { return };
+        // Vers un rangement : ce qui y tient, la ou il y a la place. Une chose deja rangee ne change pas de place, mais entre dans un sac.
+        if let Some((_, l)) = self.creux_ouvert(id) {
+            let sac = vers.is_some_and(|v| self.read_slot(id, v).flatten().is_some_and(|x| shared::kinchaku::is(x.id)));
+            let dedans = |s: SlotRef| matches!(s, SlotRef::Cont(k) if l.get(k as usize).is_none_or(|x| x.is_none_or(|x| x.id != items::LOCKED_SLOT)));
+            match (dedans(de), vers) {
+                (false, None) if matches!(de, SlotRef::Inv(_)) => return self.ranger_du_sac(id, de, n),
+                (false, Some(v)) if dedans(v) && !sac => return self.ranger_du_sac(id, de, n),
+                (true, Some(v)) if dedans(v) && !sac => return,
+                _ => {}
+            }
+        }
+        let vers = match vers {
+            Some(v) => v,
+            None if n >= st.n => return self.click(id, de, false, true),
+            // Une part seulement, la ou cela va de soi : la premiere case ou elle entre.
+            None => {
+                let l = self.window_slots(id);
+                let du_sac = matches!(de, SlotRef::Inv(_));
+                let bon = |srv: &mut Server, s: &SlotRef, vide: bool| {
+                    matches!(s, SlotRef::Inv(_)) != du_sac && srv.may_place(id, *s, &st) && match srv.read_slot(id, *s).flatten() {
+                        None => vide,
+                        Some(x) => !vide && items::same(&x, &st) && x.n < items::max_stack(x.id),
+                    }
+                };
+                let Some(v) = l.iter().find(|s| bon(self, s, false)).or_else(|| l.iter().find(|s| bon(self, s, true))) else { return };
+                *v
+            }
+        };
+        if !self.may_place(id, vers, &st) {
+            return;
+        }
+        // Une part ne va que la ou il y a sa place ; une bourse, elle, prend ce qu'elle peut.
+        let la = self.read_slot(id, vers).flatten();
+        let bourse = la.is_some_and(|x| shared::kinchaku::is(x.id));
+        if n < st.n && !bourse && la.is_some_and(|x| !items::same(&x, &st)) {
+            return;
+        }
+        self.click(id, de, false, false);
+        if n >= st.n || bourse {
+            self.click(id, vers, false, false);
+        } else {
+            for _ in 0..n {
+                self.click(id, vers, true, false);
+            }
+        }
+        // Ce qui n'est pas entre, ou ce qui y etait, revient d'ou l'on vient.
+        if self.clients.get(&id).is_some_and(|c| c.cursor.is_some()) {
+            self.click(id, de, false, false);
+        }
+        if let Some(reste) = self.clients.get_mut(&id).filter(|c| c.window == win).and_then(|c| c.cursor.take()) {
+            self.give(id, reste);
+        }
+    }
+
+    /// Range `n` choses de cette case dans ce que montre la fenetre : ce qui n'y tient pas reste ou c'etait. La selle et le caparacon d'une
+    /// bete, le modele de l'artisan passent d'abord.
+    pub(crate) fn ranger_du_sac(&mut self, id: u32, de: SlotRef, n: u8) {
+        use mobs::montures::{gear_accepts, ARMOR_SLOT, SADDLE_SLOT};
+        let Some(st) = self.read_slot(id, de).flatten() else { return };
+        let Some(win) = self.clients.get(&id).map(|c| c.window) else { return };
+        if self.bound(id, de) || !self.may_place(id, SlotRef::Cont(u8::MAX), &st) {
+            return;
+        }
+        let mut part = Stack { n: n.min(st.n), ..st };
+        if let Win::Mount(v) = win {
+            let Some(kind) = self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) else { return };
+            let libre = |srv: &Server, k: usize| srv.world.cargo.get(&v).and_then(|g| g.get(k)).is_some_and(|s| s.is_none());
+            if let Some(k) = [SADDLE_SLOT, ARMOR_SLOT].into_iter().find(|k| libre(self, *k) && gear_accepts(kind, *k, st.id)) {
+                self.write_slot(id, SlotRef::Cont(k as u8), Some(Stack { n: 1, ..st }));
+                return self.write_slot(id, de, (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+            }
+            if !gear_accepts(kind, 2, st.id) {
+                return;
+            }
+        }
+        let voulu = part.n;
+        part.n = self.charger(id, part).map_or(0, |r| r.n);
+        let entre = voulu - part.n;
+        if entre > 0 {
+            self.write_slot(id, de, (st.n > entre).then_some(Stack { n: st.n - entre, ..st }));
+        }
+    }
+
+    /// Un clic du curseur sur la chose `k` d'un rangement. Vrai : le geste ordinaire peut se faire, tout y tiendra. Faux : il est deja
+    /// fait, autant que la place le permet, ou il ne se peut pas.
+    pub(crate) fn poser_dedans(&mut self, id: u32, k: u8, right: bool) -> bool {
+        let Some(cur) = self.clients.get(&id).and_then(|c| c.cursor) else { return true };
+        let Some((d, mut l)) = self.creux_ouvert(id) else { return true };
+        let Some(la) = l.get(k as usize).copied() else { return true };
+        if la.is_some_and(|x| x.id == items::LOCKED_SLOT) {
+            return true;
+        }
+        if !self.may_place(id, SlotRef::Cont(k), &cur) {
+            return false;
+        }
+        let mut veut = Stack { n: if right { 1 } else { cur.n }, ..cur };
+        match la {
+            // Un sac dans la main ou dans le rangement : on fait le geste, et l'on revient en arriere si cela ne tient plus.
+            Some(x) if shared::kinchaku::is(x.id) || shared::kinchaku::is(cur.id) => {
+                let (mut t, mut c) = (Some(x), Some(cur));
+                let fait = kinchaku::click(&mut self.bags, &mut t, &mut c, right, false, None).is_some();
+                l[k as usize] = if fait { t } else { Some(cur) };
+                shared::rangement::tient(&d, &l)
+            }
+            // L'une prend la place de l'autre, si elle y tient.
+            Some(x) if !same(&x, &cur) => {
+                l[k as usize] = Some(cur);
+                shared::rangement::tient(&d, &l)
+            }
+            _ => {
+                let place = la.map_or(u8::MAX, |x| items::max_stack(x.id).saturating_sub(x.n));
+                veut.n = veut.n.min(place);
+                let n = shared::rangement::combien(&d, &l, &veut);
+                if n >= veut.n {
+                    return true;
+                }
+                if n > 0 {
+                    let reste = self.charger(id, Stack { n, ..cur }).map_or(0, |r| r.n);
+                    if let Some(c) = self.clients.get_mut(&id) {
+                        let garde = cur.n - (n - reste);
+                        c.cursor = (garde > 0).then_some(Stack { n: garde, ..cur });
+                        c.inv_dirty = true;
+                    }
+                }
+                false
+            }
         }
     }
 
@@ -255,8 +379,17 @@ impl Server {
             return;
         }
         // La case ne prend que ce qu'elle accepte ; la sortie du four ne fait que donner.
-        if b.is_some_and(|st| !self.may_place(id, slot, &st) || st.n > self.slot_limit(id, slot, &st)) {
+        if b.is_some_and(|st| !self.may_place(id, slot, &st) || st.n > items::max_stack(st.id)) {
             return;
+        }
+        if let (SlotRef::Cont(k), Some(st), Some((d, mut l))) = (slot, b, self.creux_ouvert(id)) {
+            let libre = l.get(k as usize).is_some_and(|s| s.is_none_or(|x| x.id != items::LOCKED_SLOT));
+            if libre {
+                l[k as usize] = Some(st);
+                if !shared::rangement::tient(&d, &l) {
+                    return;
+                }
+            }
         }
         self.write_slot(id, slot, b);
         self.write_slot(id, target, a);
@@ -344,8 +477,6 @@ impl Server {
             return;
         }
         let max = items::max_stack(cur.id);
-        let proto = cur;
-        let limit = |srv: &Server, slot: SlotRef| srv.slot_limit(id, slot, &proto);
         // Les cases retenues : sans doublon, qui acceptent l'objet et ont encore de la place.
         let mut picked: Vec<SlotRef> = Vec::new();
         for slot in slots {
@@ -354,7 +485,7 @@ impl Server {
             }
             match self.read_slot(id, slot) {
                 Some(None) => {}
-                Some(Some(s)) if same(&s, &cur) && s.n < limit(self, slot) => {}
+                Some(Some(s)) if same(&s, &cur) && s.n < max => {}
                 _ => continue,
             }
             picked.push(slot);
@@ -375,8 +506,14 @@ impl Server {
                 break;
             }
             let have = self.read_slot(id, slot).flatten().map_or(0, |s| s.n as usize);
-            let room = limit(self, slot) as usize - have;
-            let give = if mode == 2 { room } else { each.min(room).min(cur.n as usize) };
+            let room = max as usize - have;
+            let mut give = if mode == 2 { room } else { each.min(room).min(cur.n as usize) };
+            if let (SlotRef::Cont(_), Some((d, l))) = (slot, self.creux_ouvert(id)) {
+                give = give.min(shared::rangement::combien(&d, &l, &Stack { n: give as u8, ..cur }) as usize);
+                if give == 0 {
+                    continue;
+                }
+            }
             self.write_slot(id, slot, Some(Stack { n: (have + give) as u8, ..cur }));
             if mode != 2 {
                 cur.n -= give as u8;
@@ -404,6 +541,47 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Porter : tout, une part, la ou cela va de soi ; ce qui y etait vient a la place ; rien ne reste au bout de la main.
+    #[test]
+    fn on_porte_d_une_place_a_l_autre() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let coffre = [9, 200, 2];
+        srv.world.set(coffre, blocks::CHEST, 0);
+        srv.world.chests.insert(coffre, vec![None; 27]);
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [8.5, 200.0, 2.5]);
+        c.ready = true;
+        c.inv = [None; 36];
+        c.inv[3] = Some(Stack::new(items::STICK, 20));
+        c.inv[4] = Some(Stack::new(items::COAL, 7));
+        srv.clients.insert(1, c);
+        srv.open_window(1, Win::Chest(coffre));
+        let va = |srv: &mut Server, de, vers, n| {
+            srv.on_msg(1, ClientMsg::Porter { de, vers, n });
+            assert!(srv.clients[&1].cursor.is_none());
+        };
+        let sac = |srv: &Server, k: usize| srv.clients[&1].inv[k].map(|s| (s.id, s.n));
+        let la = |srv: &Server, id| items::count(&srv.world.chests[&coffre], id);
+        let ou = |srv: &Server, id| srv.world.chests[&coffre].iter().position(|s| s.is_some_and(|s| s.id == id)).unwrap() as u8;
+        va(&mut srv, SlotRef::Inv(3), None, 8);
+        assert_eq!((sac(&srv, 3), la(&srv, items::STICK)), (Some((items::STICK, 12)), 8));
+        // Un coffre n'a pas de places a lui : la ou on la lache, elle se range.
+        va(&mut srv, SlotRef::Inv(3), Some(SlotRef::Cont(5)), 1);
+        assert_eq!((sac(&srv, 3), la(&srv, items::STICK)), (Some((items::STICK, 11)), 9));
+        // Du charbon, des quartiers de 80 cm : un seul y entre, le reste ne quitte pas le sac.
+        va(&mut srv, SlotRef::Inv(4), Some(SlotRef::Cont(5)), 2);
+        assert_eq!((sac(&srv, 4), la(&srv, items::COAL)), (Some((items::COAL, 6)), 1));
+        va(&mut srv, SlotRef::Inv(4), None, 255);
+        assert_eq!((sac(&srv, 4), la(&srv, items::COAL)), (Some((items::COAL, 6)), 1));
+        let k = ou(&srv, items::COAL);
+        va(&mut srv, SlotRef::Cont(k), None, 255);
+        assert_eq!((items::count(&srv.clients[&1].inv, items::COAL), la(&srv, items::COAL)), (7, 0));
+        va(&mut srv, SlotRef::Cont(9), None, 255);
+        va(&mut srv, SlotRef::Inv(20), Some(SlotRef::Cont(1)), 3);
+    }
+
     use shared::blocks::{STONE, TORCH};
     use std::sync::mpsc;
 

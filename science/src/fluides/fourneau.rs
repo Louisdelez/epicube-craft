@@ -182,6 +182,7 @@ impl Fluides {
     /// Un gaz leger sous un gaz lourd, ou a cote : ils se croisent dans l'ouverture (Epstein), et le feu trouve son air.
     pub(super) fn tourbillonner(&mut self, dt: f64) -> f64 {
         for n in 0..self.liens.len() {
+            self.liens[n].mele = [0.0; 2];
             let l = &self.liens[n];
             if !l.gros {
                 continue;
@@ -217,6 +218,7 @@ impl Fluides {
             let q = q.min(a_lui(a)).min(a_lui(b));
             self.passer(n, a, b, q * ga, true);
             self.passer(n, b, a, q * gb, true);
+            self.liens[n].mele = [q * ga / dt, q * gb / dt];
         }
         0.0
     }
@@ -542,7 +544,9 @@ impl Fluides {
     pub(super) fn ouvert(&self, ou: P3) -> Option<usize> {
         let s = self.place.get(&ou).map(|s| &self.sites[*s])?;
         let libres: BTreeSet<usize> = self.liens_libres(ou);
-        site_lot(s).filter(|v| self.volumes[*v].ouverte || libres.contains(v)).max_by(|a, b| {
+        // Une fente dans l'epaisseur d'un mur n'est pas le four : si son grand creux est ferme, il est ferme.
+        let grand = site_lot(s).map(|v| self.volumes[v].geom).fold(0.0, f64::max);
+        site_lot(s).filter(|v| (self.volumes[*v].ouverte || libres.contains(v)) && self.volumes[*v].geom > 0.15 * grand).max_by(|a, b| {
             let cle = |v: usize| (self.volumes[v].ouverte, self.volumes[v].geom);
             cle(*a).partial_cmp(&cle(*b)).unwrap()
         })
@@ -573,8 +577,21 @@ impl Fluides {
     }
 
     /// Jette un tas par une ouverture de ce bloc ; rend ce qui n'entre pas.
-    pub fn charger(&mut self, ou: P3, mut c: Charge) -> Charge {
-        let Some(v) = self.ouvert(ou) else { return c };
+    pub fn charger(&mut self, ou: P3, c: Charge) -> Charge {
+        match self.ouvert(ou) {
+            Some(v) => self.entasser(v, c),
+            None => c,
+        }
+    }
+    /// Une tremie a sa propre bouche dans le mur : elle verse dans le grand creux du bloc, meme porte fermee.
+    pub fn verser_dedans(&mut self, ou: P3, c: Charge) -> Charge {
+        let grand = self.volumes_de(ou).iter().map(|v| v.geom).fold(0.0, f64::max);
+        match self.ouvert(ou).or_else(|| self.volumes.iter().position(|v| v.ou == ou && v.geom == grand)) {
+            Some(v) => self.entasser(v, c),
+            None => c,
+        }
+    }
+    fn entasser(&mut self, v: usize, mut c: Charge) -> Charge {
         let vol = &mut self.volumes[v];
         let libre = (0.95 * vol.geom - vol.foison() - if vol.ouverte { 0.0 } else { vol.etat.liquide * vol.etat.vl }).max(0.0);
         let (s, l) = c.place();
@@ -593,6 +610,11 @@ impl Fluides {
         c
     }
 
+    /// La place qu'il reste pour un tas dans ce bloc (m3), s'il s'y trouve un creux ou l'on peut mettre la main.
+    pub fn libre(&self, ou: P3) -> Option<f64> {
+        let v = &self.volumes[self.place.get(&ou).and_then(|_| self.ouvert(ou))?];
+        Some((0.95 * v.geom - v.foison() - if v.ouverte { 0.0 } else { v.etat.liquide * v.etat.vl }).max(0.0))
+    }
     /// Reprend a la main, dans ce bloc, ce que `part` dit de chaque substance (de 0 a 1).
     pub fn reprendre(&mut self, ou: P3, part: impl Fn(&Charge, usize) -> f64) -> Option<Charge> {
         let v = self.ouvert(ou).filter(|v| self.volumes[*v].charge.is_some())?;

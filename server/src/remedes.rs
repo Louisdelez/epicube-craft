@@ -54,7 +54,7 @@ fn mix(list: &[fx::Effect]) -> u32 {
 const CLOUD_TICKS: u32 = 600;
 const CLOUD_WAIT: u32 = 10;
 
-/// Un alambic : (infusions de chaleur restantes, ticks avant la fin de l'infusion en cours).
+/// Un alambic : (les infusions de braise magique d'avant, les crans avant la fin de celle en cours ; voir `fours`).
 pub type Brewer = (u8, u32);
 
 impl Server {
@@ -378,81 +378,6 @@ impl Server {
             }
         }
     }
-
-    /// Les alambics de ce monde : chauffe, infusion, fin d'infusion.
-    pub(crate) fn tick_brewers(&mut self) {
-        if self.world.brewers.is_empty() {
-            return;
-        }
-        let keys: Vec<[i32; 3]> = self.world.brewers.keys().copied().collect();
-        // Une infusion compte quatre cents crans, de six secondes du monde chacun.
-        let crans = self.battements(shared::temps::INFUSION / pot::BREW_TICKS as f64).min(pot::BREW_TICKS as u64) as u32;
-        for p in keys {
-            // (Celui qui dort dans un chunk pas charge attend.)
-            let Some((b, _)) = self.world.get(p) else { continue };
-            if b != blocks::YAKUEN {
-                self.world.brewers.remove(&p);
-                continue;
-            }
-            let slots = self.world.chests.entry(p).or_insert_with(|| vec![None; 5]);
-            slots.resize(5, None);
-            let Some(&(mut fuel, mut time)) = self.world.brewers.get(&p) else { continue };
-            let mut changed = false;
-            // Plus de chaleur : un cristal de braise en redonne pour vingt infusions.
-            if fuel == 0 {
-                if let Some(f) = slots[4].filter(|s| s.id == pot::ing::FUEL) {
-                    fuel = pot::FUEL_USES;
-                    slots[4] = (f.n > 1).then_some(Stack { n: f.n - 1, ..f });
-                    changed = true;
-                }
-            }
-            let ingredient = slots[3].map(|s| s.id);
-            let can = ingredient.is_some_and(|i| (0..3).any(|k| slots[k].is_some_and(|st| pot::of(&st).is_some_and(|potion| pot::brew(i, st.id, potion).is_some()))));
-            if time > 0 {
-                time -= crans.min(time);
-                if !can {
-                    time = 0;
-                    changed = true;
-                } else if time == 0 {
-                    // Fin de l'infusion : chaque fiole change, l'ingredient est consomme.
-                    let i = ingredient.unwrap_or(0);
-                    for k in 0..3 {
-                        if let Some(st) = slots[k] {
-                            if let Some((item, potion)) = pot::of(&st).and_then(|potion| pot::brew(i, st.id, potion)) {
-                                slots[k] = Some(pot::stack(item, potion));
-                            }
-                        }
-                    }
-                    slots[3] = slots[3].filter(|s| s.n > 1).map(|s| Stack { n: s.n - 1, ..s });
-                    changed = true;
-                    self.sound(p, shared::proto::sound::ENCHANT, 1);
-                    // L'emaki de ceux qui regardent l'alambic : une potion preparee (brewed_potion).
-                    let watching: Vec<u32> = self.clients.iter().filter(|(_, c)| matches!(c.window, crate::Win::Brewing(q) if q == p)).map(|(id, _)| *id).collect();
-                    for id in watching {
-                        self.emaki_event(id, shared::emaki::ev::BREW);
-                    }
-                }
-            } else if can && fuel > 0 {
-                fuel -= 1;
-                time = pot::BREW_TICKS;
-                changed = true;
-            }
-            self.world.brewers.insert(p, (fuel, time));
-            if changed || time > 0 && crans > 0 {
-                self.cont_dirty.insert(p);
-            }
-        }
-    }
-
-    /// Ce qu'une case de l'alambic accepte : des fioles en bas, un ingredient en haut, le cristal de braise.
-    pub(crate) fn brewer_accepts(slot: u8, st: &Stack) -> bool {
-        match slot {
-            0..=2 => pot::is_bottle(st.id),
-            3 => pot::is_ingredient(st.id),
-            4 => st.id == pot::ing::FUEL,
-            _ => false,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -504,36 +429,52 @@ mod tests {
         let filled = me(&mut srv).inv.iter().flatten().find(|s| s.id == items::POTION).copied().expect("une fiole d'eau");
         assert_eq!(pot::of(&filled), Some(pot::WATER));
 
-        // L'alambic : trois fioles d'eau, du reishi, un cristal de braise.
+        // L'alambic : trois fioles d'eau, du reishi, du charbon que l'on allume.
+        use shared::postes::{self as po, Geste, Part};
         let still = [c[0] - 2, c[1], c[2]];
         srv.world.set(still, blocks::YAKUEN, 0);
         srv.on_msg(1, ClientMsg::Use { target: Some((still, [still[0], still[1] + 1, still[2]])), hit: [128; 3] });
-        assert_eq!(me(&mut srv).window, Win::Brewing(still));
-        {
-            let slots = srv.world.chests.get_mut(&still).unwrap();
-            for k in 0..3 {
-                slots[k] = Some(pot::stack(items::POTION, pot::WATER));
-            }
-            slots[3] = Some(Stack::new(pot::ing::REISHI, 2));
-            slots[4] = Some(Stack::new(items::HONOO_KONA, 1));
+        assert!(srv.devant.get(&1).is_some_and(|o| o.pos == still));
+        let geste = |srv: &mut Server, g: Geste| srv.on_msg(1, ClientMsg::Poste { pos: still, geste: g });
+        for k in 0..3 {
+            me(&mut srv).inv[4 + k] = Some(pot::stack(items::POTION, pot::WATER));
+            geste(&mut srv, Geste::Mettre { case: 4 + k as u8, part: Part::Un, ou: po::DEDANS });
         }
-        srv.vivre(12 * (pot::BREW_TICKS + 2) as usize, |s| s.tick_brewers());
-        let slots = srv.world.chests[&still].clone();
-        assert!((0..3).all(|k| slots[k].and_then(|s| pot::of(&s)) == Some(pot::AWKWARD)), "trois infusions de reishi");
-        assert_eq!(slots[3].map(|s| s.n), Some(1), "un reishi consomme");
-        assert!(slots[4].is_none(), "le cristal de braise est entre dans le fourneau");
-        assert_eq!(srv.world.brewers[&still].0, pot::FUEL_USES - 1, "il reste 19 infusions de chaleur");
+        me(&mut srv).inv[7] = Some(Stack::new(pot::ing::REISHI, 2));
+        geste(&mut srv, Geste::Mettre { case: 7, part: Part::Tout, ou: po::DEDANS });
+        me(&mut srv).inv[8] = Some(Stack::new(items::COAL, 8));
+        geste(&mut srv, Geste::Mettre { case: 8, part: Part::Panier, ou: po::FOYER });
+        assert!((4..8).all(|k| me(&mut srv).inv[k].is_none()), "tout est entre");
+        let etat = |srv: &Server| srv.etat_de_la_machine(still).unwrap();
+        assert!(etat(&srv).feu.is_some_and(|f| f.kg > 0.5), "{:?} {:?}", etat(&srv).feu, me(&mut srv).inv[8]);
+        // Froid, rien ne se fait ; le feu pris, il infuse en une heure du monde.
+        let attendre = |srv: &mut Server, s: f64| for _ in 0..s as usize {
+            srv.ecouler(1.0);
+            srv.tick_brewers();
+        };
+        attendre(&mut srv, 200.0);
+        assert_eq!(etat(&srv).fait, 0.0);
+        me(&mut srv).inv[9] = Some(Stack::new(items::LIGHTER, 1));
+        geste(&mut srv, Geste::Agir { quoi: po::ALLUMER, force: 1.0, x: 0.5, y: 0.5 });
+        attendre(&mut srv, 1.3 * shared::temps::INFUSION);
+        let m = etat(&srv);
+        assert!(m.fioles.iter().all(|s| s.and_then(|s| pot::of(&s)) == Some(pot::AWKWARD)), "trois infusions de reishi : {m:?}");
+        assert_eq!(m.dedans.map(|s| s.n), Some(1), "un reishi consomme");
+        assert!(m.feu.as_ref().is_some_and(|f| f.allume && f.t > 80.0 && f.kg < 1.0), "{:?}", m.feu);
         // Le kuromitsu en fait des remedes de rapidite.
-        srv.world.chests.get_mut(&still).unwrap()[3] = Some(Stack::new(items::KUROMITSU, 1));
-        srv.vivre(12 * (pot::BREW_TICKS + 2) as usize, |s| s.tick_brewers());
-        let swift = srv.world.chests[&still][1].unwrap();
+        me(&mut srv).inv[7] = Some(Stack::new(items::KUROMITSU, 1));
+        geste(&mut srv, Geste::Mettre { case: 7, part: Part::Tout, ou: po::DEDANS });
+        attendre(&mut srv, 1.1 * shared::temps::INFUSION);
+        let swift = etat(&srv).fioles[1].unwrap();
         assert_eq!(pot::of(&swift), Some(pot::SWIFTNESS));
-        // Sans ingredient utile, rien ne part.
-        srv.world.chests.get_mut(&still).unwrap()[3] = Some(Stack::new(items::COAL, 1));
-        srv.tick_brewers();
-        assert_eq!(srv.world.brewers[&still].1, 0);
+        // Un feu pousse trop fort brule l'infusion.
+        me(&mut srv).inv[7] = Some(Stack::new(pot::ing::EXTEND, 1));
+        geste(&mut srv, Geste::Mettre { case: 7, part: Part::Tout, ou: po::DEDANS });
+        geste(&mut srv, Geste::Regler { quoi: po::TIRAGE, v: 1.0 });
+        attendre(&mut srv, 1.1 * shared::temps::INFUSION);
+        assert!(etat(&srv).fioles.iter().all(|s| s.and_then(|s| pot::of(&s)) == Some(pot::MUNDANE)), "{:?}", etat(&srv));
         // On le boit : 3 minutes de rapidite, et le tokkuri revient.
-        srv.close_window(1);
+        srv.fermer_poste(1);
         me(&mut srv).inv[0] = Some(swift);
         me(&mut srv).next_eat = Instant::now() - Duration::from_secs(5);
         srv.on_msg(1, ClientMsg::Use { target: None, hit: [128; 3] });

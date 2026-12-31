@@ -795,14 +795,13 @@ mod tests {
         };
         let (japon, usa) = (page(JAPON, [0, 0]), page(USA, [0, 0]));
         let mut list = Vec::new();
-        let libre = |_: u64| 0;
-        assert_eq!(kc::range(ATLAS, &mut list, &mut Stack::new(items::STICK, 4), &libre), 0);
+        assert_eq!(kc::range(ATLAS, &mut list, &mut Stack::new(items::STICK, 4)), 0);
         for st in [japon, usa] {
-            assert_eq!(kc::range(ATLAS, &mut list, &mut { st }, &libre), 1);
-            assert_eq!(kc::range(ATLAS, &mut list, &mut { st }, &libre), 0, "une seule fois chaque page");
+            assert_eq!(kc::range(ATLAS, &mut list, &mut { st }), 1);
+            assert_eq!(kc::range(ATLAS, &mut list, &mut { st }), 0, "une seule fois chaque page");
         }
         for k in 0..40 {
-            kc::range(ATLAS, &mut list, &mut Stack { art: 1000 + k, ..Stack::new(items::EZU, 1) }, &libre);
+            kc::range(ATLAS, &mut list, &mut Stack { art: 1000 + k, ..Stack::new(items::EZU, 1) });
         }
         assert_eq!(list.len(), kc::CARTES);
         let cle = kc::key(&list);

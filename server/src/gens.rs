@@ -11,10 +11,7 @@ impl Server {
         let Some((b, m)) = self.world.get(pos) else { return };
         let pos = if shared::usa::meubles::haut(b, m) { [pos[0], pos[1] - 1, pos[2]] } else { pos };
         self.world.furnaces.entry(pos).or_default();
-        self.open_window(id, Win::Furnace(pos));
-        if ap::machine_de(b) && shared::usa::machines::a_bras(b) && self.world.science.watts(pos) <= 0.0 {
-            self.info(id, &shared::usa::dits::dit("Tu tournes la manivelle : elle s'arrête quand tu t'en vas. Du vrai courant la ferait tourner sans toi.", &[]));
-        }
+        self.ouvrir_poste(id, pos);
     }
 
     /// Le derrick pose en `p` a-t-il un suintement de petrole sous lui ?

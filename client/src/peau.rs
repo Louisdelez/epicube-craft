@@ -228,7 +228,8 @@ pub fn bouts((t, s): (u8, u8)) -> &'static [Bout] {
 
 /// Cette case a-t-elle une peau que l'on lisse ? Un fil, une toile, un piston, de l'eau ont leur propre dessin.
 pub fn lissable(c: &Corps) -> bool {
-    !matches!(c.forme, Forme::Fil | Forme::Coulisse | Forme::Perce) && !c.toile() && !crate::pieces::invisible(c) && !crate::pieces::eau(c)
+    // (Une plaque qui coulisse a le dessin de sa taille ; entiere, elle reste en retrait de ce qui la guide.)
+    !(matches!(c.forme, Forme::Fil | Forme::Perce) || c.forme == Forme::Coulisse && c.entier()) && !c.toile() && !crate::pieces::invisible(c) && !crate::pieces::eau(c)
 }
 fn opaque(c: &Corps) -> bool {
     !matches!(c.forme, Forme::Fil | Forme::Coulisse) && !c.m().transparente && !crate::pieces::invisible(c)

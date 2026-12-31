@@ -1508,6 +1508,19 @@ impl Machine {
         self.calme = false;
         true
     }
+    /// Une main mene ce coulisseau (son rang dans `fluides.coulisseaux`) jusque-la (m, depuis sa place dessinee).
+    pub fn mener(&mut self, n: usize, cible: f64) -> bool {
+        let Some(c) = self.fluides.coulisseaux.get_mut(n) else { return false };
+        c.main = Some(cible.clamp(c.bornes.0, c.bornes.1));
+        self.calme = false;
+        true
+    }
+    /// Un coup de soufflet dans cette piece (kg d'air).
+    pub fn souffler(&mut self, ou: P3, kg: f64) -> bool {
+        let _e = self.echelle();
+        self.calme = false;
+        self.fluides.souffler(ou, kg)
+    }
     /// Ce qu'il faut garder de chaque piece, dans leur ordre, pour que ses creux et ses coulisseaux se retrouvent.
     pub fn reprises(&mut self) -> Vec<Reprise> {
         let _e = self.echelle();
@@ -1610,6 +1623,15 @@ impl Machine {
         }
         self.calme = false;
         self.fluides.charger(ou, c)
+    }
+    /// Ce que verse une tremie, que la porte soit ouverte ou fermee ; rend ce qui n'y entre pas.
+    pub fn verser_dedans(&mut self, ou: P3, c: Charge, dehors: &dyn Dehors) -> Charge {
+        let _e = self.echelle();
+        if !self.eveiller(ou, dehors) {
+            return c;
+        }
+        self.calme = false;
+        self.fluides.verser_dedans(ou, c)
     }
 }
 

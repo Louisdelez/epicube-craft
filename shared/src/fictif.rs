@@ -38,10 +38,10 @@ pub fn permis(d: Terre, e: Espece) -> bool {
 }
 
 /// Les objets et les blocs inventes, par tranches de numeros du registre : la matiere de Yomi et du ciel, les perles et les
-/// pierres d'esprit, les remedes, les autels, les oeufs, les portails. La poudre qui porte les signaux n'y est pas : c'est de
+/// pierres d'esprit, les remedes, les oeufs, les portails. La poudre qui porte les signaux n'y est pas : c'est de
 /// la technique.
 const CHOSES: &[(Id, Id)] = &[
-    (19, 19), (37, 41), (85, 88), (91, 92), (94, 94), (123, 123), (273, 273), (275, 276), (283, 283), (373, 374), (378, 378), (411, 415), (417, 417), (419, 424), (426, 426),
+    (19, 19), (37, 41), (85, 88), (91, 92), (123, 123), (273, 273), (275, 276), (283, 283), (373, 374), (378, 378), (411, 415), (417, 417), (419, 424), (426, 426),
     (431, 431), (574, 578), (584, 590), (592, 596), (598, 599), (602, 602), (606, 606), (608, 608), (611, 611), (767, 769), (771, 772), (832, 837), (2160, 2167), (2441, 2441),
     (2452, 2452), (2490, 2491), (2506, 2507), (2522, 2523), (2538, 2539), (2554, 2555), (2602, 2603), (2618, 2619), (2634, 2635), (2650, 2651), (2666, 2667), (2682, 2683),
     (2698, 2699), (2714, 2715), (2730, 2731), (2746, 2747), (2762, 2763), (2778, 2779), (2794, 2795), (2995, 2997), (3023, 3023), (3234, 3241), (3243, 3247), (3251, 3251),
@@ -73,9 +73,9 @@ pub fn chose(id: Id) -> bool {
     CHOSES.get(k).is_some_and(|t| t.0 <= id) || CHOSES_DES_PAYS.contains(&id)
 }
 
-/// La pile telle qu'elle peut etre sur la Terre : sans chose inventee, ni enchantement.
+/// La pile telle qu'elle peut etre sur la Terre : sans chose inventee, ni enchantement (la trempe d'un acier n'en est pas un).
 pub fn vraie(s: Stack) -> Option<Stack> {
-    (!chose(s.id)).then_some(Stack { ench: Default::default(), ..s })
+    (!chose(s.id)).then_some(if crate::forge::de_forge(&s) { s } else { Stack { ench: Default::default(), ..s } })
 }
 
 #[cfg(test)]
@@ -85,10 +85,10 @@ mod tests {
     #[test]
     fn les_choses_inventees_se_reconnaissent() {
         use crate::{blocks as b, items as i};
-        for c in [b::SPAWNER, b::ENCHANT_TABLE, b::ABYSS_PORTAL, i::PEARL, i::POTION, i::EMBER_CRYSTAL, crate::portail::SCEAU_JAPON, crate::portail::VOILE_TERRE, ap::MARTEAU_HENRY] {
+        for c in [b::SPAWNER, b::ABYSS_PORTAL, i::PEARL, i::POTION, i::EMBER_CRYSTAL, crate::portail::SCEAU_JAPON, crate::portail::VOILE_TERRE, ap::MARTEAU_HENRY] {
             assert!(chose(c), "{c}");
         }
-        for c in [b::STONE, b::CHEST, i::VOLT_DUST, i::RAW_FISH, i::ARROW, ap::DOLLAR, ap::MONTRE_TRAITE, b::OBSIDIAN] {
+        for c in [b::STONE, b::CHEST, b::ENCHANT_TABLE, i::VOLT_DUST, i::RAW_FISH, i::ARROW, ap::DOLLAR, ap::MONTRE_TRAITE, b::OBSIDIAN] {
             assert!(!chose(c), "{c}");
         }
         assert!(CHOSES.windows(2).all(|w| w[0].0 <= w[0].1 && w[0].1 < w[1].0));

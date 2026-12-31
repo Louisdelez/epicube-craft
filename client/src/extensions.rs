@@ -2083,7 +2083,7 @@ impl App {
 
     /// Le clavier ecrit-il dans un champ de l'ecran du jeu ouvert (le nom a l'enclume, la recherche creative) ?
     pub(crate) fn window_typing(&self) -> bool {
-        self.window == shared::proto::WindowKind::Anvil || (self.window == shared::proto::WindowKind::Inventory && self.mode == shared::rules::CREATIVE && self.creative_tab == shared::creatif::SEARCH)
+        self.window == shared::proto::WindowKind::Inventory && self.mode == shared::rules::CREATIVE && self.creative_tab == shared::creatif::SEARCH
     }
 
     /// Les touches enfoncees, les evenements en file et les ticks, pour les extensions ; la souris et le texte pour

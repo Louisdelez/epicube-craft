@@ -59,7 +59,7 @@ fn roll_of(world: &World, m: &crate::mobs::Mob, ridden: bool, top: f64) -> crate
     let top = if wet { top / 2.0 } else { top };
     match m.kind {
         mk::CHEST_CART | mk::HOPPER_CART => {
-            let full = world.cargo.get(&m.id).map_or(0, |s| shared::signal::fullness(s)).min(15);
+            let full = world.cargo.get(&m.id).zip(shared::rangement::du_vehicule(m.kind)).map_or(0, |(s, d)| shared::signal::fullness(&d, s)).min(15);
             Roll { drag: 0.98 + (15 - full) as f64 * 0.001, top, engine: false, wet }
         }
         mk::LOCO_PACIFIQUE => {
@@ -312,7 +312,8 @@ impl Server {
     fn open_cargo(&mut self, id: u32, v: u32) {
         let Some(kind) = self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) else { return };
         let n = mk::cargo_slots(kind);
-        self.world.cargo.entry(v).or_insert_with(|| vec![None; n]).resize(n, None);
+        let l = self.world.cargo.entry(v).or_default();
+        l.resize(l.len().max(n), None);
         self.open_window(id, Win::Cart(v));
     }
 
@@ -366,11 +367,18 @@ impl Server {
     /// Range un objet dans le vehicule a coffre qui touche la case `c`. Vrai si c'est fait.
     pub(crate) fn cargo_insert(&mut self, c: [i32; 3], st: Stack) -> bool {
         let Some(v) = self.cargo_at(c) else { return false };
-        let done = self.world.cargo.get_mut(&v).is_some_and(|slots| add_to(slots, st).is_none());
-        if done {
+        self.entasser(v, st).is_none()
+    }
+
+    /// Charge le vehicule `v` de ce qui y tient ; rend le reste.
+    fn entasser(&mut self, v: u32, st: Stack) -> Option<Stack> {
+        let Some(d) = self.mobs.iter().find(|m| m.id == v).and_then(|m| shared::rangement::du_vehicule(m.kind)) else { return Some(st) };
+        let Some(l) = self.world.cargo.get_mut(&v) else { return Some(st) };
+        let reste = shared::rangement::ajouter(&d, l, st);
+        if reste.map_or(0, |r| r.n) < st.n {
             self.cont_dirty.insert(cargo_key(v));
         }
-        done
+        reste
     }
 
     /// Le vehicule disparu lache tout ce qu'il portait (Containers.dropContents), sauf s'il est tombe dans le vide.
@@ -428,16 +436,11 @@ impl Server {
     /// Le daihachi-entonnoir avale : un objet du conteneur au-dessus de lui, ou, s'il n'y en a pas, une pile posee
     /// contre lui ou au-dessus (MinecartHopper.suckInItems).
     fn cart_suck(&mut self, v: u32, pos: Vec3) {
-        let room = |slots: &[Slot], id: shared::items::Id| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
         let above = [pos.x.floor() as i32, (pos.y + 1.5).floor() as i32, pos.z.floor() as i32];
         match self.hopper_source(above) {
             Some(Some(st)) => {
-                if self.world.cargo.get(&v).is_some_and(|c| room(c, st.id)) {
+                if self.entasser(v, Stack { n: 1, ..st }).is_none() {
                     self.hopper_take(above, st);
-                    if let Some(c) = self.world.cargo.get_mut(&v) {
-                        add_to(c, Stack { n: 1, ..st });
-                    }
-                    self.cont_dirty.insert(cargo_key(v));
                 }
             }
             Some(None) => {}
@@ -451,9 +454,8 @@ impl Server {
                 };
                 let Some(i) = self.drops.iter().position(|d| touches(d.pos)) else { return };
                 let st = self.drops[i].stack;
-                let left = self.world.cargo.get_mut(&v).and_then(|c| add_to(c, st));
+                let left = self.entasser(v, st);
                 if left.map_or(0, |l| l.n) < st.n {
-                    self.cont_dirty.insert(cargo_key(v));
                     match left {
                         Some(l) => self.drops[i].stack = l,
                         None => {
@@ -602,18 +604,18 @@ mod tests {
         // Un coffre au-dessus : un objet par tick.
         srv.world.set([4, 302, 8], CHEST, 0);
         srv.world.chests.insert([4, 302, 8], vec![None; 27]);
-        srv.world.chests.get_mut(&[4, 302, 8]).unwrap()[3] = Some(Stack::new(items::COAL, 3));
+        srv.world.chests.get_mut(&[4, 302, 8]).unwrap()[3] = Some(Stack::new(items::APPLE, 3));
         for _ in 0..2 {
             srv.tick_wagons();
         }
-        assert_eq!(srv.world.chests[&[4, 302, 8]][3], Some(Stack::new(items::COAL, 1)));
-        assert_eq!(srv.world.cargo[&v][1], Some(Stack::new(items::COAL, 2)));
+        assert_eq!(srv.world.chests[&[4, 302, 8]][3], Some(Stack::new(items::APPLE, 1)));
+        assert_eq!(srv.world.cargo[&v][1], Some(Stack::new(items::APPLE, 2)));
         // Un rail d'eveil alimente l'arrete ; eteint, il repart.
         srv.world.set([4, 301, 8], ACTIVATOR_RAIL, 8);
         srv.tick_mobs();
         assert!(mob(&srv, v).ride.off);
         srv.tick_wagons();
-        assert_eq!(srv.world.chests[&[4, 302, 8]][3], Some(Stack::new(items::COAL, 1)), "arrete, il n'avale plus");
+        assert_eq!(srv.world.chests[&[4, 302, 8]][3], Some(Stack::new(items::APPLE, 1)), "arrete, il n'avale plus");
         srv.world.set([4, 301, 8], ACTIVATOR_RAIL, 0);
         srv.tick_mobs();
         assert!(!mob(&srv, v).ride.off);

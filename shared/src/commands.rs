@@ -481,6 +481,10 @@ pub fn old_word(word: &str) -> Option<Id> {
         "jeune_cerisier" => Some(crate::blocks::SAPLING as Id),
         "feuillage_de_cedre" => Some(crate::blocks::CEDAR_LEAVES as Id),
         "feuillage_d_erable" => Some(crate::blocks::MAPLE_LEAVES as Id),
+        // Les postes d'avant les vraies interfaces (docs/plan-postes.md).
+        "fourneau_kamado" => Some(crate::blocks::FURNACE as Id),
+        "gril_shichirin" => Some(crate::blocks::SMOKER as Id),
+        "autel_d_enchantement" => Some(crate::blocks::ENCHANT_TABLE as Id),
         // Les circuits d'avant le vrai courant (docs/plan-science.md).
         "minerai_de_reiseki" => Some(crate::blocks::VOLT_ORE as Id),
         "minerai_de_reiseki_allume" => Some(crate::blocks::VOLT_ORE_LIT as Id),

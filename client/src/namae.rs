@@ -26,6 +26,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("artisan", "Artisan", "職人"),
     ("autel", "Altar", "祭壇"),
     ("bac a compost", "Composter", "堆肥箱"),
+    ("bac de trempe", "Quench Tank", "焼き入れ槽"),
     ("baies", "Berry|Berries", "実"),
     ("balance", "Balance", "天秤"),
     ("bambou", "Bamboo", "竹"),
@@ -46,6 +47,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("boussole", "Compass", "羅針盤"),
     ("bouton", "Button", "ボタン"),
     ("braise", "Ember", "熾火"),
+    ("braises", "Ember", "熾火"),
     ("brique", "Brick", "煉瓦片"),
     ("briques", "Brick|Bricks", "煉瓦"),
     ("briquet", "Fire Starter", "火打ち金"),
@@ -123,6 +125,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("fleche", "Arrow", "矢"),
     ("fleur", "Flower", "花"),
     ("fougère", "Fern", "羊歯"),
+    ("four", "Oven", "窯"),
     ("fourneau", "Furnace", "炉"),
     ("fourrure", "Fur", "毛皮"),
     ("foyer", "Hearth", "炉端"),
@@ -2335,6 +2338,54 @@ fn tableau(s: &str, lang: u8) -> Option<String> {
     })
 }
 
+/// Les mots que les tables du jeu ecrivent sans accents (les commandes les lisent ainsi), et comme on les lit.
+const ACCENTS: &[(&str, &str)] = &[
+    ("a", "à"), ("ames", "âmes"), ("baton", "bâton"), ("batons", "bâtons"), ("bibliotheque", "bibliothèque"), ("ble", "blé"), ("cafe", "café"), ("cecite", "cécité"), ("celeste", "céleste"), ("celestes", "célestes"),
+    ("cedre", "cèdre"), ("chene", "chêne"), ("chevre", "chèvre"), ("cle", "clé"), ("condamnee", "condamnée"), ("creme", "crème"), ("degats", "dégâts"), ("dore", "doré"), ("doree", "dorée"), ("echelle", "échelle"), ("eclat", "éclat"),
+    ("eclatante", "éclatante"), ("ecorce", "écorce"), ("enchante", "enchanté"), ("epee", "épée"), ("epine", "épine"), ("epreuve", "épreuve"), ("erable", "érable"), ("etabli", "établi"), ("etoile", "étoile"), ("eveil", "éveil"),
+    ("experience", "expérience"), ("fermente", "fermenté"), ("fleche", "flèche"), ("fleches", "flèches"), ("foret", "forêt"), ("fusee", "fusée"), ("gateau", "gâteau"), ("grace", "grâce"), ("hate", "hâte"), ("heros", "héros"),
+    ("hetre", "hêtre"), ("ile", "île"), ("infeste", "infesté"), ("invisibilite", "invisibilité"), ("jambieres", "jambières"), ("labouree", "labourée"), ("laquees", "laquées"), ("levitation", "lévitation"), ("lievre", "lièvre"),
+    ("malediction", "malédiction"), ("mere", "mère"), ("nausee", "nausée"), ("oeil", "œil"), ("oeuf", "œuf"), ("pate", "pâte"), ("peche", "pêche"), ("pecheur", "pêcheur"), ("pepite", "pépite"), ("pepites", "pépites"),
+    ("piece", "pièce"), ("presage", "présage"), ("regeneration", "régénération"), ("remede", "remède"), ("renforcee", "renforcée"), ("resistance", "résistance"), ("roti", "rôti"), ("satiete", "satiété"), ("sculptee", "sculptée"),
+    ("seche", "séché"), ("stele", "stèle"), ("tassee", "tassée"), ("tenebres", "ténèbres"), ("the", "thé"), ("theier", "théier"), ("tremie", "trémie"),
+];
+/// Un nom du jeu tel qu'il s'ecrit en francais, avec ses accents ; rien s'il n'a rien a changer.
+pub fn francais(s: &str) -> Option<String> {
+    if s.is_empty() || s.len() > 90 || !s.starts_with(|c: char| c.is_alphabetic()) {
+        return None;
+    }
+    let keep = !s.bytes().any(|b| b.is_ascii_digit());
+    CACHE.with(|c| {
+        if let Some(t) = c.borrow()[0].get(s) {
+            return t.clone();
+        }
+        let base = s.rsplit_once(" n° ").map_or(s, |(a, _)| a);
+        let base = base.rsplit_once(' ').filter(|(_, n)| matches!(*n, "I" | "II" | "III" | "IV" | "V")).map_or(base, |(a, _)| a);
+        let t = (known().contains(base) || shared::effects::DEFS.iter().any(|d| d.name == base)).then(|| {
+            let mut out = String::with_capacity(s.len() + 4);
+            for mot in s.split_inclusive(|c: char| !c.is_alphabetic()) {
+                let nu = mot.trim_end_matches(|c: char| !c.is_alphabetic());
+                let bas = nu.to_lowercase();
+                match ACCENTS.iter().find(|a| a.0 == bas) {
+                    Some(a) => out.push_str(&if bas == nu { a.1.to_string() } else { cap(a.1) }),
+                    None => out.push_str(nu),
+                }
+                out.push_str(&mot[nu.len()..]);
+            }
+            out
+        });
+        let t = t.filter(|t| t != s);
+        if keep {
+            let mut c = c.borrow_mut();
+            if c[0].len() >= CACHE_MAX {
+                c[0].clear();
+            }
+            c[0].insert(s.to_string(), t.clone());
+        }
+        t
+    })
+}
+
 /// Un nom du jeu dans la langue `lang` (1 : anglais, 2 : japonais) ; rien si ce n'est pas un nom du jeu.
 pub fn name(s: &str, lang: u8) -> Option<String> {
     if lang == 0 || s.is_empty() {
@@ -2398,6 +2449,18 @@ mod tests {
     }
     fn ja(s: &str) -> String {
         render(s).ja
+    }
+
+    /// En français, les noms ont leurs accents, et rien d'autre ne change.
+    #[test]
+    fn les_noms_ont_leurs_accents() {
+        for (nu, lu) in [("Tremie masu", Some("Trémie masu")), ("Etabli", Some("Établi")), ("Canne a peche", Some("Canne à pêche")), ("Hate II", Some("Hâte II")), ("Pioche en fer", None), ("The cat", None)] {
+            assert_eq!(francais(nu).as_deref(), lu, "{nu}");
+        }
+        assert_eq!(crate::langue::tr("64 × Fleche"), "64 × Flèche");
+        for (nu, lu) in ACCENTS {
+            assert_eq!(fold(lu).replace('œ', "oe"), *nu, "{lu}");
+        }
     }
 
     /// Les noms se lisent comme Minecraft les écrit en anglais et en japonais.

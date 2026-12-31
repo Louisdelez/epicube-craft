@@ -21,6 +21,8 @@ pub enum Genre {
     Atelier,
     Code,
     Bibli,
+    /// Ce devant quoi l'on travaille de ses mains : un four, une enclume...
+    Poste,
 }
 pub const APPLIS: [(Genre, &Dessin, &str); 3] = [(Genre::Atelier, &fe::CUBE, "Atelier"), (Genre::Code, &fe::CODE, "Code"), (Genre::Bibli, &fe::LIVRE, "Bibliothèque")];
 
@@ -61,6 +63,12 @@ pub struct Commun {
     pub ecrite: Option<([u8; 3], Gravure)>,
     /// Une phrase de la bibliotheque, a montrer un moment.
     pub avis: (String, f32),
+    /// Le poste ouvert, tel que le serveur vient de le dire.
+    pub poste: Option<shared::postes::Poste>,
+    /// Ce que l'on a ouvert : un coffre, son sac, le comptoir d'un marchand.
+    pub cases: Option<crate::postes::cases::Cases>,
+    /// Les modeles des choses qu'il montre.
+    pub vitrine: crate::postes::chose::Vitrine,
     /// Un objet du jeu dont on veut voir le schema.
     pub objet: Option<shared::items::Id>,
 }
@@ -140,8 +148,48 @@ impl Bureau {
             self.commun.ouvrir = Some(o);
         }
     }
+    /// On se met devant un poste : sa fenetre seule, les autres rangees.
+    pub fn ouvrir_poste(&mut self, pos: [i32; 3], p: shared::postes::Poste) {
+        let ecran = if self.ecran.0 > 1.0 { self.ecran } else { (1280.0, 720.0) };
+        (self.ouvert, self.pos) = (true, pos);
+        (self.commun.poste, self.commun.cases) = (Some(p), None);
+        self.montrer_l_etal(ecran);
+    }
+    /// On ouvre un coffre, son sac, l'etal d'un marchand...
+    pub fn ouvrir_cases(&mut self, kind: shared::proto::WindowKind, bloc: shared::blocks::B, mob: u32) {
+        let ecran = if self.ecran.0 > 1.0 { self.ecran } else { (1280.0, 720.0) };
+        self.ouvert = true;
+        (self.commun.poste, self.commun.cases) = (None, Some(crate::postes::cases::Cases::neuves(kind, bloc, mob)));
+        self.montrer_l_etal(ecran);
+    }
+    fn montrer_l_etal(&mut self, ecran: (f32, f32)) {
+        self.fen.l.retain(|f| f.app.genre() != Genre::Poste);
+        self.fen.l.iter_mut().for_each(|f| f.rangee = true);
+        self.fen.ouvrir(Box::new(crate::postes::Etal::default()), ecran);
+    }
+    /// Le serveur, ou le jeu, a referme ce que l'on avait ouvert.
+    pub fn oublier_les_cases(&mut self) {
+        if self.commun.cases.take().is_some() {
+            self.ouvert = false;
+            self.fen.l.retain(|f| f.app.genre() != Genre::Poste);
+            self.fen.mem = Memoire::default();
+            *self.dessin.borrow_mut() = None;
+        }
+    }
     pub fn fermer(&mut self) {
+        if self.commun.cases.is_some() {
+            self.oublier_les_cases();
+            self.commun.envois.push(ClientMsg::CloseWindow);
+            return;
+        }
         self.ouvert = false;
+        if let Some(p) = self.commun.poste.take() {
+            self.fen.l.retain(|f| f.app.genre() != Genre::Poste);
+            self.fen.mem = Memoire::default();
+            *self.dessin.borrow_mut() = None;
+            self.commun.envois.push(ClientMsg::Poste { pos: p.pos(), geste: shared::postes::Geste::Quitter });
+            return;
+        }
         self.fen.mem = Memoire::default();
         *self.dessin.borrow_mut() = None;
         if let Some(a) = self.fen.app(Genre::Atelier).and_then(|a| a.en_atelier()) {
@@ -190,6 +238,7 @@ impl Bureau {
                     Genre::Atelier => Box::new(atelier()),
                     Genre::Code => Box::new(Code::neuf()),
                     Genre::Bibli => Box::new(Bibli::default()),
+                    Genre::Poste => return,
                 };
                 self.fen.ouvrir(app, ecran);
             }

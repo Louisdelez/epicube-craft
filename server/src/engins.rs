@@ -780,7 +780,7 @@ impl Server {
                 return;
             }
             Some(s) if crate::science::instrument(s) => return,
-            Some(s) if super::science::donne_du_feu(s) || s == items::WATER_BUCKET || shared::lots::au_four(s, accroupi) || s == ap::LOT => {
+            Some(s) if shared::postes::donne_du_feu(s) || s == items::WATER_BUCKET || shared::lots::au_four(s, accroupi) || s == ap::LOT => {
                 self.piece_use(id, case_, face);
                 return;
             }
@@ -1196,7 +1196,7 @@ impl Server {
             self.sound(case(c.ou), so::BLOC, so::BLOC_BALANCE);
         }
         if dire {
-            let list = crate::science::vues(&e.machine, 1.0, false, |p| sc::case_d_engin(v.id, p));
+            let list = crate::science::vues(&e.machine, 1.0, false, |p| sc::case_d_engin(v.id, p), |_| true);
             for l in list.chunks(256) {
                 for c in v.vus.keys().filter_map(|k| self.clients.get(k)) {
                     c.send(ServerMsg::Pieces { list: l.to_vec() });

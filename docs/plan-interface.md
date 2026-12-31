@@ -16,6 +16,11 @@ et la grande carte sur **M**.
   l'enregistrement.
 - Le texte est en Inter ([sa licence](../client/src/police/LISEZMOI.md)), le japonais en Misaki.
 
+## Les postes et l'inventaire
+
+Le four, l'enclume, les coffres, le marchand, l'inventaire : plus aucune fenêtre à cases. Chacun est une application où l'on voit la vraie chose et où
+l'on agit de la main ([plan-postes.md](plan-postes.md)).
+
 ## La carte
 
 - La **mini-carte** est dans le jeu (`client/src/minimap.rs`) : en haut à droite, le nord marqué, la position dessous (latitude et longitude sur la Terre).

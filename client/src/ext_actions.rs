@@ -224,10 +224,6 @@ impl App {
         rt.layout.locked.iter().any(|l| *l == w)
     }
 
-    pub(crate) fn ext_any_locked(&self) -> bool {
-        self.ext.try_borrow().is_ok_and(|rt| !rt.layout.locked.is_empty())
-    }
-
     /// C16 : une ligne arrive dans le chat ; les extensions qui l'ecoutent peuvent la reecrire ou la cacher.
     pub(crate) fn ext_chat(&self, text: String, kind: u8) -> Option<String> {
         let Ok(mut rt) = self.ext.try_borrow_mut() else { return Some(text) };

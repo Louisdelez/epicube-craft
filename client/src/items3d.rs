@@ -618,6 +618,7 @@ pub fn forme(shapes: &Shapes, id: shared::items::Id) -> Option<Forme<'_>> {
 pub fn forme_de(shapes: &Shapes, id: shared::items::Id, art: u64) -> Option<Forme<'_>> {
     type Dessins = HashMap<(shared::blocks::Tile, shared::items::Id, u16, u32), std::sync::Arc<Model>>;
     static DESSINS: std::sync::Mutex<Option<Dessins>> = std::sync::Mutex::new(None);
+    let (id, art) = crate::pieces::reel(id, art);
     if crate::pieces::dessine(id, art) {
         return Some(Forme::Dessin(Default::default()));
     }

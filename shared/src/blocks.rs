@@ -389,9 +389,9 @@ pub const WISTERIA: B = 91;
 pub const GATEWAY: B = 92;
 /// Bois laque vermillon des torii et des sanctuaires.
 pub const VERMILION: B = 93;
-/// Autel d'enchantement : on y pose un objet et des cristaux, entoure de bibliotheques.
+/// Bac de trempe : l'eau, la saumure et l'huile ou l'on plonge l'acier rouge (`forge`).
 pub const ENCHANT_TABLE: B = 94;
-/// Bibliotheque : chacune, pres d'un autel, en augmente la puissance.
+/// Bibliotheque.
 pub const BOOKSHELF: B = 95;
 /// Enclume : on y reunit deux objets semblables et leurs enchantements.
 pub const ANVIL: B = 96;
@@ -1791,7 +1791,7 @@ fn shape_slow(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI | crate::goke::SUJI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU | crate::haniwa::HANIWA | crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::KUHAKU | crate::momen::HOSHI_MOMEN => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU | crate::haniwa::HANIWA | crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::KUHAKU | crate::momen::HOSHI_MOMEN | FURNACE | SMOKER => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if crate::woods::of(b).is_some() && b >= crate::woods::START => match crate::woods::form(b) {
@@ -2234,6 +2234,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
         Shape::Pod if crate::apport::meuble_de(b) => crate::usa::meubles::boites(b, m, collide),
+        Shape::Pod if crate::ro::bati(b) => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
         Shape::Pod if b == crate::apport::PIECE => if collide && m & crate::science::FINE != 0 { Vec::new() } else { vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]] },
         Shape::Pod if b == SARU => crate::saru::boxes(m),
         Shape::Pod if b == ISHIKIRI => vec![[0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0]],
@@ -2644,7 +2645,7 @@ fn placed_otherwise(b: B) -> bool {
         || crate::kensa::is(b)
         || matches!(
             b,
-            PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | DROPPER | DISPENSER | ARTISAN | HOPPER | BEE_NEST | BEEHIVE | BASALT | WARA | DORO_NE | KODAMA | CARVED_KABOCHA | TARU | crate::hinagata::HINAGATA | crate::kumiki::KUMIKI
+            ENCHANT_TABLE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | DROPPER | DISPENSER | ARTISAN | HOPPER | BEE_NEST | BEEHIVE | BASALT | WARA | DORO_NE | KODAMA | CARVED_KABOCHA | TARU | crate::hinagata::HINAGATA | crate::kumiki::KUMIKI
         )
         // Ce qui sert au clic droit : on l'utilise au lieu de poser contre lui.
         || matches!(b, VOLT_ORE | CRAFT | NOTE | ANVIL | LOOM | TATARA | ISHIKIRI | KAJIBA | SHODANA | crate::ezu::EZUDAI)
@@ -3365,7 +3366,7 @@ pub fn tile(b: B, m: u8, f: usize) -> Tile {
         VERMILION => t::VERMILION,
         ENCHANT_TABLE => match f {
             2 => t::ENCHANT_TOP,
-            3 => t::OBSIDIAN,
+            3 => t::PLANKS,
             _ => t::ENCHANT_SIDE,
         },
         BOOKSHELF => match f {

@@ -768,6 +768,20 @@ fn dresse(art: u64) -> Option<Arc<Dresse>> {
 pub fn dessine(id: shared::items::Id, art: u64) -> bool {
     art != 0 && shared::outils::dessine(&shared::items::Stack { art, ..shared::items::Stack::new(id, 1) }) && dresse(art).is_some()
 }
+/// Ce four du jeu, pose de ce cote : la piece que l'on voit.
+pub fn four(b: shared::blocks::B, m: u8) -> Option<u64> {
+    static CLES: [OnceLock<Option<u64>>; 2] = [const { OnceLock::new() }; 2];
+    let k = (b == shared::blocks::SMOKER) as usize;
+    let cle = (*CLES[k].get_or_init(|| shared::ro::plan_du_four(b).map(|p| apprendre(p.clone()))))?;
+    Some(sc::parure(cle, shared::ro::tour_du_four(m)))
+}
+/// Ce que montre vraiment un objet : un four ne se voit jamais autrement que bati.
+pub fn reel(id: shared::items::Id, art: u64) -> (shared::items::Id, u64) {
+    match (art == 0 && shared::ro::bati(id)).then(|| four(id, 0)).flatten() {
+        Some(a) => (shared::apport::PIECE, a),
+        None => (id, art),
+    }
+}
 /// Le meme, tenu, porte ou jete.
 pub fn pousser_outil(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, art: u64, light: [u8; 4]) {
     if let Some(d) = dresse(art) {

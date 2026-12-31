@@ -398,17 +398,10 @@ impl Resolver<'_> {
     }
 }
 
-/// Le remplissage d'un conteneur : 0 s'il est vide, sinon de 1 a 15 (un wagon vide roule plus loin).
-pub fn fullness(slots: &[crate::items::Slot]) -> u8 {
-    if slots.is_empty() {
-        return 0;
-    }
-    let sum: f32 = slots.iter().flatten().map(|s| s.n as f32 / crate::items::max_stack(s.id) as f32).sum();
-    if sum <= 0.0 {
-        0
-    } else {
-        (1.0 + sum / slots.len() as f32 * 14.0).floor() as u8
-    }
+/// Le chargement de ce creux : 0 s'il est vide, sinon de 1 a 15 (un wagon vide roule plus loin).
+pub fn fullness(d: &crate::rangement::Dedans, slots: &[crate::items::Slot]) -> u8 {
+    let p = crate::rangement::plein(d, slots);
+    if p <= 0.0 { 0 } else { (1.0 + p * 14.0).floor() as u8 }
 }
 
 /// Les trois sortes de rails.
@@ -561,13 +554,13 @@ mod tests {
     #[test]
     fn container_reading() {
         use crate::items::Stack;
-        let mut slots = vec![None; 27];
-        assert_eq!(fullness(&slots), 0);
-        slots[0] = Some(Stack::new(DIRT as crate::items::Id, 1));
-        assert_eq!(fullness(&slots), 1);
+        let (d, mut slots) = (crate::rangement::COFFRE, vec![None; 27]);
+        assert_eq!(fullness(&d, &slots), 0);
+        slots[0] = Some(Stack::new(crate::items::APPLE, 1));
+        assert_eq!(fullness(&d, &slots), 1);
         for s in slots.iter_mut() {
-            *s = Some(Stack::new(DIRT as crate::items::Id, 64));
+            *s = Some(Stack::new(crate::items::IRON_INGOT, 64));
         }
-        assert_eq!(fullness(&slots), 15);
+        assert_eq!(fullness(&d, &slots), 15);
     }
 }

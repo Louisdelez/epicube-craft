@@ -754,20 +754,15 @@ fn paint_blocks(img: &mut Img) {
         let d = pdist(u * 4.0, v * 4.0, 0.5, 0.5) / 4.0;
         over(c, rgb(250, 252, 240), cov(d - 0.016))
     });
-    // Autel d'enchantement : pierre sombre, plateau de laque rouge frappe d'un sceau dore.
+    // Bac de trempe : une auge de chene cerclee de fer, ses trois bains.
     img.tile(t::ENCHANT_TOP, |u, v| {
-        let mut c = rgb(140, 34, 40);
-        c = over(c, rgb(232, 185, 58), cov((pdist(u, v, 0.5, 0.5) - 0.24).abs() - 0.035));
-        c = over(c, rgb(232, 185, 58), cov(pdist(u, v, 0.5, 0.5) - 0.07));
-        over(c, rgb(40, 32, 52), frame(u, v, 0.09))
+        let c = if u < 0.36 { rgb(60, 120, 166) } else if u < 0.64 { rgb(111, 166, 172) } else { rgb(110, 74, 20) };
+        let c = over(c, rgb(154, 115, 64), cov(((u - 0.5).abs() - 0.14).abs() - 0.035));
+        over(over(c, rgb(154, 115, 64), frame(u, v, 0.12)), rgb(102, 107, 116), frame(u, v, 0.04))
     });
     img.tile(t::ENCHANT_SIDE, |u, v| {
-        let mut c = if v < 0.3 { rgb(140, 34, 40) } else { rgb(44, 36, 58) };
-        if v >= 0.3 {
-            c = over(c, rgb(98, 74, 150), cov(((u * 4.0).fract() - 0.5).abs() / 4.0 - 0.012));
-        }
-        c = over(c, rgb(232, 185, 58), cov((v - 0.3).abs() - 0.03));
-        over(c, rgb(24, 20, 32), frame(u, v, 0.05))
+        let c = over(rgb(154, 115, 64), rgb(94, 66, 32), cov(((u * 6.0).fract() - 0.5).abs() / 6.0 - 0.008));
+        over(c, rgb(102, 107, 116), cov(((v - 0.5).abs() - 0.28).abs() - 0.055))
     });
     // Bibliotheque : deux rayons de livres et de rouleaux dans un cadre de bois.
     img.tile(t::BOOKSHELF, |u, v| {

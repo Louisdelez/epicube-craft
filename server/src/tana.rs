@@ -76,6 +76,17 @@ impl Server {
         self.fit_container(pos, b);
         let Some(slots) = self.world.chests.get_mut(&pos) else { return false };
         let old = slots[k];
+        // Une place d'etagere ne tient que ce qui y tient : une part de ce que l'on porte, s'il le faut.
+        let (held, reste) = match held {
+            None => (None, None),
+            Some(st) => match shared::rangement::combien(&shared::rangement::ETAGERE, &[], &st) {
+                n if n == 0 || n < st.n && old.is_some() => {
+                    self.info(id, "Cela ne tient pas sur l'étagère.");
+                    return true;
+                }
+                n => (Some(Stack { n, ..st }), (n < st.n).then_some(Stack { n: st.n - n, ..st })),
+            },
+        };
         let sound = match (held, old) {
             (None, None) => return false,
             (Some(_), None) => S_PLACE,
@@ -86,13 +97,30 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&id) {
             // En creatif, ce que l'on pose reste en main ; ce que l'on reprend vient dans une main vide.
             if !creative || held.is_none() {
-                c.inv[c.sel] = old;
+                c.inv[c.sel] = old.or(reste);
             }
             c.inv_dirty = true;
         }
         self.cont_dirty.insert(pos);
         self.sound(pos, shared::proto::sound::SHELF, sound);
         true
+    }
+
+    /// Pose `st` sur la premiere place de l'etagere ou il tient. Vrai si c'est fait.
+    pub(crate) fn shelf_insert(&mut self, pos: [i32; 3], st: Stack) -> bool {
+        let Some(slots) = self.world.chests.get_mut(&pos) else { return false };
+        slots.iter_mut().any(|s| {
+            let neuf = match *s {
+                None => st,
+                Some(x) if items::same(&x, &st) && x.n < items::max_stack(x.id) => Stack { n: x.n + 1, ..x },
+                _ => return false,
+            };
+            let va = shared::rangement::tient(&shared::rangement::ETAGERE, &[Some(neuf)]);
+            if va {
+                *s = Some(neuf);
+            }
+            va
+        })
     }
 
     /// Echange la rangee liee du tana en `pos` avec la barre d'objets du joueur, alignee a droite.
@@ -109,6 +137,9 @@ impl Server {
             let Some(slots) = self.world.chests.get_mut(q) else { continue };
             for (j, slot) in slots.iter_mut().enumerate().take(tana::SLOTS) {
                 let h = tana::hotbar_slot(n, i, j);
+                if !shared::rangement::tient(&shared::rangement::ETAGERE, &[c.inv[h]]) {
+                    continue;
+                }
                 moved |= slot.is_some() || c.inv[h].is_some();
                 std::mem::swap(slot, &mut c.inv[h]);
             }

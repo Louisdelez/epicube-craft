@@ -23,7 +23,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
 /// 75 : les ouvrages et leurs machines (`ateliers`).
 /// 76 : la bibliotheque de schemas quitte le serveur du monde : elle est mondiale (`annuaire/src/schemas.rs`).
-pub const PROTOCOL_VERSION: u32 = 78;
+pub const PROTOCOL_VERSION: u32 = 79;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -465,18 +465,9 @@ pub const KEY_OFFHAND: u8 = 40;
 pub enum WindowKind {
     None,
     Inventory,
-    Furnace,
     Chest,
     /// Echange avec un villageois.
     Trade,
-    /// Autel d'enchantement : l'objet dans la case d'artisanat 0, les cristaux dans la 1.
-    Enchant,
-    /// Enclume : les deux objets a reunir dans les cases d'artisanat 0 et 1.
-    Anvil,
-    /// Meule toishi : un ou deux objets dans les cases d'artisanat 0 et 1, le resultat en sortie.
-    Grindstone,
-    /// Alambic yakuen : trois fioles (conteneur 0 a 2), l'ingredient (3), le cristal de braise (4).
-    Brewing,
     /// Distributeur ou lanceur karakuri : neuf cases en carre.
     Dispenser,
     /// Tremie : cinq cases en rang.
@@ -497,8 +488,6 @@ pub enum WindowKind {
     Loom,
     /// Tansu double : cinquante-quatre cases, la moitie de gauche puis celle de droite (vues de face).
     BigChest,
-    /// Kajiba : le gabarit, la piece et le metal (cases d'artisanat 0 a 2), la piece forgee en sortie.
-    Smithing,
     /// Phare tōrō : le paiement (case d'artisanat 0), et les pouvoirs a choisir (`ServerMsg::ToroState`).
     Beacon,
     /// Ezu-dai : l'ezu dessine et ce qu'on y ajoute (cases d'artisanat 0 et 1), l'ezu obtenu en sortie.
@@ -525,6 +514,9 @@ pub enum ClientMsg {
     OpenInventory,
     CloseWindow,
     Click { slot: SlotRef, right: bool, shift: bool },
+    /// Porte `n` de ce que tient `de` (255 : tout) jusqu'a `vers` ; sans `vers`, la ou cela va de soi : du sac au coffre, du coffre au sac.
+    /// Ce qui n'y entre pas reste ou c'etait ; ce qui y etait vient a sa place.
+    Porter { de: SlotRef, vers: Option<SlotRef>, n: u8 },
     /// Echange l'objet tenu et celui de la main secondaire (touche F).
     SwapHands,
     /// Se relever du futon.
@@ -559,10 +551,6 @@ pub enum ClientMsg {
     Jump,
     /// Le skin du joueur : une image PNG de 64 x 64, que les autres joueurs recoivent.
     Skin { data: Vec<u8> },
-    /// Accepte l'offre numero `index` de l'autel d'enchantement.
-    Enchant { index: u8 },
-    /// Reunit sur l'enclume les deux objets poses.
-    Forge,
     /// Clic droit sur une creature (la nourrir).
     Interact { id: u32 },
     /// Les touches de deplacement d'un passager, qui conduit son vehicule : voir `steer`.
@@ -647,8 +635,6 @@ pub enum ClientMsg {
     BagPick { slot: SlotRef, index: i16 },
     /// G12 : le bouton choisi dans la boite de `/dialogue` (255 : fermee sans choisir).
     DialogChoice { button: u8 },
-    /// Une chose cliquee dans la liste de ce qu'une machine transforme : l'objet passe dans sa case (Maj : une pile).
-    FillFurnace { input: crate::items::Id, all: bool },
     /// G16 : en creatif, une case de la barre rapide recoit cette pile (une barre sauvegardee qu'on recharge, X).
     CreativeSlot { slot: u8, stack: Option<crate::items::Stack> },
     /// G16 : un clic hors de la fenetre jette la pile du curseur (`all` : toute, clic gauche ; sinon une, clic droit).
@@ -685,6 +671,8 @@ pub enum ClientMsg {
     Engin { id: u32, piece: [i32; 3], face: [i32; 3], ou: [f32; 3], coup: bool },
     /// Ce que l'on demande a la machine ouverte a cette place.
     Ouvrage { pos: [i32; 3], ordre: crate::ateliers::Ordre },
+    /// Un geste devant le poste ouvert a cette place.
+    Poste { pos: [i32; 3], geste: crate::postes::Geste },
     /// L'allure du temps que l'hote ou un operateur choisit, en centiemes (voir `temps`).
     SetEchelle(i32),
 }
@@ -793,9 +781,11 @@ pub enum ServerMsg {
     /// gauche (une banniere), 0 sans.
     /// G49 : `head`, le profil de la tete de joueur portee (`dokuro::profile_key`), 0 sans.
     Gear { id: u32, armor: [crate::items::Id; 4], held: crate::items::Id, off: crate::items::Id, art: [u64; 2], head: u64 },
-    Window { kind: WindowKind },
+    /// La fenetre qui s'ouvre : devant quel bloc (zero : aucun), et quelle bete ou quel vehicule (zero : aucun).
+    Window { kind: WindowKind, bloc: crate::blocks::B, mob: u32 },
     /// Contenu du conteneur ouvert ; `progress` = (flamme, cuisson) du four, de 0 a 1.
-    Container { slots: Vec<Slot>, progress: [f64; 2] },
+    /// `creux` : la place et la charge de ce qui range (`rangement`).
+    Container { slots: Vec<Slot>, creux: Option<crate::rangement::Dedans> },
     /// `air` : bulles de souffle restantes sous l'eau (10 = plein, une bulle par seconde et demie).
     /// `absorb` : coeurs dores en plus de la vie (effet d'absorption) ; `fire` : le joueur brule ; `frozen` : ses ticks
     /// de froid (voir `kori`).
@@ -867,8 +857,6 @@ pub enum ServerMsg {
     PlayerSkin { id: u32, data: Vec<u8> },
     /// Experience du joueur : son niveau, et la part du suivant deja acquise (0 a 1).
     Xp { level: u32, progress: f32 },
-    /// Ce que propose l'autel d'enchantement ouvert, entoure de `shelves` bibliotheques.
-    Offers { offers: Vec<crate::ench::Offer>, shelves: u8 },
     /// Les effets portes par le joueur : (genre, niveau, ticks restants, -1 sans fin). Envoye a chaque
     /// changement ; le client decompte de lui-meme entre deux.
     Effects { list: Vec<(u8, u8, i32)> },
@@ -1094,6 +1082,8 @@ pub enum ServerMsg {
     Pieces { list: Vec<PieceVue> },
     /// L'atelier de montage s'ouvre.
     Atelier { pos: [i32; 3] },
+    /// Le poste ouvert, tel qu'il est (voir `postes`) ; rien : il se ferme.
+    Poste(Option<crate::postes::Poste>),
     /// Ce que lit le multimetre : des lignes toutes faites, et la tension et le courant de la courbe.
     Mesures { pos: [i32; 3], lignes: Vec<String>, trace: [f32; 2] },
     /// Les compositions de lots que ce client ne connait pas : leur cle, et la part de chaque substance (`lots`).

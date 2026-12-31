@@ -495,17 +495,25 @@ fn chaque_machine_tourne_entre_deux_tremies() {
         if mc::a_bras(m) {
             let (tx, _) = std::sync::mpsc::channel();
             let mut cl = Client::new(tx, [p[0] as f64 + 0.5, 300.0, p[2] as f64 - 1.5]);
-            (cl.ready, cl.window) = (true, Win::Furnace(p));
+            cl.ready = true;
             srv.clients.insert(1, cl);
         }
-        let mut fini = false;
+        let (mut fini, mut tire) = (false, 0);
         // Le sechoir va moitie moins vite la nuit.
         for _ in 0..(q.temps * q.n as f64 / 5.0) as usize + 600 {
             srv.tick += 1;
             srv.ecouler(20.0);
+            if mc::a_bras(m) {
+                srv.geste_a_la_machine(1, p, shared::postes::Geste::Agir { quoi: shared::postes::TOURNER, force: 1.0, x: 0.0, y: 0.0 });
+            }
             srv.tick_furnaces();
             srv.tick_hoppers();
-            fini = srv.world.chests.get(&bas).is_some_and(|c| items::count(c, q.sort) == q.n as u32);
+            // Celle du dessous se vide a mesure : trois tapis roules n'y tiennent pas ensemble.
+            if let Some(c) = srv.world.chests.get_mut(&bas) {
+                tire += items::count(c, q.sort);
+                c.fill(None);
+            }
+            fini = tire == q.n as u32;
             if fini {
                 break;
             }

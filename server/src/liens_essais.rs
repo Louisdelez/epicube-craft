@@ -871,19 +871,17 @@ fn l_express_monte() {
     assert!(en_haut >= 7, "{en_haut} wagons ont suivi");
 }
 
-/// Le sac de guide porte dix-huit piles entieres, sans un autre sac.
+/// Le sac de guide porte trente-cinq kilos dans quatre-vingts litres ; une bourse y entre, un bloc d'un metre non.
 #[test]
 fn le_sac_de_guide() {
     use shared::kinchaku as kc;
-    let (mut l, libre) = (Vec::new(), |_: u64| 0);
-    for k in 0..18 {
-        assert_eq!(kc::range(ap::SAC_GUIDE, &mut l, &mut Stack::new(shared::ishi::block(k) as items::Id, 64), &libre), 64);
-    }
-    assert_eq!(kc::range(ap::SAC_GUIDE, &mut l, &mut Stack::new(items::COAL, 1), &libre), 0, "plein");
-    l.pop();
-    assert_eq!(kc::range(ap::SAC_GUIDE, &mut l, &mut Stack::new(items::KINCHAKU, 1), &libre), 0);
-    assert_eq!(kc::range(ap::SAC_GUIDE, &mut l, &mut Stack::new(items::COAL, 40), &libre), 40);
-    assert_eq!(kc::range(ap::SAC_GUIDE, &mut l, &mut Stack::new(items::COAL, 40), &libre), 24, "la pile se complete");
+    let mut l = Vec::new();
+    let mut mets = |id: items::Id, n: u8| kc::range(ap::SAC_GUIDE, &mut l, &mut Stack::new(id, n));
+    assert_eq!(mets(shared::ishi::block(0) as items::Id, 1), 0);
+    assert_eq!((mets(items::KINCHAKU, 1), mets(items::APPLE, 12)), (1, 12));
+    let n = mets(items::IRON_INGOT, 64);
+    assert!((20..36).contains(&n), "{n} lingots");
+    assert_eq!(mets(items::IRON_INGOT, 1), 0, "trop lourd");
 }
 
 /// Le bouquet part en trois etages ; le chocolat a l'erable chasse le froid ; la table a caquelon chauffe.

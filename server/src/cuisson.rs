@@ -26,6 +26,15 @@ const TASSEMENT: f64 = 1_500.0;
 const GRIL: f64 = 0.045;
 /// Les battements entre deux regards.
 const CADENCE: u64 = 10;
+/// A ce point de trop, il n'en reste que du charbon.
+pub(crate) const NOIR: f64 = 0.6;
+
+/// La chaleur que recoit ce que l'on pose dans ce creux (degres Celsius). Au-dessus d'un bac ouvert, rien ne retient l'air chaud : ce qui
+/// grille ne recoit que le rayonnement des braises, a une main.
+pub(crate) fn recu(v: &shared::science::fluides::Volume) -> f64 {
+    let vu = v.charge.as_deref().filter(|c| v.ouverte && c.braise > 0.0).map_or(0.0, |c| (GRIL * c.t.powi(4)).sqrt().sqrt());
+    v.etat.t.max(vu) - 273.15
+}
 
 impl Server {
     /// Le creux de cette piece : sa place (m3), et la chaleur qu'il y fait (degres Celsius).
@@ -33,12 +42,13 @@ impl Server {
         let t = self.tenue(pos)?;
         let l = t.m.fluides.volumes_de(t.p);
         let place = l.iter().map(|v| v.cases as f64).sum::<f64>() / 4096.0;
-        let chaud = l.iter().filter(|v| v.cases > 8 && v.vif).map(|v| {
-            // Au-dessus d'un bac ouvert, rien ne retient l'air chaud : ce qui grille ne recoit que le rayonnement des braises, a une main.
-            let vu = v.charge.as_deref().filter(|c| v.ouverte && c.braise > 0.0).map_or(0.0, |c| (GRIL * c.t.powi(4)).sqrt().sqrt());
-            v.etat.t.max(vu) - 273.15
-        }).fold(f64::MIN, f64::max);
+        let chaud = l.iter().filter(|v| v.cases > 8 && v.vif).map(recu).fold(f64::MIN, f64::max);
         (place > 0.004).then_some((place, if chaud > f64::MIN { chaud } else { 15.0 }))
+    }
+    /// Ce que sa sole peut encore porter (kg).
+    pub(crate) fn place_au_four(&self, pos: P3) -> f64 {
+        let deja: f64 = self.world.science.mets.get(&pos).map_or(0.0, |l| l.iter().map(|m| cuisson::poids(&m.st)).sum());
+        self.chaleur_du_four(pos).map_or(0.0, |(place, _)| (place * TASSEMENT - deja).max(0.0))
     }
     /// La chaleur au coeur de ses braises, ou un forgeron plante son fer (degres Celsius).
     pub(crate) fn braises_du_four(&self, pos: P3) -> f64 {
@@ -47,12 +57,12 @@ impl Server {
         coeur.max(self.chaleur_du_four(pos).map_or(15.0, |x| x.1))
     }
 
-    /// Pose dans le four ce que tient la main : un objet, ou, accroupi, toute la pile ; ce qui est trop gros s'y met au kilo, en morceaux.
-    pub(crate) fn enfourner(&mut self, id: u32, pos: P3, st: Stack, tout: bool) -> bool {
+    /// Pose dans le four `n` au plus de ce que tient la main ; ce qui est trop gros s'y met au kilo, en morceaux.
+    pub(crate) fn enfourner(&mut self, id: u32, pos: P3, st: Stack, n: u8) -> bool {
         let Some(c) = cuisson::du(&st) else { return false };
         self.eveiller_le_four(pos);
         let Some((_, t)) = self.chaleur_du_four(pos) else { return false };
-        let (reste, morceau) = match self.loger(pos, st, if tout { st.n } else { 1 }) {
+        let (reste, morceau) = match self.loger(pos, st, n.min(st.n)) {
             Ok(x) => x,
             Err(()) => {
                 self.info(id, &dit("Ce four est plein.", &[]));
@@ -119,7 +129,9 @@ impl Server {
             }
             return true;
         }
-        self.nourrir_le_feu(pos, st)
+        // La ou l'on jetterait soi-meme son charbon.
+        let foyer = self.etat_four(pos).filter(|_| shared::science::engin_de(pos).is_none()).map_or(pos, |e| self.foyer_de(&e));
+        self.nourrir_le_feu(foyer, st)
     }
     /// Ce qu'une tremie, sous un four, peut en tirer : ce qui y est cuit.
     pub(crate) fn cuit_dans(&self, pos: P3) -> Option<Stack> {
@@ -178,7 +190,7 @@ impl Server {
     pub(crate) fn mets_vus(&self, pos: P3) -> Vec<(u32, u8)> {
         self.world.science.mets.get(&pos).map_or(Vec::new(), |l| l.iter().map(|m| (sortes::chute(&m.st).map_or(m.st.id, |c| c.0), m.st.n)).collect())
     }
-    fn redire_mets(&self, pos: P3) {
+    pub(crate) fn redire_mets(&self, pos: P3) {
         if let Some(k) = self.world.science.de.get(&pos) {
             self.dire_pieces(*k, true);
         }
@@ -223,7 +235,7 @@ impl Server {
             }
             let mut cendres = 0.0;
             mets.retain(|m| {
-                let noir = m.trop >= 0.6;
+                let noir = m.trop >= NOIR;
                 if noir {
                     // Il n'en reste que le charbon : un cinquieme de son poids.
                     cendres += 0.2 * cuisson::poids(&m.st);
@@ -270,9 +282,8 @@ impl Server {
         self.world.furnace_xp.remove(&pos);
         self.save_plans();
         self.dire_tous_les_plans();
-        // Sa facade (le sud de son plan) reste du cote ou elle etait.
-        let vers = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][shared::ro::front(m)];
-        let tour = (0..4).find(|k| shared::science::geometrie::tourne_i(&shared::science::geometrie::tour(*k), [0, 0, 1]) == vers).unwrap_or(0);
+        // Sa facade reste du cote ou elle etait.
+        let tour = shared::ro::tour_du_four(m);
         self.world.set(pos, ap::PIECE, shared::science::meta(&plan));
         self.world.set_art(pos, shared::science::parure(shared::science::cle(&plan), tour));
         self.world.science.sales.push(pos);

@@ -360,7 +360,7 @@ pub const HOKO_GOLD: Id = 473;
 pub const BAJO_COPPER: Id = 474;
 /// Les seize teintures (voir `dyes`) : DYE_BASE + couleur.
 pub const DYE_BASE: Id = 475;
-/// Gunjo (le lapis-lazuli) : le pigment d'outremer, qui paie l'autel d'enchantement et donne la teinture bleue.
+/// Gunjo (le lapis-lazuli) : le pigment d'outremer, qui donne la teinture bleue.
 pub const GUNJO: Id = 491;
 /// Boule d'argile (la boule d'argile) : quatre par bloc d'argile nendo, et quatre boules refont le bloc.
 pub const NENDO_BALL: Id = 492;
@@ -2710,7 +2710,7 @@ pub fn name(id: Id) -> String {
             SNOW => "Neige",
             ICE => "Glace",
             CRAFT => "Etabli",
-            FURNACE => "Fourneau kamado",
+            FURNACE => "Four de terre",
             CHEST => "Coffre tansu",
             OBSIDIAN => "Obsidienne",
             FARMLAND => "Terre labouree",
@@ -2867,7 +2867,7 @@ pub fn name(id: Id) -> String {
             WISTERIA => "Tige de glycine céleste",
             GATEWAY => "Porte celeste",
             VERMILION => "Bois laque vermillon",
-            ENCHANT_TABLE => "Autel d'enchantement",
+            ENCHANT_TABLE => "Bac de trempe",
             BOOKSHELF => "Bibliotheque",
             ANVIL => "Enclume",
             TOISHI => "Meule toishi",
@@ -2969,7 +2969,7 @@ pub fn name(id: Id) -> String {
             KABU => "Kabu",
             BAMBOO => "Bambou",
             COMPOSTER => "Bac a compost",
-            SMOKER => "Gril shichirin",
+            SMOKER => "Gril à braises",
             IRORI => "Foyer irori",
             _ => "Bloc",
         },

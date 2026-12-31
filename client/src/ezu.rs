@@ -192,6 +192,10 @@ pub fn compose(px: &[u32], palette: &Palette) -> Vec<u8> {
 
 /// A chaque image : peint dans l'atlas les cartes regardees qui ont change (deux a la fois).
 pub fn flush(gfx: &mut Gfx) {
+    verser(&mut |t, px| gfx.write_map(t, px));
+}
+/// Celles qui restent a peindre, et ou : deux tuiles sur deux.
+pub fn verser(ecrire: &mut dyn FnMut(shared::blocks::Tile, &[u8])) {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.frame += 1;
@@ -209,7 +213,7 @@ pub fn flush(gfx: &mut Gfx) {
                 }
             }
             let img = compose(&maps[&id].px, palette);
-            gfx.write_map(slot_tile(k), &img);
+            ecrire(slot_tile(k), &img);
             if let Some(x) = s.slots[k].as_mut() {
                 x.painted = version;
             }

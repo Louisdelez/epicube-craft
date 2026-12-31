@@ -113,7 +113,7 @@ fn miner_ranger_poser_sauvegarder() {
 
     // Inventaire : prendre la pile, la poser dans la case 5.
     bot.send(ClientMsg::OpenInventory);
-    bot.wait("fenetre", |m| matches!(m, ServerMsg::Window { kind: WindowKind::Inventory }).then_some(()));
+    bot.wait("fenetre", |m| matches!(m, ServerMsg::Window { kind: WindowKind::Inventory, .. }).then_some(()));
     bot.send(ClientMsg::Click { slot: SlotRef::Inv(0), right: false, shift: false });
     bot.wait("pile en main", |m| matches!(m, ServerMsg::Inventory { cursor: Some(_), .. }).then_some(()));
     bot.send(ClientMsg::Click { slot: SlotRef::Inv(5), right: false, shift: false });

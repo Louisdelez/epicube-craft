@@ -291,6 +291,10 @@ fn en_main(id: Id) -> f64 {
         it::GUNJO => 0.5,
         it::LEATHER | ap::CUIR_BISON => 2.0,
         it::STRING => 0.25,
+        // Une lance a sa hampe de chene et son fer ; la masse d'un foreur, neuf livres ; la cognee d'un geant.
+        it::YARI => 2.2,
+        ap::MARTEAU_HENRY => 4.8,
+        ap::HACHE_BUNYAN => 5.5,
         ap::COTON_FIL => 0.5,
         it::FEATHER | it::SPORE | it::WASHI => 0.05,
         it::HACHIMITSU => 0.35,
@@ -474,6 +478,10 @@ pub fn fiche(id: Id) -> Option<&'static Fiche> {
 
 /// Les kilos d'un objet ; un mod qui ne dit rien des siens les fait d'un quart de kilo, et ses blocs, de bois.
 pub fn kilos(s: &it::Stack) -> f64 {
+    a_vide(s) + crate::rangement::dedans_kg(s)
+}
+/// Ceux d'un sac ou d'une boite, sans son contenu.
+fn a_vide(s: &it::Stack) -> f64 {
     if s.id == ap::LOT {
         return crate::lots::masse(s.art);
     }

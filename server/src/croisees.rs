@@ -224,7 +224,8 @@ impl Server {
 
     /// Ouvre en `pos` les `n` cases de cette paire.
     pub(crate) fn ouvrir_la_paire(&mut self, id: u32, pos: [i32; 3], paire: u64, n: usize) {
-        self.vie.malles.entry(paire).or_insert_with(|| vec![None; n]).resize(n, None);
+        let l = self.vie.malles.entry(paire).or_default();
+        l.resize(l.len().max(n), None);
         self.open_window(id, Win::Jumelle(pos, paire));
     }
 
@@ -257,7 +258,8 @@ impl Server {
                     if m & ALLUME != 0 { self.musique_tait(pos) } else { self.musique_joue(pos, 0) };
                     return true;
                 }
-                self.world.chests.entry(pos).or_insert_with(|| vec![None; ROULEAUX]).resize(ROULEAUX, None);
+                let l = self.world.chests.entry(pos).or_default();
+                l.resize(l.len().max(ROULEAUX), None);
                 self.open_window(id, Win::Chest(pos));
                 true
             }
@@ -400,6 +402,10 @@ impl Server {
         for m in self.mobs.iter().filter(|m| mk::equine(m.kind)) {
             let Some(gear) = self.world.cargo.get_mut(&m.id) else { continue };
             let n = crate::mobs::montures::gear_total(m, gear);
+            // (Tant qu'elle a des paniers ou des sacoches, leur liste s'allonge a mesure qu'on les charge.)
+            if n > 2 && gear.len() >= n {
+                continue;
+            }
             if n > gear.len() {
                 gear.resize(n, None);
                 self.cont_dirty.insert(wagons::cargo_key(m.id));

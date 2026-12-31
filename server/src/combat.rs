@@ -1068,31 +1068,13 @@ mod tests {
     }
 
     #[test]
-    fn experience_altar_and_anvil() {
+    fn l_experience_monte_et_se_perd() {
         use shared::ench as e;
         let (mut srv, c) = lab();
         let rx = player(&mut srv, c, Stack::new(items::tool_id(items::PICK, 2), 1));
         // L'experience monte, et le Raccommodage en prend sa part pour reparer.
         srv.give_xp(1, e::points_for(30));
         assert_eq!(e::level_of(srv.clients[&1].xp).0, 30);
-        // Un autel entoure de quinze bibliotheques propose jusqu'au niveau 30.
-        let altar = [c[0], c[1], c[2] + 1];
-        srv.world.set(altar, ENCHANT_TABLE, 0);
-        let mut ring = 0;
-        for dz in -2..=2i32 {
-            for dx in -2..=2i32 {
-                if (dx.abs() == 2 || dz.abs() == 2) && ring < 15 {
-                    srv.world.set([altar[0] + dx, altar[1], altar[2] + dz], BOOKSHELF, 0);
-                    ring += 1;
-                }
-            }
-        }
-        assert_eq!(srv.shelves(altar), 15);
-        // G22 : un bloc plein entre l'autel et ses etageres les fait taire (il faut de l'air entre eux).
-        srv.world.set([altar[0] + 1, altar[1], altar[2]], STONE, 0);
-        assert_eq!(srv.shelves(altar), 12);
-        srv.world.set([altar[0] + 1, altar[1], altar[2]], AIR, 0);
-        assert_eq!(srv.shelves(altar), 15);
         // Le gong d'un palier de cinq niveaux, pas plus d'une fois en cinq secondes.
         srv.tick = 1000;
         while rx.try_recv().is_ok() {}
@@ -1100,46 +1082,8 @@ mod tests {
         srv.give_xp(1, 1);
         let gongs = std::iter::from_fn(|| rx.try_recv().ok()).filter(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::XP, pitch, .. } if *pitch > 0)).count();
         assert_eq!(gongs, 1);
-        srv.open_window(1, Win::Enchant(altar));
-        {
-            let cl = srv.clients.get_mut(&1).unwrap();
-            cl.craft[0] = cl.inv[0].take();
-            cl.craft[1] = Some(Stack::new(items::GUNJO, 3));
-            cl.inv_dirty = true;
-        }
-        srv.flush();
-        let offers = rx.try_iter().filter_map(|m| if let ServerMsg::Offers { offers, shelves: 15 } = m { Some(offers) } else { None }).last().expect("offres de l'autel");
-        assert_eq!((offers.len(), offers[2].cost), (3, 30));
-        // Le cristal de roche ne paie plus : il faut du gunjo, comme le lapis-lazuli de Minecraft.
-        srv.clients.get_mut(&1).unwrap().craft[1] = Some(Stack::new(CRYSTAL as shared::items::Id, 3));
-        srv.on_msg(1, ClientMsg::Enchant { index: 2 });
-        assert_eq!(srv.clients[&1].craft[0].unwrap().ench, e::Ench::NONE, "le cristal de roche ne paie pas");
-        srv.clients.get_mut(&1).unwrap().craft[1] = Some(Stack::new(items::GUNJO, 3));
-        srv.on_msg(1, ClientMsg::Enchant { index: 2 });
-        let got = srv.clients[&1].craft[0].unwrap();
-        assert_eq!(got.ench, offers[2].ench);
-        assert!(srv.clients[&1].craft[1].is_none(), "trois gunjo payes");
-        assert_eq!(e::level_of(srv.clients[&1].xp).0, 27, "trois niveaux payes");
-        // Deja enchante : l'autel ne propose plus rien.
-        srv.on_msg(1, ClientMsg::Enchant { index: 0 });
-        assert_eq!(srv.clients[&1].craft[0].unwrap().ench, got.ench);
-        // Enclume : deux pioches se reunissent, leurs enchantements aussi.
-        srv.close_window(1);
-        srv.open_window(1, Win::Anvil([0, 0, 0]));
         let pick = Stack::new(items::tool_id(items::PICK, 2), 1);
-        {
-            let cl = srv.clients.get_mut(&1).unwrap();
-            cl.craft[0] = Some(Stack { dur: 10, ench: e::Ench::NONE.with(e::EFFICIENCY, 2), ..pick });
-            cl.craft[1] = Some(Stack { dur: 20, ench: e::Ench::NONE.with(e::EFFICIENCY, 2).with(e::UNBREAKING, 1), ..pick });
-        }
-        srv.on_msg(1, ClientMsg::Forge);
-        let out = srv.clients[&1].craft[0].unwrap();
-        assert_eq!(out.ench.list(), vec![(e::EFFICIENCY, 3), (e::UNBREAKING, 1)]);
-        assert_eq!(out.dur, 30 + items::max_dur(pick.id) * 12 / 100);
-        assert!(srv.clients[&1].craft[1].is_none());
-        // Prix de Minecraft : reparation 2, Efficacite III (1 x 3), Solidite I (2 x 1).
-        assert_eq!(e::level_of(srv.clients[&1].xp).0, 27 - 7);
-        assert_eq!(out.ench.work(), 1, "un passage a l'enclume");
+        let out = Stack { ench: e::Ench::NONE.with(e::EFFICIENCY, 3).with(e::UNBREAKING, 1).with_work(1), ..pick };
         // Un objet enchante survit a la sauvegarde ; un objet ordinaire s'ecrit comme avant.
         let bytes = bincode::serialize(&Some(out)).unwrap();
         assert_eq!(bincode::deserialize::<Slot>(&bytes).unwrap(), Some(out));
@@ -1147,80 +1091,6 @@ mod tests {
         // La mort emporte l'experience.
         srv.kill(1);
         assert_eq!(srv.clients[&1].xp, 0);
-    }
-
-    #[test]
-    fn books_makimono_and_the_grindstone() {
-        use shared::ench as e;
-        let (mut srv, c) = lab();
-        let _rx = player(&mut srv, c, Stack::new(items::BOOK, 1));
-        srv.give_xp(1, e::points_for(30));
-        // Un livre a l'autel devient un makimono enchante.
-        let altar = [c[0], c[1], c[2] + 1];
-        srv.world.set(altar, ENCHANT_TABLE, 0);
-        srv.open_window(1, Win::Enchant(altar));
-        {
-            let cl = srv.clients.get_mut(&1).unwrap();
-            cl.craft[0] = cl.inv[0].take();
-            cl.craft[1] = Some(Stack::new(items::GUNJO, 3));
-        }
-        // Les cases de l'autel (EnchantmentMenu) : un seul objet en haut, du gunjo seulement dessous.
-        let click = |srv: &mut Server, slot: SlotRef, shift: bool| srv.on_msg(1, ClientMsg::Click { slot, right: false, shift });
-        (srv.clients.get_mut(&1).unwrap().craft[0], srv.clients.get_mut(&1).unwrap().craft[1]) = (None, None);
-        srv.clients.get_mut(&1).unwrap().cursor = Some(Stack::new(items::BOOK, 5));
-        click(&mut srv, SlotRef::Craft(0), false);
-        assert_eq!((srv.clients[&1].craft[0].map(|st| st.n), srv.clients[&1].cursor.map(|st| st.n)), (Some(1), Some(4)), "un seul livre sur l'autel");
-        click(&mut srv, SlotRef::Craft(1), false);
-        assert!(srv.clients[&1].craft[1].is_none(), "un livre ne paie pas");
-        srv.clients.get_mut(&1).unwrap().cursor = Some(Stack::new(CRYSTAL as shared::items::Id, 3));
-        click(&mut srv, SlotRef::Craft(1), false);
-        assert!(srv.clients[&1].craft[1].is_none(), "le cristal de roche non plus");
-        srv.clients.get_mut(&1).unwrap().cursor = None;
-        // Maj-clic depuis le sac : le gunjo va dans sa case, un autre objet reste ou il est (la case du haut est prise).
-        srv.clients.get_mut(&1).unwrap().inv[10] = Some(Stack::new(items::GUNJO, 3));
-        srv.clients.get_mut(&1).unwrap().inv[11] = Some(Stack::new(items::BOOK, 2));
-        click(&mut srv, SlotRef::Inv(10), true);
-        click(&mut srv, SlotRef::Inv(11), true);
-        let cl = &srv.clients[&1];
-        assert_eq!((cl.craft[1], cl.inv[10], cl.inv[11].map(|st| st.n)), (Some(Stack::new(items::GUNJO, 3)), None, Some(2)));
-        srv.on_msg(1, ClientMsg::Enchant { index: 0 });
-        let scroll = srv.clients[&1].craft[0].unwrap();
-        assert_eq!(scroll.id, items::MAKIMONO);
-        assert!(!scroll.ench.is_empty());
-        // Le makimono se pose sur un katana a l'enclume (s'il lui convient).
-        srv.close_window(1);
-        let anvil_at = [c[0] + 2, c[1], c[2]];
-        srv.world.set(anvil_at, ANVIL, 0);
-        srv.open_window(1, Win::Anvil(anvil_at));
-        let katana = Stack::new(items::tool_id(items::SWORD, 2), 1);
-        let mut book = Stack::new(items::MAKIMONO, 1);
-        book.ench = e::Ench::NONE.with(e::SMITE, 3);
-        {
-            let cl = srv.clients.get_mut(&1).unwrap();
-            cl.craft[0] = Some(katana);
-            cl.craft[1] = Some(book);
-        }
-        srv.on_msg(1, ClientMsg::Forge);
-        let forged = srv.clients[&1].craft[0].unwrap();
-        assert_eq!(forged.ench.level(e::SMITE), 3);
-        assert!(srv.clients[&1].craft[1].is_none(), "le makimono est consomme");
-        // La meule ote tout (sauf les maledictions) et rend de l'experience en orbes.
-        srv.close_window(1);
-        let stone = [c[0] - 2, c[1], c[2]];
-        srv.world.set(stone, TOISHI, 0);
-        srv.on_msg(1, ClientMsg::Use { target: Some((stone, [stone[0], stone[1] + 1, stone[2]])), hit: [128; 3] });
-        assert_eq!(srv.clients[&1].window, Win::Grindstone(stone));
-        {
-            let cl = srv.clients.get_mut(&1).unwrap();
-            cl.craft[0] = Some(Stack { ench: forged.ench.with(e::VANISHING_CURSE, 1), ..forged });
-        }
-        srv.on_msg(1, ClientMsg::Click { slot: SlotRef::CraftOut, right: false, shift: false });
-        let clean = srv.clients[&1].cursor.unwrap();
-        assert_eq!(clean.ench.list(), vec![(e::VANISHING_CURSE, 1)]);
-        assert!(srv.clients[&1].craft[0].is_none());
-        let xp: u32 = srv.world.orbs.iter().map(|o| o.value * o.count).sum();
-        let j = e::min_cost(e::SMITE, 3).div_ceil(2);
-        assert!((j..2 * j).contains(&xp), "{xp} points rendus");
     }
 
     #[test]

@@ -179,7 +179,20 @@ impl Volume {
     }
 }
 
+/// La vitesse d'une main qui pousse un registre (m/s).
+const MAIN: f64 = 0.6;
+/// Ce que retient son loquet, une fois la main partie (Pa sur ce qu'il ferme) : un feu qui tire ne l'ouvre pas, une chaudiere qui creve, si.
+const LOQUET: f64 = 6000.0;
+
 impl Coulisseau {
+    /// Une porte, un registre : il glisse a plat, et aucune came ne le pousse.
+    pub fn se_mene(&self) -> bool {
+        self.axe != 1 && self.cames.is_empty() && self.bornes.1 - self.bornes.0 > 0.5 * cube()
+    }
+    /// Au repos, son propre poids le retient.
+    fn pose(&self) -> bool {
+        self.axe != 1 && self.cames.is_empty() && self.v == 0.0 && self.main.is_none()
+    }
     /// De combien ses bouts sont plus haut que la case ou on les range (m).
     fn monte(&self) -> f64 {
         if self.axe == 1 { self.s - self.k as f64 * cube() } else { 0.0 }
@@ -219,6 +232,8 @@ struct Lien {
     /// Le volume ouvert ou tombe l'eau qui en sort, et le bloc d'ou elle sort.
     recoit: Option<usize>,
     sort: P3,
+    /// Ce qui s'y croise dans les deux sens (kg/s de chaque cote) : l'air froid entre par le bas, les gaz chauds sortent par le haut.
+    mele: [f64; 2],
     /// Son milieu, et le sens de `a` vers `b` (rien : une fuite).
     milieu: V3,
     vers: V3,
@@ -299,6 +314,28 @@ pub struct Coulisseau {
     cames: Vec<Came>,
     /// La poussee des fluides (N), au dernier pas.
     pub force: f64,
+    /// La ou une main le mene (m), tant qu'elle le tient.
+    pub main: Option<f64>,
+    /// La main l'a laisse la : son loquet le tient.
+    cale: bool,
+    /// Une plaque qui glisse dans son plan : l'air passe autour de ses chants, et rien d'autre qu'une main ne la mene.
+    plaque: bool,
+}
+
+/// Une ouverture, pour qui veut voir ce qui y passe : de quel creux a quel creux (rien : le dehors), ou, vers ou, combien (kg/s), a
+/// quelle vitesse (m/s).
+#[derive(Clone, Copy, Debug)]
+pub struct Ouverture {
+    pub a: Option<usize>,
+    pub b: Option<usize>,
+    pub milieu: V3,
+    pub vers: V3,
+    pub aire: f64,
+    pub gaz: f64,
+    pub eau: f64,
+    pub vite: f64,
+    /// Ce qui s'y croise en plus, de `a` vers `b` et de `b` vers `a` (kg/s).
+    pub mele: [f64; 2],
 }
 
 #[derive(Default)]
@@ -466,6 +503,69 @@ impl Fluides {
             None => &[],
         }
     }
+    /// Une plaque que l'on tire ouvrirait-elle ce creux a la main : une porte, et pas le robinet d'un tuyau, qui ne donne que sur d'autres
+    /// pieces ? De case en case, a travers les plaques, jamais dans le sens ou elles glissent.
+    pub fn s_ouvrirait(&self, ou: P3) -> bool {
+        let Some(s) = self.place.get(&ou).map(|s| &self.sites[*s]) else { return false };
+        let Some(grand) = site_lot(s).max_by(|a, b| self.volumes[*a].geom.total_cmp(&self.volumes[*b].geom)) else { return false };
+        let n = (grand - s.base) as u16 + 1;
+        let mut lames = vec![None; CASES];
+        for c in self.coulisseaux.iter().filter(|c| c.se_mene() && c.pieces.contains(&ou)) {
+            for q in &c.cases {
+                let (b, i) = bloc(pousse(*q, c.axe, c.k));
+                if b == ou {
+                    lames[i] = Some(c.axe);
+                }
+            }
+        }
+        let mut vu: Vec<bool> = s.vol.iter().map(|v| *v == n).collect();
+        let mut pile: Vec<usize> = (0..CASES).filter(|i| vu[*i]).collect();
+        while let Some(i) = pile.pop() {
+            for f in 0..6 {
+                // Tout droit a travers la plaque, s'il y en a une : son bouton, qui depasse du mur, n'est pas une ouverture.
+                let mut j = voisine(i, f);
+                let mut perce = false;
+                while let Some(q) = j.filter(|q| lames[*q].is_some_and(|a| a != f / 2)) {
+                    (j, perce) = (voisine(q, f), true);
+                }
+                match j {
+                    None if (perce || s.vol[i] != n) && matches!(s.cotes[f], Cote::Libre(_)) => return true,
+                    Some(q) if perce && s.vol[q] == DEHORS => return true,
+                    Some(q) if !vu[q] && s.vol[q] != 0 && s.vol[q] != DEHORS && (perce || s.vol[q] == s.vol[i]) => {
+                        vu[q] = true;
+                        pile.push(q);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        false
+    }
+    /// La sole de cette piece : le cote du plus grand carre que l'on poserait a plat dans un de ses creux, en cases. Un tuyau, un robinet
+    /// n'en ont pas : leur passage est etroit.
+    pub fn sole(&self, ou: P3) -> usize {
+        let Some(s) = self.place.get(&ou).map(|s| &self.sites[*s]) else { return 0 };
+        let mut cote = vec![0usize; CASES];
+        for i in (0..CASES).filter(|i| s.vol[*i] != 0 && s.vol[*i] != DEHORS) {
+            let (x, z) = (i % 16, i / 16 % 16);
+            let de = |j: usize| if s.vol[j] == s.vol[i] { cote[j] } else { 0 };
+            cote[i] = if x == 0 || z == 0 { 1 } else { 1 + de(i - 1).min(de(i - 16)).min(de(i - 17)) };
+        }
+        cote.into_iter().max().unwrap_or(0)
+    }
+    /// Les cases d'un creux, par suites : la premiere, et combien (x + 16 z + 256 y, dans le sens du monde).
+    pub fn cases(&self, volume: usize) -> Vec<(u16, u16)> {
+        let Some(v) = self.volumes.get(volume) else { return Vec::new() };
+        let (site, n) = (&self.sites[v.site], (volume - self.sites[v.site].base) as u16 + 1);
+        let mut l: Vec<(u16, u16)> = Vec::new();
+        for i in (0..CASES).filter(|i| site.vol[*i] == n) {
+            match l.last_mut() {
+                Some(s) if s.0 as usize + s.1 as usize == i => s.1 += 1,
+                _ => l.push((i as u16, 1)),
+            }
+        }
+        l
+    }
     pub fn coulisseau(&self, ou: P3) -> Option<&Coulisseau> {
         self.coulisseaux.iter().find(|c| c.pieces.contains(&ou))
     }
@@ -476,6 +576,37 @@ impl Fluides {
     pub fn debit(&self, ou: P3) -> (f64, f64) {
         let ici = |b: &Bout| matches!(b, Bout::Volume(v) if self.volumes[*v].ou == ou);
         self.liens.iter().filter(|l| ici(&l.a) || ici(&l.b)).fold((0.0, 0.0), |m, l| (m.0.max(l.eau.abs()), m.1.max(l.gaz.abs())))
+    }
+    /// Les ouvertures ou quelque chose passe, ou peut passer.
+    pub fn ouvertures(&self) -> impl Iterator<Item = Ouverture> + '_ {
+        let v = |b: Bout| if let Bout::Volume(v) = b { Some(v) } else { None };
+        self.liens.iter().filter(|l| l.gros).map(move |l| Ouverture { a: v(l.a), b: v(l.b), milieu: l.milieu, vers: l.vers, aire: l.aire, gaz: l.gaz, eau: l.eau, vite: l.vite, mele: l.mele })
+    }
+    /// L'air ou l'eau qui entoure ce creux.
+    pub fn dehors_de(&self, v: &Volume) -> Milieu {
+        self.exterieurs.get(v.exterieur).map_or(Milieu::default(), |e| e.1)
+    }
+    /// Souffle de l'air du dehors (kg) sur le feu de ce bloc, ou dans son plus grand creux ; faux s'il n'y en a pas.
+    pub(crate) fn souffler(&mut self, ou: P3, kg: f64) -> bool {
+        let Some(s) = self.place.get(&ou) else { return false };
+        let lot = site_lot(&self.sites[*s]);
+        let Some(v) = lot.max_by(|a, b| {
+            let cle = |v: usize| (self.volumes[v].charge.as_ref().is_some_and(|c| c.braise > 0.0), self.volumes[v].geom);
+            cle(*a).partial_cmp(&cle(*b)).unwrap()
+        }) else { return false };
+        let (g, h) = du_dehors(&self.exterieurs[self.volumes[v].exterieur].1, kg);
+        self.bilan.souffle(&g, 1.0);
+        self.bilan.energie += h;
+        let v = &mut self.volumes[v];
+        if v.ouverte {
+            v.souffle.0.iter_mut().zip(&g).for_each(|(x, y)| *x += y);
+            v.souffle.2 += h;
+        } else {
+            v.gaz.iter_mut().zip(&g).for_each(|(x, y)| *x += y);
+            v.u += h;
+        }
+        self.etats();
+        true
     }
     /// Les blocs du dehors dont l'air ou l'eau compte ici.
     pub fn alentours(&self) -> impl Iterator<Item = P3> + '_ {
@@ -657,12 +788,19 @@ impl Fluides {
             let mut pieces: Vec<P3> = membres.iter().map(|k| vue.ordre[lots[*k].piece]).collect();
             pieces.dedup();
             let du_sauvetage = || membres.iter().find_map(|k| vue.pieces[lots[*k].piece].reprise.glisses.iter().find(|g| lots[*k].morceaux.contains(&(g.0 as usize))).map(|g| (g.1, g.2)));
-            let (s, v) = vieux.coulisseaux.iter().find(|c| c.cle == premier).map(|c| (c.s, c.v)).or_else(du_sauvetage).unwrap_or((0.0, 0.0));
+            let ancien = vieux.coulisseaux.iter().find(|c| c.cle == premier);
+            let (s, v) = ancien.map(|c| (c.s, c.v)).or_else(du_sauvetage).unwrap_or((0.0, 0.0));
             let s = s.clamp(bornes.0, bornes.1);
             let membres_: Vec<(usize, usize)> = membres.iter().flat_map(|k| lots[*k].morceaux.iter().map(|m| (lots[*k].piece, *m))).collect();
+            let long = |k: usize| cases.iter().map(|q| q[k]).max().unwrap_or(0) - cases.iter().map(|q| q[k]).min().unwrap_or(0);
+            let plaque = (0..3).filter(|k| *k != axe).map(long).min().unwrap_or(0) < long(axe);
             let mut c = Coulisseau {
                 pieces, membres: membres_, cle: premier, axe, masse: membres.iter().map(|k| lots[*k].masse).sum(), jeu: membres.iter().map(|k| lots[*k].jeu).fold(f64::INFINITY, f64::min),
                 s, v, bornes, cases, avant, arriere, flancs, k: (s / cube()).round() as i32, appuis: Vec::new(), cames: Vec::new(), force: 0.0,
+                // La main ne le lache pas parce que le reste se relie de nouveau.
+                main: ancien.and_then(|c| c.main),
+                cale: ancien.is_some_and(|c| c.cale),
+                plaque,
             };
             for (r, rotor) in rotors.iter().enumerate().filter(|r| r.1.axe != axe) {
                 c.cames.extend(came(&c, r, rotor, vue, rotor_de));
@@ -1132,7 +1270,7 @@ impl Fluides {
                     let de_a = matches!(a, Bout::Volume(v) if self.volumes[v].site == s);
                     // Le plus haut des deux est de l'autre cote de la face du dessus.
                     let dessus = if !couche { 0 } else if (f == 2) == de_a { -1 } else { 1 };
-                    let mut l = Lien { a, b, couches, dessus, aire, longueur: 0.0, zeta: 0.0, lisse: 0.0, face: Some(if de_a { f } else { f ^ 1 }), gros: true, cle: (case_du_monde(site.ou, rang(du_plat(f, k))), f as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: None, sort: site.ou, milieu: fois(somme, cube() / h.iter().map(|x| *x as f64).sum::<f64>()), vers: FACES[if de_a { f } else { f ^ 1 }].map(|x| x as f64) };
+                    let mut l = Lien { a, b, couches, dessus, aire, longueur: 0.0, zeta: 0.0, lisse: 0.0, face: Some(if de_a { f } else { f ^ 1 }), gros: true, cle: (case_du_monde(site.ou, rang(du_plat(f, k))), f as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, mele: [0.0; 2], recoit: None, sort: site.ou, milieu: fois(somme, cube() / h.iter().map(|x| *x as f64).sum::<f64>()), vers: FACES[if de_a { f } else { f ^ 1 }].map(|x| x as f64) };
                     if let Bout::Dehors(e) = b {
                         l.sort = self.exterieurs[e].0;
                         let sous = du_plat(f, k);
@@ -1314,7 +1452,7 @@ impl Fluides {
                 let long = n as f64 * cube();
                 liens.push(Lien {
                     a, b, couches: vec![(ya, yb, aire)], dessus: if debout { -bas } else { 0 }, aire, longueur: long + 0.5 * fin, zeta: 1.5 + darcy(fin) * long / fin, lisse: 32.0 * long / (fin * fin * aire),
-                    face: None, gros: false, cle: (c, 6 + *axe as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: if matches!(b, Bout::Dehors(_)) { self.tombe(haut_de_b) } else { None }, sort: bloc(dehors).0,
+                    face: None, gros: false, cle: (c, 6 + *axe as u8), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, mele: [0.0; 2], recoit: if matches!(b, Bout::Dehors(_)) { self.tombe(haut_de_b) } else { None }, sort: bloc(dehors).0,
                     milieu: plus(c.map(|x| (x as f64 + 0.5) * cube()), fois(crate::geometrie::axe(*axe), 0.5 * (n - 1) as f64 * cube())), vers: fois(crate::geometrie::axe(*axe), bas as f64),
                 });
             }
@@ -1353,7 +1491,7 @@ impl Fluides {
         let ici = self.sites[self.place[&c.pieces[0]]].ou;
         let fuite = |a: Bout, b: Bout, y: f64, aire: f64, longueur: f64, lisse: f64, n: u8| {
             let (a, b) = if matches!(a, Bout::Dehors(_)) { (b, a) } else { (a, b) };
-            Lien { a, b, couches: vec![(y, y, aire)], dessus: 0, aire, longueur, zeta: 2.0, lisse, face: None, gros: false, cle: (case_du_monde(c.pieces[0], c.cle.1), n), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, recoit: None, sort: ici, milieu: [0.0; 3], vers: [0.0; 3] }
+            Lien { a, b, couches: vec![(y, y, aire)], dessus: 0, aire, longueur, zeta: 2.0, lisse, face: None, gros: false, cle: (case_du_monde(c.pieces[0], c.cle.1), n), eau: 0.0, gaz: 0.0, vite: 0.0, mouillee: false, mele: [0.0; 2], recoit: None, sort: ici, milieu: [0.0; 3], vers: [0.0; 3] }
         };
         // Le jeu : du creux de devant a celui de derriere, tout autour de ce que les parois serrent.
         let mut serre = 0usize;
@@ -1864,6 +2002,7 @@ impl Fluides {
             for (n, g) in &m.membres {
                 let c = &mut self.coulisseaux[*n];
                 c.v = g * q_;
+                c.cale &= c.main.is_some();
                 c.s += g * q * dt;
                 bouge |= c.v.abs() > 1e-4;
             }
@@ -1872,6 +2011,9 @@ impl Fluides {
             if c.s < c.bornes.0 || c.s > c.bornes.1 {
                 c.s = c.s.clamp(c.bornes.0, c.bornes.1);
                 c.v = 0.0;
+            }
+            if c.main.is_some_and(|m| (m.clamp(c.bornes.0, c.bornes.1) - c.s).abs() < 1e-4 * cube()) {
+                (c.main, c.v, c.cale) = (None, 0.0, true);
             }
         }
         self.pencher();
@@ -1905,13 +2047,14 @@ impl Fluides {
         }
         self.etats();
         for (k, v) in self.volumes.iter_mut().enumerate() {
-            v.regime = if secs.get(k) == Some(&true) { self.inconnues.binary_search(&k).map_or(0.0, |k| p.get(k).copied().unwrap_or(0.0)) } else { 0.0 };
+            // (Un tas qui brule rend sa chaleur apres coup : la pression du pas est celle d'une fois detendue.)
+            v.regime = if secs.get(k) == Some(&true) || v.charge.is_some() && !v.ouverte { self.inconnues.binary_search(&k).map_or(0.0, |k| p.get(k).copied().unwrap_or(0.0)) } else { 0.0 };
         }
         self.traverser();
         self.crever(pieces, evenements);
         // Le pas suivant : un creux ne se vide pas de ses gaz d'un coup, un coulisseau ne saute pas un quart de case.
         // De l'eau ou un coulisseau veulent des pas courts ; un feu qui tire se contente de demi-secondes.
-        let mut pas: f64 = if self.coulisseaux.is_empty() && self.volumes.iter().all(|v| !v.vif || v.etat.liquide - v.rosee < 1e-6 * pave3()) { 0.5 } else { 0.02 };
+        let mut pas: f64 = if self.coulisseaux.iter().all(|c| c.pose()) && self.volumes.iter().all(|v| !v.vif || v.etat.liquide - v.rosee < 1e-6 * pave3()) { 0.5 } else { 0.02 };
         if presse > 0.0 {
             pas = pas.min(if des_gaz { 0.3 } else { 0.35 } / presse);
         }
@@ -2065,10 +2208,21 @@ impl Fluides {
                 match self.inconnues.binary_search(v) {
                     Ok(k) => {
                         surfaces.push((k, a.arriere - a.avant));
-                        deja += vol.etat.p * (a.arriere - a.avant);
+                        deja += vol.pression() * (a.arriere - a.avant);
                     }
-                    Err(_) => force += vol.etat.p * (a.arriere - a.avant),
+                    Err(_) => force += vol.pression() * (a.arriere - a.avant),
                 }
+            }
+            // Pose a plat, il ne bouge que si quelque chose de plus fort que son frottement le pousse.
+            let loquet = if c.cale { LOQUET * c.appuis.iter().map(|x| x.1.avant.max(x.1.arriere)).sum::<f64>() } else { 0.0 };
+            if c.main.is_none() && c.pose() && (c.plaque || (force + deja).abs() < 0.3 * c.masse * G + loquet) {
+                continue;
+            }
+            if let Some(cible) = c.main {
+                // Une main le tient : elle le mene ou elle veut, quoi que le gaz en dise.
+                let vitesse = ((cible.clamp(c.bornes.0, c.bornes.1) - s) / dt).clamp(-MAIN, MAIN);
+                seuls.push(Mobile { inertie: 1e9, amorti: 0.0, vitesse, force: 0.0, surfaces, membres: vec![(n, 1.0)], rotor: None });
+                continue;
             }
             let (traine, amorti) = self.entrainer(c, flots);
             force += traine;

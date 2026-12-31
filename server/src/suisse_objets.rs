@@ -448,7 +448,8 @@ impl Server {
                 p
             }
         };
-        self.vie.malles.entry(paire).or_default().resize(PLATEAU, None);
+        let l = self.vie.malles.entry(paire).or_default();
+        l.resize(l.len().max(PLATEAU), None);
         // Un colis attend, et le plateau est vide : il s'y deballe.
         let vide = self.vie.malles.get(&paire).is_some_and(|v| v.iter().all(Option::is_none));
         if vide {
@@ -456,7 +457,7 @@ impl Server {
             if let Some((de, slots)) = arrive {
                 if let Some(v) = self.vie.malles.get_mut(&paire) {
                     *v = slots;
-                    v.resize(PLATEAU, None);
+                    v.resize(v.len().max(PLATEAU), None);
                 }
                 self.tell(id, &dit("Un colis pour vous, de la part de {}.", &[&de]), INFO);
                 self.sound(pos, son::HORN, 0);
@@ -486,7 +487,7 @@ impl Server {
         };
         let plein = self.vie.casiers.get(qui).copied().filter(|p| self.vie.malles.get(p).is_some_and(|v| v.iter().any(Option::is_some)));
         let Some(paire) = plein else {
-            return self.info(id, &dit("Votre plateau est vide : ouvrez le poste, et remplissez ses neuf cases.", &[]));
+            return self.info(id, &dit("Votre plateau est vide : ouvrez le poste, et remplissez-le.", &[]));
         };
         // Personne n'y a plus la main (le meme compte peut etre ouvert ailleurs).
         let ouverts: Vec<u32> = self.clients.iter().filter(|(_, c)| matches!(c.window, Win::Jumelle(_, k) if k == paire)).map(|(k, _)| *k).collect();

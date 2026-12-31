@@ -16,19 +16,12 @@ pub const S_DROP: u8 = 3;
 /// Les contenus gardes dans la sauvegarde (aucun si elle n'en a pas, ou s'il est illisible).
 pub(crate) fn load(dir: &Option<PathBuf>) -> HashMap<u64, Vec<Stack>> {
     let Some(data) = dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(FILE))) else { return HashMap::new() };
-    bincode::deserialize::<Vec<(u64, Vec<Stack>)>>(&data).map(|v| v.into_iter().collect()).unwrap_or_default()
-}
-
-/// Le poids du contenu de cle `key`, et celui des bourses qu'il contient.
-pub(crate) fn weight_of(bags: &HashMap<u64, Vec<Stack>>, key: u64) -> u32 {
-    fn go(bags: &HashMap<u64, Vec<Stack>>, key: u64, depth: u32) -> u32 {
-        if key == 0 || depth > 16 {
-            return 0;
-        }
-        let Some(list) = bags.get(&key) else { return 0 };
-        kc::load(list, &|k| go(bags, k, depth + 1))
+    let l = bincode::deserialize::<Vec<(u64, Vec<Stack>)>>(&data).unwrap_or_default();
+    // (Deux fois : une bourse peut en tenir une autre, qui pese ce qu'elle tient.)
+    for _ in 0..2 {
+        l.iter().for_each(|(k, v)| shared::rangement::retenir(*k, v.iter().copied()));
     }
-    go(bags, key, 0)
+    l.into_iter().collect()
 }
 
 /// Le contenu de la bourse `bag` (vide s'il n'est pas connu).
@@ -40,6 +33,7 @@ fn contents(bags: &HashMap<u64, Vec<Stack>>, bag: &Stack) -> Vec<Stack> {
 fn store(bags: &mut HashMap<u64, Vec<Stack>>, bag: Stack, list: Vec<Stack>) -> Stack {
     let key = kc::key(&list);
     if key != 0 {
+        shared::rangement::retenir(key, list.iter().copied());
         bags.entry(key).or_insert(list);
     }
     Stack { art: key, ..bag }
@@ -57,10 +51,7 @@ pub(crate) fn click(bags: &mut HashMap<u64, Vec<Stack>>, t: &mut Slot, cur: &mut
         (Some(bag), other) if kc::is(bag.id) && bag.n == 1 => match (right, other) {
             (false, Some(mut st)) => {
                 let mut list = contents(bags, &bag);
-                let n = {
-                    let w = |k: u64| weight_of(bags, k);
-                    kc::range(bag.id, &mut list, &mut st, &w)
-                };
+                let n = kc::range(bag.id, &mut list, &mut st);
                 if n == 0 {
                     return Some(S_FAIL);
                 }
@@ -81,10 +72,7 @@ pub(crate) fn click(bags: &mut HashMap<u64, Vec<Stack>>, t: &mut Slot, cur: &mut
         (other, Some(bag)) if kc::is(bag.id) && bag.n == 1 => match (right, other) {
             (false, Some(mut st)) => {
                 let mut list = contents(bags, &bag);
-                let n = {
-                    let w = |k: u64| weight_of(bags, k);
-                    kc::range(bag.id, &mut list, &mut st, &w)
-                };
+                let n = kc::range(bag.id, &mut list, &mut st);
                 if n == 0 {
                     return Some(S_FAIL);
                 }
@@ -191,22 +179,26 @@ mod tests {
         {
             let c = srv.clients.get_mut(&1).unwrap();
             c.inv[0] = Some(Stack::new(kc::KINCHAKU, 1));
-            c.inv[1] = Some(Stack::new(STONE as Id, 40));
-            c.inv[2] = Some(Stack::new(items::PEARL, 16));
+            c.inv[1] = Some(Stack::new(items::DIAMOND, 4));
+            c.inv[2] = Some(Stack::new(items::IRON_INGOT, 60));
+            c.inv[3] = Some(Stack::new(STONE as Id, 1));
         }
-        // La bourse au curseur, clic gauche sur les pierres : elles y entrent toutes.
+        // La bourse au curseur, clic gauche sur les diamants : ils y entrent tous ; un bloc d'un metre, non.
         click(&mut srv, SlotRef::Inv(0), false);
         click(&mut srv, SlotRef::Inv(1), false);
         assert!(srv.clients[&1].inv[1].is_none());
-        // Sur les perles : 6 seulement (24 parts sur les 64).
+        click(&mut srv, SlotRef::Inv(3), false);
+        assert!(srv.clients[&1].inv[3].is_some());
+        // Sur les lingots : douze kilos au plus.
         click(&mut srv, SlotRef::Inv(2), false);
-        assert_eq!(srv.clients[&1].inv[2].map(|s| s.n), Some(10));
+        let mis = 60 - srv.clients[&1].inv[2].map_or(0, |s| s.n);
+        assert!((5..20).contains(&mis), "{mis}");
         let bag = srv.clients[&1].cursor.unwrap();
-        assert_eq!(super::weight_of(&srv.bags, bag.art), 64);
-        // La bourse reposee ; la main vide, clic droit : les perles (en tete) reviennent au curseur.
+        assert!((shared::pesee::kilos(&bag) - 12.0).abs() < 1.5, "{} kg", shared::pesee::kilos(&bag));
+        // La bourse reposee ; la main vide, clic droit : les lingots (en tete) reviennent au curseur.
         click(&mut srv, SlotRef::Inv(0), false);
         click(&mut srv, SlotRef::Inv(0), true);
-        assert_eq!(srv.clients[&1].cursor.map(|s| (s.id, s.n)), Some((items::PEARL, 6)));
+        assert_eq!(srv.clients[&1].cursor.map(|s| (s.id, s.n)), Some((items::IRON_INGOT, mis)));
         // L'objet tenu, clic gauche sur la bourse : il y rentre.
         click(&mut srv, SlotRef::Inv(0), false);
         assert!(srv.clients[&1].cursor.is_none());

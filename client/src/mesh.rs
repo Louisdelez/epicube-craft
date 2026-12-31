@@ -842,7 +842,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         }
                     }
                     // Une piece de l'atelier se dessine a chaque image (`pieces`).
-                    Shape::Pod if b == shared::apport::PIECE => {}
+                    Shape::Pod if b == shared::apport::PIECE || shared::ro::bati(b) => {}
                     Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Leaf | Shape::Pod | Shape::MossyMat => {
                         // Futons, nattes et bougies : chaque piece a sa boite et ses tuiles, le dessus tourne dans le
                         // sens du futon ; une meche ou une flamme, deux plans en croix.

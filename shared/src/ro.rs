@@ -30,6 +30,23 @@ pub fn front(m: u8) -> usize {
     [0, 1, 4, 5][facing(m)]
 }
 
+/// Un four, un gril : rien qu'une piece de l'atelier que la generation pose sans l'avoir batie (voir `plan_du_four`).
+pub fn bati(b: B) -> bool {
+    matches!(b, FURNACE | SMOKER)
+}
+/// Le vrai plan d'un four ou d'un gril : c'est lui que l'on voit et que l'on tient, et ce qu'il devient des qu'on le touche.
+pub fn plan_du_four(b: B) -> Option<&'static crate::science::Plan> {
+    static PLANS: [std::sync::OnceLock<Option<crate::science::Plan>>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    let k = [FURNACE, SMOKER].iter().position(|x| *x == b)?;
+    PLANS[k].get_or_init(|| crate::modeles::de(b as Id)?.ouvrage().en_blocs().ok()?.into_iter().next().map(|x| x.1)).as_ref()
+}
+/// De combien de quarts il est tourne pour que sa facade (le sud de son plan) regarde ou regarde la meta de son bloc.
+pub fn tour_du_four(m: u8) -> u8 {
+    use crate::science::geometrie::{tour, tourne_i};
+    let vers = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][front(m)];
+    (0..4).find(|k| tourne_i(&tour(*k), [0, 0, 1]) == vers).unwrap_or(0)
+}
+
 /// Les secondes que prend ce qu'il travaille.
 pub fn duree(b: B, entre: Option<Id>) -> f64 {
     if b == crate::apport::DERRICK {

@@ -110,7 +110,7 @@ impl Corps {
         Corps { taille: if self.se_taille() { taille::vraie(t) } else { (0, 0) }, ..self }
     }
     pub fn se_taille(&self) -> bool {
-        matches!(self.forme, Forme::Massif | Forme::Aimant) && self.m().nature != crate::matieres::Nature::Vide && self.m().mot != "eau"
+        matches!(self.forme, Forme::Massif | Forme::Aimant | Forme::Coulisse) && self.m().nature != crate::matieres::Nature::Vide && self.m().mot != "eau"
     }
     pub fn entier(&self) -> bool {
         self.taille.0 == taille::CUBE
@@ -161,7 +161,7 @@ impl Corps {
     /// La part de la case que la matiere traverse, vue d'une face.
     pub fn section(&self) -> f64 {
         match self.forme {
-            Forme::Massif | Forme::Aimant if !self.entier() => taille::TAILLES[self.taille.0 as usize].volume,
+            Forme::Massif | Forme::Aimant | Forme::Coulisse if !self.entier() => taille::TAILLES[self.taille.0 as usize].volume,
             Forme::Massif | Forme::Aimant | Forme::Coulisse => 1.0,
             Forme::Perce => 1.0 - (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (cube() * cube())).min(0.8),
             Forme::Fil => (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (cube() * cube())).min(1.0),

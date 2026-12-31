@@ -184,12 +184,6 @@ impl Server {
         }
     }
 
-    /// Le four ouvert par ce joueur, et ce qu'il y a dans sa sortie.
-    pub(crate) fn furnace_out(&self, id: u32) -> Option<([i32; 3], u8)> {
-        let Win::Furnace(p) = self.clients.get(&id)?.window else { return None };
-        Some((p, self.world.furnaces.get(&p)?.output.map_or(0, |s| s.n)))
-    }
-
     /// Rend au joueur, en orbes a ses pieds, l'experience amassee par le four (la part fractionnaire au hasard).
     pub(crate) fn pop_furnace_xp(&mut self, id: u32, p: [i32; 3]) {
         let Some(xp) = self.world.furnace_xp.remove(&p) else { return };
@@ -331,12 +325,12 @@ mod tests {
         let f = [c[0] + 2, c[1], c[2]];
         srv.world.set(f, shared::apport::FRITEUSE, 0);
         *srv.world.furnaces.entry(f).or_default() = crate::world::Furnace { input: Some(Stack::new(items::RAW_FISH, 20)), fuel: Some(Stack::new(items::COAL, 4)), ..Default::default() };
-        srv.vivre(4_000, |s| s.tick_furnaces());
+        srv.vivre(16_000, |s| s.tick_furnaces());
         assert_eq!(srv.world.furnaces[&f].output.map(|s| s.n), Some(20));
         let xp = 20.0 * craft::smelt_xp(items::RAW_FISH);
         assert!((srv.world.furnace_xp[&f] - xp).abs() < 1e-6);
-        srv.open_window(1, Win::Furnace(f));
-        srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Cont(2), right: false, shift: false });
+        srv.open_oven(1, f);
+        srv.on_msg(1, ClientMsg::Poste { pos: f, geste: shared::postes::Geste::Prendre { ou: shared::postes::SORTI, part: shared::postes::Part::Tout } });
         let sortis = srv.world.orbs.iter().map(|o| o.value * o.count).sum::<u32>() as f64;
         assert!((sortis - xp).abs() <= 1.0, "{xp} points sortent en orbes : {sortis}");
         assert!(srv.world.furnace_xp.get(&f).is_none());

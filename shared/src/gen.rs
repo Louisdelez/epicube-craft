@@ -3643,8 +3643,36 @@ fn sea_patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]
 /// Contenu d'un coffre pose par la generation : toujours le meme pour un coffre donne.
 /// Chaque monde et chaque structure a son butin ; `table` est la metadonnee du coffre.
 pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
+    // Ce que l'on y trouve y est entre un jour : rien de trop grand, rien de trop. Un tirage qui n'a donne que des blocs d'un metre se refait.
+    let combien = |l: &[Slot]| l.iter().flatten().count();
+    let tirage = |essai: u32| {
+        let mut l = butin(dim, seed, p, table, essai);
+        // Un metre cube de metal n'y est jamais entre : ce sont ses lingots que l'on y a mis.
+        for s in l.iter_mut().flatten() {
+            let lingot = match s.id as B {
+                GOLD_BLOCK => crate::items::GOLD_INGOT,
+                IRON_BLOCK => crate::items::IRON_INGOT,
+                _ => continue,
+            };
+            *s = Stack::new(lingot, s.n.saturating_mul(4).min(24));
+        }
+        (combien(&l), crate::rangement::cale(&crate::rangement::COFFRE, l))
+    };
+    let (n, mut mieux) = tirage(0);
+    for essai in 1..6 {
+        if combien(&mieux) >= n.min(3) {
+            break;
+        }
+        let l = tirage(essai).1;
+        if combien(&l) > combien(&mieux) {
+            mieux = l;
+        }
+    }
+    mieux
+}
+fn butin(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8, essai: u32) -> Vec<Slot> {
     use crate::structures as st;
-    let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
+    let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64 ^ (essai as u64) << 40);
     let mut slots: Vec<Slot> = vec![None; 27];
     // G92 : le coffre du campement de la generation 4 (abandoned_camp_common_chest).
     if dim == SURFACE && table == crate::nojuku::LOOT_CHEST {

@@ -287,6 +287,7 @@ impl Server {
                 slots.resize(27, None);
                 let key = shared::jubako::key(&slots);
                 if key != 0 {
+                    shared::rangement::retenir(key, slots.iter().flatten().copied());
                     self.jubako.entry(key).or_insert(slots);
                 }
                 Stack { art: key, ..st }
@@ -294,6 +295,7 @@ impl Server {
             "bundle_contents" if shared::kinchaku::is(st.id) => {
                 let key = shared::kinchaku::key(&list);
                 if key != 0 {
+                    shared::rangement::retenir(key, list.iter().copied());
                     self.bags.entry(key).or_insert(list);
                 }
                 Stack { art: key, ..st }

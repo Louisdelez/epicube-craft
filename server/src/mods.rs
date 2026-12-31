@@ -884,6 +884,10 @@ fn calls(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                     if free.is_empty() {
                         return Ok(vec![Val::Bool(false)]);
                     }
+                    let place = crate::rangement::creux(&s.world, p).map(|d| shared::rangement::combien(&d, &crate::rangement::all_slots(&s.world, p), &Stack::new(item, n)));
+                    if place.is_some_and(|k| k < n) {
+                        return Ok(vec![Val::Bool(false)]);
+                    }
                     let slot = free[s.rng.range(0, free.len() as i32) as usize];
                     if let Some(chest) = s.world.chests.get_mut(&p) {
                         chest[slot] = Some(Stack::new(item, n));

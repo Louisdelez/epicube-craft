@@ -329,13 +329,17 @@ pub fn design(base: u8, art: u64) -> Option<[f32; 4]> {
 
 /// A chaque image : peint dans l'atlas les etoffes demandees depuis la precedente (quelques-unes a la fois).
 pub fn flush(gfx: &mut Gfx) {
+    verser(&mut |t, px| gfx.write_design(t, px));
+}
+/// Celles qui restent a peindre, et ou : une tuile de large, deux de haut.
+pub fn verser(ecrire: &mut dyn FnMut(shared::blocks::Tile, &[u8])) {
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
         c.frame += 1;
         let mut done = 0;
         for (k, e) in c.slots.iter_mut().enumerate() {
             if let Some(e) = e.as_mut().filter(|e| !e.ready) {
-                gfx.write_design(slot_tile(k), &compose(e.key.0, e.key.1));
+                ecrire(slot_tile(k), &compose(e.key.0, e.key.1));
                 e.ready = true;
                 done += 1;
                 if done >= 12 {
@@ -432,6 +436,7 @@ pub fn shield_icon() -> Option<[[f32; 2]; 4]> {
 /// `push_item` : `origin` le centre du modele, `size` sa largeur en blocs). Et ceux d'un bouclier pare d'une
 /// banniere : l'etoffe sur sa planche.
 pub fn push_item_cloth(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, id: shared::blocks::Tile, art: u64, light: [u8; 4]) {
+    let (id, art) = crate::pieces::reel(id, art);
     if art == 0 {
         return;
     }

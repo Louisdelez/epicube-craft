@@ -11,7 +11,9 @@ const FILE: &str = "jubako.bin";
 /// Les contenus gardes dans la sauvegarde (aucun si elle n'en a pas, ou s'il est illisible).
 pub(crate) fn load(dir: &Option<PathBuf>) -> HashMap<u64, Vec<Slot>> {
     let Some(data) = dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(FILE))) else { return HashMap::new() };
-    bincode::deserialize::<Vec<(u64, Vec<Slot>)>>(&data).map(|v| v.into_iter().collect()).unwrap_or_default()
+    let l = bincode::deserialize::<Vec<(u64, Vec<Slot>)>>(&data).unwrap_or_default();
+    l.iter().for_each(|(k, v)| shared::rangement::retenir(*k, v.iter().flatten().copied()));
+    l.into_iter().collect()
 }
 
 impl Server {
@@ -29,6 +31,7 @@ impl Server {
         let slots = self.world.chests.remove(&pos).unwrap_or_default();
         let key = jubako::key(&slots);
         if key != 0 {
+            shared::rangement::retenir(key, slots.iter().flatten().copied());
             self.jubako.entry(key).or_insert(slots);
         }
         (Stack { art: key, ..Stack::new(b as shared::items::Id, 1) }, key != 0)

@@ -309,9 +309,8 @@ pub fn divided(potion: Potion, div: i32) -> Vec<Effect> {
     effects(potion).into_iter().map(|e| if fx::DEFS[e.kind as usize].instant { e } else { Effect { ticks: (e.ticks / div).max(1), ..e } }).collect()
 }
 
-/// Un alambic : 20 secondes par infusion, un cristal de braise pour 20 infusions.
+/// Une infusion se compte en quatre cents crans (`temps::INFUSION`).
 pub const BREW_TICKS: u32 = 400;
-pub const FUEL_USES: u8 = 20;
 
 #[cfg(test)]
 mod tests {

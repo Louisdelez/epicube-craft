@@ -26,7 +26,7 @@ impl Server {
         };
         self.world.chests.insert(pos, vec![Some(now)]);
         self.cont_dirty.insert(pos);
-        let full = (now.n as f32 / items::max_stack(now.id) as f32 * 63.0).round() as u8 + 1;
+        let full = (shared::rangement::plein(&shared::rangement::JARRE, &[Some(now)]) * 63.0).round() as u8 + 1;
         self.sound(pos, sound::HANIWA, full.min(64));
         true
     }
@@ -139,7 +139,7 @@ mod tests {
         c.mode = shared::rules::SURVIVAL;
         let art = hw::pack([Some(SKULL), None, None, Some(HEART)]);
         c.inv[0] = Some(Stack { art, ..Stack::new(HANIWA as items::Id, 1) });
-        c.inv[1] = Some(Stack::new(items::COAL, 3));
+        c.inv[1] = Some(Stack::new(items::APPLE, 3));
         c.inv[2] = Some(Stack::new(items::DIAMOND, 1));
         c.yaw = 0.0;
         srv.clients.insert(1, c);
@@ -148,27 +148,27 @@ mod tests {
         assert!(srv.place(1, [8, y - 1, 8], p));
         assert_eq!(srv.world.get(p).map(|x| x.0), Some(HANIWA));
         assert_eq!(srv.world.art(p), art);
-        // Du charbon y entre, un a la fois ; le diamant non ; la main vide non plus.
+        // Des pommes y entrent, une a la fois ; le diamant non ; la main vide non plus.
         srv.clients.get_mut(&1).unwrap().sel = 1;
         assert!(srv.haniwa_use(1, p));
         assert!(srv.haniwa_use(1, p));
-        assert_eq!(srv.haniwa_inside(p).map(|s| (s.id, s.n)), Some((items::COAL, 2)));
+        assert_eq!(srv.haniwa_inside(p).map(|s| (s.id, s.n)), Some((items::APPLE, 2)));
         assert_eq!(srv.clients[&1].inv[1].map(|s| s.n), Some(1));
         srv.clients.get_mut(&1).unwrap().sel = 2;
         assert!(srv.haniwa_use(1, p));
         assert_eq!(srv.clients[&1].inv[2].map(|s| s.n), Some(1), "le diamant reste en main");
-        // La tremie : elle y met du charbon, pas un diamant ; elle en tire.
-        assert!(srv.insert_into(p, Stack::new(items::COAL, 1), [0, -1, 0]));
+        // La tremie : elle y met une pomme, pas un diamant ; elle en tire.
+        assert!(srv.insert_into(p, Stack::new(items::APPLE, 1), [0, -1, 0]));
         assert!(!srv.insert_into(p, Stack::new(items::DIAMOND, 1), [0, -1, 0]));
-        assert_eq!(srv.hopper_source(p), Some(Some(Stack::new(items::COAL, 3))));
-        srv.hopper_take(p, Stack::new(items::COAL, 1));
+        assert_eq!(srv.hopper_source(p), Some(Some(Stack::new(items::APPLE, 3))));
+        srv.hopper_take(p, Stack::new(items::APPLE, 1));
         assert_eq!(srv.haniwa_inside(p).map(|s| s.n), Some(2));
-        // A la pioche, elle eclate : ses morceaux et son charbon.
+        // A la pioche, elle eclate : ses morceaux et ses pommes.
         let before = srv.drops.len();
         srv.dig_tool = Some(items::tool_id(items::PICK, 0));
         srv.break_block(p, true);
         let ids: Vec<_> = srv.drops[before..].iter().map(|d| (d.stack.id, d.stack.n)).collect();
-        assert!(ids.contains(&(tesson(SKULL), 1)) && ids.contains(&(tesson(HEART), 1)) && ids.contains(&(items::COAL, 2)));
+        assert!(ids.contains(&(tesson(SKULL), 1)) && ids.contains(&(tesson(HEART), 1)) && ids.contains(&(items::APPLE, 2)));
         assert_eq!(ids.iter().filter(|x| x.0 == items::KAWARA_HEN).count(), 2);
         // A la main, elle tombe entiere, ornee.
         srv.world.set(p, HANIWA, 0);

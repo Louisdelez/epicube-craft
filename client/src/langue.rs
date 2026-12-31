@@ -954,8 +954,15 @@ fn find(table: &[(&'static str, &'static str)], s: &str) -> Option<&'static str>
 
 /// Le texte dans la langue choisie.
 pub fn tr(s: &str) -> Cow<'_, str> {
+    // « 64 × Pierre » : le nombre reste, le nom se dit.
+    if let Some((n, nom)) = s.split_once(" × ").filter(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        return match tr(nom) {
+            Cow::Borrowed(t) if t == nom => Cow::Borrowed(s),
+            t => Cow::Owned(format!("{n} × {t}")),
+        };
+    }
     if get() == 0 || s.is_empty() {
-        return Cow::Borrowed(s);
+        return crate::namae::francais(s).map_or(Cow::Borrowed(s), Cow::Owned);
     }
     // G113 : un code de couleur en tête reste, le texte qui suit se traduit.
     if let Some(rest) = s.strip_prefix('§') {

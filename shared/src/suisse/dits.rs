@@ -302,7 +302,7 @@ pub static DITS: &[Dit] = &[
     ["Une clef pendait au balancier. Elle est à vous.", "A key was hanging from the pendulum. It is yours.", "振り子に鍵がかかっていた。あなたのものだ。"],
     ["Une grande cabine s'accroche à deux têtes de pylône, à 160 blocs au plus l'une de l'autre.", "A great cabin hangs between two tower heads, at most 160 blocks apart.", "大ゴンドラは二つの鉄塔の先にかける。間は160ブロックまで。"],
     ["Une ombre immense vous couvre de sa fourrure, sans un mot.", "A huge shadow covers you with its fur, without a word.", "大きな影が、何も言わず毛皮をかけてくれた。"],
-    ["Votre plateau est vide : ouvrez le poste, et remplissez ses neuf cases.", "Your tray is empty: open the post, and fill its nine slots.", "箱が空だ。郵便局を開けて、九つのますに入れよう。"],
+    ["Votre plateau est vide : ouvrez le poste, et remplissez-le.", "Your tray is empty: open the post, and fill it.", "箱が空だ。郵便局を開けて、入れよう。"],
     ["Vous avez eu votre part : les autres sont pour les autres.", "You have had your share: the rest is for the others.", "あなたの分は食べた。残りはほかの人の分だ。"],
     ["Vous leur avez laissé votre porte ouverte. La chance est entrée avec le courant d'air.", "You left your door open for them. Luck came in with the draught.", "戸を開けておいたので、すきま風といっしょに幸運が入ってきた。"],
     ["Vous peignez le dahu, étourdi. Il se relève et repart, toujours du même côté.", "You comb the dazed dahu. It gets up and sets off again, always the same way round.", "目を回したダユーの毛をすいた。起き上がると、また同じ向きに歩きだした。"],

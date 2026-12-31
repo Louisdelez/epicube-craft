@@ -167,24 +167,13 @@ Le bouton **Relectures** de l'écran titre liste les parties enregistrées (doss
 
 L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes qui palpitent, comme les orbes de Minecraft : elles naissent d'une créature vaincue (5 points pour un monstre, 1 à 3 pour un animal), d'un minerai (charbon, blende, diamant, gunjō, or de Yomi), d'une naissance à l'élevage (1 à 7), d'une prise à la pêche (1 à 6), d'un échange avec un villageois (3 à 6) et de ce qu'on retire d'un four (1 point par lingot d'or ou diamant, 0,7 par lingot de fer ou d'akagane, 0,35 par plat, 0,1 pour la pierre, le verre et les pépites). Une hitodama file vers le joueur le plus proche à 8 blocs, d'autant plus vite qu'il est près, et s'éteint au bout de 5 minutes ; on en prend une tous les deux ticks. Le **Raccommodage** d'un objet tenu, porté ou dans la main gauche en prend d'abord sa part. La barre verte au-dessus de la barre rapide montre la progression, et le niveau en son milieu. À la mort, on laisse 7 points par niveau (100 au plus) ; le reste est perdu.
 
-**L'autel d'enchantement** enchante un objet encore vierge, ou un livre. On y pose l'objet (un seul à la fois) et, dans la case du dessous, du **gunjō** (le lapis-lazuli de Minecraft, qui se mine sous terre) : cette case ne prend rien d'autre, et un Maj-clic sur du gunjō l'y envoie ; il propose jusqu'à trois offres, tirées comme dans Minecraft :
+**La forge.** Une pièce de métal se travaille sur trois postes, de la main ([la fiche](plan-postes.md)). Il faut un feu à trois pas : on y met la pièce, on l'en sort à la bonne couleur.
 
-- le prix des offres dépend des **bibliothèques** posées à deux blocs de l'autel, à sa hauteur ou juste au-dessus (quinze suffisent pour une offre de niveau 30) ;
-- chaque offre affiche le niveau qu'il faut avoir atteint, coûte 1, 2 ou 3 niveaux et autant de gunjō selon son rang, et montre l'un des enchantements qu'elle pose ; d'autres peuvent venir avec, d'autant plus que l'offre est chère ;
-- la matière compte (l'« enchantabilité ») : l'or et le bois s'enchantent richement, la pierre et le fer d'armure pauvrement ; un bouclier, des cisailles, un briquet ou la robe hagoromo ne passent pas par l'autel, seulement par l'enclume ;
-- les **trésors** (Raccommodage, Semelle givrante, Agilité des âmes, Furtivité, Rafale et les deux malédictions) ne sortent jamais de l'autel : on les trouve en makimono dans les coffres des sanctuaires, des temples et des tombeaux, en pêchant, ou chez le prêtre kannushi (Raccommodage, 24 koban).
+- **L'enclume** (une trentaine de kilos de fer) répare. Ce qui s'est usé a perdu du métal : on pose à côté un lingot, une chute ou un vieil outil du même métal, on chauffe, puis on tient le clic pour lever le marteau et on le lâche sur l'anneau, là où il en manque. On y grave aussi un nom, on y incruste un motif sur une armure, on y pose un **makimono**.
+- **Le bac de trempe** durcit l'acier. Au rouge cerise (vers 800 °C), on plonge la pièce dans l'eau, la saumure ou l'huile : elle devient dure et cassante. On la fait **revenir** au-dessus des braises : jaune, elle tranche ; bleue, elle tient. Un bain trop vif la fend ; un feu trop fort grossit son grain. La dureté donne Tranchant, Efficacité ou Protection, la ténacité donne Solidité. Remise au rouge, elle redevient douce.
+- **La meule** refait un fil : on règle l'angle, l'appui et l'eau, on tourne la manivelle. À sec, la lame bleuit et perd sa trempe. Elle ne rend pas le métal : quand la lame est trop mangée, il faut l'enclume.
 
-**Livres et makimono.** Le **papier washi** se fait de fibre de bambou, un **livre** de papier et de cuir, une bibliothèque de planches et de livres (qu'elle rend quand on la casse). Un livre enchanté à l'autel devient un **makimono**, un rouleau qui garde ses enchantements (un de moins s'il en tire plusieurs) pour les poser à l'enclume sur n'importe quel objet qui les accepte.
-
-**L'enclume** (une trentaine de kilos de fer, à la forge) travaille comme celle de Minecraft, objet à gauche, ajout à droite :
-
-- avec la **matière** de l'objet (planches, pierre, fer, or, diamant, tamahagane, cuir, bambou ; plumes pour la robe hagoromo), chaque unité répare un quart de l'usure, pour un niveau ;
-- avec un **objet pareil**, les usures s'ajoutent (plus 12 %) pour deux niveaux, et les enchantements se combinent : deux niveaux égaux donnent le suivant ;
-- avec un **makimono**, ses enchantements se posent, à moitié prix ;
-- chaque enchantement posé coûte son niveau fois un prix propre (de 1 pour Tranchant ou Protection à 8 pour Toucher de soie, Épines, Infinité ou les malédictions), et chaque passage à l'enclume rend le suivant plus cher (1, 3, 7, 15… niveaux de plus) ; à 40 niveaux et plus, c'est « trop cher » (sauf en créatif) ;
-- l'enclume s'abîme à l'usage, une fois sur huit environ : ébréchée, endommagée, puis elle casse. Elle s'abîme aussi en tombant.
-
-**La meule toishi** (deux bâtons, une dalle de pierre, deux planches) ôte tous les enchantements d'un objet, sauf les malédictions, et rend une partie de leur expérience en hitodama ; deux objets pareils posés ensemble s'y réunissent (plus 5 % d'usure). L'objet sorti de la meule oublie ses passages à l'enclume ; un makimono vidé redevient un livre.
+**Livres et makimono.** Un **makimono** est un rouleau qui garde des enchantements. On les trouve dans les coffres des sanctuaires, des temples et des tombeaux, en pêchant, ou chez le prêtre kannushi. Ils se posent à l'enclume, et n'ont cours que hors de la Terre.
 
 | Enchantement | Sur | Effet |
 |---|---|---|
@@ -192,7 +181,7 @@ L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes q
 | Protection contre le feu I-IV | armure | 8 % de dégâts de feu en moins par niveau, et 15 % de brûlure en moins |
 | Protection contre les explosions I-IV | armure | 8 % de dégâts d'explosion en moins par niveau, et 15 % de recul en moins |
 | Protection contre les projectiles I-IV | armure | 8 % de dégâts de flèches et de jets en moins par niveau |
-| Épines I-III | armure (cuirasse à l'autel) | 15 % de chance par niveau de blesser qui vous frappe (1 à 5 points) |
+| Épines I-III | armure | 15 % de chance par niveau de blesser qui vous frappe (1 à 5 points) |
 | Apnée I-III | casque | plus de souffle sous l'eau |
 | Affinité aquatique | casque | on mine sous l'eau aussi vite qu'à l'air libre |
 | Furtivité I-III (trésor) | jambières | accroupi, on avance à 45, 60 puis 75 % de la vitesse |
@@ -246,7 +235,7 @@ On rebondit sur un futon (sauf accroupi), et il amortit la chute de moitié. La 
 
 Les **remèdes** sont les potions de Minecraft, dans des **tokkuri**, de petites fioles de verre. On remplit un tokkuri en visant l'eau ; on boit un remède en tenant le clic droit 1,6 seconde, le ventre plein ou non, et le tokkuri vide revient.
 
-**L'alambic yakuen** infuse trois fioles à la fois en 20 secondes. Il se chauffe au **cristal de braise** : un cristal vaut vingt infusions. L'ingrédient se pose en haut, les fioles en bas ; l'infusion ne part que si l'ingrédient change au moins une fiole.
+**L'alambic yakuen** infuse trois fioles à la fois, en une heure du monde (l'[allure du temps](plan-temps.md) s'y applique). On garnit son foyer de charbon, on l'allume, on jette l'ingrédient dans la cucurbite et on pose les fioles sous les becs. Il travaille dans la bonne chaleur : trop froid, rien ne se fait ; trop chaud, cela brûle. L'infusion ne part que si l'ingrédient change au moins une fiole.
 
 - On commence par l'eau et le **reishi**, le champignon de Yomi (dans les coffres de Yomi ; il pousse sur le sable des âmes, sans lumière ni eau) : c'est l'**infusion de reishi**, la base de tout. D'autres ingrédients sur l'eau ne donnent qu'une eau trouble.
 - Puis un ingrédient donne le remède : daikon doré (vision nocturne), crème de braise (résistance au feu), patte d'usagi (saut), carapace de kappa (lenteur IV et résistance III), kuromitsu (rapidité), fugu (respiration), suika dorée (soin), œil de tsuchigumo (poison), larme d'ōkubi (régénération), cristal de braise (force), voile de yūrei (chute lente), plume (chargé de vent), toile (tissage), mochi (suintement), pierre (infestation).
@@ -258,14 +247,15 @@ Le soin blesse les morts-vivants et les dégâts les soignent. Les créatures ne
 
 ### Inventaire
 
-- Clic gauche : prendre ou poser une pile. Clic droit : en prendre la moitié, ou poser un seul objet.
-- `Maj` + clic : envoyer la pile dans l'autre zone (sac, barre rapide, coffre, four).
-- Glisser la pile du curseur sur plusieurs cases, bouton gauche tenu : elle se partage à parts égales ; bouton droit tenu : un objet par case. En créatif, la molette enfoncée remplit chaque case d'une pile pleine.
-- Double-clic : le curseur rassemble ce qui lui ressemble (les piles entamées d'abord, jusqu'à une pile pleine).
-- Sur une case, `1` à `9` l'échangent avec la case de la barre rapide, `F` avec la main gauche, `A` en jette un objet (`Ctrl` + `A` : toute la pile). En créatif, la molette enfoncée prend une pile pleine de l'objet.
-- **La main gauche** : sa case est en bas, à droite du personnage. `F` échange les deux mains, en jeu comme sur une case. Le clic droit sert la main droite ; si elle n'a rien à faire, la main gauche prend le relais : une lanterne à gauche se pose quand on tient une pioche, un bouclier à gauche pare quand on tient un sabre, un aliment à gauche se mange, un arc à gauche tire. L'arc prend d'abord les flèches de la main gauche. Ce qu'on ramasse complète d'abord la pile tenue, puis celle de la main gauche. `Maj` + clic sur un bouclier l'y place. Ce que tient la main gauche se voit à gauche de la barre rapide, dans sa main et pour les autres joueurs ; à la mort, il tombe avec le reste.
-- À gauche, quatre cases d'**équipement** (tête, torse, jambes, pieds) et votre personnage, qui porte ce que vous équipez. `Maj` + clic sur une pièce d'armure l'enfile ; en jeu, le clic droit avec une pièce en main fait de même.
-- À droite, **Fabriquer** : *Atelier* ouvre vos mains et ce que vous savez bâtir ici, *Bibliothèque* tous les schémas.
+`E` ouvre **Mes affaires** ([la fiche](plan-postes.md)). On s'y voit, vêtu de ce que l'on porte ; le sac est rangé par familles et pesé ; la ceinture a neuf passants, un par touche.
+
+- **Tirer** une chose et la lâcher là où elle va : sur soi pour la porter, à la ceinture, dans le sac, ou par terre, à ses pieds. Un **simple clic** l'envoie à la place qui lui convient.
+- **Bouton droit** : une seule à la fois. Sur un kinchaku, un clic droit montre ce que tient la bourse.
+- La souris sur une chose : `1` à `9` la met à ce passant, `F` dans la main gauche, `A` en jette une (`Ctrl` + `A` : toutes).
+- **Les coffres, les machines et les marchands** se servent de même : ce que l'on a sur soi est en bas, et l'on choisit d'en porter *un seul*, *un panier* ou *tout* (`Maj` tenu : tout). Un coffre sait *ranger ce qu'il a déjà*, *tout ranger* et *tout prendre*.
+- **Un rangement a la place et la charge d'un vrai** : chaque chose y garde sa taille et son poids, et une unité prend la place d'une unité. Ce qui est trop grand, trop lourd ou de trop n'entre pas ; l'infobulle dit la taille de chaque objet ([les mesures](plan-postes.md#4-ranger-pour-de-vrai)).
+- **La main gauche** : `F` échange les deux mains en jeu. Le clic droit sert la main droite ; si elle n'a rien à faire, la main gauche prend le relais : une lanterne à gauche se pose quand on tient une pioche, un bouclier à gauche pare quand on tient un sabre, un aliment à gauche se mange, un arc à gauche tire. L'arc prend d'abord les flèches de la main gauche. Ce qu'on ramasse complète d'abord la pile tenue, puis celle de la main gauche. À la mort, elle tombe avec le reste.
+- À droite, ce que l'on peut **finir de ses mains** et ce que l'on a **de quoi construire** ; *Atelier* ouvre vos mains, *Bibliothèque* tous les schémas. En créatif, c'est le catalogue : on y cherche tout le jeu, et ce que l'on y lâche disparaît.
 
 ### Fabriquer
 
@@ -276,7 +266,7 @@ Il n'y a ni grille ni recette : **tout se bâtit, morceau par morceau**, comme o
 - **Les matières se paient au kilo**, prises dans votre sac. Ce qui reste d'un objet entamé vous revient en chute, qui ressert.
 - **Le fer et l'acier se forgent** : il faut un foyer à plus de 900 °C à trois blocs de la forge.
 
-**Le four** se bâtit en brique ou en pierre : un creux, une gueule pour l'air, une cheminée pour le tirage. On y jette du charbon, on l'allume, et on y pose d'un clic droit ce que l'on veut cuire (accroupi, toute la pile). Une viande cuit vers 180 °C et brûle au-delà de 320 ; une brique demande 900 °C. Le jeu calcule la vraie chaleur : plus d'air et une cheminée plus haute chauffent plus fort.
+**Le four** se bâtit en brique, en argile ou en pierre : un creux, une gueule pour l'air, une cheminée pour le tirage. On l'ouvre d'un clic droit et on le voit en coupe : on charge le foyer, on allume, on tire la porte, la prise d'air et la clé de la cheminée, on pose ce qui cuit sur la sole. Une viande cuit vers 180 °C et brûle au-delà de 320 ; une brique demande 900 °C. Le jeu calcule la vraie chaleur : plus d'air et une cheminée plus haute chauffent plus fort.
 
 Le détail est dans [Tout se fabrique à l'atelier](plan-fabrication.md).
 

@@ -90,8 +90,8 @@ pub fn drops(art: u64, tool: Option<Id>, silk: bool) -> Vec<Stack> {
 /// Peut-on y mettre un de `held`, elle qui garde `inside` (DecoratedPotBlock.useItemOn) ?
 pub fn accepts(inside: Option<Stack>, held: Stack) -> bool {
     match inside {
-        None => true,
-        Some(s) => it::same(&s, &held) && s.n < it::max_stack(s.id),
+        None => crate::rangement::tient(&crate::rangement::JARRE, &[Some(Stack { n: 1, ..held })]),
+        Some(s) => it::same(&s, &held) && s.n < it::max_stack(s.id) && crate::rangement::tient(&crate::rangement::JARRE, &[Some(Stack { n: s.n + 1, ..s })]),
     }
 }
 
@@ -165,10 +165,11 @@ mod tests {
         assert_eq!(drops(pot.art, Some(pick), true), vec![pot]);
         assert!(breaks(Some(it::YARI)) && !breaks(Some(it::STICK)));
         // Une pile d'un seul objet, pareil a lui-meme, jusqu'a sa taille.
-        assert!(accepts(None, Stack::new(it::COAL, 1)));
-        assert!(accepts(Some(Stack::new(it::COAL, 5)), Stack::new(it::COAL, 1)));
-        assert!(!accepts(Some(Stack::new(it::COAL, 64)), Stack::new(it::COAL, 1)));
-        assert!(!accepts(Some(Stack::new(it::COAL, 5)), Stack::new(it::DIAMOND, 1)));
+        // (Ce qui passe par le col et tient dans la jarre : ni un bloc d'un metre, ni cent kilos de charbon.)
+        assert!(accepts(None, Stack::new(it::APPLE, 1)) && !accepts(None, Stack::new(crate::blocks::STONE as Id, 1)) && !accepts(None, Stack::new(it::COAL, 1)));
+        assert!(accepts(Some(Stack::new(it::APPLE, 5)), Stack::new(it::APPLE, 1)));
+        assert!(!accepts(Some(Stack::new(it::DIAMOND, 64)), Stack::new(it::DIAMOND, 1)));
+        assert!(!accepts(Some(Stack::new(it::APPLE, 5)), Stack::new(it::DIAMOND, 1)));
         assert_eq!((comparator(None), comparator(Some(Stack::new(it::COAL, 1))), comparator(Some(Stack::new(it::COAL, 64)))), (0, 1, 15));
         // Ses flancs tournent avec elle ; gauche et droite se font face.
         for m in 0..4 {

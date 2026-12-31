@@ -61,9 +61,9 @@ mod tests {
         srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Cont(4), right: false, shift: false });
         assert_eq!(srv.clients[&1].ender[4], Some(Stack::new(items::DIAMOND, 12)));
         // Un deplacement rapide y range aussi.
-        srv.clients.get_mut(&1).unwrap().inv[9] = Some(Stack::new(items::COAL, 5));
+        srv.clients.get_mut(&1).unwrap().inv[9] = Some(Stack::new(items::APPLE, 5));
         srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Inv(9), right: false, shift: true });
-        assert_eq!(srv.clients[&1].ender[0], Some(Stack::new(items::COAL, 5)));
+        assert_eq!(srv.clients[&1].ender.iter().flatten().find(|s| s.id == items::APPLE).map(|s| s.n), Some(5));
         srv.on_msg(1, ClientMsg::CloseWindow);
         // L'autre shinbitsu montre les memes cases ; le second joueur n'y voit que les siennes, vides.
         srv.on_msg(1, ClientMsg::Use { target: Some((b, [4, y + 1, 0])), hit: [128; 3] });

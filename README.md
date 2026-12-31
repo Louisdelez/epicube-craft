@@ -51,6 +51,7 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 |---|---|
 | [Guide du joueur](docs/jouer.md) | commandes, modes de jeu, difficultés, chat et commandes, chat vocal, réglages |
 | [Tout se fabrique à l'atelier](docs/plan-fabrication.md) | bâtir morceau par morceau, les matières au kilo, la forge et le four, les 2 490 schémas du jeu |
+| [Les postes](docs/plan-postes.md) | le four, la forge, les machines, les coffres et l'inventaire : des interfaces réelles, sans cases |
 | [L'interface](docs/plan-interface.md) | ses règles, la carte, la barre latérale |
 | [Le monde](docs/monde.md) | biomes, mondes, structures, créatures, objets, armures, ferme, circuits |
 | [Jouer et serveur](docs/serveur.md) | rejoindre et héberger une partie, amis, modes de jeu, serveur dédié, sauvegardes |

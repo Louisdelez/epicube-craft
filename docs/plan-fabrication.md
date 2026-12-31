@@ -68,7 +68,7 @@ Un four n'est plus un bloc qui cuit : c'est un **creux bâti en brique ou en pie
 - Ce qui est trop gros s'y met **au kilo** : une boule d'argile (425 kg) laisse dans la main ce qui n'entre pas, et la terre cuite se reprend au poids.
 - Une **trémie** au-dessus l'enfourne, une trémie sur le côté remet du charbon quand le foyer se vide, une trémie dessous en tire ce qui est cuit.
 - Les fourneaux et les grils d'avant (ceux des villages, des vieux mondes) deviennent de vrais fours dès qu'on y touche, et rendent ce qu'ils tenaient.
-- On y pose ce que l'on tient, clic droit ; accroupi, toute la pile. On voit l'aliment ou la brique sur la sole.
+- On l'ouvre d'un clic droit et on y travaille de la main : la porte, la prise d'air, la clé, le foyer, la sole ([plan-postes.md](plan-postes.md)).
 - **Chaque chose a sa chaleur** (`shared/src/cuisson.rs`). La viande est cuite à 60 °C à cœur, la croûte brunit vers 150 °C et noircit au-delà de 180 °C en
   surface ([Cooking for Geeks](https://oreilly.com/library/view/cooking-for-geeks/9781449389543/ch04.html),
   [Maillard](https://www.wikipedia.org/wiki/Maillard_reaction)) ; une brique veut 875 à 900 °C ([FAO](https://www.fao.org/4/S1250E/S1250E07.htm)). Trop froid, rien ne
@@ -95,12 +95,12 @@ Un four n'est plus un bloc qui cuit : c'est un **creux bâti en brique ou en pie
 ## 7. Ce qui est simplifié, et dit comme tel
 
 - La physique compte le vrai volume de chaque forme et la vraie surface par où deux morceaux se touchent ; mais un corps se cogne avec sa case entière.
-- Le trempage, la colle et le séchage ne se jouent pas : ils sont écrits dans les étapes.
-- Le feu de la forge doit être près et assez chaud ; on ne porte pas la pièce au feu soi-même.
+- La colle et le séchage ne se jouent pas : ils sont écrits dans les étapes. La trempe se joue au bac.
+- À l'atelier, le feu de la forge doit être près et assez chaud ; on n'y porte pas la pièce soi-même. À l'enclume et au bac, si.
 - Une couche de teinture, de laque ou de cire se compte au mètre carré.
 - Une teinture est un petit tas de pigment. Toute chose de la bonne couleur en donne (fleur, encre, betterave, safran, os, charbon...), et deux pigments
   se mêlent moitié-moitié : rouge et jaune font de l'orange. Les couleurs se mêlent comme dans le jeu d'origine, sans vraie chimie des pigments.
 - Aucun marchand n'achète plus de teinture noire : un sac de charbon broyé en donne plus de cent pots.
 - Le papier se vaut, de mûrier ou de chiffon ; une fibre à filer aussi, de coton ou de lin ; la viande cuite, de bœuf, de porc ou de gibier.
-- L'enclume, l'autel, la meule et l'alambic gardent leurs fenêtres : on n'y fabrique pas, on y répare, enchante, efface et infuse.
+- On ne fabrique pas à l'enclume, à la meule, au bac de trempe ni à l'alambic : on y répare, durcit, affûte et infuse ([plan-postes.md](plan-postes.md)).
 - La bibliothèque en ligne refuse encore les schémas à formes ou à plus de 96 matières, tant que le service n'a pas été mis à jour.

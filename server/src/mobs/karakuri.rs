@@ -577,19 +577,9 @@ impl crate::tour::Tour<'_> {
             Some(st) => {
                 let fits = slots.iter().all(|s| s.is_none()) || slots.iter().flatten().any(|s| s.id == st.id);
                 if fits {
-                    // Les piles pareilles d'abord, puis la premiere case vide.
-                    let mut left = st;
-                    for s in slots.iter_mut().flatten().filter(|s| crate::mains::same(s, &st)) {
-                        let add = items::max_stack(s.id).saturating_sub(s.n).min(left.n);
-                        s.n += add;
-                        left.n -= add;
-                    }
-                    if left.n > 0 {
-                        if let Some(slot) = slots.iter_mut().find(|s| s.is_none()) {
-                            *slot = Some(left);
-                            left.n = 0;
-                        }
-                    }
+                    // Ce qui y tient, et pas plus.
+                    let d = shared::rangement::du_bloc(self.srv.world.bloc_de(t), false).unwrap_or(shared::rangement::COFFRE);
+                    let left = shared::rangement::ajouter(&d, &mut slots, st).unwrap_or(Stack { n: 0, ..st });
                     m.hand = (left.n > 0).then_some(left);
                     done = m.hand.is_none();
                 }
@@ -718,8 +708,7 @@ mod tests {
         assert!(took.is_some(), "il a pris dans le tansu d'akagane");
         assert!(golem(&srv).hand.is_none(), "il a tout range");
         let d = &srv.world.chests[&dst];
-        assert_eq!(d[2].map(|s| s.n), Some(64));
-        assert_eq!(d[0].map(|s| (s.id, s.n)), Some((items::KABOCHA_SEEDS, 12)));
+        assert_eq!(items::count(d, items::KABOCHA_SEEDS), 76, "seize de plus, une a une");
         assert_eq!(srv.world.chests[&other][0].map(|s| s.n), Some(1), "rien dans le coffre qui ne s'y pretait pas");
     }
 

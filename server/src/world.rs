@@ -1204,17 +1204,17 @@ impl World {
                         let table = c.m[i] >> 4;
                         self.chests.entry(p).or_insert_with(|| {
                             let mut rng = shared::util::Rng::new(shared::util::hash(p[0], p[1], p[2], seed.n ^ 0x7072) as u64);
-                            if table == shared::nojuku::BARREL_LOOT {
+                            shared::rangement::cale(&shared::rangement::TONNEAU, if table == shared::nojuku::BARREL_LOOT {
                                 shared::nojuku::barrel_loot(&mut rng)
                             } else {
                                 shared::dojo::barrel_loot(table, &mut rng)
-                            }
+                            })
                         });
                     }
                     shared::haniwa::HANIWA => {
                         self.chests.entry(p).or_insert_with(|| {
                             let mut rng = shared::util::Rng::new(shared::util::hash(p[0], p[1], p[2], seed.n ^ 0x7070) as u64);
-                            vec![Some(shared::shiren::pot_loot(&mut rng))]
+                            shared::rangement::cale(&shared::rangement::JARRE, vec![Some(shared::shiren::pot_loot(&mut rng))])
                         });
                     }
                     blocks::DISPENSER => {
@@ -1226,6 +1226,7 @@ impl World {
                                 let mut rng = shared::util::Rng::new(shared::util::hash(p[0], p[1], p[2], seed.n ^ 0x7071) as u64);
                                 let slot = rng.range(0, 9) as usize;
                                 slots[slot] = Some(shared::shiren::trap_loot(table, &mut rng));
+                                shared::rangement::caler(&shared::rangement::LANCEUR, &mut slots);
                             } else if seed.gen() >= 4 {
                                 let h = shared::util::hash(p[0], p[1], p[2], seed.n ^ 0xA770);
                                 for k in 0..1 + h % 2 {
