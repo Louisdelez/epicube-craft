@@ -150,11 +150,6 @@ impl Server {
                 }
                 return true;
             }
-            SMOKER => {
-                self.world.furnaces.entry(pos).or_default();
-                self.open_window(id, Win::Furnace(pos));
-                return true;
-            }
             // Le foyer irori allume : quatre aliments au plus, que le mode creatif ne depense pas
             // (CampfireBlock.useItemOn, CampfireBlockEntity.placeFood).
             _ if shared::tamashii::is_irori(b) && m & 1 == 1 => {
@@ -735,10 +730,7 @@ impl Server {
         put(self, 11, 0, 3, COMPOSTER, 4);
         put(self, 12, 0, 3, COMPOSTER, 8);
         put(self, 6, 0, 6, FURNACE, 0);
-        let grill = put(self, 8, 0, 6, SMOKER, 0);
-        let f = self.world.furnaces.entry(grill).or_default();
-        f.input = Some(Stack::new(items::RAW_FISH, 8));
-        f.fuel = Some(Stack::new(items::COAL, 4));
+        put(self, 8, 0, 6, SMOKER, 0);
         let hearth = put(self, 10, 0, 6, IRORI, 1);
         self.world.irori.insert(hearth, vec![(Stack::new(items::RAW_BIRD, 1), 0.0)]);
         // Satokibi au bord de la rigole, cactus fleuri sur le sable, kama plein d'eau.
@@ -1502,13 +1494,8 @@ mod tests {
         srv.run_updates(3);
         assert_eq!(srv.world.get(hang).map(|x| x.0), Some(AIR));
         // Les recettes : la boue tassee, les racines boueuses ; les racines brulent comme le bois.
-        let made = |want: &[items::Id]| {
-            let mut want = want.to_vec();
-            want.sort();
-            shared::craft::recipes().iter().find(|r| r.shapeless && { let mut a = r.cells.clone(); a.sort(); a == want }).map(|r| (r.out, r.n))
-        };
-        assert_eq!(made(&[DORO as items::Id, items::WHEAT_ITEM]), Some((DORO_KATAME as items::Id, 1)));
-        assert_eq!(made(&[DORO as items::Id, HIRUGI_NE as items::Id]), Some((DORO_NE as items::Id, 1)));
+        assert!(shared::modeles::demande(DORO_KATAME as items::Id, DORO as items::Id));
+        assert!(shared::modeles::demande(DORO_NE as items::Id, HIRUGI_NE as items::Id));
         assert!(shared::craft::fuel(HIRUGI_NE as items::Id) > 0.0 && items::compost_chance(HIRUGI_NE as items::Id) == 0.3);
     }
 
@@ -2141,44 +2128,8 @@ mod tests {
     }
 
     #[test]
-    fn grill_is_fast_and_hearth_needs_no_fuel() {
+    fn hearth_needs_no_fuel() {
         let (mut srv, c) = lab();
-        // Fourneau et gril cote a cote, meme contenu : le gril finit deux fois plus vite.
-        let (furnace, grill) = ([c[0], c[1], c[2]], [c[0] + 2, c[1], c[2]]);
-        srv.world.set(furnace, FURNACE, 0);
-        srv.world.set(grill, SMOKER, 0);
-        for p in [furnace, grill] {
-            let f = srv.world.furnaces.entry(p).or_default();
-            f.input = Some(Stack::new(items::RAW_FISH, 1));
-            f.fuel = Some(Stack::new(items::COAL, 1));
-        }
-        // Une fournee du kamado, a l'allure des essais ; le gril en fait autant en deux fois moins de temps.
-        let half = (shared::temps::cuisson(items::RAW_FISH) * 0.6 / DT / srv.echelle()) as usize + 4;
-        srv.vivre(4, |s| s.tick_furnaces());
-        assert_eq!((meta(&srv, grill) & 1, meta(&srv, furnace) & 1), (1, 1), "allumes");
-        srv.vivre(half, |s| s.tick_furnaces());
-        assert_eq!(srv.world.furnaces[&grill].output.map(|s| s.id), Some(items::COOKED_SABA));
-        assert!(srv.world.furnaces[&furnace].output.is_none());
-        assert_eq!(meta(&srv, grill) & 1, 0, "plus rien a cuire : on couvre le feu");
-        // Le gril refuse ce qui n'est pas de la cuisine.
-        srv.world.furnaces.get_mut(&grill).unwrap().input = Some(Stack::new(items::NENDO_BALL, 1));
-        srv.vivre(400, |s| s.tick_furnaces());
-        assert_eq!(srv.world.furnaces[&grill].input.map(|s| s.id), Some(items::NENDO_BALL));
-        // Le kamado ne fond pas le fer : il n'en brule meme pas son charbon ; il garde son sens en s'allumant pour l'argile.
-        srv.world.set(furnace, FURNACE, shared::ro::meta(3, false));
-        for (what, sort) in [(items::RAW_IRON, None), (items::NENDO_BALL, Some(items::KAWARA_HEN))] {
-            srv.world.furnaces.insert(furnace, Default::default());
-            let f = srv.world.furnaces.get_mut(&furnace).unwrap();
-            f.input = Some(Stack::new(what, 2));
-            f.fuel = Some(Stack::new(items::COAL, 1));
-            srv.vivre(1600, |s| s.tick_furnaces());
-            assert_eq!(srv.world.furnaces[&furnace].fuel.is_some(), sort.is_none());
-            assert_eq!(meta(&srv, furnace), shared::ro::meta(3, sort.is_some()));
-            // Neuf heures pour des tuiles.
-            srv.vivre(3000, |s| s.tick_furnaces());
-            assert_eq!(srv.world.furnaces[&furnace].output.map(|s| (s.id, s.n)), sort.map(|x| (x, 2)));
-        }
-
         // Foyer irori : quatre aliments au plus, cuits en leur temps, sans rien bruler ; il reste allume.
         let hearth = [c[0] - 3, c[1], c[2]];
         srv.world.set(hearth, IRORI, 0);

@@ -389,6 +389,61 @@ pub fn mix(a: u8, b: u8) -> Option<u8> {
     })
 }
 
+/// La couleur que donne une chose que l'on broie : une teinture, une fleur, une encre, une racine qui tache.
+pub fn couleur_de(id: Id) -> Option<u8> {
+    use crate::apport as ap;
+    use crate::items as it;
+    if let Some(c) = dye_color(id) {
+        return Some(c);
+    }
+    if crate::blocks::is_block_item(id) && id != crate::flowers::KIN_TANPOPO as Id {
+        if let Some(c) = crate::flowers::dye(id as B) {
+            return Some(c);
+        }
+    }
+    Some(match id {
+        it::BONE | it::FERTILIZER => WHITE,
+        it::GUNJO => BLUE,
+        // Le noir de charbon, celui de l'encre de Chine.
+        it::INK_SAC | it::COAL | it::CHARCOAL => BLACK,
+        it::KAKAO_MAME | ap::NOIX_PECAN => BROWN,
+        it::KABU_ITEM | ap::FIGUE_BARBARIE | ap::BETTERAVE => RED,
+        ap::GRAINES_TOURNESOL | ap::SAFRAN => YELLOW,
+        ap::POIREAU => GREEN,
+        _ => return None,
+    })
+}
+/// Combien de teintures on tire d'une de ces choses, au plus : tout n'y est pas pigment.
+pub fn combien(id: Id) -> f64 {
+    match id {
+        crate::items::BONE => 3.0,
+        // Du charbon broye est tout entier du noir.
+        crate::items::COAL | crate::items::CHARCOAL => f64::INFINITY,
+        x if crate::blocks::is_block_item(x) => crate::flowers::dye_count(x as B) as f64,
+        _ => 1.0,
+    }
+}
+/// Toutes les facons de meler d'autres teintures pour avoir celle-la : la part de chacune.
+pub fn parts(c: u8) -> Vec<[f64; COUNT as usize]> {
+    let facons = |x: u8| {
+        let mut seule = [0.0; COUNT as usize];
+        seule[x as usize] = 1.0;
+        std::iter::once(seule).chain(parts(x)).collect::<Vec<_>>()
+    };
+    let mut l = Vec::new();
+    for (a, b) in (0..COUNT).flat_map(|a| (a + 1..COUNT).map(move |b| (a, b))).filter(|(a, b)| mix(*a, *b) == Some(c)) {
+        let q = facons(b);
+        l.extend(facons(a).iter().flat_map(|p| q.iter().map(|q| std::array::from_fn(|k| (p[k] + q[k]) / 2.0))));
+    }
+    l
+}
+/// La teinture que font ces pigments meles, a peu pres dans ces proportions.
+pub fn melange(part: &[f64; COUNT as usize]) -> Option<u8> {
+    let tout: f64 = part.iter().sum();
+    let ecart = |p: &[f64; COUNT as usize]| p.iter().zip(part).map(|(a, b)| (a - b / tout.max(1e-9)).abs()).sum::<f64>();
+    (0..COUNT).filter_map(|c| Some((c, parts(c).iter().map(ecart).fold(f64::NAN, f64::min))).filter(|x| x.1 < 0.25)).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
+}
+
 /// La couleur d'un tanuki qui nait, selon le climat (SheepColorSpawnRules) : dans les pays tempérés, 82 sur 100
 /// blancs (dont un sur 500 rose), 5 noirs, 5 gris, 5 gris clair, 3 bruns ; dans les pays chauds, les bruns et
 /// les blancs echangent leurs places (3 noirs) ; dans les pays froids, les noirs et les blancs (3 bruns).

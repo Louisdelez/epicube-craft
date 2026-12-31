@@ -60,7 +60,7 @@ fn fromager(n: u8) -> Vec<Deal> {
 
 fn vacher(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Buy(WHEAT as Id, 24), 16, 2), d(Sell(3, MILK_BUCKET, 1), 12, 1)],
+        1 => vec![d(Buy(GRAINS_ORGE, 24), 16, 2), d(Sell(3, MILK_BUCKET, 1), 12, 1)],
         2 => vec![d(Buy(LEATHER, 9), 12, 10), d(Sell(3, CLOCHE as Id, 1), 12, 5), d(Sell(2, SONNAILLE, 1), 12, 5)],
         3 => vec![d(Sell(6, SADDLE, 1), 6, 10), d(Buy(GERBE_BLE, 24), 16, 20), d(Sell(3, FAUX, 1), 6, 10)],
         4 => vec![d(Sell(2, ABREUVOIR as Id, 1), 12, 15), d(Buy(FOIN, 24), 16, 15)],
@@ -70,7 +70,7 @@ fn vacher(n: u8) -> Vec<Deal> {
 
 fn vigneron(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Buy(STICK, 36), 16, 2), d(Sell(1, w::sapling(w::CERISIER) as Id, 1), 12, 1), d(Sell(1, SARMENT, 2), 12, 1)],
+        1 => vec![d(Buy(w::log(w::CERISIER) as Id, 16), 16, 2), d(Sell(1, w::sapling(w::CERISIER) as Id, 1), 12, 1), d(Sell(1, SARMENT, 2), 12, 1)],
         2 => vec![d(Sell(2, w::sapling(w::NOYER) as Id, 1), 12, 5), d(Buy(BONE, 20), 12, 10)],
         3 => vec![d(Sell(3, PRESSE_POMMES as Id, 1), 6, 10), d(Sell(2, w::sapling(w::ABRICOTIER) as Id, 1), 12, 10), d(Sell(4, BULBE_SAFRAN, 1), 12, 10)],
         4 => vec![d(Sell(2, w::sapling(w::CHATAIGNIER) as Id, 1), 12, 15), d(Sell(1, JUS_RAISIN, 1), 12, 15)],
@@ -111,7 +111,7 @@ fn chocolatier(n: u8) -> Vec<Deal> {
 
 fn boulanger(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Buy(WHEAT as Id, 24), 16, 2), d(Sell(1, PAIN_SEIGLE, 1), 16, 1), d(Sell(1, GRAINS_SEIGLE, 6), 12, 1)],
+        1 => vec![d(Buy(GRAINS_SEIGLE, 24), 16, 2), d(Sell(1, PAIN_SEIGLE, 1), 16, 1), d(Sell(1, GRAINS_SEIGLE, 6), 12, 1)],
         2 => vec![d(Sell(1, TRESSE, 1), 12, 5), d(Buy(EGG, 20), 12, 10), d(Sell(1, GRAINS_EPEAUTRE, 6), 12, 5)],
         3 => vec![d(Sell(1, BISCOME, 2), 12, 10), d(Sell(1, GRAINS_ORGE, 6), 12, 10), d(Sell(2, HACHIMITSU, 1), 12, 10)],
         // Le mais passe le col deja moulu : la polenta se cuit donc sans aller en Amerique.
@@ -122,7 +122,7 @@ fn boulanger(n: u8) -> Vec<Deal> {
 
 fn sculpteur(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Buy(STICK, 36), 16, 2), d(Sell(1, TABOURET as Id, 1), 12, 1)],
+        1 => vec![d(Buy(w::log(w::EPICEA) as Id, 16), 16, 2), d(Sell(1, TABOURET as Id, 1), 12, 1)],
         2 => vec![d(Sell(2, CHAISE as Id, 1), 12, 5), d(Buy(w::log(w::AROLE) as Id, 8), 12, 10)],
         3 => vec![d(Sell(4, MASQUE_FETE, 1), 6, 10)],
         4 => vec![d(Sell(5, HORLOGE_HAUTE as Id, 1), 6, 15)],
@@ -142,7 +142,7 @@ fn brodeuse(n: u8) -> Vec<Deal> {
 
 fn forestier(n: u8) -> Vec<Deal> {
     match n {
-        1 => vec![d(Sell(1, w::sapling(w::EPICEA) as Id, 1), 12, 1), d(Sell(1, w::sapling(w::SAPIN_BLANC) as Id, 1), 12, 1), d(Buy(STICK, 36), 16, 2)],
+        1 => vec![d(Sell(1, w::sapling(w::EPICEA) as Id, 1), 12, 1), d(Sell(1, w::sapling(w::SAPIN_BLANC) as Id, 1), 12, 1), d(Buy(w::log(w::SAPIN_BLANC) as Id, 16), 16, 2)],
         2 => vec![d(Sell(1, w::sapling(w::MELEZE) as Id, 1), 12, 5), d(Sell(1, w::sapling(w::HETRE) as Id, 1), 12, 5)],
         3 => vec![d(Sell(3, w::sapling(w::AROLE) as Id, 1), 12, 10), g(Sell(2, tool(AXE, 1), 1), 6, 10)],
         4 => vec![d(Sell(1, w::sapling(w::FRENE) as Id, 1), 12, 15), d(Sell(1, w::sapling(w::TILLEUL) as Id, 1), 12, 15)],

@@ -23,7 +23,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
 /// 75 : les ouvrages et leurs machines (`ateliers`).
 /// 76 : la bibliotheque de schemas quitte le serveur du monde : elle est mondiale (`annuaire/src/schemas.rs`).
-pub const PROTOCOL_VERSION: u32 = 77;
+pub const PROTOCOL_VERSION: u32 = 78;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -447,7 +447,7 @@ pub const MAX_FRAME: usize = 4 << 20;
 pub enum SlotRef {
     /// Inventaire du joueur : 0..9 barre rapide, 9..36 sac.
     Inv(u8),
-    /// Grille d'artisanat 3x3 (l'inventaire n'utilise que 0, 1, 3, 4).
+    /// Les cases de travail d'une fenetre (l'enclume, la meule, le metier, la kajiba...).
     Craft(u8),
     CraftOut,
     /// Equipement porte : 0 tete, 1 torse, 2 jambes, 3 pieds.
@@ -465,7 +465,6 @@ pub const KEY_OFFHAND: u8 = 40;
 pub enum WindowKind {
     None,
     Inventory,
-    Table,
     Furnace,
     Chest,
     /// Echange avec un villageois.
@@ -498,8 +497,6 @@ pub enum WindowKind {
     Loom,
     /// Tansu double : cinquante-quatre cases, la moitie de gauche puis celle de droite (vues de face).
     BigChest,
-    /// Ishikiri-dai : la pierre (case d'artisanat 0), et ce que donne la recette choisie en sortie.
-    Stonecutter,
     /// Kajiba : le gabarit, la piece et le metal (cases d'artisanat 0 a 2), la piece forgee en sortie.
     Smithing,
     /// Phare tōrō : le paiement (case d'artisanat 0), et les pouvoirs a choisir (`ServerMsg::ToroState`).
@@ -544,8 +541,6 @@ pub enum ClientMsg {
     Spread { slots: Vec<SlotRef>, mode: u8 },
     /// Clic molette en creatif : une pile pleine de l'objet de la case, sur le curseur.
     CloneSlot { slot: SlotRef },
-    /// Fabrique directement une recette a partir de l'inventaire.
-    Craft { recipe: crate::items::Id },
     DropItem { all: bool },
     /// Coup porte a une creature. `sprint` : porte en courant, il repousse plus loin.
     Attack { id: u32, sprint: bool },
@@ -615,8 +610,6 @@ pub enum ClientMsg {
     /// Le joueur a fini d'ecrire la face d'un panneau que le serveur lui a ouverte (`ServerMsg::EditSign`) : ses
     /// quatre lignes.
     SignText { pos: [i32; 3], back: bool, lines: [String; 4] },
-    /// La recette choisie a l'ishikiri-dai (son rang dans `ishikiri::cuts`).
-    Cut { recipe: u8 },
     /// Le joueur referme le cahier et fude qu'il tient (`ServerMsg::OpenBook`) : ses pages, et le titre s'il le
     /// signe (voir `soshi`).
     BookEdit { pages: Vec<String>, title: Option<String> },
@@ -654,9 +647,7 @@ pub enum ClientMsg {
     BagPick { slot: SlotRef, index: i16 },
     /// G12 : le bouton choisi dans la boite de `/dialogue` (255 : fermee sans choisir).
     DialogChoice { button: u8 },
-    /// G13 : une recette du recueil cliquee : la grille se remplit de ses ingredients (Maj : autant que possible).
-    FillGrid { recipe: crate::items::Id, all: bool },
-    /// G13 : une cuisson cliquee au recueil du four : l'objet passe dans sa case (Maj : une pile).
+    /// Une chose cliquee dans la liste de ce qu'une machine transforme : l'objet passe dans sa case (Maj : une pile).
     FillFurnace { input: crate::items::Id, all: bool },
     /// G16 : en creatif, une case de la barre rapide recoit cette pile (une barre sauvegardee qu'on recharge, X).
     CreativeSlot { slot: u8, stack: Option<crate::items::Stack> },
@@ -753,6 +744,8 @@ pub struct PieceVue {
     pub eaux: Vec<(u16, f32)>,
     /// Les tas de ses creux.
     pub tas: Vec<TasVu>,
+    /// Ce qui y cuit : chaque objet, et combien.
+    pub mets: Vec<(u32, u8)>,
 }
 
 /// Ce qu'un creux tient de solide et de fondu : une de ses cases, la hauteur des morceaux et celle du bain (m), la temperature
@@ -919,8 +912,6 @@ pub enum ServerMsg {
     Text { pos: [i32; 3], text: String },
     /// Le joueur peut ecrire ce panneau : sa face de devant, ou celle de derriere (`back`).
     EditSign { pos: [i32; 3], back: bool },
-    /// La recette que l'ishikiri-dai tient pour choisie (None : aucune).
-    CutPick { recipe: Option<u8> },
     /// Ouvre un livre (voir `soshi`) : celui qu'on tient (cahier a ecrire, ou soshi a lire), ou celui d'un pupitre
     /// (`lectern`), a sa page `page`.
     OpenBook { book: crate::soshi::Book, written: bool, generation: u8, lectern: Option<[i32; 3]>, page: u16 },
@@ -1015,9 +1006,6 @@ pub enum ServerMsg {
     PostEffect { kind: u8 },
     /// G12 : `/transferer` : aller jouer sur un autre serveur.
     Transfer { host: String, port: u16 },
-    /// G13 : le recueil de recettes (rangs dans `craft::recipes`, et objets que l'on sait cuire) : toute la liste
-    /// (`reset`) ou ce qui s'ajoute ; `toast` : la bannière « Nouvelles recettes ».
-    Recipes { list: Vec<crate::items::Id>, smelts: Vec<crate::items::Id>, reset: bool, toast: bool },
     /// G14 : la graine entiere de 64 bits (celle que l'on a saisie), dont se nourrissent les bruits de la generation 3.
     Seed64 { full: u64 },
     /// G15 : le pays du monde d'un seul pays (rang dans `pays::ALL`).

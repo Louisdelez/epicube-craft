@@ -345,7 +345,8 @@ impl Pick {
 }
 
 const WOOL_PICK: Pick = Pick::Colors(crate::dyes::WOOL_FORM, &[0, 12, 15, 7]);
-pub(crate) const DYES_A: Pick = Pick::Dyes(&[15, 7, 5, 3, 0]);
+// Personne n'achete du noir : un sac de charbon broye en donne plus de cent pots.
+pub(crate) const DYES_A: Pick = Pick::Dyes(&[7, 5, 3, 0]);
 pub(crate) const DYES_J: Pick = Pick::Dyes(&[4, 8, 1, 14, 6]);
 pub(crate) const DYES_E: Pick = Pick::Dyes(&[12, 10, 11, 13, 2, 9]);
 pub(crate) const ANY_WOOL: Pick = Pick::AnyColor(crate::dyes::WOOL_FORM);
@@ -394,7 +395,8 @@ pub fn deals(p: Metier, level: u8) -> Vec<Deal> {
         (SHEPHERD, 4) => vec![d(BuyOne(DYES_E, 12), 16, 30), d(SellOne(3, ANY_BANNER, 1), 12, 15)],
         (SHEPHERD, 5) => vec![d(Sell(2, crate::kakejiku::KAKEJIKU as Id, 3), 12, 30)],
 
-        (FLETCHER, 1) => vec![d(Buy(STICK, 32), 16, 2), d(Sell(1, ARROW, 16), 12, 1), d(Swap(1, GRAVEL as Id, 10, FLINT, 10), 12, 1)],
+        // Du bois en grume : au kilo, une planche donne des centaines de batons, et trente-deux batons pour un koban videraient sa caisse.
+        (FLETCHER, 1) => vec![d(Buy(LOG as Id, 16), 16, 2), d(Sell(1, ARROW, 16), 12, 1), d(Swap(1, GRAVEL as Id, 10, FLINT, 10), 12, 1)],
         (FLETCHER, 2) => vec![d(Buy(FLINT, 26), 12, 10), d(Sell(2, YUMI, 1), 12, 5)],
         (FLETCHER, 3) => vec![d(Buy(STRING, 14), 16, 20), d(Sell(3, DOKYU, 1), 12, 10)],
         (FLETCHER, 4) => vec![d(Buy(FEATHER, 24), 16, 30), d(Enchanted(2, YUMI), 3, 15)],
@@ -402,12 +404,13 @@ pub fn deals(p: Metier, level: u8) -> Vec<Deal> {
 
         (LIBRARIAN, 1) => vec![d(Buy(WASHI, 24), 16, 2), g(Book, 12, 1), d(Sell(9, BOOKSHELF as Id, 1), 12, 1)],
         (LIBRARIAN, 2) => vec![d(Buy(BOOK, 4), 12, 10), g(Book, 12, 5), d(Sell(1, LANTERN as Id, 1), 12, 5)],
-        (LIBRARIAN, 3) => vec![d(Buy(INK_SAC, 5), 12, 20), g(Book, 12, 10), d(Sell(1, GLASS as Id, 4), 12, 10)],
+        // Des plumes a tailler, un parchemin, des yeux : ni l'encre, ni le verre, que l'atelier tire au kilo d'un seul bloc.
+        (LIBRARIAN, 3) => vec![d(Buy(FEATHER, 24), 12, 20), g(Book, 12, 10), d(Sell(1, GLASS as Id, 4), 12, 10)],
         (LIBRARIAN, 4) => vec![d(Buy(WRITABLE_BOOK, 2), 12, 30), g(Book, 12, 15), d(Sell(5, WADOKEI, 1), 12, 15), d(Sell(4, HOIBAN, 1), 12, 15)],
         (LIBRARIAN, 5) => vec![d(Sell(3, crate::dyes::candle(crate::dyes::YELLOW) as Id, 1), 12, 30), d(Sell(3, crate::dyes::candle(crate::dyes::RED) as Id, 1), 12, 30)],
 
         (CARTOGRAPHER, 1) => vec![d(Buy(WASHI, 24), 16, 2), d(Sell(7, EZU_SHIRO, 1), 12, 1)],
-        (CARTOGRAPHER, 2) => vec![d(Buy(SHOJI as Id, 11), 16, 10)],
+        (CARTOGRAPHER, 2) => vec![d(Buy(LEATHER, 6), 16, 10)],
         (CARTOGRAPHER, 3) => vec![d(Buy(HOIBAN, 1), 12, 20)],
         (CARTOGRAPHER, 4) => vec![d(Sell(7, crate::tokonoma::TOKONOMA as Id, 1), 12, 15)],
         (CARTOGRAPHER, 5) => crate::nobori::katagami_of(crate::nobori::GLOBE).map(|k| d(Sell(8, k, 1), 12, 30)).into_iter().collect(),
@@ -415,7 +418,7 @@ pub fn deals(p: Metier, level: u8) -> Vec<Deal> {
         (CLERIC, 1) => vec![d(Buy(ROTTEN, 32), 16, 2), d(Sell(1, VOLT_DUST, 2), 12, 1)],
         (CLERIC, 2) => vec![d(Buy(GOLD_INGOT, 3), 12, 10), d(Sell(1, GUNJO, 1), 12, 5)],
         (CLERIC, 3) => vec![d(Buy(USAGI_FOOT, 2), 12, 20), d(Sell(4, ONIBI as Id, 1), 12, 10)],
-        (CLERIC, 4) => vec![d(Buy(UMIGAME_UROKO, 4), 12, 30), d(Buy(TOKKURI, 9), 12, 30), d(Sell(5, PEARL, 1), 12, 15)],
+        (CLERIC, 4) => vec![d(Buy(UMIGAME_UROKO, 4), 12, 30), d(Buy(SPIDER_EYE, 9), 12, 30), d(Sell(5, PEARL, 1), 12, 15)],
         (CLERIC, 5) => vec![d(Buy(REISHI as Id, 22), 12, 30), d(Sell(3, XP_BOTTLE, 1), 12, 30)],
 
         (ARMORER, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(5, worn(HEAD, 2), 1), 12, 1), g(Sell(9, worn(BODY, 2), 1), 12, 1), g(Sell(7, worn(LEGS, 2), 1), 12, 1), g(Sell(4, worn(FEET, 2), 1), 12, 1)],

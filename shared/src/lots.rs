@@ -246,7 +246,7 @@ pub fn brut(id: Id) -> Option<(f64, Arc<Compo>)> {
 /// Se jette-t-il au four d'un simple clic ? Une matiere premiere, oui ; un objet fini, un pan de roche, seulement si l'on
 /// insiste (accroupi), et la roche jamais.
 pub fn au_four(id: Id, insiste: bool) -> bool {
-    let premiere = !crate::craft::du_jeu().iter().any(|r| r.out == id) || crate::pesee::METAUX.iter().any(|m| m.0 == id || m.1 as Id == id) || bl::is_block_item(id) && crate::woods::is_planks(id as bl::B);
+    let premiere = crate::modeles::de(id).is_none() || crate::pesee::METAUX.iter().any(|m| m.0 == id || m.1 as Id == id) || bl::is_block_item(id) && crate::woods::is_planks(id as bl::B);
     let roche = bl::is_block_item(id) && brut(id).is_some_and(|(_, c)| {
         let part = |mot: &str| c.iter().filter(|x| SUBSTANCES[x.0 as usize].mot == mot).map(|x| x.1).sum::<f64>();
         part("silice") > 0.4 && part("alumine") > 0.1 && part("silice") + part("alumine") > 0.55

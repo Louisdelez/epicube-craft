@@ -1193,7 +1193,7 @@ pub fn dessiner(g: &mut App, ui: &mut Ui, inp: &Input, s: f32) {
     };
     let white = [1.0, 1.0, 1.0, 1.0];
     let grey = [0.72, 0.74, 0.8, 1.0];
-    let gold = [1.0, 0.86, 0.36, 1.0];
+    let gold = crate::theme::TEXTE;
     if v.cache {
         return;
     }
@@ -1226,7 +1226,7 @@ pub fn dessiner(g: &mut App, ui: &mut Ui, inp: &Input, s: f32) {
     let mut x = 6.0 * s;
     // Lecture / pause.
     let hot = over(x, y, bh, bh);
-    ui.bevel(x, y, bh, bh, s, if hot { [0.85, 0.65, 0.16, 1.0] } else { [0.72, 0.2, 0.165, 1.0] }, [0.91, 0.42, 0.29, 1.0], [0.3, 0.07, 0.07, 1.0]);
+    ui.bevel(x, y, bh, bh, s, if hot { crate::theme::BLEU } else { crate::theme::BOUTON }, crate::theme::FILET, crate::theme::CREUX);
     if pause {
         // Un triangle, en marches.
         for k in 0..5 {
@@ -1244,7 +1244,7 @@ pub fn dessiner(g: &mut App, ui: &mut Ui, inp: &Input, s: f32) {
     for (k, label) in ["-", "+"].iter().enumerate() {
         let bx = x + k as f32 * (bh + 36.0 * s);
         let hot = over(bx, y, bh, bh);
-        ui.bevel(bx, y, bh, bh, s, if hot { [0.85, 0.65, 0.16, 1.0] } else { [0.16, 0.16, 0.22, 1.0] }, [0.4, 0.4, 0.5, 1.0], [0.06, 0.06, 0.09, 1.0]);
+        ui.bevel(bx, y, bh, bh, s, if hot { crate::theme::BLEU } else { crate::theme::PANNEAU }, crate::theme::FILET, crate::theme::CREUX);
         ui.text(bx + ((bh - Ui::text_width(label, s)) / 2.0).floor(), y + 5.0 * s, s, label, white);
         if hot && click {
             vit = Some(k == 1);
@@ -1260,8 +1260,8 @@ pub fn dessiner(g: &mut App, ui: &mut Ui, inp: &Input, s: f32) {
     let (fx, fw) = (x, (w - x - 8.0 * s).max(20.0 * s));
     let (fy, fh) = (y + 6.0 * s, 6.0 * s);
     let k = (temps_ms as f32 / duree as f32).clamp(0.0, 1.0);
-    ui.rect(fx, fy, fw, fh, [0.12, 0.12, 0.16, 1.0]);
-    ui.rect(fx, fy, fw * k, fh, [0.72, 0.2, 0.165, 1.0]);
+    ui.rect(fx, fy, fw, fh, crate::theme::PANNEAU);
+    ui.rect(fx, fy, fw * k, fh, crate::theme::BOUTON);
     let sur = over(fx - 4.0 * s, y, fw + 8.0 * s, bh);
     if sur && click {
         v.glisse = Some(0.0);

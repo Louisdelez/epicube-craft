@@ -33,6 +33,7 @@ pub mod ouvrage;
 pub mod plan;
 pub mod substances;
 pub mod systeme;
+pub mod taille;
 pub mod vivant;
 
 /// Les constantes de la nature.

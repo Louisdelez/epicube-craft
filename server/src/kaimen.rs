@@ -70,7 +70,6 @@ impl Server {
         self.world.set([o[0], o[1] - 1, o[2] + 3], KAIMEN, 0);
         self.world.set([o[0] - 3, o[1], o[2] + 2], KAIMEN, 0);
         self.world.set([o[0] + 3, o[1], o[2] + 2], FURNACE, 0);
-        self.world.furnaces.insert([o[0] + 3, o[1], o[2] + 2], crate::world::Furnace { input: Some(Stack::new(NURE as items::Id, 1)), fuel: Some(Stack::new(items::BUCKET, 1)), ..Default::default() });
         self.time = 5000.0 / 24000.0;
     }
 }
@@ -117,21 +116,7 @@ mod tests {
         srv.run_updates(1);
         assert_eq!(srv.world.get([3, 201, 3]), Some((KAIMEN, 0)));
         srv.dim = 0;
-        // Au four : sec, et le seau du combustible rempli.
-        let f = [10, 201, 10];
-        srv.world.set(f, FURNACE, 0);
-        srv.world.furnaces.insert(f, crate::world::Furnace { input: Some(Stack::new(NURE as items::Id, 1)), fuel: Some(Stack::new(items::COAL, 1)), ..Default::default() });
-        for _ in 0..(shared::temps::cuisson(NURE as items::Id) / 60.0) as usize + 2 {
-            srv.ecouler(60.0);
-            srv.tick_furnaces();
-            if let Some(fu) = srv.world.furnaces.get_mut(&f) {
-                if fu.fuel.is_none() {
-                    fu.fuel = Some(Stack::new(items::BUCKET, 1));
-                }
-            }
-        }
-        let fu = &srv.world.furnaces[&f];
-        assert_eq!(fu.output.map(|s| s.id), Some(KAIMEN as items::Id));
-        assert_eq!(fu.fuel.map(|s| s.id), Some(items::WATER_BUCKET));
+        // Au four, tiede : il seche.
+        assert_eq!(shared::cuisson::de(NURE as items::Id).map(|c| c.sort), Some(KAIMEN as items::Id));
     }
 }

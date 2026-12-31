@@ -175,16 +175,16 @@ impl Shelf {
         let button = |ui: &mut Ui, bx: f32, by: f32, bw: f32, text: &str, on: bool| -> bool {
             let hot = hit(bx, by, bw, bh);
             let fill = match (on, hot) {
-                (true, _) => [0.85, 0.65, 0.16, 1.0],
+                (true, _) => crate::theme::BLEU,
                 (false, true) => [0.34, 0.34, 0.44, 1.0],
-                (false, false) => [0.17, 0.17, 0.23, 1.0],
+                (false, false) => crate::theme::BOUTON,
             };
-            ui.bevel(bx, by, bw, bh, s, fill, [0.4, 0.4, 0.5, 1.0], [0.06, 0.06, 0.09, 1.0]);
+            ui.bevel(bx, by, bw, bh, s, fill, crate::theme::FILET, crate::theme::CREUX);
             ui.text((bx + (bw - Ui::text_width(text, s)) / 2.0).floor(), by + 3.0 * s, s, text, [1.0; 4]);
             hot && click
         };
         let input = |ui: &mut Ui, bx: f32, bw: f32, by: f32, value: &str, hint: &str, focused: bool| -> bool {
-            ui.bevel(bx, by, bw, bh, s, [0.05, 0.05, 0.08, 1.0], [0.03, 0.03, 0.05, 1.0], [0.36, 0.37, 0.44, 1.0]);
+            ui.bevel(bx, by, bw, bh, s, crate::theme::CREUX, crate::theme::CREUX, crate::theme::FILET);
             if value.is_empty() && !focused {
                 ui.text(bx + 4.0 * s, by + 3.0 * s, s, hint, [0.55, 0.56, 0.62, 1.0]);
             } else {
@@ -208,7 +208,7 @@ impl Shelf {
             self.refresh();
         }
         let pages = format!("{} / {}", self.page + 1, self.pages);
-        ui.text(x + w - 56.0 * s - Ui::text_width(&pages, s) / 2.0, y + 3.0 * s, s, &pages, [0.7, 0.72, 0.8, 1.0]);
+        ui.text(x + w - 56.0 * s - Ui::text_width(&pages, s) / 2.0, y + 3.0 * s, s, &pages, crate::theme::DOUX);
         if button(ui, x + w - 98.0 * s, y, 16.0 * s, "<", false) && self.page > 0 {
             self.page -= 1;
             self.refresh();
@@ -222,16 +222,16 @@ impl Shelf {
         let (gy, gh) = (y + bh + 5.0 * s, h - 2.0 * (bh + 5.0 * s) - 26.0 * s);
         let (cw, ch) = ((w / COLS as f32).floor(), (gh / ROWS as f32).floor());
         match &self.list {
-            None => ui.text(x + 4.0 * s, gy + 8.0 * s, s, "Chargement de la bibliothèque...", [0.7, 0.72, 0.8, 1.0]),
+            None => ui.text(x + 4.0 * s, gy + 8.0 * s, s, "Chargement de la bibliothèque...", crate::theme::DOUX),
             Some(Err(e)) => ui.text(x + 4.0 * s, gy + 8.0 * s, s, &format!("Bibliothèque indisponible : {e}."), [1.0, 0.6, 0.6, 1.0]),
-            Some(Ok(list)) if list.is_empty() => ui.text(x + 4.0 * s, gy + 8.0 * s, s, "Aucun skin ici pour le moment : publiez le vôtre !", [0.7, 0.72, 0.8, 1.0]),
+            Some(Ok(list)) if list.is_empty() => ui.text(x + 4.0 * s, gy + 8.0 * s, s, "Aucun skin ici pour le moment : publiez le vôtre !", crate::theme::DOUX),
             Some(Ok(list)) => {
                 let view = Mat3::from_rotation_x(0.12) * Mat3::from_rotation_y(0.45 + (t * 0.5).sin() * 0.25);
                 for (k, e) in list.iter().enumerate() {
                     let (bx, by) = (x + (k % COLS) as f32 * cw, gy + (k / COLS) as f32 * ch);
                     let hot = hit(bx, by, cw - 2.0 * s, ch - 2.0 * s);
-                    let fill = if self.picked == Some(k) { [0.3, 0.24, 0.1, 1.0] } else if hot { [0.16, 0.16, 0.22, 1.0] } else { [0.09, 0.09, 0.13, 1.0] };
-                    ui.bevel(bx, by, cw - 2.0 * s, ch - 2.0 * s, s, fill, [0.06, 0.06, 0.09, 1.0], [0.3, 0.3, 0.38, 1.0]);
+                    let fill = if self.picked == Some(k) { crate::theme::BOUTON } else if hot { crate::theme::PANNEAU } else { crate::theme::NUIT };
+                    ui.bevel(bx, by, cw - 2.0 * s, ch - 2.0 * s, s, fill, crate::theme::CREUX, crate::theme::FILET);
                     let scale = (ch - 12.0 * s) / 2.2;
                     skin::doll(ui, &skin::model(skin::FIRST_SHELF + k), view, 0.0, bx + scale * 0.75, by + ch - 6.0 * s, scale);
                     // Le nom du skin et de son auteur, coupes s'ils depassent.
@@ -244,7 +244,7 @@ impl Shelf {
                         out
                     };
                     ui.text(bx + cw - room - 4.0 * s, by + 5.0 * s, s, &fit(&e.name), [1.0; 4]);
-                    ui.text(bx + cw - room - 4.0 * s, by + 15.0 * s, s, &fit(&e.author), [0.6, 0.62, 0.7, 1.0]);
+                    ui.text(bx + cw - room - 4.0 * s, by + 15.0 * s, s, &fit(&e.author), crate::theme::DOUX);
                     if hot && click {
                         self.picked = Some(k);
                     }
@@ -274,7 +274,7 @@ impl Shelf {
         if button(ui, x + w - 70.0 * s, py, 70.0 * s, "Retour", false) {
             ask = Ask::Close;
         }
-        ui.text(x, py + bh + 4.0 * s, s, &self.note, [0.6, 1.0, 0.6, 1.0]);
+        ui.text(x, py + bh + 4.0 * s, s, &self.note, crate::theme::VERT);
         ask
     }
 }

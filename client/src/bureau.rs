@@ -50,7 +50,6 @@ pub struct Commun {
     /// La machine devant laquelle on est.
     pub machine: EtatMachine,
     pub creatif: bool,
-    pub moi: String,
     pub inv: Vec<Option<Stack>>,
     /// Un ouvrage a ouvrir a l'atelier ; un schema a y monter.
     pub ouvrir: Option<Ouvrage>,
@@ -62,6 +61,8 @@ pub struct Commun {
     pub ecrite: Option<([u8; 3], Gravure)>,
     /// Une phrase de la bibliotheque, a montrer un moment.
     pub avis: (String, f32),
+    /// Un objet du jeu dont on veut voir le schema.
+    pub objet: Option<shared::items::Id>,
 }
 
 impl Commun {
@@ -176,6 +177,9 @@ impl Bureau {
         let c = &mut self.commun;
         if c.ouvrir.is_some() || c.monter.is_some() || c.ecrite.is_some() {
             c.lancer = Some(Genre::Atelier);
+        }
+        if c.objet.is_some() {
+            c.lancer = Some(Genre::Bibli);
         }
         if c.a_ecrire.is_some() {
             c.lancer = Some(Genre::Code);
@@ -346,7 +350,7 @@ mod tests {
         for (tour, ecran) in [(1280.0f32, 720.0f32), (1920.0, 1080.0), (640.0, 400.0), (2560.0, 1440.0)].into_iter().enumerate() {
             b.ecran = ecran;
             for quoi in 0..at::MACHINES.len() {
-                b.recevoir(ServerMsg::Machine(EtatMachine { pos: [0; 3], quoi: quoi as u8, chassis: 3, watts: 50.0, vite: 1.0 + quoi as f32, travail: (quoi % 3 == 1).then(|| ("Roue".into(), 10.0, 100.0, 2)) }));
+                b.recevoir(ServerMsg::Machine(EtatMachine { pos: [0; 3], quoi: quoi as u8, chassis: 3, watts: 50.0, feu: 0.0, vite: 1.0 + quoi as f32, travail: (quoi % 3 == 1).then(|| ("Roue".into(), 10.0, 100.0, 2)) }));
                 b.commun.creatif = quoi % 2 == 0;
                 b.ouvrir([0; 3], Some(departs[(quoi + 10 * tour) % departs.len()].ouvrage.clone()));
                 b.commun.lancer = Some([Genre::Atelier, Genre::Code, Genre::Bibli][quoi % 3]);

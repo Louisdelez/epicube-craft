@@ -282,6 +282,7 @@ impl Server {
                 Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
             }
             Some(b) if shared::ro::is_oven(b) => Some(self.world.furnaces.get(&src).and_then(|f| f.output)),
+            Some(shared::apport::PIECE) => Some(self.cuit_dans(src)),
             Some(shared::chikuonki::CHIKUONKI) => Some(self.chikuonki_disc(src)),
             Some(shared::haniwa::HANIWA) => Some(self.haniwa_inside(src)),
             // Un composteur plein donne son engrais a la tremie dessous.
@@ -297,6 +298,7 @@ impl Server {
                 self.world.set(src, COMPOSTER, 0);
                 self.sound(src, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
             }
+            Some(shared::apport::PIECE) => self.prendre_un_cuit(src, st),
             Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_take(src),
             Some(shared::haniwa::HANIWA) => self.haniwa_take(src),
             Some(b) if shared::ro::is_oven(b) => {
@@ -401,6 +403,12 @@ impl Server {
                     false
                 }
             }
+            Some(b @ (FURNACE | SMOKER)) => {
+                // Un four d'avant devient d'abord un vrai four.
+                self.refaire_four(to, b, target.map_or(0, |x| x.1));
+                false
+            }
+            Some(shared::apport::PIECE) => return self.verser_au_four(to, st, d[1] < 0),
             Some(b) if shared::ro::is_oven(b) => {
                 let f = self.world.furnaces.entry(to).or_default();
                 let slot = if d[1] < 0 { &mut f.input } else { &mut f.fuel };

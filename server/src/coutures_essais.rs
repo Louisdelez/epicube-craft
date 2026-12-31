@@ -359,7 +359,7 @@ fn les_places_vont_vite_aux_voisins_et_lentement_au_loin() {
 fn la_vie_va_au_meme_rythme_a_beaucoup() {
     let Some((mut srv, _rx)) = arete() else { return };
     let mut boites = Vec::new();
-    let mut temps = |srv: &mut Server| {
+    let temps = |srv: &mut Server| {
         srv.world.inhabited.clear();
         for tour in 0..40 {
             srv.tick = tour;

@@ -80,7 +80,7 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("reapparition_immediate", 4, "Réapparition immédiate", "On revient aussitôt, sans l'écran de mort."),
     ("garder_inventaire", 4, "Garder son inventaire à la mort", "On garde ses objets et son expérience en mourant."),
     ("sources_de_lave", 7, "La lave forme des sources", "Deux sources de lave en créent une troisième."),
-    ("fabrication_limitee", 4, "Fabriquer les recettes connues", "On ne fabrique que les recettes débloquées."),
+    ("fabrication_limitee", 4, "Fabriquer selon les schémas", "Seuls les objets du jeu se fabriquent, d'après leur schéma : pas de formes libres."),
     ("barre_de_reperage", 4, "Barre de repérage", "La barre qui montre la direction des autres joueurs."),
     ("journal_des_commandes", 9, "Annoncer les commandes aux opérateurs", "Les opérateurs voient les commandes des autres."),
     ("blocs_par_commande", 9, "Blocs changés par commande", "Le plus de blocs qu'une commande peut changer."),

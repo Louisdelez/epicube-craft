@@ -716,15 +716,10 @@ mod tests {
         srv.drops.iter().filter(|d| d.stack.id == items::TSUNA).count()
     }
 
-    /// Quatre fils autour d'un mochi (la boule de slime), un en bas a droite, donnent deux tsuna ; cinq fils, rien.
+    /// La laisse est une corde : son schema demande du fil.
     #[test]
-    fn four_strings_and_a_mochi_make_two_tsuna() {
-        let s = Some(Stack::new(items::STRING, 1));
-        let g = Some(Stack::new(items::MOCHI, 1));
-        let grid = [s, s, None, s, g, None, None, None, s];
-        assert_eq!(shared::craft::result(&grid), Some(Stack::new(items::TSUNA, 2)));
-        let grid = [s, s, None, s, s, None, None, None, s];
-        assert_eq!(shared::craft::result(&grid), None);
+    fn a_leash_is_made_of_string() {
+        assert!(shared::modeles::demande(items::TSUNA, items::STRING));
     }
 
     /// Qui peut porter une laisse : les animaux et les barques, pas les monstres, les villageois ni les chariots.

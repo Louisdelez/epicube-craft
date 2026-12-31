@@ -122,10 +122,8 @@ mod tests {
         use crate::items::{self as it, Id, Stack};
         assert_eq!(it::name(TOKONOMA as Id), "Tokonoma");
         assert_eq!(it::name(HOTARU as Id), "Hotaru-tokonoma");
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (s, l) = (it::STICK, it::LEATHER);
-        assert_eq!(crate::craft::result(&grid([s, s, s, s, l, s, s, s, s])).map(|s| s.id), Some(TOKONOMA as Id));
-        assert_eq!(crate::craft::result(&grid([TOKONOMA as Id, 0, 0, 0, it::GLOW_INK, 0, 0, 0, 0])).map(|s| s.id), Some(HOTARU as Id));
+        assert!(crate::modeles::de(TOKONOMA as Id).is_some());
+        assert!(crate::modeles::de(HOTARU as Id).is_some());
         let mut rng = crate::util::Rng::new(5);
         assert_eq!(it::drops_by(HOTARU, 9, &mut rng, crate::ench::Ench::NONE, None), vec![Stack::new(HOTARU as Id, 1)]);
         assert_eq!(crate::blocks::container_slots(TOKONOMA), 1);

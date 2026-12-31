@@ -318,10 +318,8 @@ mod tests {
         // Les boites : celle qui pend est retournee.
         assert_eq!(boxes(meta(false, TIP), true), vec![[5.0 / 16.0, 0.0, 5.0 / 16.0, 11.0 / 16.0, 11.0 / 16.0, 11.0 / 16.0]]);
         assert_eq!(boxes(meta(true, TIP), true)[0][1], 5.0 / 16.0);
-        use crate::items::{self as it, Id, Stack};
+        use crate::items::{self as it, Id};
         assert_eq!(it::name(SHONYU as Id), "Roche de shōnyū");
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let s = STALACTITE as Id;
-        assert_eq!(crate::craft::result(&grid([s, s, 0, s, s, 0, 0, 0, 0])).map(|s| s.id), Some(SHONYU as Id));
+        assert!(crate::modeles::de(SHONYU as Id).is_some());
     }
 }

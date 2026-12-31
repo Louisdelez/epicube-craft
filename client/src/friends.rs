@@ -54,6 +54,11 @@ pub struct Friends {
     pub chat: Vec<Line>,
     pub input: String,
     pub note: Option<String>,
+    /// On tape le pseudo de quelqu'un ; l'ami que l'on s'apprete a retirer ; ou en est la liste.
+    pub ajout: bool,
+    pub condamne: Option<String>,
+    pub defile: crate::parametres::Defile,
+    pub tenu: Option<String>,
     /// Les parties privees : invitations et demandes pour rejoindre (annuaire d'Epicube Craft).
     pub parties: crate::invitations::Parties,
     /// Jeton du compte du joueur ; sans lui, pas d'amis.
@@ -103,6 +108,10 @@ impl Friends {
             chat: Vec::new(),
             input: String::new(),
             note: None,
+            ajout: false,
+            condamne: None,
+            defile: Default::default(),
+            tenu: None,
             parties: crate::invitations::Parties::new(token.clone()),
             token,
             asked: Instant::now(),
@@ -177,7 +186,7 @@ impl Friends {
             self.asked = Instant::now();
             self.refresh();
         }
-        if self.open && self.chat_with.is_some() && self.chat_asked.elapsed() >= Duration::from_secs(3) {
+        if self.chat_with.is_some() && self.chat_asked.elapsed() >= Duration::from_secs(3) {
             self.poll_chat();
         }
     }
@@ -219,6 +228,7 @@ impl Friends {
         self.chat.clear();
         self.input.clear();
         self.note = None;
+        self.condamne = None;
         self.poll_chat();
     }
 

@@ -45,15 +45,35 @@ fn dits(rx: &mpsc::Receiver<ServerMsg>) -> Vec<String> {
 fn depart(nom: &str) -> Ouvrage {
     at::departs().into_iter().find(|d| d.ouvrage.nom == nom).unwrap_or_else(|| panic!("{nom}")).ouvrage
 }
-/// Dans le sac, de quoi payer cela.
-fn matiere(srv: &mut Server, id: u32, l: &[(u8, f64)]) {
-    for (m, kg) in l {
-        // Ce qui se compte en objets entiers : un de plus.
-        for s in sc::morceaux(*m, if sc::alliage(*m).is_some() { *kg } else { kg + 60.0 }) {
-            let c = srv.clients.get_mut(&id).unwrap();
-            *c.inv.iter_mut().find(|s| s.is_none()).unwrap() = Some(s);
+/// Dans le sac, de quoi batir le schema de cet objet ; puis on le demande a la machine posee la. Ce qu'il en vient.
+pub(crate) fn batir(srv: &mut Server, id: u32, pos: P3, objet: items::Id) -> Option<Stack> {
+    let m = shared::modeles::de(objet).unwrap_or_else(|| panic!("{} n'a pas de schema", items::name(objet)));
+    fournir(srv, id, &m.cout);
+    let avant: Vec<Stack> = srv.clients[&id].inv.iter().flatten().filter(|s| s.id == objet).copied().collect();
+    srv.ouvrage_msg(id, pos, Ordre::Fabriquer { ouvrage: m.ouvrage().ecrire(), n: 1 });
+    srv.clients[&id].inv.iter().flatten().find(|s| s.id == objet && !avant.contains(s)).copied()
+}
+fn fournir(srv: &mut Server, id: u32, cout: &[(shared::sortes::Sorte, f64)]) {
+    for (s, kg) in cout {
+        let l: Vec<Stack> = if s.n == 0 && sc::alliage(s.m).is_some() {
+            sc::morceaux(s.m, kg + 0.05)
+        } else {
+            let (quoi, un) = *shared::sortes::fournisseurs(*s).first().unwrap_or_else(|| panic!("{} ne se trouve pas", s.nom()));
+            let n = (kg / un).ceil() as u32 + 1;
+            let plein = items::max_stack(quoi) as u32;
+            (0..n.div_ceil(plein)).map(|k| Stack::new(quoi, (n - k * plein).min(plein) as u8)).collect()
+        };
+        for x in l {
+            *srv.clients.get_mut(&id).unwrap().inv.iter_mut().find(|s| s.is_none()).expect("de la place") = Some(x);
         }
     }
+}
+/// La finition que permet le sac et qui donne cet objet (teindre, copier, parer...), faite a mains nues.
+pub(crate) fn finir(srv: &mut Server, id: u32, sort: items::Id) -> Option<Stack> {
+    let f = shared::finitions::possibles(&srv.clients[&id].inv).into_iter().find(|f| f.rend[0].id == sort)?;
+    let ou = srv.clients[&id].pos.map(|x| x.floor() as i32);
+    srv.ouvrage_msg(id, ou, Ordre::Finir { prend: f.prend, sort });
+    srv.clients[&id].inv.iter().flatten().find(|s| s.id == sort && s.art == f.rend[0].art).copied()
 }
 fn a(srv: &Server, id: u32, quoi: items::Id) -> Option<Stack> {
     srv.clients[&id].inv.iter().flatten().find(|s| s.id == quoi).copied()
@@ -70,8 +90,8 @@ fn une_machine_travaille_au_courant() {
     srv.ouvrage_msg(1, o, Ordre::Fabriquer { ouvrage: roue.ecrire(), n: 2 });
     let l = dits(&rx);
     assert!(l.iter().any(|t| t.starts_with("Il manque")), "{l:?}");
-    let cout: Vec<(u8, f64)> = at::cout(&roue, 2).into_iter().map(|(m, kg)| (m, kg + 0.05)).collect();
-    matiere(&mut srv, 1, &cout);
+    let cout: Vec<_> = at::cout(&roue, 2).into_iter().map(|(m, kg)| (m, kg + 0.05)).collect();
+    fournir(&mut srv, 1, &cout);
     srv.ouvrage_msg(1, o, Ordre::Fabriquer { ouvrage: roue.ecrire(), n: 2 });
     assert!(srv.world.science.travaux.contains_key(&o), "{:?}", dits(&rx));
     tours(&mut srv, 40);
@@ -116,13 +136,13 @@ fn les_puces_viennent_d_une_autre_machine() {
     srv.ouvrage_msg(1, [2, 300, 0], Ordre::Fabriquer { ouvrage: depart("Puce Compteur en treize nanomètres").ecrire(), n: 1 });
     let l = dits(&rx);
     assert!(l.iter().any(|t| t.contains("24 châssis")), "{l:?}");
-    let cout: Vec<(u8, f64)> = at::cout(&carte, 1).into_iter().map(|(m, kg)| (m, kg + 0.05)).collect();
-    assert!(cout.iter().all(|x| !matieres::matiere(x.0).mot.starts_with("silicium")), "le silicium est dans la puce");
-    matiere(&mut srv, 1, &cout);
+    let cout: Vec<_> = at::cout(&carte, 1).into_iter().map(|(m, kg)| (m, kg + 0.05)).collect();
+    assert!(cout.iter().all(|x| !x.0.mot().starts_with("silicium")), "le silicium est dans la puce");
+    fournir(&mut srv, 1, &cout);
     srv.ouvrage_msg(1, o, Ordre::Fabriquer { ouvrage: carte.ecrire(), n: 1 });
     let l = dits(&rx);
     assert!(l.iter().any(|t| t.contains("1 × puce « Clignotant »")), "{l:?}");
-    let s = srv.ouvrage_fait(puce, 1);
+    let s = srv.ouvrage_fait(puce, 1, "Léa").remove(0);
     assert_eq!(s.id, ap::OUVRAGE);
     srv.give(1, s);
     srv.ouvrage_msg(1, o, Ordre::Fabriquer { ouvrage: carte.ecrire(), n: 1 });
@@ -138,7 +158,7 @@ fn un_pneu_geant_se_pose() {
     let rx = quelqu_un(&mut srv, 1, "Léa", [0.5, 300.0, 3.5]);
     let pneu = depart("Pneu de tombereau de mine");
     let (attendus, kg) = (pneu.en_blocs().unwrap().len(), at::masse(&pneu));
-    let s = srv.ouvrage_fait(pneu, 1);
+    let s = srv.ouvrage_fait(pneu, 1, "Léa").remove(0);
     let poser = |srv: &mut Server| {
         let c = srv.clients.get_mut(&1).unwrap();
         (c.inv[0], c.sel, c.hit, c.yaw) = (Some(s), 0, [0.5, 1.0, 0.5], std::f64::consts::PI);
@@ -163,7 +183,7 @@ fn un_pneu_geant_se_pose() {
     assert_eq!(poses.len(), attendus, "{:?}", dits(&rx));
     assert!(srv.clients[&1].inv[0].is_none());
     // Il pese ce que pesent ses cubes, et il a grandi loin de qui le pose.
-    let pese: f64 = poses.iter().map(|p| sc::volumes(&srv.plans[&sc::cle_de(srv.world.art(*p))].plan).iter().map(|(m, v)| v * matieres::matiere(*m).densite).sum::<f64>()).sum();
+    let pese: f64 = poses.iter().map(|p| sc::volumes(&srv.plans[&sc::cle_de(srv.world.art(*p))].plan).iter().map(|(m, v)| v * sc::matieres::matiere(*m).densite).sum::<f64>()).sum();
     assert!((pese / kg - 1.0).abs() < 1e-3, "{pese} {kg}");
     assert!(poses.iter().all(|p| p[2] <= 0) || poses.iter().all(|p| p[0].abs() <= 4 && p[2] <= 3), "{poses:?}");
 }
@@ -175,7 +195,8 @@ fn un_petit_objet_se_pose_et_se_reprend() {
     let rx = quelqu_un(&mut srv, 1, "Léa", [0.5, 300.0, 2.5]);
     let jouet = depart("Charrette de poupée");
     let kg = at::masse(&jouet);
-    let s = srv.ouvrage_fait(jouet.clone(), 1);
+    let s = srv.ouvrage_fait(jouet.clone(), 1, "Léa").remove(0);
+    assert_eq!(s.id, ap::OUVRAGE, "un jouet n'est pas un outil");
     let poser = |srv: &mut Server, s: Stack| {
         let c = srv.clients.get_mut(&1).unwrap();
         (c.inv[0], c.sel, c.hit) = (Some(s), 0, [0.5, 1.0, 0.5]);
@@ -206,7 +227,7 @@ fn un_petit_objet_se_pose_et_se_reprend() {
     println!("casse : {rendu:.2} kg rendus de {kg:.2}");
     assert!(a(&srv, 1, ap::OUVRAGE).is_none() && rendu > 0.05 * kg && rendu < kg);
     // Une puce d'un millimetre ne tient pas toute seule.
-    let grain = srv.ouvrage_fait(depart("Puce Clignotant"), 1);
+    let grain = srv.ouvrage_fait(depart("Puce Clignotant"), 1, "Léa").remove(0);
     poser(&mut srv, grain);
     assert!(srv.world.science.engins.is_empty() && srv.clients[&1].inv[0].is_some());
 }

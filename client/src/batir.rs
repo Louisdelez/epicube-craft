@@ -8,10 +8,12 @@ use crate::vues::{Demande, Lot};
 use essai::{Bilan, Borne, Essai, P3};
 use glam::Vec3;
 use shared::ateliers as at;
+use shared::science::taille;
 use shared::science::geometrie::FACES;
 use shared::science::matieres::{self, Nature};
 use shared::science::ouvrage::{Etape, Ouvrage, COTE_MAX, ETAPES_MAX};
 use shared::science::plan::*;
+use shared::sortes;
 use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
@@ -119,6 +121,13 @@ pub struct Atelier {
     outil: Outil,
     barre: [Corps; 9],
     case: usize,
+    /// Le sens d'une dalle, d'une pente : choisi par le joueur (X), ou donne par la face visee.
+    sens_libre: bool,
+    /// Montrer l'ouvrage fini, lisse, des qu'on cesse de poser (L) ; et cette peau, calculee a part.
+    lisse: bool,
+    peau: crate::fond::Fond<(u64, bool, usize, Option<usize>), Vec<Lot>>,
+    version: u64,
+    calme: f32,
     etape: usize,
     miroir: [bool; 3],
     /// La couche ou l'on travaille : rien ne se voit au-dessus.
@@ -182,6 +191,11 @@ impl Atelier {
             outil: Outil::Pinceau,
             barre: corps_de_depart(),
             case: 0,
+            sens_libre: true,
+            lisse: true,
+            peau: Default::default(),
+            version: 0,
+            calme: 0.0,
             etape: 0,
             miroir: [false; 3],
             couche: None,
@@ -259,6 +273,7 @@ impl Atelier {
     }
     /// Les maillages, le sol et le bilan se refont.
     fn tout_refaire(&mut self) {
+        (self.version, self.calme) = (self.version + 1, 9.0);
         self.mailles.tout(&self.o);
         self.sol = Some(scene::lot(scene::terrain(self.o.dims, self.o.dims.iter().any(|d| *d > N))));
         if let Some(g) = &mut self.guide {
@@ -286,7 +301,7 @@ impl Atelier {
                 continue;
             }
             let q: P3 = std::array::from_fn(|k| if m >> k & 1 == 1 { d[k] as i32 - 1 - p[k] } else { p[k] });
-            let c = c.map(|c| Corps { axe: if c.forme == Forme::Aimant && m >> (c.axe / 2) & 1 == 1 { c.axe ^ 1 } else { c.axe }, ..c });
+            let c = c.map(|c| (0..3).filter(|k| m >> k & 1 == 1).fold(c, |c, k| c.en(taille::miroir(c.taille, k)))).map(|c| Corps { axe: if c.forme == Forme::Aimant && m >> (c.axe / 2 % 3) & 1 == 1 { c.axe ^ 1 } else { c.axe }, ..c });
             self.une(q, c, self.etape as u8);
         }
     }
@@ -301,7 +316,7 @@ impl Atelier {
             Some(c) => match self.o.numero(c) {
                 Some(n) => n,
                 None => {
-                    self.dire(mot("Trop de matières différentes : au plus 96."));
+                    self.dire(mot("Trop de matières et de formes différentes : au plus 240."));
                     return;
                 }
             },
@@ -318,6 +333,7 @@ impl Atelier {
     /// Ce cube a change : ce qui le montre se refait.
     fn touche(&mut self, i: usize) {
         let p = self.o.p(i);
+        (self.version, self.calme) = (self.version + 1, 0.0);
         self.mailles.change(&self.o, p);
         if let Some(g) = &mut self.guide {
             g.fantome.change(&g.s, p);
@@ -499,13 +515,19 @@ impl Atelier {
             let q = *p;
             if miroir {
                 p[k] = haut[k] - q[k];
+                *c = c.en(taille::miroir(c.taille, k));
                 if c.forme == Forme::Aimant && c.axe as usize / 2 == k {
                     c.axe ^= 1;
                 }
                 continue;
             }
             (p[i], p[j]) = (haut[j] - q[j], q[i]);
-            // Le sens d'un fil, d'une bobine, d'un aimant tourne avec.
+            let tourne = |a: usize| if a / 2 == i { 2 * j + a % 2 } else if a / 2 == j { 2 * i + 1 - a % 2 } else { a };
+            *c = c.en(taille::apres(c.taille, tourne));
+            // Le sens d'un fil, d'une bobine, d'un aimant tourne avec ; un cube plein n'en a pas : ce champ dit d'ou il vient.
+            if c.forme == Forme::Massif {
+                continue;
+            }
             let a = c.axe as usize;
             c.axe = if a / 2 == i { (2 * j + a % 2) as u8 } else if a / 2 == j { (2 * i + 1 - a % 2) as u8 } else { c.axe };
         }
@@ -660,7 +682,8 @@ impl Atelier {
     /// Ce qu'on vise en montant : le cube attendu, ou celui qui est deja la.
     fn viser_le_schema(&self, g: &Guide, d: Vec3) -> Option<Vise> {
         let haut = self.couche.unwrap_or(COTE_MAX) as i32;
-        scene::viser(self.o.dims, |p| p[1] <= haut && (g.attend(&self.o, p).is_some() || self.o.dedans(p).is_some_and(|i| self.o.cases[i] != 0)), self.oeil.ou, d).filter(|v| !v.sol)
+        let forme = |p: P3| g.attend(&self.o, p).or_else(|| self.o.corps_en(p).copied()).map_or((0, 0), |c| c.taille);
+        scene::viser(self.o.dims, forme, |p| p[1] <= haut && (g.attend(&self.o, p).is_some() || self.o.dedans(p).is_some_and(|i| self.o.cases[i] != 0)), self.oeil.ou, d).filter(|v| !v.sol)
     }
 
     // ---- Ce que l'on vise ----
@@ -671,12 +694,13 @@ impl Atelier {
             return Some(v);
         }
         let haut = self.couche.unwrap_or(COTE_MAX) as i32;
+        let forme = |p: P3| self.o.corps_en(p).map_or((0, 0), |c| c.taille);
         let voit = |p: P3| p[1] <= haut && self.o.dedans(p).is_some_and(|i| self.o.cases[i] != 0 && self.se_voit(i));
         let mut dims = self.o.dims;
         if let Some(c) = self.couche {
             // On travaille dans une couche : ce qu'on y touche est la case elle-meme.
             dims[1] = c + 1;
-            let v = scene::viser(dims, voit, self.oeil.ou, d);
+            let v = scene::viser(dims, forme, voit, self.oeil.ou, d);
             let bas = |v: &Vise| if v.sol { v.cube[1] } else { v.devant()[1] };
             return match v {
                 Some(v) if !v.sol && v.cube[1] == haut => Some(v),
@@ -690,7 +714,7 @@ impl Atelier {
                 }
             };
         }
-        scene::viser(dims, voit, self.oeil.ou, d)
+        scene::viser(dims, forme, voit, self.oeil.ou, d)
     }
     /// Ce cube se montre-t-il, avec les etapes et la couche choisies ?
     fn se_voit(&self, i: usize) -> bool {
@@ -717,7 +741,19 @@ impl Atelier {
         let bouge = |i: usize| !gros && !tourne.is_empty() && tourne.contains_key(&o.p(i).map(|x| (x / N) as i32));
         let voir = |i: usize| !(jusqua && o.quand[i] as usize > etape) && couche.is_none_or(|c| o.p(i)[1] <= c) && !bouge(i);
         let mut lots: Vec<Lot> = self.sol.iter().cloned().collect();
-        lots.extend(self.mailles.lots(o, &voir, None));
+        // Des que la main s'arrete, l'ouvrage se montre tel qu'il sera : d'un seul tenant.
+        self.calme += g.dt;
+        let cle = (self.version, jusqua, if jusqua { etape } else { 0 }, couche);
+        let voulu = self.lisse && self.calme > 1.2 && tourne.is_empty();
+        if voulu && matches!(self.peau.deja(&cle), Err(false)) {
+            let mut o = o.clone();
+            (0..o.cases.len()).filter(|i| !voir(*i)).collect::<Vec<_>>().into_iter().for_each(|i| o.cases[i] = 0);
+            self.peau.demande(&cle, move || vec![scene::lot(scene::fini(&o, &|_| true))]);
+        }
+        match self.peau.deja(&cle) {
+            Ok(l) if voulu => lots.extend(l.iter().cloned()),
+            _ => lots.extend(self.mailles.lots(o, &voir, None)),
+        }
         let (mut vif, mut clair, mut dessus) = (Vec::new(), Vec::new(), Vec::new());
         // Au banc : les arbres tournent vraiment.
         if !gros {
@@ -761,10 +797,10 @@ impl Atelier {
                 let (bas, haut) = l.iter().fold((a, a), |(b, h), p| (std::array::from_fn(|k| b[k].min(p[k])), std::array::from_fn(|k| h[k].max(p[k]))));
                 let (bas, haut) = if l.is_empty() { (std::array::from_fn(|k| a[k].min(q[k])), std::array::from_fn(|k| a[k].max(q[k]))) } else { (bas, haut) };
                 if l.len() < 4000 {
-                    let c = self.corps().m().couleur.map(|x| x as f32 / 255.0);
+                    let x = self.corps_pose(&d);
+                    let c = crate::pieces::teinte(&x).map(|x| x as f32 / 255.0);
                     for p in &l {
-                        let (a, b) = boite(*p, *p);
-                        scene::boite(&mut clair, a + 0.06, b - 0.06, [c[0], c[1], c[2], 0.55]);
+                        scene::forme(&mut clair, boite(*p, *p).0, x.taille, [c[0], c[1], c[2], 0.55]);
                     }
                 }
                 let (x, y) = boite(bas, haut);
@@ -774,8 +810,9 @@ impl Atelier {
                 let (a, b) = boite(q, q);
                 let attendu = self.guide.as_ref().map(|g| g.attend(&self.o, q));
                 if pose && (self.vole && !v.sol || !self.vole) && self.o.dedans(q).is_some() && attendu != Some(None) {
-                    let c = attendu.flatten().unwrap_or(self.corps()).m().couleur.map(|x| x as f32 / 255.0);
-                    scene::boite(&mut clair, a + 0.05, b - 0.05, [c[0], c[1], c[2], 0.35]);
+                    let x = attendu.flatten().unwrap_or(self.corps_pose(&v));
+                    let c = crate::pieces::teinte(&x).map(|x| x as f32 / 255.0);
+                    scene::forme(&mut clair, a, x.taille, [c[0], c[1], c[2], 0.35]);
                 }
                 if !v.sol {
                     let (a, b) = boite(v.cube, v.cube);
@@ -958,13 +995,45 @@ impl Atelier {
         if inp.lmb {
             self.mettre(v.cube, None);
         } else {
-            self.poser(self.la_case(&v, true));
+            self.poser(self.la_case(&v, true), &v);
         }
         self.finir();
     }
     /// Pose ce que l'on tient ; en montant un schema, ce que la case attend.
-    fn poser(&mut self, p: P3) {
-        self.mettre(p, Some(self.corps()));
+    fn poser(&mut self, p: P3, v: &Vise) {
+        self.mettre(p, Some(self.corps_pose(v)));
+    }
+    /// Ce que l'on tient, dans le sens ou on le pose : couche contre la face visee ; une marche ou une pente reste debout, et monte en
+    /// s'eloignant de qui la pose.
+    fn corps_pose(&self, v: &Vise) -> Corps {
+        let c = self.corps();
+        let t = c.taille.0;
+        if t == taille::CUBE || !self.sens_libre {
+            return c;
+        }
+        let face = if v.sol { 2 } else { v.face };
+        let d = self.oeil.regard();
+        let devant = if d.x.abs() > d.z.abs() { (d.x < 0.0) as usize } else { 4 + (d.z < 0.0) as usize };
+        let monte = matches!(t, 5..=14 | 18..=20 | 25..=27 | 31 | 33);
+        c.en(match face / 2 {
+            1 => taille::pose(t, face ^ 1, devant),
+            _ if monte => taille::pose(t, 3, face ^ 1),
+            _ => taille::pose(t, face ^ 1, 3),
+        })
+    }
+    /// Tourne la forme que l'on tient, d'un sens au suivant.
+    fn tourner_la_forme(&mut self) {
+        let c = self.corps();
+        let l = taille::sens(c.taille.0);
+        let k = if self.sens_libre { 0 } else { l.iter().position(|s| *s == c.taille.1).map_or(0, |k| k + 1) % l.len() };
+        self.sens_libre = false;
+        self.barre[self.case] = c.en((c.taille.0, l[k]));
+    }
+    /// La forme suivante, ou celle d'avant.
+    fn changer_de_forme(&mut self, d: i32) {
+        let c = self.corps();
+        self.sens_libre = true;
+        self.barre[self.case] = c.en(((c.taille.0 as i32 + d).rem_euclid(taille::TAILLES.len() as i32) as u8, 0));
     }
     fn pipette(&mut self, p: P3) {
         let Some(c) = self.o.corps_en(p).copied() else { return };
@@ -990,7 +1059,7 @@ impl Atelier {
                     let t = k as f32 / n as f32 - 1.0;
                     if let Some(v) = self.viser(r, (inp.mouse.0 + dx * t, inp.mouse.1 + dy * t)) {
                         let p = self.la_case(&v, true);
-                        self.mettre(p, Some(self.corps()));
+                        self.poser(p, &v);
                     }
                 }
                 if self.pause {
@@ -1010,13 +1079,19 @@ impl Atelier {
                     self.depart = None;
                     self.repete = 0.0;
                 }
-                if inp.lmb {
-                    if let Some(v) = vise {
+                if inp.lmb && vise.is_some() {
+                    // Un geste vif ne saute aucun cube : on suit tout le chemin de la souris.
+                    let (dx, dy) = if inp.lmb_click { (0.0, 0.0) } else { (inp.mouse.0 - avant.0, inp.mouse.1 - avant.1) };
+                    let n = ((dx.hypot(dy) / 4.0).ceil() as i32).clamp(1, 60);
+                    for k in 1..=n {
+                        let t = k as f32 / n as f32 - 1.0;
+                        let Some(v) = (if k == n { vise } else { self.viser(r, (inp.mouse.0 + dx * t, inp.mouse.1 + dy * t)) }) else { continue };
                         let q = self.la_case(&v, pose);
-                        // Les cubes que ce geste vient de poser ne servent pas d'appui au suivant.
-                        let neuf = self.trait_.iter().any(|t| self.o.p(t.0 as usize).map(|x| x as i32) == v.cube) && pose && !v.sol;
+                        // Les cubes que ce geste vient de poser ne servent pas d'appui au suivant ; et il n'en ote qu'une epaisseur.
+                        let touche = if pose { v.cube } else { v.devant() };
+                        let neuf = self.trait_.iter().any(|t| self.o.p(t.0 as usize).map(|x| x as i32) == touche) && !v.sol;
                         if !neuf || self.couche.is_some() {
-                            if pose { self.poser(q) } else { self.mettre(q, None) }
+                            if pose { self.poser(q, &v) } else { self.mettre(q, None) }
                         }
                     }
                 }
@@ -1052,8 +1127,9 @@ impl Atelier {
                         Some(d) => {
                             let gomme = inp.ctrl();
                             let l = self.trace(self.la_case(&d, true), self.la_case(&v, true), d.face);
+                            let c = self.corps_pose(&d);
                             for p in l {
-                                if gomme { self.mettre(p, None) } else { self.mettre(p, Some(self.corps())) }
+                                if gomme { self.mettre(p, None) } else { self.mettre(p, Some(c)) }
                             }
                             self.finir();
                         }
@@ -1094,6 +1170,17 @@ impl Atelier {
             self.faire(C_EFFACER, g, b);
         }
         let commande = inp.ctrl() || inp.down(KeyCode::SuperRight);
+        if !commande && self.guide.is_none() {
+            if ecrit(KeyCode::KeyX) {
+                self.tourner_la_forme();
+            }
+            if ecrit(KeyCode::KeyF) {
+                self.changer_de_forme(if inp.shift() { -1 } else { 1 });
+            }
+        }
+        if !commande && ecrit(KeyCode::KeyL) {
+            self.faire(C_LISSE, g, b);
+        }
         for (_, l) in &inp.typed {
             let l = l.to_uppercase();
             if commande && !self.vole {
@@ -1167,6 +1254,7 @@ impl Atelier {
             }
             C_BIBLI => b.lancer = Some(App::Bibli),
             C_TOUCHES => self.modale = Some(Modale::Touches),
+            C_LISSE => (self.lisse, self.calme) = (!self.lisse, 9.0),
             C_ANNULER => self.defaire(false),
             C_REFAIRE => self.defaire(true),
             C_COPIER => self.copier(false),
@@ -1313,6 +1401,7 @@ const C_TAILLE: u32 = 5;
 const C_PUBLIER: u32 = 6;
 const C_BIBLI: u32 = 7;
 const C_TOUCHES: u32 = 8;
+const C_LISSE: u32 = 9;
 const C_ANNULER: u32 = 10;
 const C_REFAIRE: u32 = 11;
 const C_COPIER: u32 = 12;
@@ -1411,9 +1500,10 @@ fn formes(pas: u32) -> Vec<(Forme, &'static str)> {
 fn famille(n: Nature, k: usize) -> bool {
     match k {
         0 => true,
-        1 => n == Nature::Metal,
-        2 => n == Nature::Isolant,
-        3 => matches!(n, Nature::SemiN | Nature::SemiP),
+        1 => false,
+        2 => n == Nature::Metal,
+        3 => n == Nature::Isolant,
+        4 => matches!(n, Nature::SemiN | Nature::SemiP),
         _ => matches!(n, Nature::Electrolyte | Nature::Vide),
     }
 }
@@ -1426,12 +1516,15 @@ fn compte(o: &Ouvrage, etape: Option<usize>) -> Vec<(Corps, u32)> {
         }
     }
     let mut l: Vec<(Corps, u32)> = m.into_iter().map(|(c, n)| (o.corps[c as usize - 1], n)).collect();
-    l.sort_by_key(|x| (std::cmp::Reverse(x.1), x.0.matiere));
+    l.sort_by_key(|x| (std::cmp::Reverse(x.1), x.0.matiere, x.0.taille, x.0.forme as u8, x.0.mesure, x.0.axe));
     l
 }
 /// Un corps, dit : sa matiere, sa forme, sa mesure.
 pub fn dit_corps(c: &Corps) -> String {
-    let mut t = mot(c.m().nom);
+    let mut t = sortes::Sorte::from(c).nom();
+    if !c.entier() {
+        t = format!("{t}, {}", mot(taille::TAILLES[c.taille.0 as usize].nom).to_lowercase());
+    }
     if c.forme != Forme::Massif {
         if let Some(f) = FORMES.iter().find(|f| f.0 == c.forme) {
             t = format!("{t}, {}", mot(f.1).to_lowercase());
@@ -1446,6 +1539,8 @@ pub fn dit_corps(c: &Corps) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Vise d'en haut, sur le sol.
+    const DESSUS: Vise = Vise { cube: [0; 3], face: 2, sol: true };
     use crate::fenetres::Appli;
 
     fn rempli(kg: &[(u8, f64)]) -> Vec<Option<shared::items::Stack>> {
@@ -1474,14 +1569,14 @@ mod tests {
                 assert_eq!(l.len(), ici, "{} couche {y} etape {e}", s.nom);
                 // Un cube d'ailleurs ne se pose pas.
                 let vide = a.o.pleins();
-                a.poser([l[0][0], (y as i32 + 1) % s.dims[1] as i32, l[0][2]]);
+                a.poser([l[0][0], (y as i32 + 1) % s.dims[1] as i32, l[0][2]], &DESSUS);
                 assert!(a.o.pleins() == vide || s.dims[1] == 1);
                 for p in l {
                     let g = a.guide.as_ref().unwrap();
                     a.oeil.ou = Vec3::new(p[0] as f32 + 0.45, y as f32 + 9.0, p[2] as f32 + 0.55);
                     let v = a.viser_le_schema(g, Vec3::new(0.0, -1.0, 0.0)).unwrap_or_else(|| panic!("{} {p:?} ne se vise pas", s.nom));
                     assert_eq!(v.cube, p, "{}", s.nom);
-                    a.poser(a.la_case(&v, true));
+                    a.poser(a.la_case(&v, true), &v);
                     poses += 1;
                 }
                 a.finir();
@@ -1505,28 +1600,31 @@ mod tests {
         a.suivre(0, s.clone());
         let tout: Vec<P3> = (0..s.cases.len()).map(|i| s.p(i).map(|x| x as i32)).collect();
         a.peser();
-        tout.iter().for_each(|p| a.poser(*p));
+        tout.iter().for_each(|p| a.poser(*p, &DESSUS));
         assert!(a.o.vide());
-        a.sac = rempli(&at::cout(&s, 1).iter().map(|x| (x.0, x.1 / 2.0)).collect::<Vec<_>>());
+        a.sac = rempli(&at::cout(&s, 1).iter().map(|x| (x.0.m, x.1 / 2.0)).collect::<Vec<_>>());
         a.peser();
         for _ in 0..40 {
-            tout.iter().for_each(|p| a.poser(*p));
+            tout.iter().for_each(|p| a.poser(*p, &DESSUS));
             a.finir();
         }
         let part = a.o.pleins() as f64 / s.pleins() as f64;
         assert!((0.3..0.6).contains(&part), "{part}");
         assert!(a.message.0.contains("Tu n'as plus de quoi"), "{}", a.message.0);
-        a.sac = rempli(&at::cout(&s, 1));
+        a.sac = rempli(&at::cout(&s, 1).iter().map(|x| (x.0.m, x.1)).collect::<Vec<_>>());
         a.peser();
         for _ in 0..40 {
-            tout.iter().for_each(|p| a.poser(*p));
+            tout.iter().for_each(|p| a.poser(*p, &DESSUS));
             a.finir();
         }
         assert!(a.guide.is_none(), "{:?}", a.guide.as_ref().map(|g| g.reste));
 
         // Une copie de la bibliotheque, un fichier, un morceau colle : toujours un schema.
         let l = shared::departs::departs();
-        let autre = l.iter().find(|d| d.ouvrage.nom == "Péniche de vingt-quatre mètres").unwrap().ouvrage.clone();
+        let mut autre = l.iter().find(|d| d.ouvrage.nom == "Péniche de vingt-quatre mètres").unwrap().ouvrage.clone();
+        // Un cube de moins : celle-la, personne ne l'a jamais montee.
+        let k = autre.cases.iter().rposition(|c| *c != 0).unwrap();
+        autre.cases[k] = 0;
         let mut a = Atelier::neuf(None);
         a.ouvrir_fichier(bureau::Fichier::Schema(autre.clone()));
         assert!(a.plan && matches!(a.fichier(), bureau::Fichier::Schema(_)));
@@ -1542,7 +1640,7 @@ mod tests {
         a.creatif = true;
         a.monter_ce_plan();
         let p = tout_attendu(&a);
-        p.iter().take(30).for_each(|p| a.poser(*p));
+        p.iter().take(30).for_each(|p| a.poser(*p, &DESSUS));
         a.finir();
         let n = a.o.pleins();
         assert_eq!(n, 30);

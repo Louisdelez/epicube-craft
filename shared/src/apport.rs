@@ -35,24 +35,26 @@ pub const T_ELEMENTS: Tile = PAYS + 0x60_0000;
 pub const T_MINERAUX: Tile = PAYS + 0x70_0000;
 /// Les dessins de la science : une matiere par tuile (`science::matieres`), puis ceux des blocs du courant.
 pub const T_SCIENCE: Tile = PAYS + 0x80_0000;
-pub const S_SPIRES: Tile = 64;
-pub const S_SPIRES_DEBOUT: Tile = 65;
-pub const S_POLE: Tile = 66;
-pub const S_PIECE: Tile = 67;
-pub const S_BATTERIE: Tile = 68;
-pub const S_PLUS: Tile = 69;
-pub const S_MOINS: Tile = 70;
+pub const S_SPIRES: Tile = 192;
+pub const S_SPIRES_DEBOUT: Tile = 193;
+pub const S_POLE: Tile = 194;
+pub const S_PIECE: Tile = 195;
+pub const S_BATTERIE: Tile = 196;
+pub const S_PLUS: Tile = 197;
+pub const S_MOINS: Tile = 198;
 /// Le dessus d'un relais : au repos, colle ; puis celui a contact de repos.
-pub const S_RELAIS: Tile = 71;
-pub const S_SOLAIRE: Tile = 75;
-pub const S_SOLAIRE_BORD: Tile = 76;
-pub const S_FIL: Tile = 77;
+pub const S_RELAIS: Tile = 199;
+pub const S_SOLAIRE: Tile = 203;
+pub const S_SOLAIRE_BORD: Tile = 204;
+pub const S_FIL: Tile = 205;
 /// Une loupe de metal, en gris clair : l'icone la teinte (`lots`).
-pub const S_LOUPE: Tile = 78;
+pub const S_LOUPE: Tile = 206;
 /// Une plaquette gravee, une vitre gravee, une carte et ses pistes.
-pub const S_PUCE: Tile = 79;
-pub const S_VITRE: Tile = 80;
-pub const S_CARTE: Tile = 81;
+pub const S_PUCE: Tile = 207;
+pub const S_VITRE: Tile = 208;
+pub const S_CARTE: Tile = 209;
+/// Un grain blanc, sans bord : ce qui est fait d'un objet entier prend sa couleur par-dessus.
+pub const S_NEUTRE: Tile = 210;
 /// L'icone de chaque plan de piece connu, dans l'ordre ou le client les a appris.
 pub const T_PLANS: Tile = PAYS + 0x90_0000;
 
@@ -1170,6 +1172,7 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     Objet { pile: 16, ..terre_o(objet("courroie", "Courroie")) },
     // Ce que l'on a bati a l'atelier, a sa vraie taille : sa parure est la cle de l'ouvrage (`science::ouvrage`).
     Objet { pile: 16, ..terre_o(objet("ouvrage", "Ouvrage")) },
+    Objet { pile: 1, ..terre_o(objet("chute", "Chute")) },
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -1226,7 +1229,7 @@ suite! { BOUQUET_FINAL + 1;
     LINGOT_ALUMINIUM LINGOT_TUNGSTENE LINGOT_MOLYBDENE LINGOT_MANGANESE LINGOT_VANADIUM LINGOT_NIOBIUM LINGOT_TANTALE LINGOT_ANTIMOINE
     LINGOT_LITHIUM LINGOT_URANIUM LINGOT_TERRES_RARES PHOSPHATE POTASSE GRAPHITE BARYTINE MAGNESITE MICA TALC KAOLIN AMIANTE ZIRCON
     BERYL CINABRE EMERAUDE RUBIS SAPHIR OPALE JADE AMETHYSTE TOPAZE GRENAT MERCURE GAZ_NATUREL }
-suite! { GAZ_NATUREL + 1; MULTIMETRE ANALYSEUR LOT OSCILLOSCOPE CLE_MECANICIEN COURROIE OUVRAGE }
+suite! { GAZ_NATUREL + 1; MULTIMETRE ANALYSEUR LOT OSCILLOSCOPE CLE_MECANICIEN COURROIE OUVRAGE CHUTE }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -1530,11 +1533,6 @@ pub fn raccommode(id: Id) -> Option<Id> {
     crate::usa::habits::raccommode(id).or_else(|| crate::suisse::montagne::raccommode(id)).or_else(|| crate::suisse::habits::raccommode(id))
 }
 
-/// Le poste ou se fait cet objet, s'il ne se fait pas sur n'importe quel etabli (les montres : l'etabli d'horloger).
-pub fn poste_requis(id: Id) -> Option<B> {
-    crate::suisse::horlogerie::poste_requis(id)
-}
-
 /// Le nom affiche d'un bloc ou d'un objet de pays.
 pub fn nom(id: Id) -> Option<String> {
     if let Some(e) = element(id) {
@@ -1574,7 +1572,7 @@ mod tests {
     fn les_tables_et_les_numeros_s_accordent() {
         assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, CHASSIS + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, OUVRAGE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, CHUTE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());

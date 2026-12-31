@@ -236,6 +236,61 @@ pub static MATIERES: &[Matiere] = &[
     brule(metal("charbon_grains", "Charbon en grains", 900.0, 5.0, 0.0, 0.3, 709.0, 3900.0, 0.01, [38, 37, 40]), 32.8, 973.0),
     // Un propergol solide, tel que les manuels le decrivent : il recule de sept millimetres par seconde sous soixante-dix bars.
     Matiere { ignition: 570.0, propulse: Some(Propulsif { a: 2.8e-5, n: 0.35, cstar: 1530.0, gamma: 1.2, flamme: 3000.0 }), ..isolant("propergol", "Propergol solide", 1750.0, 0.35, 1250.0, JAMAIS, 1.0, [112, 104, 100]) },
+    // De quoi batir tout le reste (docs/plan-fabrication.md). Les pierres.
+    dielectrique(isolant("silex", "Silex", 2600.0, 3.0, 730.0, 1986.0, 50.0, [92, 88, 84]), 4.5, 10.0),
+    dielectrique(isolant("obsidienne", "Obsidienne", 2400.0, 1.3, 850.0, 1400.0, 40.0, [38, 30, 48]), 7.0, 10.0),
+    dielectrique(isolant("calcaire", "Calcaire", 2600.0, 1.7, 850.0, 1100.0, 5.0, [214, 206, 184]), 8.0, 5.0),
+    dielectrique(isolant("gres", "Grès", 2300.0, 2.3, 800.0, 1900.0, 4.0, [214, 196, 146]), 5.0, 5.0),
+    dielectrique(isolant("ardoise", "Ardoise", 2800.0, 2.0, 760.0, 1500.0, 30.0, [78, 82, 90]), 7.0, 5.0),
+    dielectrique(isolant("basalte", "Basalte", 2900.0, 1.7, 840.0, 1450.0, 12.0, [74, 74, 80]), 8.0, 5.0),
+    dielectrique(Matiere { transparente: true, ..isolant("quartz", "Cristal", 2650.0, 7.0, 740.0, 1986.0, 50.0, [226, 224, 230]) }, 4.5, 40.0),
+    dielectrique(Matiere { transparente: true, ..isolant("gemme", "Pierre fine", 3000.0, 6.0, 750.0, 2100.0, 100.0, [92, 190, 170]) }, 6.0, 40.0),
+    dielectrique(brule(Matiere { transparente: true, ..isolant("diamant", "Diamant", 3515.0, 2000.0, 509.0, 3900.0, 1200.0, [126, 226, 226]) }, 32.8, 1070.0), 5.7, 1000.0),
+    // La terre et ce qu'on en fait. L'argile crue seche ; cuite, c'est de la brique.
+    isolant("argile", "Argile", 1800.0, 1.1, 1400.0, 1900.0, 0.2, [152, 160, 172]),
+    isolant("terre", "Terre", 1500.0, 0.8, 1300.0, 1600.0, 0.02, [122, 88, 60]),
+    isolant("sable", "Sable", 1600.0, 0.4, 830.0, 1986.0, 0.0, [222, 208, 160]),
+    isolant("platre", "Plâtre", 1200.0, 0.4, 1090.0, 1720.0, 1.5, [236, 232, 224]),
+    isolant("beton", "Béton", 2300.0, 1.6, 880.0, 1500.0, 3.0, [160, 160, 156]),
+    isolant("sel", "Sel", 2160.0, 6.0, 860.0, 1074.0, 2.0, [238, 234, 232]),
+    brule(isolant("soufre", "Soufre", 2070.0, 0.2, 710.0, 388.4, 1.0, [230, 208, 74]), 9.3, 505.0),
+    Matiere { transparente: true, ..isolant("neige", "Neige", 300.0, 0.15, 2090.0, 273.15, 0.0, [240, 246, 250]) },
+    // Ce que donnent les plantes.
+    brule(isolant("bambou", "Bambou", 700.0, 0.2, 1700.0, JAMAIS, 160.0, [186, 188, 96]), 16.0, 550.0),
+    brule(isolant("paille", "Paille", 120.0, 0.05, 2000.0, JAMAIS, 1.0, [214, 190, 104]), 15.0, 480.0),
+    brule(isolant("corde", "Corde de chanvre", 900.0, 0.06, 1600.0, JAMAIS, 300.0, [206, 190, 150]), 17.0, 540.0),
+    brule(isolant("feuillage", "Feuillage", 200.0, 0.1, 2700.0, JAMAIS, 0.5, [96, 146, 70]), 8.0, 560.0),
+    brule(isolant("vegetal", "Fruits et légumes", 950.0, 0.5, 3800.0, JAMAIS, 0.3, [186, 140, 74]), 1.0, 600.0),
+    brule(isolant("grain", "Grains", 780.0, 0.15, 1700.0, JAMAIS, 0.1, [226, 206, 156]), 14.0, 580.0),
+    brule(isolant("pate", "Pâte", 1100.0, 0.4, 2800.0, JAMAIS, 0.1, [232, 212, 170]), 9.0, 560.0),
+    brule(isolant("sucre", "Sucre", 1400.0, 0.3, 1700.0, 433.0, 0.5, [176, 104, 46]), 16.0, 620.0),
+    brule(isolant("huile", "Corps gras", 920.0, 0.17, 2000.0, 305.0, 0.1, [238, 214, 120]), 37.0, 630.0),
+    brule(isolant("laque", "Laque", 1200.0, 0.2, 1600.0, JAMAIS, 40.0, [120, 30, 26]), 25.0, 650.0),
+    // Ce que donnent les betes.
+    brule(isolant("laine", "Laine", 130.0, 0.04, 1360.0, JAMAIS, 5.0, [232, 230, 224]), 22.0, 870.0),
+    brule(isolant("plume", "Plumes", 40.0, 0.03, 1400.0, JAMAIS, 1.0, [236, 236, 238]), 22.0, 860.0),
+    isolant("os", "Os", 1900.0, 0.5, 1300.0, 1900.0, 100.0, [228, 222, 200]),
+    brule(isolant("corne", "Corne et écaille", 1300.0, 0.3, 1500.0, JAMAIS, 100.0, [120, 104, 74]), 20.0, 750.0),
+    brule(isolant("chair", "Viande et poisson", 1050.0, 0.5, 3500.0, JAMAIS, 0.2, [196, 96, 84]), 5.0, 620.0),
+    brule(isolant("fromage", "Fromage et œufs", 1080.0, 0.35, 2800.0, 335.0, 0.1, [240, 208, 116]), 15.0, 600.0),
+    // Les couleurs en poudre, le petrole et son bitume.
+    isolant("pigment", "Pigment", 1500.0, 0.3, 900.0, 1600.0, 0.0, [150, 90, 150]),
+    brule(isolant("petrole", "Pétrole", 850.0, 0.14, 2100.0, 250.0, 0.0, [36, 32, 30]), 43.0, 500.0),
+    brule(isolant("bitume", "Bitume", 1040.0, 0.17, 1700.0, 390.0, 1.0, [30, 30, 32]), 40.0, 680.0),
+    Matiere { resistivite: 9.6e-7, ..metal("mercure", "Mercure", 13_546.0, 9.6e-7, 0.0009, 8.3, 140.0, 234.3, 0.0, [206, 210, 216]) },
+    // Les metaux des alliages.
+    metal("chrome", "Chrome", 7190.0, 1.25e-7, 0.003, 93.9, 449.0, 2180.0, 280.0, [214, 220, 228]),
+    fer(metal("cobalt", "Cobalt", 8900.0, 6.2e-8, 0.006, 100.0, 421.0, 1768.0, 225.0, [120, 134, 176]), 250.0, 1.8),
+    metal("molybdene", "Molybdène", 10_280.0, 5.3e-8, 0.0044, 138.0, 251.0, 2896.0, 485.0, [150, 156, 170]),
+    metal("manganese", "Manganèse", 7210.0, 1.44e-6, 0.0004, 7.8, 479.0, 1519.0, 200.0, [150, 134, 130]),
+    metal("vanadium", "Vanadium", 6110.0, 1.97e-7, 0.0039, 30.7, 489.0, 2183.0, 400.0, [146, 160, 176]),
+    metal("niobium", "Niobium", 8570.0, 1.52e-7, 0.0026, 53.7, 265.0, 2750.0, 275.0, [160, 164, 186]),
+    metal("tantale", "Tantale", 16_690.0, 1.31e-7, 0.0035, 57.5, 140.0, 3290.0, 285.0, [124, 128, 146]),
+    metal("antimoine", "Antimoine", 6697.0, 4.17e-7, 0.005, 24.4, 207.0, 903.8, 11.0, [196, 204, 208]),
+    metal("lithium", "Lithium", 534.0, 9.28e-8, 0.0043, 84.8, 3582.0, 453.7, 1.0, [220, 220, 214]),
+    metal("uranium", "Uranium", 19_050.0, 2.8e-7, 0.0034, 27.5, 116.0, 1405.3, 400.0, [128, 138, 108]),
+    // Une piece deja faite, que l'on rapporte sur l'ouvrage : une serrure, une montre, un coffre. Sa nuance dit laquelle.
+    isolant("piece", "Pièce rapportée", 1000.0, 0.5, 1000.0, 1500.0, 20.0, [196, 164, 92]),
 ];
 
 pub fn matiere(k: u8) -> &'static Matiere {
@@ -255,7 +310,21 @@ impl Matiere {
 
     /// Elle se plie comme elle veut : une etoffe, une peau, une gomme.
     pub fn souple(&self) -> bool {
-        matches!(self.mot, "caoutchouc" | "coton" | "cuir" | "papier")
+        matches!(self.mot, "caoutchouc" | "coton" | "cuir" | "papier" | "laine")
+    }
+
+    /// Une chose faite de cette seule matiere se retaille-t-elle en autre chose ? Du bois, de la pierre, du verre, une gemme : oui ; un
+    /// metal se refond d'abord, une etoffe se decoud mal.
+    pub fn retaille(&self) -> bool {
+        matches!(
+            self.mot,
+            "pin" | "chene" | "bambou" | "granite" | "calcaire" | "gres" | "ardoise" | "basalte" | "obsidienne" | "silex" | "quartz" | "gemme" | "diamant" | "verre" | "glace" | "neige" | "argile" | "terre" | "sable" | "charbon" | "charbon_bois" | "paille" | "os" | "sel" | "soufre"
+        )
+    }
+
+    /// Une pierre, ou une terre cuite : cela se taille.
+    pub fn pierre(&self) -> bool {
+        matches!(self.mot, "granite" | "calcaire" | "gres" | "ardoise" | "basalte" | "obsidienne" | "silex" | "quartz" | "gemme" | "diamant" | "brique" | "porcelaine" | "argile" | "sel" | "glace")
     }
 
     /// Le courant y passe-t-il, a l'echelle d'une machine ?

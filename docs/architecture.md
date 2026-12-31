@@ -5,7 +5,7 @@ Le projet est un espace de travail Cargo, pour Windows, macOS et Linux. Les autr
 | Paquet | Rôle |
 |---|---|
 | `science` | le noyau scientifique : vraies matières, courant, chaleur, aimants, piles, rotation, vent ; aucune dépendance, unités SI, comparé à de vraies valeurs par ses essais |
-| `shared` | tout ce que client et serveur doivent comprendre de la même façon : blocs, objets, recettes, génération du monde, règles des circuits, physique, protocole, commandes, voix |
+| `shared` | tout ce que client et serveur doivent comprendre de la même façon : blocs, objets, schémas, génération du monde, règles des circuits, physique, protocole, commandes, voix |
 | `server` | la simulation : il fait autorité sur le monde, les inventaires, les créatures et la survie |
 | `client` | la fenêtre, le rendu, le son, l'interface ; il embarque aussi le serveur pour le solo |
 | `modkit` | le kit `epicube-mod`, avec lequel s'écrivent les mods en Rust |
@@ -17,7 +17,8 @@ Le projet est un espace de travail Cargo, pour Windows, macOS et Linux. Les autr
 |---|---|
 | `blocks` | les blocs, leur forme, leurs tuiles de texture |
 | `items` | objets, outils, armes, armures, nourriture, durabilité |
-| `craft` | recettes, cuisson, combustibles |
+| `craft` | familles de matières, ce que devient une chose au four, combustibles |
+| `modeles`, `sortes`, `outils`, `finitions`, `cuisson` | les schémas de tous les objets, les matières au kilo, les outils inventés, ce qui se finit à la main, la chaleur que demande chaque cuisson |
 | `gen` | génération : relief, biomes, grottes, minerais, mondes de Yomi et de Takamagahara |
 | `structures` | villages, sanctuaires, tombes, temples |
 | `chunk` | stockage d'un chunk (16 × 384 × 16) et son codage |
@@ -111,7 +112,7 @@ Le contenu d'un pays tient dans son dossier (`shared/src/usa/` et `shared/src/su
 | `betes`, `metiers` : des tranches de numéros, qui ne se croisent jamais | `shared/src/betes.rs`, `metiers.rs` |
 | `monnaie`, `niveaux` : un métier est payé dans la monnaie de son pays, changée un pour un | `shared/src/trade.rs` |
 | `sol.villages` : les sortes de villages et la façon de les poser | `shared/src/villages.rs` |
-| `coffres`, `recettes`, `cuit`, `roches` | `shared/src/gen.rs`, `craft.rs` |
+| `coffres`, `cuit`, `roches` | `shared/src/gen.rs`, `craft.rs` |
 | `carnet`, `commune` (réunion, fêtes, cirque), `ciel` (tempêtes, couleurs) | `shared/src/carnet.rs`, `fetes.rs`, `ciel.rs` |
 | `nature`, `lignes`, `pont` : l'œuf, les poissons, les trains, l'arbre planté au loin | le serveur |
 

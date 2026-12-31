@@ -37,7 +37,7 @@ enum Reponse {
     Miens(Page),
     /// Ou bien : il n'existe plus.
     Detail(u32, Result<Detail, bool>),
-    Ouvrage(u32, u32, Option<Ouvrage>),
+    Ouvrage(u32, Option<Ouvrage>),
     /// Une demande a abouti (ce qu'il faut en dire, le schema a relire), ou non.
     Fait(Result<(String, u32), String>),
 }
@@ -258,7 +258,7 @@ impl Mondiale {
                         o
                     }
                 };
-                let _ = tx.send(Reponse::Ouvrage(id, v, o));
+                let _ = tx.send(Reponse::Ouvrage(id, o));
             });
         }
     }
@@ -374,7 +374,7 @@ impl Mondiale {
             }
             Reponse::Detail(id, Err(true)) if id > A_NOUS => self.effacer(id),
             Reponse::Detail(..) => {}
-            Reponse::Ouvrage(id, _, o) => {
+            Reponse::Ouvrage(id, o) => {
                 self.en_vol = self.en_vol.saturating_sub(1);
                 if let Some(o) = o {
                     self.arrives.push_back((id, o));

@@ -70,6 +70,8 @@ struct Site {
     bouche: Vec<bool>,
     /// Les fils qui le traversent (case, morceau, aire), et les cases percees (case, axe, diametre).
     fils: Vec<(u16, u16, f32)>,
+    /// Les cases ou l'air passe a cote d'une dalle, d'une pente, dans un tube : cette taille, dans le sens du monde.
+    tailles: HashMap<usize, (u8, u8)>,
     perces: Vec<(u16, usize, f64)>,
     cotes: [Cote; 6],
     exterieur: usize,
@@ -709,7 +711,7 @@ impl Fluides {
             for k in 0..256 {
                 let c = du_plat(f, k);
                 let i = rang(c);
-                if site.plein(i) {
+                if site.plein(i) || !site.passe_bord(i, f) {
                     continue;
                 }
                 let eau = match site.cotes[f] {
@@ -730,7 +732,7 @@ impl Fluides {
             vol[depart] = n;
             while let Some(i) = pile.pop() {
                 lot.push(i);
-                for j in (0..6).filter_map(|f| voisine(i, f)) {
+                for j in (0..6).filter_map(|f| voisine(i, f).filter(|j| site.passe(i, f, *j))) {
                     if vol[j] == 0 && bon(j) {
                         vol[j] = n;
                         pile.push(j);
@@ -796,7 +798,7 @@ impl Fluides {
                     if col[i] as usize != h {
                         continue;
                     }
-                    for j in (0..6).filter_map(|f| voisine(i, f)).filter(|j| vol[*j] as usize == g + 1) {
+                    for j in (0..6).filter_map(|f| voisine(i, f).filter(|j| site.passe(i, f, *j))).filter(|j| vol[*j] as usize == g + 1) {
                         let c = h.max(place(j)[1]);
                         if (c as u8) < col[j] {
                             col[j] = c as u8;
@@ -2682,7 +2684,7 @@ fn touche(murs: &mut Vec<((usize, usize), [f32; N])>, qui: (usize, usize), y: us
 impl Site {
     fn nouveau(ou: P3, piece: Option<usize>, vue: &Vue, rotor_de: &[Option<usize>], exterieur: usize) -> Site {
         let mut s = Site {
-            ou, piece, cle: (0, 0), tourne: false, fixe: vec![0; CASES], bouche: vec![false; CASES], fils: Vec::new(), perces: Vec::new(), cotes: [Cote::Mur; 6], exterieur, vol: vec![0; CASES], esquisses: Vec::new(), base: 0,
+            ou, piece, cle: (0, 0), tourne: false, fixe: vec![0; CASES], bouche: vec![false; CASES], fils: Vec::new(), tailles: HashMap::new(), perces: Vec::new(), cotes: [Cote::Mur; 6], exterieur, vol: vec![0; CASES], esquisses: Vec::new(), base: 0,
             tenue: [[(0.0, 0); N]; 3],
         };
         let Some(k) = piece else { return s };
@@ -2700,6 +2702,13 @@ impl Site {
             };
             let c = &an.morceaux[m].corps;
             if p.casse[m] {
+                continue;
+            }
+            let taille = an.taille(local);
+            if crate::taille::aeree(taille.0) && !s.tourne {
+                // Une dalle, une pente, un tube : l'air passe a cote d'elle, et se chauffe a sa peau.
+                s.tailles.insert(i, crate::taille::tournee(taille, p.tour));
+                s.fils.push((i as u16, m as u16, ((crate::taille::aire(taille.0) + 0.5) * cube() * cube()) as f32));
                 continue;
             }
             match c.forme {
@@ -2723,6 +2732,13 @@ impl Site {
     }
     fn plein(&self, i: usize) -> bool {
         self.fixe[i] != 0 || self.bouche[i]
+    }
+    /// L'air passe-t-il d'une case a sa voisine, ou au-dehors ? Une dalle, une planche ferment les faces qu'elles couvrent.
+    fn passe(&self, i: usize, f: usize, j: usize) -> bool {
+        self.tailles.is_empty() || crate::taille::passe(self.tailles.get(&i).copied(), f, self.tailles.get(&j).copied())
+    }
+    fn passe_bord(&self, i: usize, f: usize) -> bool {
+        self.tailles.is_empty() || crate::taille::passe(self.tailles.get(&i).copied(), f, None)
     }
 }
 

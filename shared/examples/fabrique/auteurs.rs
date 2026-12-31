@@ -1,0 +1,422 @@
+//! Ce qui se dessine a la main, avec de vraies cotes : les outils, les armes, les armures, le bois debite, les fours.
+use crate::entrees::*;
+use shared::blocks as bl;
+use shared::craft;
+use shared::items::{self as it, Id};
+use shared::science::matieres::rang;
+use shared::science::ouvrage::Ouvrage;
+use shared::science::plan::{Corps, Forme};
+use shared::sortes::Sorte;
+
+pub struct Bati {
+    pub o: Ouvrage,
+    q: u8,
+    mm: f64,
+}
+impl Bati {
+    /// Un terrain de tant de cubes, larges de `mm` millimetres.
+    pub fn neuf(id: Id, mm: f64, dims: [usize; 3]) -> Bati {
+        Bati { o: Ouvrage::neuf(&it::name(id), (mm * 1e6) as u32, dims), q: 0, mm }
+    }
+    pub fn etape(&mut self, nom: &str, note: &str) -> &mut Bati {
+        self.q = self.o.etape(nom, note);
+        self
+    }
+    /// Pose ce corps partout ou `f` le dit : x et z depuis le milieu, y depuis le bas (mm), au centre de chaque cube.
+    pub fn met(&mut self, c: Corps, f: impl Fn(f64, f64, f64) -> bool) -> &mut Bati {
+        let (d, mm) = (self.o.dims, self.mm);
+        self.o.remplir(c, self.q, |p| f((p[0] as f64 + 0.5 - d[0] as f64 / 2.0) * mm, (p[1] as f64 + 0.5) * mm, (p[2] as f64 + 0.5 - d[2] as f64 / 2.0) * mm));
+        self
+    }
+    pub fn vide(&mut self, f: impl Fn(usize, usize, usize) -> bool) -> &mut Bati {
+        self.o.vider(|p| f(p[0], p[1], p[2]));
+        self
+    }
+    pub fn case(&mut self, c: Corps, f: impl Fn(usize, usize, usize) -> bool) -> &mut Bati {
+        let q = self.q;
+        self.o.remplir(c, q, |p| f(p[0], p[1], p[2]));
+        self
+    }
+}
+fn massif(m: &str) -> Corps {
+    Corps::massif(rang(m).unwrap())
+}
+pub fn feuille(m: &str, um: u16, axe: u8) -> Corps {
+    Corps { matiere: rang(m).unwrap(), forme: Forme::Feuille, mesure: um, axe, taille: (0, 0) }
+}
+fn sorte(m: &str, n: Id) -> Corps {
+    Sorte::de(m, n).corps()
+}
+fn bois() -> Corps {
+    sorte("pin", craft::ANY_PLANKS)
+}
+fn piece(id: Id) -> Corps {
+    sorte("piece", id)
+}
+
+/// La matiere d'un outil : son corps, et son tranchant.
+fn matieres(t: u8) -> (Corps, Corps) {
+    match t {
+        0 => (bois(), bois()),
+        1 => (sorte("granite", craft::ANY_STONE), sorte("granite", craft::ANY_STONE)),
+        2 => (massif("fer"), massif("fer")),
+        3 => (massif("fer"), feuille("diamant", 10_000, 0)),
+        // Le coeur de fer doux, le tranchant d'acier de tamahagane : la vraie facon des forgerons de sabres.
+        4 => (massif("fer"), sorte("acier", it::TAMAHAGANE)),
+        5 => (massif("cuivre"), massif("cuivre")),
+        _ => (massif("or"), massif("or")),
+    }
+}
+/// La meme, en lame mince quand elle est de metal.
+fn lame(c: Corps, um: u16, axe: u8) -> Corps {
+    let metal = c.m().nature == shared::science::matieres::Nature::Metal && c.sorte() == 0;
+    if metal || c.m().mot == "diamant" { Corps { forme: Forme::Feuille, mesure: if metal { um } else { um.min(1500) }, axe, matiere: c.matiere, taille: (0, 0) } } else { c }
+}
+const MANCHE: &str = "Fendre une bûche de frêne ou de chêne dans son fil, puis la dresser au rabot.";
+fn tete(t: u8) -> &'static str {
+    match t {
+        0 => "Tailler la tête dans un nœud de bois, et la durcir au feu.",
+        1 => "Dégrossir la pierre par éclats, puis l'user sur une pierre mouillée.",
+        3 => "Forger le fer, puis sertir le tranchant de plaquettes de diamant.",
+        4 => "Souder à la forge l'acier de tamahagane sur un cœur de fer doux, puis tremper à l'eau.",
+        5 | 6 => "Battre le métal à froid, le recuire quand il durcit.",
+        _ => "Porter le fer au jaune, vers mille deux cents degrés, l'étirer sur l'enclume, puis percer l'œil.",
+    }
+}
+
+fn outil(id: Id, genre: u8, t: u8) -> Ouvrage {
+    let (corps, fil) = matieres(t);
+    match genre {
+        it::PICK => {
+            // Quatre-vingt-dix centimetres de manche, une tete de deux kilos.
+            let mut b = Bati::neuf(id, 20.0, [26, 46, 1]);
+            b.etape("Le manche", MANCHE).met(bois(), |x, y, _| x.abs() < 20.0 && y < 900.0);
+            b.etape("La tête", tete(t));
+            let arc = |x: f64| 870.0 - 90.0 * (x / 260.0).powi(2);
+            b.met(corps, |x, y, _| (y - arc(x)).abs() < if x.abs() < 80.0 { 20.0 } else { 10.1 });
+            b.met(fil, |x, y, _| x.abs() > 220.0 && (y - arc(x)).abs() < 10.1);
+            b.o
+        }
+        it::AXE => {
+            let mut b = Bati::neuf(id, 20.0, [11, 41, 1]);
+            // Le terrain est centre entre le talon et le tranchant : l'oeil est a gauche.
+            let e = -70.0;
+            b.etape("Le manche", MANCHE).met(bois(), |x, y, _| (x - e).abs() < 20.0);
+            b.etape("La tête", tete(t));
+            b.met(corps, |x, y, _| {
+                let u = x - e;
+                (u > 20.0 || u < -20.0) && (y - 700.0).abs() < 40.0 + (u.max(0.0) - 20.0).max(0.0) * 0.33
+            });
+            b.met(lame(fil, 8_000, 4), |x, y, _| x - e > 160.0 && (y - 700.0).abs() < 90.0);
+            b.o
+        }
+        it::SHOVEL => {
+            let large = if t < 2 { 62.5 } else { 112.5 };
+            let haut = if t < 2 { 200.0 } else { 300.0 };
+            let mut b = Bati::neuf(id, 25.0, [9, 44, 1]);
+            b.etape("Le manche", MANCHE).met(bois(), |x, y, _| x.abs() < 13.0 && y < 1100.0 - haut + 50.0);
+            b.met(bois(), |x, y, _| y < 25.0 && x.abs() < 60.0);
+            b.etape("La lame", tete(t));
+            let y0 = 1100.0 - haut;
+            let bord = move |x: f64, y: f64| x.abs() < large && y > y0 && y < 1100.0 - (x / large).powi(4) * 60.0;
+            b.met(lame(corps, 2_000, 4), move |x, y, _| bord(x, y) && !(x.abs() < 13.0 && y < y0 + 50.0));
+            b.met(lame(fil, 2_000, 4), move |x, y, _| bord(x, y) && y > 1070.0);
+            b.o
+        }
+        it::HOE => {
+            let mut b = Bati::neuf(id, 20.0, [8, 55, 6]);
+            let e = -50.0;
+            b.etape("Le manche", MANCHE).met(bois(), |x, y, z| (x - e).abs() < 11.0 && z.abs() < 20.0);
+            b.etape("La lame", tete(t));
+            b.met(corps, |x, y, z| x - e > 11.0 && x - e < 90.0 && (y - 1070.0).abs() < 11.0 && z.abs() < 20.0);
+            let large = if t < 2 { 40.0 } else { 60.0 };
+            b.met(lame(corps, 5_000, 0), |x, y, z| (x - e - 100.0).abs() < 10.1 && y > 880.0 && y < 1080.0 && z.abs() < large);
+            b.met(lame(fil, 5_000, 0), |x, y, z| (x - e - 100.0).abs() < 10.1 && y > 880.0 && y < if t == 4 { 920.0 } else { 900.0 } && z.abs() < large);
+            b.o
+        }
+        _ => {
+            // Un katana : soixante-dix centimetres de lame, vingt-six de poignee, un peu plus d'un kilo.
+            let mut b = Bati::neuf(id, 12.5, [6, 79, 6]);
+            let sori = |y: f64| -((y - 280.0).max(0.0) / 700.0).powi(2) * 25.0;
+            if t == 0 {
+                b.etape("Le sabre de bois", "Un bokken se tire d'une seule pièce de chêne, dans le fil.");
+                b.met(bois(), |x, y, z| (x - sori(y)).abs() < 19.0 && z.abs() < 13.0);
+                return b.o;
+            }
+            b.etape("La poignée", "Deux moitiés de bois tendre, creusées à la forme de la soie, puis collées.");
+            b.met(bois(), |x, y, z| x.abs() < 13.0 && y < 262.5 && z > 0.0 && z < 13.0);
+            b.etape("La garde", "La garde arrête la main et équilibre la lame.");
+            b.met(if t == 1 { bois() } else { lame(corps, 4_000, 2) }, |x, y, z| y > 262.5 && y < 275.0 && x.hypot(z) < 38.0);
+            b.etape("La lame", if t == 1 { "Le corps est de bois ; dans sa rainure, des éclats de pierre collés à la résine font le tranchant." } else { tete(t) });
+            let dos = if t == 1 { bois() } else { lame(corps, 8_000, 4) };
+            b.met(dos, |x, y, z| y > 275.0 && x - sori(y) <= 0.0 && x - sori(y) > -13.0 && z > 0.0 && z < 13.0);
+            let fil = match t { 1 | 4 => fil, 3 => feuille("diamant", 1_200, 4), _ => lame(fil, 4_000, 4) };
+            b.met(fil, |x, y, z| y > 275.0 && y < 975.0 && x - sori(y) > 0.0 && x - sori(y) < 13.0 && z > 0.0 && z < 13.0);
+            b.o
+        }
+    }
+}
+/// Une lance : une hampe d'un metre soixante, un fer en feuille de laurier.
+fn lance(id: Id, t: u8, hampe: f64, fer: f64) -> Ouvrage {
+    let (corps, fil) = matieres(t);
+    let mut b = Bati::neuf(id, 25.0, [3, ((hampe + fer) / 25.0) as usize, 1]);
+    b.etape("La hampe", MANCHE).met(bois(), |x, y, _| x.abs() < 13.0 && y < hampe);
+    b.etape("Le fer", tete(t));
+    let large = move |y: f64| if y > hampe + fer * 0.8 || y < hampe + 25.0 { 13.0 } else { 38.0 };
+    b.met(lame(corps, 6_000, 4), move |x, y, _| y > hampe && x.abs() < large(y));
+    b.met(lame(fil, 6_000, 4), move |x, y, _| y > hampe + fer * 0.8 && x.abs() < 13.0);
+    b.o
+}
+
+const TETE: &str = "Couper les plaques sur un patron, les bomber sur un billot creux, puis les river.";
+fn armure(id: Id, slot: u8, t: u8) -> Option<Ouvrage> {
+    // De quoi elle est faite, et ce qu'on y sertit.
+    let (c, serti) = match t {
+        0 => (feuille("cuir", 3_000, 0), None),
+        1 => (sorte("bambou", bl::BAMBOO as Id), None),
+        2 => (feuille("fer", 1_500, 0), None),
+        3 => (feuille("or", 1_000, 0), None),
+        4 => (feuille("fer", 1_500, 0), Some(it::DIAMOND)),
+        5 => (feuille("acier", 1_500, 0), Some(it::TAMAHAGANE)),
+        6 => (feuille("cuivre", 1_500, 0), None),
+        it::KUSARI_TIER => (feuille("fer", 900, 0), None),
+        _ => return None,
+    };
+    let note = match t {
+        0 => "Le cuir se coupe mouillé, se moule sur une forme, et se coud au poinçon.",
+        1 => "Des lattes de bambou fendues, cirées, lacées l'une sur l'autre.",
+        it::KUSARI_TIER => "Chaque anneau de fil se passe dans quatre autres, puis se rive.",
+        _ => TETE,
+    };
+    let coque = |r: f64, e: f64| r <= 1.0 && r > 1.0 - e;
+    let mut b;
+    let combien;
+    match slot {
+        it::HEAD => {
+            // Une bombe de vingt-cinq centimetres, un couvre-nuque.
+            b = Bati::neuf(id, 25.0, [12, 9, 14]);
+            b.etape("Le couvre-nuque", note);
+            b.met(c, |x, y, z| y < 100.0 && z < 40.0 && { let r = (x / (150.0 - y * 0.25)).hypot((z - 10.0) / (170.0 - y * 0.25)); r <= 1.0 && r > 0.82 });
+            b.etape("La bombe", "");
+            b.met(c, |x, y, z| y > 75.0 && { let r = ((x / 128.0).powi(2) + ((y - 90.0) / 130.0).powi(2) + ((z - 15.0) / 140.0).powi(2)).sqrt(); coque(r, 0.2) });
+            combien = 5;
+        }
+        it::BODY => {
+            b = Bati::neuf(id, 40.0, [12, 13, 8]);
+            b.etape("Le plastron", note);
+            let r = |x: f64, z: f64| ((x / 215.0).powi(4) + (z / 155.0).powi(4)).powf(0.25);
+            b.met(c, move |x, y, z| y < 480.0 && coque(r(x, z), 0.24) && !(y > 280.0 && y < 440.0 && x.abs() > 170.0 && z.abs() < 80.0));
+            b.etape("Les épaules", "");
+            b.met(c, move |x, y, z| y > 480.0 && x.abs() > 80.0 && x.abs() < 200.0 && z.abs() < 130.0);
+            combien = 8;
+        }
+        it::LEGS => {
+            b = Bati::neuf(id, 40.0, [11, 15, 6]);
+            b.etape("Les cuisses", note);
+            b.met(c, |x, y, z| y < 480.0 && { let r = ((x.abs() - 110.0) / 95.0).hypot(z / 110.0); r <= 1.08 && r > 0.66 && z > -70.0 });
+            b.etape("La ceinture", "");
+            b.met(c, |x, y, z| y > 480.0 && { let r = ((x / 215.0).powi(4) + (z / 115.0).powi(4)).powf(0.25); r <= 1.0 && r > 0.66 });
+            combien = 7;
+        }
+        _ => {
+            b = Bati::neuf(id, 25.0, [12, 13, 12]);
+            b.etape("La semelle", note);
+            b.met(c, |x, y, z| y < 25.0 && (x.abs() - 87.0).abs() < 50.0 && z.abs() < 140.0 - ((x.abs() - 87.0) / 50.0).powi(4) * 30.0);
+            b.etape("La jambe", "");
+            b.met(c, |x, y, z| y > 25.0 && y < 100.0 && { let r = ((x.abs() - 87.0) / 56.0).hypot((z - 10.0) / if z > 10.0 { 130.0 } else { 110.0 }); r <= 1.0 && r > 0.72 && z < 140.0 - (y - 25.0) });
+            b.met(c, |x, y, z| y >= 100.0 && { let r = ((x.abs() - 87.0) / 56.0).hypot((z + 50.0) / 62.0); r <= 1.0 && r > 0.55 });
+            combien = 4;
+        }
+    }
+    if let Some(s) = serti {
+        b.etape("Les ferrures", if s == it::DIAMOND { "Sertir un diamant dans chacune de ces griffes." } else { "Souder à la forge la plaque de tamahagane qui porte le blason." });
+        let n = if s == it::DIAMOND { combien } else { 1 };
+        // Sur le devant, au milieu, de haut en bas.
+        let mut l: Vec<usize> = (0..b.o.cases.len()).filter(|i| b.o.cases[*i] != 0).collect();
+        let d = b.o.dims;
+        l.sort_by_key(|i| {
+            let p = b.o.p(*i);
+            let x = (2 * p[0] as i32 + 1 - d[0] as i32).abs();
+            let devant = (p[2] + 1..d[2]).all(|z| b.o.cases[b.o.i([p[0], p[1], z])] == 0);
+            (!devant, x / 2 % 3, x, (p[1] as i32 - d[1] as i32 / 2).abs() % 3, p[1], p[0])
+        });
+        let (num, q) = (b.o.numero(piece(s))?, b.q);
+        l.truncate(n);
+        l.into_iter().for_each(|i| (b.o.cases[i], b.o.quand[i]) = (num, q));
+    }
+    Some(b.o)
+}
+
+/// Un four : une masse, son foyer, ses prises d'air, sa cheminee.
+fn four(id: Id) -> Ouvrage {
+    let pierre = sorte("granite", craft::ANY_STONE);
+    let mut b = Bati::neuf(id, 125.0, [8, 8, 8]);
+    b.etape("Le cendrier et la grille", "La fente du bas laisse entrer l'air ; il monte par la grille, au milieu des braises. Sans elle, le feu s'étouffe.").case(pierre, |_, y, _| y < 2);
+    b.vide(|x, y, z| y < 1 && (3..5).contains(&x) && z >= 2);
+    b.vide(|x, y, z| y == 1 && (3..5).contains(&x) && (2..6).contains(&z));
+    b.etape("Le foyer", "Les braises tiennent sur la grille, l'épaisseur d'une main ; ce qui cuit se pose dessus, par le guichet.").case(pierre, |_, y, _| (2..6).contains(&y));
+    b.vide(|x, y, z| (2..6).contains(&y) && (2..6).contains(&x) && (2..6).contains(&z));
+    b.vide(|x, y, z| (3..5).contains(&y) && (3..5).contains(&x) && z >= 6);
+    b.etape("La cheminée", "L'air chaud y monte et tire l'air frais. Un étage de plus tire mieux ; et en brique, qui retient la chaleur, le même four gagne trois cents degrés.").case(pierre, |_, y, _| y >= 6);
+    b.vide(|x, y, z| y >= 6 && (3..5).contains(&x) && (3..5).contains(&z));
+    b.o
+}
+
+/// Ce qui n'avait pas de recette dans la grille : l'acier de tamahagane, les mailles.
+pub fn en_plus() -> Vec<Id> {
+    let mut l: Vec<Id> = (0..5).map(|k| it::tool_id(k, 4)).collect();
+    l.push(it::hoko_id(4));
+    l.extend((0..4).map(|s| it::ARMOR_BASE + 20 + s).filter(|id| it::armor(*id).is_some_and(|a| a.1 == 5)));
+    l.extend((0..4).map(|s| it::KUSARI_BASE + s));
+    l
+}
+
+pub fn ouvrage(e: &Entrees, id: Id) -> Option<Ouvrage> {
+    if id >= shared::apport::OBJETS {
+        return None;
+    }
+    if let Some((g, t)) = it::tool(id) {
+        return Some(outil(id, g, t));
+    }
+    if let Some(t) = it::hoko(id) {
+        return Some(lance(id, t, 1600.0, 250.0));
+    }
+    if let Some((s, t)) = it::armor(id) {
+        return armure(id, s, t);
+    }
+    // Le bois debite : un tronc donne quatre planches de vingt-cinq centimetres.
+    if bl::is_block_item(id) && shared::woods::is_planks(id as bl::B) {
+        let tronc = e.devis.get(&id).and_then(|d| d.cells.iter().copied().find(|c| *c != 0)).map(|c| craft::members(c)[0])?;
+        let c = Sorte { m: shared::sortes::matiere_de(tronc), n: tronc }.corps();
+        let mut b = Bati::neuf(id, 250.0, [4, 1, 4]);
+        b.etape("Les planches", "Fendre le tronc au coin, en quartiers, puis en planches ; il en sort quatre, larges de vingt-cinq centimètres.").case(c, |_, _, _| true);
+        return Some(b.o);
+    }
+    match id {
+        it::STICK => {
+            let mut b = Bati::neuf(id, 25.0, [1, 32, 1]);
+            b.etape("Le bâton", "Refendre une planche dans son fil.").case(bois(), |_, _, _| true);
+            Some(b.o)
+        }
+        it::ARROW => {
+            let mut b = Bati::neuf(id, 12.5, [3, 60, 3]);
+            b.etape("La hampe", "Une hampe bien droite, aussi longue que le bras.").case(bois(), |x, y, z| x == 1 && z == 1 && y < 56);
+            b.etape("L'empennage", "Trois demi-plumes, posées de biais : la flèche tourne et vole droit.").case(sorte("plume", it::FEATHER), |x, y, z| (2..8).contains(&y) && (x == 1) != (z == 1) && z != 0);
+            b.etape("La pointe", "Débiter la pointe par pression, à la corne.").case(sorte("silex", it::FLINT), |x, y, z| z == 1 && (y >= 57 && x == 1 || y == 56));
+            Some(b.o)
+        }
+        it::NAGINATA => Some(lance(id, 2, 1400.0, 450.0)),
+        _ if id == bl::ANVIL as Id => {
+            // Trente kilos de fer plein : quarante-quatre centimetres du talon a la bigorne.
+            let mut b = Bati::neuf(id, 20.0, [22, 9, 6]);
+            b.etape("Le pied", "Souder à la forge des mises de fer l'une sur l'autre, au blanc.").case(massif("fer"), |x, y, _| y < 2 && (5..17).contains(&x));
+            b.etape("Le corps", "Rentrer les flancs au marteau, pour que les coups descendent droit.").case(massif("fer"), |x, y, z| (2..6).contains(&y) && (8..14).contains(&x) && (1..5).contains(&z));
+            b.etape("La table", "Dresser le dessus à la lime : une enclume bosselée marque tout ce qu'on y bat.").case(massif("fer"), |x, y, _| y >= 6 && (4..18).contains(&x));
+            b.etape("La bigorne", "Étirer la pointe sur laquelle on cintrera les anneaux.").case(massif("fer"), |x, y, z| x < 4 && y >= [8, 7, 7, 6][x] && if x < 2 { (2..4).contains(&z) } else { (1..5).contains(&z) });
+            Some(b.o)
+        }
+        _ if id == bl::WIRE as Id => {
+            let mut b = Bati::neuf(id, 62.5, [1, 1, 16]);
+            // Deux millimetres et demi carres : le fil d'une prise.
+            b.etape("Le fil", "Étirer le cuivre à travers des trous de plus en plus fins.").case(Corps { matiere: rang("cuivre")?, forme: Forme::Fil, mesure: 1_780, axe: 4, taille: (0, 0) }, |_, _, _| true);
+            Some(b.o)
+        }
+        _ if id == bl::CRAFT as Id => {
+            let mut b = Bati::neuf(id, 250.0, [4, 4, 4]);
+            b.etape("Les pieds", "Quatre pieds, plantés dans des mortaises.").case(bois(), |x, y, z| y < 3 && (x == 0 || x == 3) && (z == 0 || z == 3));
+            b.etape("Le plateau", "Un plateau épais : tout ce que l'on fera dessus sera d'équerre s'il l'est.").case(bois(), |_, y, _| y == 3);
+            Some(b.o)
+        }
+        _ if id == bl::FURNACE as Id => Some(four(id)),
+        // Un gril de brique : un bac a braise, sa prise d'air, sa grille.
+        _ if id == bl::SMOKER as Id => {
+            let mut b = Bati::neuf(id, 125.0, [8, 5, 8]);
+            let dans = |a: usize, b: usize, v: usize| (a..b).contains(&v);
+            b.etape("Le bac", "De la brique, montée à joints croisés : elle garde la chaleur, et les braises prennent leur air par le dessus.").case(massif("brique"), |x, y, z| y < 4 && dans(1, 7, x) && dans(1, 7, z));
+            b.vide(|x, y, z| y > 0 && dans(2, 6, x) && dans(2, 6, z));
+            b.etape("La grille", "Des barreaux de fer, à une main des braises : plus près, tout noircit.").case(Corps { matiere: rang("fer")?, forme: Forme::Fil, mesure: 8_000, axe: 0, taille: (0, 0) }, |x, y, z| y == 4 && dans(1, 7, x) && dans(2, 6, z));
+            Some(b.o)
+        }
+        it::FISHING_ROD => {
+            let mut b = Bati::neuf(id, 25.0, [4, 72, 1]);
+            b.etape("La canne", "Un bois souple et sans nœud, plus fin vers la pointe.").case(bois(), |x, y, _| x == 0 && y < 71 || x == 1 && y == 71);
+            b.etape("La ligne", "De la corde de chanvre, fine, et un hameçon forgé d'un bout de fil de fer.").case(Corps { matiere: rang("corde")?, forme: Forme::Fil, mesure: 1_500, axe: 2, taille: (0, 0) }, |x, y, _| x == 2 && y > 30);
+            b.case(Corps { matiere: rang("fer")?, forme: Forme::Fil, mesure: 1_500, axe: 2, taille: (0, 0) }, |x, y, _| x == 2 && y == 30);
+            Some(b.o)
+        }
+        _ if id == bl::TORCH as Id => {
+            let mut b = Bati::neuf(id, 62.5, [3, 10, 3]);
+            b.etape("Le manche", "Une branche verte brûle moins vite que ce qu'elle porte.").case(bois(), |x, y, z| x == 1 && z == 1 && y < 8);
+            b.etape("Le feu", "Le charbon se lie dans une cage de bois fendu.").case(sorte("charbon", craft::ANY_COAL), |x, y, z| (8..10).contains(&y) && x == 1 && z == 1);
+            b.case(bois(), |x, y, z| y == 8 && (x == 1) != (z == 1));
+            Some(b.o)
+        }
+        _ if id == bl::LEVER as Id => {
+            let mut b = Bati::neuf(id, 31.5, [4, 12, 6]);
+            b.etape("Le socle", "Une pierre assez lourde pour ne pas suivre la main.").case(sorte("granite", craft::ANY_STONE), |x, y, z| y < 2 && !(y == 1 && (1..3).contains(&x) && (2..4).contains(&z)));
+            b.etape("Le bras", "Le bras pivote sur une cheville de bois.").case(bois(), |x, y, z| y >= 1 && x == 1 && z == 1 + y / 4);
+            Some(b.o)
+        }
+        _ => None,
+    }
+}
+
+/// Distingue un objet de son sosie : une encoche de plus en haut.
+pub fn marquer(o: &mut Ouvrage, k: usize) {
+    let mut l: Vec<usize> = (0..o.cases.len()).filter(|i| o.cases[*i] != 0).collect();
+    l.sort_by_key(|i| { let p = o.p(*i); (std::cmp::Reverse(p[1]), std::cmp::Reverse(p[2]), p[0]) });
+    if l.len() > 6 {
+        o.cases[l[k * 2 % l.len()]] = 0;
+    }
+}
+
+/// Des planches d'images : chaque schema vu de trois quarts, avec les couleurs de ses ingredients.
+pub fn planches(e: &Entrees, l: &[(Id, Ouvrage)], dir: &str) {
+    const T: usize = 128;
+    const C: usize = 12;
+    const R: usize = 8;
+    for (page, lot) in l.chunks(C * R).enumerate() {
+        let (w, h) = (C * T, R * T);
+        let mut img = vec![236u8; w * h * 3];
+        for (k, (_, o)) in lot.iter().enumerate() {
+            let col: Vec<Col> = o.corps.iter().map(|c| if c.sorte() != 0 { e.couleur(c.sorte()) } else { c.m().couleur.map(|x| x as f32) }).collect();
+            let d = o.dims;
+            // L'axe z vient vers nous, a gauche ; x va a droite.
+            let ech = ((T as f32 - 8.0) / ((d[0] + d[2]) as f32 * 0.866).max((d[0] + d[2]) as f32 * 0.5 + d[1] as f32)).min(14.0);
+            let (ox, oy) = ((k % C * T) as f32 + T as f32 / 2.0 - (d[0] as f32 - d[2] as f32) * 0.433 * ech * 1.0, (k / C * T) as f32 + T as f32 / 2.0 + ((d[0] + d[2]) as f32 * -0.25 + d[1] as f32 * 0.5) * ech);
+            for y in 0..d[1] {
+                for s in 0..d[0] + d[2] - 1 {
+                    for x in 0..d[0] {
+                        let Some(z) = s.checked_sub(x).filter(|z| *z < d[2]) else { continue };
+                        let n = o.cases[o.i([x, y, z])];
+                        if n == 0 {
+                            continue;
+                        }
+                        let c = col[n as usize - 1];
+                        let (cx, cy) = (ox + (x as f32 - z as f32) * 0.866 * ech, oy + (x + z) as f32 * 0.5 * ech - y as f32 * ech);
+                        let r = ech.ceil() as i32 + 1;
+                        for py in -r..=r {
+                            for px in -r..=r {
+                                let (fx, fy) = (px as f32, py as f32);
+                                let u = fx / 0.866 / ech;
+                                // Le dessus, puis les deux flancs.
+                                let (a, b) = ((fy / ech * 2.0 + u) / 2.0 + 0.5, (fy / ech * 2.0 - u) / 2.0 + 0.5);
+                                let ton = if (0.0..1.0).contains(&a) && (0.0..1.0).contains(&b) { 1.08 }
+                                    else if (-1.0..0.0).contains(&u) && { let v = fy / ech - (0.5 + u * 0.5); (0.0..1.0).contains(&v) } { 0.86 }
+                                    else if (0.0..1.0).contains(&u) && { let v = fy / ech - (0.5 - u * 0.5); (0.0..1.0).contains(&v) } { 0.68 } else { continue };
+                                let (qx, qy) = ((cx + fx) as i32, (cy + fy) as i32);
+                                if qx >= 0 && qy >= 0 && (qx as usize) < w && (qy as usize) < h {
+                                    let i = (qy as usize * w + qx as usize) * 3;
+                                    (0..3).for_each(|k| img[i + k] = (c[k] * ton).clamp(0.0, 255.0) as u8);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mut f = format!("P6\n{w} {h}\n255\n").into_bytes();
+        f.extend(img);
+        std::fs::write(format!("{dir}/p{page:02}.ppm"), f).unwrap();
+    }
+}

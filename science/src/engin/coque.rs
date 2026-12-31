@@ -289,8 +289,9 @@ impl Coque {
                 Some(q) => {
                     for (o, k) in cases(*p, q) {
                         let corps = q.analyse.morceaux[k].corps;
+                        let taille_ = q.analyse.morceaux[k].part;
                         let r = o.map(|x| (x / cube()).floor() as i32);
-                        let mut part = corps.volume();
+                        let mut part = corps.volume() * taille_;
                         if corps.plate() {
                             // Une tole ne prend que son epaisseur ; mais au bord d'un creux sec, l'eau s'arrete a elle, et une double peau
                             // enferme de l'air.

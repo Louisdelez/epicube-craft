@@ -52,25 +52,8 @@ thread_local! {
 
 /// La couleur de chaque bloc sur les cartes : la moyenne du dessus de sa texture (les points opaques).
 pub fn set_palette(img: &Img) {
-    let mean = |tile: shared::items::Id| -> Option<[u8; 3]> {
-        if !crate::pages::fixe(tile) {
-            return crate::pages::moyenne(tile);
-        }
-        let (tx, ty) = ((tile % 32) as usize * TILE, (tile / 32) as usize * TILE);
-        let (mut s, mut n) = ([0u64; 3], 0u64);
-        for y in 0..TILE {
-            for x in 0..TILE {
-                let i = ((ty + y) * AT + tx + x) * 4;
-                if img.0.get(i + 3).is_some_and(|a| *a > 40) {
-                    for k in 0..3 {
-                        s[k] += img.0[i + k] as u64;
-                    }
-                    n += 1;
-                }
-            }
-        }
-        (n > 0).then(|| [(s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8])
-    };
+    crate::pages::retenir_les_couleurs(img);
+    let mean = crate::pages::moyenne;
     let mut palette = Palette::default();
     for b in blocks::base_ids().filter(|b| *b < shared::registre::PAYS) {
         if blocks::shape(b) != blocks::Shape::None {

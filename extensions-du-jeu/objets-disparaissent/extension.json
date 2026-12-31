@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Un objet resté longtemps au sol clignote, de plus en plus vite, avec les secondes qui lui restent avant de disparaître.",
   "author": "Epicube",
-  "allumee": false,
   "reglages": [
     {"cle": "seuil", "nom": "Clignote à partir de", "type": "nombre", "defaut": 240, "min": 60, "max": 290, "pas": 10, "unite": " s"},
     {"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 32, "min": 8, "max": 128, "pas": 8, "unite": " blocs"},

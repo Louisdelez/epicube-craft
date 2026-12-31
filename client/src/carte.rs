@@ -45,7 +45,7 @@ fn legende(wd: &mut W, couche: usize, x: f32, bas: f32) {
     let noms: Vec<&str> = SOUS_SOL[couche].1.iter().map(|m| gisements::matiere(*m).nom).collect();
     let large = noms.iter().map(|n| Ui::text_width(n, s)).fold(0.0, f32::max) + 14.0 * s;
     let y = bas - noms.len() as f32 * 10.0 * s - 4.0 * s;
-    wd.ui.rect(x, y, large, bas - y, [0.0, 0.0, 0.02, 0.6]);
+    wd.ui.rect(x, y, large, bas - y, crate::theme::voile(crate::theme::NUIT, 0.6));
     for (k, n) in noms.iter().enumerate() {
         let (c, y) = (teinte(k), y + 3.0 * s + k as f32 * 10.0 * s);
         wd.ui.rect(x + 3.0 * s, y + s, 5.0 * s, 5.0 * s, [c[0], c[1], c[2], 1.0]);
@@ -98,17 +98,30 @@ fn place([la, lo]: [f64; 2]) -> (f32, f32) {
     (((lo + 180.0) / 360.0) as f32, ((90.0 - la) / 180.0) as f32)
 }
 
+/// L'image du monde entier : sa largeur, sa hauteur, ses points.
+pub fn image_du_monde() -> Option<(u32, u32, Vec<u8>)> {
+    match crate::assets::decode_png(IMAGE) {
+        Ok((rgba, w, h)) => Some((w as u32, h as u32, rgba)),
+        Err(e) => {
+            eprintln!("la carte du monde : {e}");
+            None
+        }
+    }
+}
+
 impl Carte {
     pub fn ouvrir(ici: [f64; 2]) -> Carte {
-        let image = match crate::assets::decode_png(IMAGE) {
-            Ok((rgba, w, h)) => Some((w as u32, h as u32, rgba)),
-            Err(e) => {
-                eprintln!("la carte du monde : {e}");
-                None
-            }
-        };
+        let image = image_du_monde();
         let globe = EN_GLOBE.load(std::sync::atomic::Ordering::Relaxed).then(|| Globe::ouvrir(ici));
         Carte { image, vue: (0.5, 0.5, 1.0), ici, choix: None, prise: None, globe, sols: [0.0; 2], bord: 0.0, vue_du_globe: None, frontieres: Vec::new(), rails: Vec::new(), couche: 0, points: Vec::new(), vise: None, voile: Voile::new(), montre: None, aires: Vec::new(), sur: None, lecture: false, attente: None, refuse: false }
+    }
+
+    /// Le globe, seulement pour regarder.
+    pub fn globe(ici: [f64; 2]) -> Carte {
+        let mut c = Carte::ouvrir(ici);
+        c.globe.get_or_insert_with(|| Globe::ouvrir(ici));
+        c.lecture = true;
+        c
     }
 
     pub fn attend(&self) -> bool {
@@ -226,8 +239,8 @@ impl Carte {
     fn intitule(&self, wd: &mut W, x: f32, y: f32) {
         let s = wd.s;
         if let Some(m) = self.montre.as_ref().filter(|m| !m.titre.is_empty()) {
-            wd.ui.rect(x, y, Ui::text_width(&m.titre, s) + 8.0 * s, 13.0 * s, [0.0, 0.0, 0.02, 0.7]);
-            wd.ui.text(x + 4.0 * s, y + 3.0 * s, s, &m.titre, [1.0, 0.86, 0.36, 1.0]);
+            wd.ui.rect(x, y, Ui::text_width(&m.titre, s) + 8.0 * s, 13.0 * s, crate::theme::voile(crate::theme::NUIT, 0.7));
+            wd.ui.text(x + 4.0 * s, y + 3.0 * s, s, &m.titre, crate::theme::TEXTE);
         }
     }
 
@@ -335,7 +348,7 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
             }
         }
         let ((x0, y0), (x1, y1)) = (c.sous(0.0, 0.0), c.sous(1.0, 1.0));
-        wd.ui.rect(mx - 2.0 * s, my - 2.0 * s, mw + 4.0 * s, mh + 4.0 * s, [0.85, 0.65, 0.16, 1.0]);
+        wd.ui.rect(mx - 2.0 * s, my - 2.0 * s, mw + 4.0 * s, mh + 4.0 * s, crate::theme::BLEU);
         wd.ui.rect(mx, my, mw, mh, [0.09, 0.22, 0.42, 1.0]);
         // L'image prend toute la largeur de la page, et la moitie de sa hauteur.
         wd.ui.photo(mx, my, mw, mh, [x0, y0 * 0.5, x1, y1 * 0.5]);
@@ -460,7 +473,7 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
         sh.screen = Screen::Encyclopedie;
         return;
     }
-    if retour && !voyage {
+    if retour && !voyage && sh.encyclopedie.is_some() {
         sh.screen = Screen::Encyclopedie;
         return;
     }
@@ -545,7 +558,7 @@ fn le_globe(c: &mut Carte, wd: &mut W, (w, h): (f32, f32), bas: f32, ciel: &Ciel
         Some(l) => format!("{}{}{}  -  vu de {}", crate::frontieres::ecrit(l), c.dessous(), c.voile.dire(l, ciel), loin(g.distance())),
         None => "Glisser : tourner la Terre ; molette : zoom ; clic droit : pencher ; clic : choisir".into(),
     };
-    wd.ui.rect(0.0, bas - 14.0 * s, w, h - bas + 14.0 * s, [0.0, 0.0, 0.02, 0.55]);
+    wd.ui.rect(0.0, bas - 14.0 * s, w, h - bas + 14.0 * s, crate::theme::voile(crate::theme::NUIT, 0.55));
     wd.ui.text(((w - Ui::text_width(&ligne, s)) / 2.0).floor(), bas - 10.0 * s, s, &ligne, WHITE);
 }
 
@@ -588,36 +601,24 @@ fn lignes(s: f32, large: f32) -> Vec<(u8, String)> {
     l
 }
 
-/// Parametres -> Donnees de la Terre. Vrai quand on la ferme.
-pub(crate) fn credits(wd: &mut W, inp: &Input, (w, h): (f32, f32), haut: f32, defile: &mut usize) -> bool {
+/// Parametres -> Donnees de la Terre.
+pub(crate) fn credits(wd: &mut W, inp: &Input, zone: [f32; 4], defile: &mut crate::parametres::Defile, tenu: &mut Option<String>) {
     let s = wd.s;
-    let bas = h - 28.0 * s;
-    let pw = (w - 24.0 * s).min(560.0 * s).floor();
-    let px = ((w - pw) / 2.0).floor();
-    let l = lignes(s, pw - 16.0 * s);
-    let n = (((bas - 6.0 * s - haut) / (11.0 * s)) as usize).max(1);
-    if inp.scroll != 0.0 {
-        *defile = if inp.scroll > 0.0 { defile.saturating_sub(3) } else { *defile + 3 };
-    }
-    *defile = (*defile).min(l.len().saturating_sub(n));
-    wd.ui.rect(px, haut - 4.0 * s, pw, n as f32 * 11.0 * s + 8.0 * s, [0.0, 0.0, 0.02, 0.55]);
-    for (k, (sorte, t)) in l.iter().skip(*defile).take(n).enumerate() {
+    let mut liste = crate::parametres::Liste::neuve(wd, inp, [zone[0], zone[1], zone[2] - 12.0 * s, zone[3]], defile, tenu, "");
+    let [_, haut, large, _] = zone;
+    for (sorte, t) in lignes(s, large - 28.0 * s) {
+        let Some(r) = liste.place("", 9.0) else { continue };
+        if r[1] < haut - 10.0 * s {
+            continue;
+        }
         let c = match sorte {
-            0 => [1.0, 0.86, 0.36, 1.0],
+            0 => crate::theme::BLEU,
             1 => GREY,
             _ => WHITE,
         };
-        wd.ui.text(px + 8.0 * s, haut + k as f32 * 11.0 * s, s, t, c);
+        liste.wd.ui.text(r[0] + 2.0 * s, r[1], s, &t, c);
     }
-    let (bw, e) = (90.0 * s, 4.0 * s);
-    let x = ((w - 3.0 * bw - 2.0 * e) / 2.0).floor();
-    if wd.button(x, bas, bw, 20.0 * s, "Précédent") {
-        *defile = defile.saturating_sub(n);
-    }
-    if wd.button(x + bw + e, bas, bw, 20.0 * s, "Suivant") {
-        *defile = (*defile + n).min(l.len().saturating_sub(n));
-    }
-    wd.button(x + 2.0 * (bw + e), bas, bw, 20.0 * s, "Retour")
+    liste.fin();
 }
 
 #[cfg(test)]

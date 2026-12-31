@@ -1589,8 +1589,6 @@ mod tests {
         assert_eq!(super::super::taken(m, 7.0), 0.0, "tout est retenu, meme au-dela");
         assert!(m.pet.yoroi.is_none() && m.yoroi_event == Some(YOROI_BROKEN));
         assert_eq!(super::super::taken(m, 7.0), 7.0);
-        let s = Some(Stack::new(items::SENZANKO_UROKO, 1));
-        let made = shared::craft::result(&[s, None, None, s, s, s, s, None, s]);
-        assert_eq!(made.map(|st| (st.id, st.dur)), Some((items::OKAMI_YOROI, 64)), "six ecailles");
+        assert!(shared::modeles::demande(items::OKAMI_YOROI, items::SENZANKO_UROKO), "des ecailles");
     }
 }

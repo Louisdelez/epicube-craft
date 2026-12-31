@@ -45,6 +45,8 @@ struct U {
 // Les ombres du soleil : la profondeur de la scene vue du soleil.
 @group(0) @binding(7) var shadow_map: texture_depth_2d;
 @group(0) @binding(8) var shadow_samp: sampler_comparison;
+// Les lettres et les formes lisses de l'interface.
+@group(0) @binding(9) var lettres: texture_2d<f32>;
 // La profondeur des blocs opaques, pour l'eau (groupe 1, ordinateur seulement).
 @group(1) @binding(0) var scene_depth: texture_2d<f32>;
 @group(1) @binding(1) var near_samp: sampler;
@@ -1199,6 +1201,10 @@ fn vs_ui(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) c
 
 @fragment
 fn fs_ui(i: UO) -> @location(0) vec4<f32> {
+    // Une lettre, une icone, un coin rond (`lettres.rs`) : sa page ne dit que l'opacite.
+    if (i.uv.y >= 64.0) {
+        return vec4<f32>(i.color.rgb, i.color.a * textureSampleLevel(lettres, smooth_samp, vec2<f32>(i.uv.x, i.uv.y - 64.0), 0.0).r);
+    }
     let page = floor(i.uv.y);
     return textureSampleLevel(atlas, samp_ui, vec2<f32>(i.uv.x, i.uv.y - page), i32(page), 0.0) * i.color;
 }

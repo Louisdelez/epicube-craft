@@ -1,5 +1,5 @@
 // Les suites de clics dans un écran du jeu, partagées par les extensions qui rangent l'inventaire (le même fichier
-// dans souris-inventaire, tri-inventaire et artisanat-rapide).
+// dans souris-inventaire et tri-inventaire).
 //
 // Le serveur est seul juge : un clic n'est jamais tenu pour fait. Une suite part à un clic par tick, puis on attend
 // que les cases regardées aient changé et ne bougent plus (la réponse du serveur est arrivée) ; ensuite seulement on

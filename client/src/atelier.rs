@@ -10,17 +10,22 @@ pub const DOSSIER: &str = "plans";
 /// Une phrase coupee a la largeur donnee ; sans espaces (en japonais), a la lettre.
 pub fn couper(txt: &str, large: f32, s: f32) -> Vec<String> {
     let mut l: Vec<String> = vec![String::new()];
-    let long = |t: &str| t.chars().map(|c| crate::atlas::glyph(c).adv).sum::<f32>() * s.round().max(1.0);
+    let mut ici = 0.0;
     for mot in txt.split_inclusive(' ') {
-        if long(&format!("{}{}", l[l.len() - 1], mot.trim_end())) > large && !l[l.len() - 1].is_empty() {
+        if ici > 0.0 && ici + Ui::brut(mot.trim_end(), s) > large {
             l.push(String::new());
+            ici = 0.0;
         }
         for c in mot.chars() {
-            let n = l.len() - 1;
-            if long(&l[n]) + long(&c.to_string()) > large && c != ' ' {
+            let lc = Ui::brut(c.encode_utf8(&mut [0; 4]), s);
+            if ici > 0.0 && ici + lc > large && c != ' ' {
                 l.push(String::new());
+                ici = 0.0;
             }
-            l.last_mut().unwrap().push(c);
+            ici += lc;
+            if let Some(d) = l.last_mut() {
+                d.push(c);
+            }
         }
     }
     l.into_iter().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
@@ -55,8 +60,7 @@ pub fn oscilloscope(ui: &mut Ui, s: f32, m: &crate::Oscillo) {
     let gh = 72.0 * s;
     let haute = lignes.len() as f32 * 10.0 * s + gh + 10.0 * s;
     let (x, y) = ((ui.w / 2.0 + 24.0 * s).min(ui.w - large - 4.0 * s).max(0.0).floor(), (ui.h / 2.0 - 50.0 * s).max(4.0 * s).floor());
-    ui.rect(x, y, large, haute, [0.05, 0.06, 0.08, 0.9]);
-    ui.rect(x, y, s, haute, [0.35, 0.95, 0.5, 1.0]);
+    ui.rond(x, y, large, haute, 6.0 * s, crate::theme::voile(crate::theme::NUIT, 0.9));
     let (gx, gy, gl) = (x + 5.0 * s, y + 4.0 * s, large - 9.0 * s);
     ui.rect(gx, gy, gl, gh, [0.03, 0.12, 0.08, 1.0]);
     for k in 1..10 {
@@ -80,7 +84,7 @@ pub fn oscilloscope(ui: &mut Ui, s: f32, m: &crate::Oscillo) {
         ui.rect(gx, vers(p[1]), gl, s, [0.5, 1.0, 0.62, 1.0]);
     }
     for (k, l) in lignes.iter().enumerate() {
-        ui.text(x + 5.0 * s, gy + gh + (3.0 + 10.0 * k as f32) * s, s, l, if k == 0 { [0.62, 1.0, 0.72, 1.0] } else { [0.92, 0.94, 0.96, 1.0] });
+        ui.text(x + 5.0 * s, gy + gh + (3.0 + 10.0 * k as f32) * s, s, l, if k == 0 { crate::theme::TEXTE } else { crate::theme::DOUX });
     }
 }
 
@@ -93,10 +97,9 @@ pub fn multimetre(ui: &mut Ui, s: f32, m: &crate::Mesure) {
     let (x, y) = ((ui.w / 2.0 + 24.0 * s).min(ui.w - large - 4.0 * s).max(0.0).floor(), (ui.h / 2.0 - 30.0 * s).floor());
     let graphe = m.courbe.iter().any(|c| c[0] != 0.0 || c[1] != 0.0);
     let haut = lignes.len() as f32 * 10.0 * s + 6.0 * s + if graphe { 34.0 * s } else { 0.0 };
-    ui.rect(x, y, large, haut, [0.05, 0.06, 0.08, 0.86]);
-    ui.rect(x, y, s, haut, [0.94, 0.72, 0.16, 1.0]);
+    ui.rond(x, y, large, haut, 6.0 * s, crate::theme::voile(crate::theme::NUIT, 0.9));
     for (k, l) in lignes.iter().enumerate() {
-        ui.text(x + 5.0 * s, y + (4.0 + 10.0 * k as f32) * s, s, l, if k == 0 { [1.0, 0.86, 0.5, 1.0] } else { [0.92, 0.94, 0.96, 1.0] });
+        ui.text(x + 5.0 * s, y + (4.0 + 10.0 * k as f32) * s, s, l, if k == 0 { crate::theme::TEXTE } else { crate::theme::DOUX });
     }
     if !graphe {
         return;

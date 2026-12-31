@@ -582,6 +582,10 @@ impl Machine {
                         if ka.forme == Forme::Coulisse || kb.forme == Forme::Coulisse {
                             continue;
                         }
+                        let (ta, tb) = (pa.analyse.taille(ca), pb.analyse.taille(cb));
+                        if ta.0 | tb.0 != 0 && crate::taille::touche(crate::taille::tournee(ta, pa.tour), f, crate::taille::tournee(tb, pb.tour)) == 0.0 {
+                            continue;
+                        }
                         contact += 1;
                         let (x, y) = (&pa.analyse.morceaux[ma as usize], &pb.analyse.morceaux[mb as usize]);
                         if self.libre.is_some() && (pa.casse[ma as usize] || pb.casse[mb as usize]) {
@@ -1586,16 +1590,23 @@ impl Machine {
         }
         pris
     }
-    /// Jette un tas dans une piece ouverte ; rend ce qui n'y entre pas.
-    pub fn charger(&mut self, ou: P3, c: Charge, dehors: &dyn Dehors) -> Charge {
-        let _e = self.echelle();
+    /// Se met a suivre l'air d'une piece creuse, ou rien n'etait encore entre. Faux s'il n'y en a pas la.
+    pub fn eveiller(&mut self, ou: P3, dehors: &dyn Dehors) -> bool {
         if !self.pieces.contains_key(&ou) {
-            return c;
+            return false;
         }
         if self.topo.is_none() || !self.fluides.suit(ou) {
             self.fluides.voulus.insert(ou);
             self.defaire();
             self.relier(dehors);
+        }
+        true
+    }
+    /// Jette un tas dans une piece ouverte ; rend ce qui n'y entre pas.
+    pub fn charger(&mut self, ou: P3, c: Charge, dehors: &dyn Dehors) -> Charge {
+        let _e = self.echelle();
+        if !self.eveiller(ou, dehors) {
+            return c;
         }
         self.calme = false;
         self.fluides.charger(ou, c)

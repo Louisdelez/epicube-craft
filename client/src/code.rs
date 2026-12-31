@@ -1067,9 +1067,6 @@ impl Appli for Code {
     fn genre(&self) -> App {
         App::Code
     }
-    fn en_code(&mut self) -> Option<&mut Code> {
-        Some(self)
-    }
     fn image(&mut self, g: &mut Gui, r: Rect, b: &mut Commun) {
         if let Some((m, gr, trait_, verre)) = b.a_ecrire.take() {
             self.cible = Some((m, trait_, verre));

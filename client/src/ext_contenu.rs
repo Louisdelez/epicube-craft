@@ -72,16 +72,6 @@ fn of_id(id: f64, variant: Option<f64>) -> Option<Stack> {
     Some(st)
 }
 
-/// Les cases d'un objet dans un ecran du jeu : (cle de recette, cellules), et l'objet que represente une famille
-/// d'ingredients (les planches : les premieres).
-fn cell(need: Id) -> Id {
-    if shared::craft::is_family(need) {
-        shared::craft::members(need).first().copied().unwrap_or(0)
-    } else {
-        need
-    }
-}
-
 /// Une recette vue d'une extension : sorte, largeur, hauteur, objet obtenu (genre, variante, nombre), connue,
 /// puis ses cases (genre, variante ; 0 : vide).
 fn recipe(kind: &str, w: u8, h: u8, out: (Id, u16, u8), known: bool, cells: &[(Id, u16)]) -> Vec<Val> {
@@ -143,9 +133,9 @@ impl App {
         Ok(vec![n(t.unwrap_or(-1.0)), Val::Bool(right), Val::Bool(items::can_harvest_at(b, 0, Some(st.id)))])
     }
 
-    /// Les recettes qui donnent un objet (`pour`), ou qui s'en servent (`usages`), d'apres le recueil du joueur.
+    /// Les facons d'obtenir un objet (`pour`), ou ce a quoi il sert (`usages`).
     pub(crate) fn ext_recipes(&self, st: Stack, uses: bool) -> Vec<Val> {
-        recipes_for(st, uses, &self.recipes_known, &self.smelts_known)
+        recipes_for(st, uses)
     }
 
     /// Les objets du jeu (d'un onglet de l'inventaire creatif, ou tous : -1) : numero, mot, nom.
@@ -231,40 +221,35 @@ impl App {
     }
 }
 
-/// Les recettes qui donnent un objet (`pour`), ou qui s'en servent (`usages`) : artisanat, cuisson, alambic,
-/// tailleur de pierre, forge. Chacune est une suite de valeurs (voir `recipe`), precedee de sa longueur ; `known`
-/// et `smelts` sont le recueil du joueur (les recettes et les cuissons apprises).
-pub(crate) fn recipes_for(st: Stack, uses: bool, known: &std::collections::HashSet<shared::items::Id>, smelts: &std::collections::HashSet<shared::items::Id>) -> Vec<Val> {
+/// Les facons d'obtenir un objet (`pour`), ou ce a quoi il sert (`usages`) : l'atelier, la cuisson, l'alambic, la forge. Chacune est une
+/// suite de valeurs (voir `recipe`), precedee de sa longueur. A l'atelier, une case par matiere du schema.
+pub(crate) fn recipes_for(st: Stack, uses: bool) -> Vec<Val> {
+    use shared::{modeles, sortes};
     let mut out: Vec<Vec<Val>> = Vec::new();
     let id = st.id;
-    let all = shared::craft::recipes();
-    // L'artisanat.
-    let picked: Vec<usize> = if uses { shared::recueil::taught_by(id) } else { shared::craft::pour(id).into_iter().filter(|&i| shared::recueil::shown(&all[i])).collect() };
-    for i in picked {
-        let r = &all[i];
-        let cells: Vec<(Id, u16)> = r.cells.iter().map(|&c| (cell(c), 0)).collect();
-        out.push(recipe("artisanat", r.w as u8, r.h as u8, (r.out, 0, r.n), known.contains(&(i as shared::items::Id)), &cells));
+    // L'atelier : ce dont le schema est fait, la matiere la plus lourde d'abord.
+    let au_banc = |m: &modeles::Modele| {
+        let mut l = m.cout.clone();
+        l.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let cells: Vec<(Id, u16)> = l.iter().filter_map(|(s, _)| Some((sortes::fournisseurs(*s).first()?.0, 0))).take(9).collect();
+        let w = cells.len().clamp(1, 3);
+        let h = cells.len().div_ceil(w).max(1);
+        let cells: Vec<(Id, u16)> = cells.into_iter().chain(std::iter::repeat((0, 0))).take(w * h).collect();
+        recipe("atelier", w as u8, h as u8, (m.id, 0, m.n), true, &cells)
+    };
+    if uses {
+        out.extend(modeles::tous().into_iter().filter(|m| m.cout.iter().any(|(s, _)| sortes::vaut(*s, &st).is_some())).take(MAX_RECIPES).map(au_banc));
+    } else {
+        out.extend(modeles::de(id).map(au_banc));
     }
     // La cuisson.
     if uses {
-        if let Some(o) = shared::craft::smelt(id) {
-            out.push(recipe("cuisson", 1, 1, (o, 0, 1), smelts.contains(&id), &[(id, 0)]));
+        if let Some(c) = shared::cuisson::de(id) {
+            out.insert(0, recipe("cuisson", 1, 1, (c.sort, 0, 1), true, &[(id, 0)]));
         }
     } else {
-        for i in shared::recueil::smelt_inputs().into_iter().filter(|&i| shared::craft::smelt(i) == Some(id)) {
-            out.push(recipe("cuisson", 1, 1, (id, 0, 1), smelts.contains(&i), &[(i, 0)]));
-        }
-    }
-    // Le tailleur de pierre.
-    if uses {
-        for (o, k) in shared::ishikiri::cuts(id) {
-            out.push(recipe("tailleur", 1, 1, (o, 0, k), true, &[(id, 0)]));
-        }
-    } else {
-        for i in shared::commands::all_items().into_iter().filter(|&i| shared::ishikiri::accepts(i)) {
-            if let Some((_, k)) = shared::ishikiri::cuts(i).into_iter().find(|c| c.0 == id) {
-                out.push(recipe("tailleur", 1, 1, (id, 0, k), true, &[(i, 0)]));
-            }
+        for i in shared::commands::all_items().into_iter().filter(|&i| shared::cuisson::de(i).is_some_and(|c| c.sort == id)) {
+            out.push(recipe("cuisson", 1, 1, (id, 0, 1), true, &[(i, 0)]));
         }
     }
     // La forge : le gabarit, la piece de diamant, le tamahagane.
@@ -349,7 +334,6 @@ pub(crate) fn sheet_vals(st: &Stack) -> Vec<Val> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
 
     fn num(v: &[Val], i: usize) -> f64 {
         match v.get(i) {
@@ -410,27 +394,26 @@ mod tests {
 
     #[test]
     fn recettes_et_usages() {
-        let none = HashSet::new();
-        // L'etabli se fabrique a l'artisanat, et rien ne le dit appris dans un recueil vide.
+        // L'etabli se batit a l'atelier, d'apres son schema.
         let table = Stack::new(shared::blocks::CRAFT as Id, 1);
-        let made = split(&recipes_for(table, false, &none, &none));
+        let made = split(&recipes_for(table, false));
         assert!(!made.is_empty());
         for r in &made {
-            assert_eq!(r[0], Val::Str("artisanat".into()));
+            assert_eq!(r[0], Val::Str("atelier".into()));
             assert_eq!(num(r, 3), table.id as f64);
-            assert_eq!(r[6], Val::Bool(false));
+            assert_eq!(r[6], Val::Bool(true));
             assert_eq!(r.len(), 7 + 2 * (num(r, 1) * num(r, 2)) as usize);
         }
         // La boule d'argile : ses usages comptent sa cuisson.
         let ore = Stack::new(items::NENDO_BALL, 1);
-        let uses = split(&recipes_for(ore, true, &none, &none));
+        let uses = split(&recipes_for(ore, true));
         assert!(uses.iter().any(|r| r[0] == Val::Str("cuisson".into())), "{uses:?}");
         // Et la tuile se fait en la cuisant ; un lingot, lui, ne sort d'aucun kamado.
-        assert!(split(&recipes_for(Stack::new(items::IRON_INGOT, 1), false, &none, &none)).iter().all(|r| r[0] != Val::Str("cuisson".into())));
-        let ingot = split(&recipes_for(Stack::new(items::KAWARA_HEN, 1), false, &none, &none));
+        assert!(split(&recipes_for(Stack::new(items::IRON_INGOT, 1), false)).iter().all(|r| r[0] != Val::Str("cuisson".into())));
+        let ingot = split(&recipes_for(Stack::new(items::KAWARA_HEN, 1), false));
         assert!(ingot.iter().any(|r| r[0] == Val::Str("cuisson".into()) && r[7] == Val::Num(ore.id as f64)));
         // Jamais plus que la borne, meme pour un objet qui sert partout.
-        let stick = split(&recipes_for(Stack::new(items::STICK, 1), true, &none, &none));
+        let stick = split(&recipes_for(Stack::new(items::STICK, 1), true));
         assert!(!stick.is_empty() && stick.len() <= MAX_RECIPES);
     }
 }

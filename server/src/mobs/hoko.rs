@@ -645,11 +645,8 @@ mod tests {
         assert!(shared::ench::fits(shared::ench::LUNGE, items::HOKO_IRON) && shared::ench::fits(shared::ench::SHARPNESS, items::HOKO_IRON));
         assert!(shared::ench::fits(shared::ench::KNOCKBACK, items::HOKO_IRON) && !shared::ench::fits(shared::ench::SWEEPING, items::HOKO_IRON));
         assert_eq!(shared::ench::enchantability(items::HOKO_STONE), 5);
-        // La recette : la matiere en haut a droite, deux batons en diagonale.
-        let s = Some(Stack::new(items::STICK, 1));
-        let i = Some(Stack::new(items::IRON_INGOT, 1));
-        let grid = vec![None, None, i, None, s, None, s, None, None];
-        assert_eq!(shared::craft::match_grid(&grid).map(|r| r.out), Some(items::HOKO_IRON));
+        // Son schema : une pointe de fer sur un manche de bois.
+        assert!([items::STICK, items::IRON_INGOT].iter().all(|x| shared::modeles::demande(items::HOKO_IRON, *x)));
     }
 
     #[test]

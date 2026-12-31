@@ -1339,6 +1339,7 @@ pub struct Gfx {
     /// G21 : la grille des fondus des chunks, sa duree (s ; 0 sans fondu), l'heure zero, et la transparence
     /// amelioree (particules et meteo dessinees avant les blocs translucides, en ecrivant la profondeur).
     fade_tex: wgpu::Texture,
+    lettres_tex: wgpu::Texture,
     /// Un chunk s'estompait a l'image d'avant : la grille des fondus est encore a envoyer.
     fade_was: bool,
     pub fade_secs: f32,
@@ -1525,6 +1526,7 @@ struct SceneViews {
     ui: wgpu::Sampler,
     linear: wgpu::Sampler,
     compare: wgpu::Sampler,
+    lettres: wgpu::TextureView,
 }
 
 /// Les couches de la carte de relief : une par page de l'atlas (une de plus si elles sont six, pour WebGL).
@@ -1626,6 +1628,7 @@ fn scene_group_with(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, ubuf:
             samp(6, &v.linear),
             view(7, &v.shadow),
             samp(8, &v.compare),
+            view(9, &v.lettres),
         ],
     })
 }
@@ -1899,11 +1902,6 @@ const ATLAS_LAYERS: u32 = if (crate::atlas::PAGES + 2) % 6 == 0 { crate::atlas::
 
 /// G110 : la premiere couche des vues du panorama.
 pub const PANO_LAYER: usize = crate::atlas::PAGES;
-
-/// G110 : le coin (u, v) de la vue `face` (0 a 5) dans l'atlas ; elle y fait 0,5 de cote.
-pub fn pano_uv(face: usize) -> (f32, f32) {
-    ((face % 2) as f32 * 0.5, (PANO_LAYER + face / 4) as f32 + (face % 4 / 2) as f32 * 0.5)
-}
 
 /// n° 39 de l'audit Horizon : le seuil des faces decoupees (`discard` sous 0,3 d'opacite, dans `shader.wgsl`).
 const CUT_ALPHA: u8 = 77;
@@ -2447,8 +2445,21 @@ impl Gfx {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                     count: None,
                 },
+                texture_entry(9, wgpu::TextureSampleType::Float { filterable: true }),
             ],
         });
+        let cote = crate::lettres::PAGE as u32;
+        let lettres_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("lettres"),
+            size: wgpu::Extent3d { width: cote, height: cote, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        crate::lettres::tout_renvoyer();
         let fade_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("fondu des chunks"),
             size: wgpu::Extent3d { width: FADE_GRID, height: FADE_GRID, depth_or_array_layers: 1 },
@@ -2469,6 +2480,7 @@ impl Gfx {
             ui: ui_sampler,
             linear,
             compare,
+            lettres: lettres_tex.create_view(&Default::default()),
         };
         let bind = scene_group(&device, &layout, &ubuf, &views);
         let nearest_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
@@ -3001,6 +3013,7 @@ impl Gfx {
             win: (w, h),
             bind,
             fade_tex,
+            lettres_tex,
             fade_was: true,
             fade_secs: 0.75,
             t0: web_time::Instant::now(),
@@ -3497,6 +3510,20 @@ impl Gfx {
             &rgba[..(w * h * 4) as usize],
             wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(4 * w), rows_per_image: Some(h) },
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+    }
+
+    /// Envoie les lettres et les formes dessinees depuis la derniere image.
+    pub fn ecrire_lettres(&mut self) {
+        let Some((y, px)) = crate::lettres::a_envoyer() else { return };
+        self.sync();
+        let l = crate::lettres::PAGE as u32;
+        let h = px.len() as u32 / l;
+        self.queue.write_texture(
+            wgpu::ImageCopyTexture { texture: &self.lettres_tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: y as u32, z: 0 }, aspect: wgpu::TextureAspect::All },
+            &px,
+            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(l), rows_per_image: Some(h) },
+            wgpu::Extent3d { width: l, height: h, depth_or_array_layers: 1 },
         );
     }
 

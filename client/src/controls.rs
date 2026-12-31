@@ -6,7 +6,7 @@
 use winit::keyboard::KeyCode;
 
 /// Nombre d'actions.
-pub const COUNT: usize = 38;
+pub const COUNT: usize = 40;
 
 /// Les actions, dans l'ordre de la page des controles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -47,6 +47,9 @@ pub enum Act {
     Outlines,
     /// L'extension « Vision nocturne » : allume et eteint la vision (sans effet si l'extension est eteinte).
     NightVision,
+    /// La carte de ce que l'on a parcouru, et un repere la ou l'on est (`minimap`).
+    Plan,
+    Repere,
     Slot1,
 }
 
@@ -73,7 +76,7 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("amis", "Barre des amis", KeyCode::KeyO),
     ("vue", "Changer de vue", KeyCode::F5),
     ("mains", "Échanger les mains", KeyCode::KeyF),
-    ("exploits", "Emaki des exploits", KeyCode::KeyL),
+    ("exploits", "Exploits", KeyCode::KeyL),
     ("encyclopedie", "Encyclopédie", KeyCode::KeyJ),
     ("interface", "Masquer l'interface", KeyCode::F1),
     ("capture", "Capture d'écran", KeyCode::F2),
@@ -85,6 +88,8 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("actions_rapides", "Actions rapides", KeyCode::KeyG),
     ("contours_joueurs", "Contours des joueurs (spectateur)", UNBOUND),
     ("vision_nocturne", "Vision nocturne (extension)", KeyCode::KeyN),
+    ("carte", "Carte", KeyCode::KeyM),
+    ("repere", "Poser un repère", KeyCode::KeyB),
     ("case1", "Barre rapide : case 1", KeyCode::Digit1),
     ("case2", "Barre rapide : case 2", KeyCode::Digit2),
     ("case3", "Barre rapide : case 3", KeyCode::Digit3),
@@ -160,6 +165,9 @@ pub fn candidates() -> Vec<KeyCode> {
         Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9, NumpadAdd, NumpadSubtract, NumpadMultiply, NumpadDivide, NumpadDecimal,
     ]
 }
+
+/// Les touches de signes : leur nom de place ne dit rien a personne, mais elles portent souvent une lettre.
+const SIGNES: [KeyCode; 12] = [KeyCode::Backquote, KeyCode::Minus, KeyCode::Equal, KeyCode::BracketLeft, KeyCode::BracketRight, KeyCode::Semicolon, KeyCode::Quote, KeyCode::Comma, KeyCode::Period, KeyCode::Slash, KeyCode::Backslash, KeyCode::IntlBackslash];
 
 /// Une touche peut-elle servir a une action ? (Echap et Entree gardent leur role dans les menus.)
 pub fn bindable(key: KeyCode) -> bool {
@@ -263,7 +271,7 @@ impl Controls {
         let label = &self.labels[index];
         // Une lettre ou un chiffre appris ; les touches sans caractere gardent leur nom.
         let mods = mods_name(self.mods[index]);
-        if !label.is_empty() && place_name(self.keys[index]).chars().count() <= 2 {
+        if !label.is_empty() && (place_name(self.keys[index]).chars().count() <= 2 || SIGNES.contains(&self.keys[index])) {
             return format!("{mods}{label}");
         }
         format!("{mods}{}", place_name(self.keys[index]))
@@ -299,6 +307,11 @@ impl Controls {
 
     /// Retient la lettre que porte une touche, quand le joueur vient de l'enfoncer.
     pub fn learn(&mut self, key: KeyCode, label: &str) {
+        // La carte s'ouvre sur la touche qui porte un M : sur un clavier AZERTY, elle n'est pas a la place de celle d'un QWERTY.
+        let carte = Act::Plan as usize;
+        if label == "M" && key != KeyCode::KeyM && self.keys[carte] == TABLE[carte].2 && self.mods[carte] == 0 && !self.keys.contains(&key) {
+            self.keys[carte] = key;
+        }
         for i in 0..COUNT {
             if self.keys[i] == key && self.labels[i] != label {
                 self.labels[i] = label.to_string();
@@ -415,6 +428,11 @@ mod tests {
         // Sur un clavier AZERTY, la touche « avancer » porte un Z : on l'apprend quand elle est enfoncee.
         c.learn(KeyCode::KeyW, "Z");
         assert_eq!(c.shown_for(Act::Forward), "Z");
+        // Et la carte suit la lettre M, ou qu'elle soit.
+        let mut azerty = Controls::default();
+        azerty.learn(KeyCode::Semicolon, "M");
+        assert_eq!((azerty.key(Act::Plan), azerty.shown_for(Act::Plan)), (KeyCode::Semicolon, "M".into()));
+        assert_eq!(place_name(KeyCode::Semicolon), "Semicolon");
         c.set(Act::Jump as usize, KeyCode::KeyF, Some("F"));
         c.set(Act::Inventory as usize, KeyCode::KeyF, Some("F"));
         assert!(c.clash(Act::Jump as usize) && !c.clash(Act::Forward as usize) && !c.is_default());

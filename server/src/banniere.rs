@@ -115,6 +115,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ateliers::essais::finir;
     use shared::blocks::{KAMA, LOOM, STONE};
     use shared::nobori::{self, BORDER, CIRCLE, KIKU};
     use shared::{dyes, signal::DIRS4};
@@ -250,8 +251,8 @@ mod tests {
             srv.flush();
             rx.try_iter().filter_map(|m| if let ServerMsg::Inventory { craft_out, .. } = m { Some(craft_out) } else { None }).last().flatten()
         };
-        // Le clic droit sur le metier ouvre sa fenetre.
-        hold(&mut srv, None);
+        // Le clic droit sur le metier, une banniere en main, ouvre sa fenetre.
+        hold(&mut srv, Some(Stack::new(white, 1)));
         srv.use_item(1, Some((at, [at[0], at[1], at[2] - 1])));
         assert_eq!(srv.clients[&1].window, Win::Loom(at));
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Window { kind: WindowKind::Loom })));
@@ -335,15 +336,12 @@ mod tests {
         let _rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 1.5]);
         srv.clients.insert(2, other);
         let cap = shared::items::armor_id(shared::items::HEAD, 0);
-        srv.open_window(1, Win::Table);
         let cl = srv.clients.get_mut(&1).unwrap();
-        cl.craft[0] = Some(Stack::new(cap, 1));
-        cl.craft[1] = Some(Stack::new(dyes::dye(dyes::BLUE), 1));
-        srv.click(1, SlotRef::CraftOut, false, false);
-        let dyed = srv.clients[&1].cursor.expect("le bonnet teint");
+        (cl.inv[0], cl.inv[1]) = (Some(Stack::new(cap, 1)), Some(Stack::new(dyes::dye(dyes::BLUE), 1)));
+        let dyed = finir(&mut srv, 1, cap).expect("le bonnet teint");
+        assert_eq!(srv.clients[&1].inv.iter().flatten().count(), 1, "la teinture y passe");
         assert_eq!(shared::somekawa::color(&dyed), Some(dyes::RGB[dyes::BLUE as usize]));
-        srv.clients.get_mut(&1).unwrap().cursor = None;
-        srv.close_window(1);
+        srv.clients.get_mut(&1).unwrap().inv.iter_mut().for_each(|s| *s = None);
         // Porte, il est annonce aux autres.
         srv.clients.get_mut(&1).unwrap().armor[0] = Some(dyed);
         srv.flush();
@@ -364,21 +362,14 @@ mod tests {
         let _rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 1.5]);
         let white = dyes::banner(dyes::WHITE) as shared::items::Id;
         let art = nobori::pack(&[(CIRCLE, dyes::RED), (BORDER, dyes::BLACK)]);
-        srv.open_window(1, Win::Table);
         let cl = srv.clients.get_mut(&1).unwrap();
-        cl.craft[0] = Some(Stack { art, ..Stack::new(white, 1) });
-        cl.craft[4] = Some(Stack::new(white, 3));
-        srv.click(1, SlotRef::CraftOut, false, false);
-        let cl = &srv.clients[&1];
-        assert_eq!(cl.cursor.map(|s| (s.id, s.n, s.art)), Some((white, 1, art)));
-        assert_eq!((cl.craft[0].map(|s| (s.n, s.art)), cl.craft[4].map(|s| s.n)), (Some((1, art)), Some(2)), "la banniere a motifs reste");
-        // Maj-clic : les deux bannieres nues qui restent, copiees elles aussi.
-        srv.clients.get_mut(&1).unwrap().cursor = None;
-        srv.click(1, SlotRef::CraftOut, false, true);
-        let cl = &srv.clients[&1];
-        assert_eq!((cl.craft[0].map(|s| s.art), cl.craft[4]), (Some(art), None));
-        assert_eq!(cl.inv.iter().flatten().filter(|s| s.id == white && s.art == art).map(|s| s.n as u32).sum::<u32>(), 2);
-        srv.close_window(1);
+        (cl.inv[0], cl.inv[1]) = (Some(Stack { art, ..Stack::new(white, 1) }), Some(Stack::new(white, 3)));
+        for deja in 1..=3 {
+            assert_eq!(finir(&mut srv, 1, white).map(|s| s.art), Some(art));
+            let compte = |a: u64| srv.clients[&1].inv.iter().flatten().filter(|s| s.id == white && s.art == a).map(|s| s.n).sum::<u8>();
+            assert_eq!((compte(art), compte(0)), (1 + deja, 3 - deja), "la banniere a motifs reste");
+        }
+        assert_eq!(finir(&mut srv, 1, white), None);
         for s in srv.clients.get_mut(&1).unwrap().inv.iter_mut() {
             *s = None;
         }
@@ -412,21 +403,13 @@ mod tests {
         let rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 1.5]);
         let white = dyes::banner(dyes::WHITE) as shared::items::Id;
         let art = nobori::pack(&[(CIRCLE, dyes::RED), (BORDER, dyes::BLACK)]);
-        srv.open_window(1, Win::Table);
         let cl = srv.clients.get_mut(&1).unwrap();
-        cl.craft[0] = Some(Stack { art, ..Stack::new(white, 2) });
-        cl.craft[1] = Some(Stack { dur: 77, ..Stack::new(items::SHIELD, 1) });
-        srv.click(1, SlotRef::CraftOut, false, false);
-        let cl = &srv.clients[&1];
-        let adorned = cl.cursor.expect("le bouclier pare");
+        (cl.inv[0], cl.inv[1]) = (Some(Stack { art, ..Stack::new(white, 2) }), Some(Stack { dur: 77, ..Stack::new(items::SHIELD, 1) }));
+        let adorned = finir(&mut srv, 1, items::SHIELD).expect("le bouclier pare");
         assert_eq!((adorned.id, adorned.dur, nobori::shield_base(adorned.art), nobori::layers(adorned.art)), (items::SHIELD, 77, Some(dyes::WHITE), art));
-        assert_eq!((cl.craft[0].map(|s| (s.n, s.art)), cl.craft[1]), (Some((1, art)), None), "la banniere et le bouclier sont pris");
-        // Pare de motifs, il ne se pare plus : la grille ne rend rien.
-        srv.clients.get_mut(&1).unwrap().cursor = None;
-        srv.clients.get_mut(&1).unwrap().craft[1] = Some(adorned);
-        srv.click(1, SlotRef::CraftOut, false, false);
-        assert!(srv.clients[&1].cursor.is_none());
-        srv.close_window(1);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| (s.n, s.art)), Some((1, art)), "la banniere est prise");
+        // Pare de motifs, il ne se pare plus.
+        assert_eq!(finir(&mut srv, 1, items::SHIELD), None);
         for s in srv.clients.get_mut(&1).unwrap().inv.iter_mut() {
             *s = None;
         }

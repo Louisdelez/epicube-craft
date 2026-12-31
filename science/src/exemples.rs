@@ -20,24 +20,24 @@ pub fn massif(mot: &str) -> Corps {
 }
 /// Un fil de `um` micrometres.
 pub fn fil(mot: &str, um: u16) -> Corps {
-    Corps { matiere: m(mot), forme: Forme::Fil, mesure: um, axe: 0 }
+    Corps { matiere: m(mot), forme: Forme::Fil, mesure: um, axe: 0, taille: (0, 0) }
 }
 /// Un bobinage autour de l'axe de cette face.
 pub fn bobinage(mot: &str, um: u16, face: u8) -> Corps {
-    Corps { matiere: m(mot), forme: Forme::Bobine, mesure: um, axe: face }
+    Corps { matiere: m(mot), forme: Forme::Bobine, mesure: um, axe: face, taille: (0, 0) }
 }
 /// Un aimant, le nord vers cette face.
 pub fn aimant(mot: &str, face: u8) -> Corps {
-    Corps { matiere: m(mot), forme: Forme::Aimant, mesure: 0, axe: face }
+    Corps { matiere: m(mot), forme: Forme::Aimant, mesure: 0, axe: face, taille: (0, 0) }
 }
 
 /// Ce qui coulisse le long de l'axe `k`, avec ce jeu en micrometres.
 pub fn coulisse(mot: &str, jeu: u16, k: u8) -> Corps {
-    Corps { matiere: m(mot), forme: Forme::Coulisse, mesure: jeu, axe: 2 * k }
+    Corps { matiere: m(mot), forme: Forme::Coulisse, mesure: jeu, axe: 2 * k, taille: (0, 0) }
 }
 /// Perce d'un trou rond de `um` micrometres le long de l'axe `k`.
 pub fn perce(mot: &str, um: u16, k: u8) -> Corps {
-    Corps { matiere: m(mot), forme: Forme::Perce, mesure: um, axe: 2 * k }
+    Corps { matiere: m(mot), forme: Forme::Perce, mesure: um, axe: 2 * k, taille: (0, 0) }
 }
 
 /// La distance d'une case a l'axe `k` du bloc, en cases.

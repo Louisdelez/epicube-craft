@@ -608,22 +608,22 @@ impl Pad {
             let a = i as f32 * TAU / 8.0;
             let (x, y) = ((cx + a.sin() * r - bw / 2.0).floor(), (cy - a.cos() * r - bh / 2.0).floor());
             if self.radial_sel == Some(i) {
-                ui.bevel(x, y, bw, bh, s, [0.85, 0.65, 0.16, 0.95], [1.0, 0.89, 0.54, 1.0], [0.3, 0.07, 0.07, 1.0]);
+                ui.bevel(x, y, bw, bh, s, crate::theme::BLEU, crate::theme::BLEU, crate::theme::CREUX);
             } else {
-                ui.bevel(x, y, bw, bh, s, [0.07, 0.07, 0.1, 0.85], [0.36, 0.37, 0.48, 0.9], [0.02, 0.02, 0.04, 0.9]);
+                ui.bevel(x, y, bw, bh, s, crate::theme::voile(crate::theme::FOND, 0.85), crate::theme::FILET, crate::theme::CREUX);
             }
             let tw = Ui::text_width(label, s);
             ui.text((x + (bw - tw) / 2.0).floor(), (y + (bh - 8.0 * s) / 2.0).floor(), s, label, white);
         }
         // Au centre, le manche droit : un carre sombre, et un point qui suit sa direction.
         let k = 9.0 * s;
-        ui.rect(cx - k - s, cy - k - s, 2.0 * k + 2.0 * s, 2.0 * k + 2.0 * s, [0.07, 0.07, 0.1, 0.85]);
+        ui.rect(cx - k - s, cy - k - s, 2.0 * k + 2.0 * s, 2.0 * k + 2.0 * s, crate::theme::voile(crate::theme::FOND, 0.85));
         let (px, py) = (self.right.0.clamp(-1.0, 1.0), self.right.1.clamp(-1.0, 1.0));
-        ui.rect((cx + px * (k - 2.0 * s) - 2.0 * s).floor(), (cy + py * (k - 2.0 * s) - 2.0 * s).floor(), 4.0 * s, 4.0 * s, [1.0, 0.89, 0.54, 1.0]);
+        ui.rect((cx + px * (k - 2.0 * s) - 2.0 * s).floor(), (cy + py * (k - 2.0 * s) - 2.0 * s).floor(), 4.0 * s, 4.0 * s, crate::theme::BLEU);
         let name = self.radial_sel.map_or("Manche droit : choisir, relâcher : agir", |i| Controls::title(RADIAL[i].1 as usize));
         let tw = Ui::text_width(name, s);
         let ty = (cy + r + bh / 2.0 + 6.0 * s).floor();
-        ui.rect((cx - tw / 2.0 - 4.0 * s).floor(), ty - 3.0 * s, (tw + 8.0 * s).floor(), 14.0 * s, [0.07, 0.07, 0.1, 0.85]);
+        ui.rect((cx - tw / 2.0 - 4.0 * s).floor(), ty - 3.0 * s, (tw + 8.0 * s).floor(), 14.0 * s, crate::theme::voile(crate::theme::FOND, 0.85));
         ui.text((cx - tw / 2.0).floor(), ty, s, name, white);
     }
 

@@ -15,8 +15,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// Les niveaux, dans l'ordre des reglages.
-pub const LEVELS: [&str; 4] = ["16 x 16", "32 x 32", "64 x 64", "128 x 128"];
 /// Le niveau par defaut, celui des cartes graphiques d'ordinateur.
 pub const DEFAULT: u8 = 2;
 /// Le niveau 128 demande un atlas de 4096 pixels par couche (pres de 800 Mo de memoire graphique).

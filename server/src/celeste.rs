@@ -67,20 +67,13 @@ mod tests {
     /// se rend lui-meme.
     #[test]
     fn the_celestial_stones_and_the_shakujo() {
-        use shared::craft::result;
-        let s = |id: shared::items::Id, n: u8| Some(Stack::new(id, n));
-        let zs = s(blocks::ZENITH_STONE as shared::items::Id, 1);
-        assert_eq!(result(&[zs, zs, None, zs, zs, None, None, None, None]), s(ishi::block(CELESTE) as shared::items::Id, 4));
+        use shared::modeles::{de, demande};
+        assert!(demande(ishi::block(CELESTE) as shared::items::Id, blocks::ZENITH_STONE as shared::items::Id));
         assert_eq!(shared::craft::smelt(items::PEACH), Some(items::YAKI_MOMO));
-        let ym = s(items::YAKI_MOMO, 1);
-        assert_eq!(result(&[ym, ym, None, ym, ym, None, None, None, None]), s(ishi::block(JADE) as shared::items::Id, 4));
-        let slab = s(ishi::id(JADE, SLAB).unwrap() as shared::items::Id, 1);
-        assert_eq!(result(&[slab, None, None, slab, None, None, None, None, None]), s(ishi::block(JADE_PILIER) as shared::items::Id, 1));
-        assert_eq!(result(&[s(items::HONOO_BO, 1), None, None, ym, None, None, None, None, None]), s(SHAKUJO as shared::items::Id, 4));
+        assert!(demande(ishi::block(JADE) as shared::items::Id, items::YAKI_MOMO));
+        assert!(de(ishi::block(JADE_PILIER) as shared::items::Id).is_some() && de(SHAKUJO as shared::items::Id).is_some());
         assert_eq!(ishi::id(JADE, WALL), None, "le jade lilas n'a pas de muret");
-        let cuts = shared::ishikiri::cuts(blocks::ZENITH_STONE as shared::items::Id);
-        assert_eq!(cuts, vec![(ishi::block(CELESTE) as shared::items::Id, 1), (ishi::id(CELESTE, SLAB).unwrap() as shared::items::Id, 2), (ishi::id(CELESTE, STAIRS).unwrap() as shared::items::Id, 1), (ishi::id(CELESTE, WALL).unwrap() as shared::items::Id, 1)]);
-        assert!(shared::ishikiri::cuts(ishi::block(JADE) as shared::items::Id).contains(&(ishi::block(JADE_PILIER) as shared::items::Id, 1)));
+        assert!([SLAB, STAIRS].iter().all(|f| de(ishi::id(CELESTE, *f).unwrap() as shared::items::Id).is_some()));
         assert_eq!(shared::props::props(ishi::block(CELESTE)).map(|p| (p.hardness, p.resistance)), Some((3.0, 9.0)));
         assert_eq!(items::name(SHAKUJO as shared::items::Id), "Shakujō céleste");
         assert_eq!((blocks::emit(SHAKUJO, 0), blocks::solid(SHAKUJO, 0)), (14, true));

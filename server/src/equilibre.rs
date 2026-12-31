@@ -90,11 +90,7 @@ fn ce_que_donne(pays: Terre, sortes_: &'static [shared::villages::Sorte], tables
         tout.extend(faits);
         let ecorces: Vec<Id> = tout.iter().filter_map(|id| shared::woods::stripped(*id as B)).map(|b| b as Id).collect();
         tout.extend(ecorces);
-        for r in shared::craft::recipes() {
-            if !tout.contains(&r.out) && r.cells.iter().all(|c| *c == 0 || shared::craft::members(*c).iter().any(|m| tout.contains(m))) {
-                tout.insert(r.out);
-            }
-        }
+        tout.extend(shared::modeles::faisables(&tout));
         let cuits: Vec<Id> = tout.iter().filter_map(|id| shared::craft::smelt(*id)).collect();
         tout.extend(cuits);
         // Le vrai four : le metal de chaque minerai qu'on a, l'acier du fer, le verre du sable, de la soude et de la chaux.
@@ -143,7 +139,12 @@ fn manque(tout: &HashSet<Id>) -> Vec<String> {
         blocks::NENDO as Id, blocks::BRICK as Id, blocks::PISTON as Id, blocks::STICKY_PISTON as Id, blocks::RAIL as Id, blocks::POWERED_RAIL as Id, blocks::EXPLOSIVE as Id, blocks::CHEST as Id,
     ]);
     cles.extend((0..16).map(shared::dyes::dye));
-    cles.iter().filter(|i| !tout.contains(i)).map(|i| name(*i)).collect()
+    cles.iter().filter(|i| !tout.contains(i)).map(|i| format!("{}{}", name(*i), sans(*i, tout))).collect()
+}
+/// Les matieres de son schema que l'on n'a pas.
+fn sans(id: Id, tout: &HashSet<Id>) -> String {
+    let l: Vec<String> = shared::modeles::de(id).map_or(&[][..], |m| &m.cout[..]).iter().filter(|(s, _)| !shared::sortes::trouvable(*s, &|id| tout.contains(&id))).map(|(s, _)| s.nom()).collect();
+    if l.is_empty() { String::new() } else { format!(" (sans {})", l.join(", ")) }
 }
 
 #[test]
@@ -158,17 +159,18 @@ fn une_partie_commencee_aux_usa_va_aussi_loin() {
     let email = (shared::apport::EMAIL as Id)..(shared::apport::EMAIL as Id + 16);
     // Ce qui vient d'un autre pays (la Suisse...) se fait chez lui.
     let d_amerique = |id: Id| shared::apport::pays_de(id).is_none_or(|p| p == "usa");
-    let voulu: Vec<String> = shared::craft::recipes()
+    let voulu: Vec<String> = shared::modeles::catalogue()
         .iter()
-        .filter(|r| r.out >= shared::registre::PAYS && d_amerique(r.out) && !tout.contains(&r.out) && !croises.contains(&r.out) && !email.contains(&r.out))
-        .map(|r| name(r.out))
+        .filter(|m| m.id >= shared::registre::PAYS && d_amerique(m.id) && !tout.contains(&m.id) && !croises.contains(&m.id) && !email.contains(&m.id))
+        .map(|m| format!("{}{}", name(m.id), sans(m.id, &tout)))
         .collect();
     assert!(voulu.is_empty(), "une chose des USA demande le Japon : {}", voulu.join(", "));
     // Les objets des deux rives demandent le voyage, sauf huit : le quartier japonais a son sugi et son hinoki, les
-    // tresors une perle et un eclat de tamahagane, et deux se trouvent tout faits dans un coffre de donjon.
+    // tresors une perle et un eclat de tamahagane, et deux se trouvent tout faits dans un coffre de donjon. Et cinq autres,
+    // dont la matiere est la meme des deux cotes : de la paille, du papier, une algue, du riz.
     let sans_voyage = {
         use shared::apport::*;
-        [BOUSSOLE_RIVES, ATLAS, SOUDURE, POP_CORN, WAGON_SALON, LOCO_PACIFIQUE, SHOJI_VERRE as Id, BAIN_BOIS as Id]
+        [BOUSSOLE_RIVES, ATLAS, SOUDURE, POP_CORN, WAGON_SALON, LOCO_PACIFIQUE, SHOJI_VERRE as Id, BAIN_BOIS as Id, SAC_COUCHAGE, MANTEAU_PLUIE, LAMPE_TEMPETE as Id, ROULEAU_AVOCAT, DAIFUKU]
     };
     let faciles: Vec<String> = croises.iter().filter(|i| tout.contains(i) && !sans_voyage.contains(i)).map(|i| name(*i)).collect();
     assert!(faciles.is_empty(), "se fait sans le Japon : {}", faciles.join(", "));
@@ -186,20 +188,21 @@ fn une_partie_commencee_en_suisse_va_aussi_loin() {
     let manque = manque(&tout);
     assert!(manque.is_empty(), "introuvable en restant en Suisse : {}", manque.join(", "));
     let croises: Vec<Id> = croisees::liste_croisee().iter().chain(&croisees::liste_seconde()).map(|x| x.0).chain(croisees::trois_pays().iter().map(|x| x.0)).collect();
-    let voulu: Vec<String> = shared::craft::recipes()
+    let voulu: Vec<String> = shared::modeles::catalogue()
         .iter()
-        .filter(|r| shared::apport::pays_de(r.out) == Some("suisse") && !tout.contains(&r.out) && !croises.contains(&r.out))
-        .map(|r| {
-            let faute: HashSet<String> = r.cells.iter().filter(|c| **c != 0 && !shared::craft::members(**c).iter().any(|m| tout.contains(m))).map(|c| items::name(shared::craft::members(*c)[0])).collect();
-            format!("{} (sans {faute:?})", items::name(r.out))
-        })
+        .filter(|m| shared::apport::pays_de(m.id) == Some("suisse") && !tout.contains(&m.id) && !croises.contains(&m.id))
+        .map(|m| format!("{}{}", items::name(m.id), sans(m.id, &tout)))
         .collect();
     assert!(voulu.is_empty(), "une chose de Suisse demande un autre pays : {}", voulu.join(", "));
     // Les croisees demandent le voyage, sauf sept : la gare a son horloge et la station ses lanternes, les coffres du
     // refuge et du col gardent trois objets tout faits, les tresors une perle et un eclat de tamahagane, et la servante
-    // rend sa boite.
+    // rend sa boite. Et six autres, dont la matiere est la meme partout : de la paille, du papier, du cuir, du riz, ou le hickory
+    // d'un abreuvoir que l'on retaille.
     use shared::apport::*;
-    let sans_voyage = [HORLOGE_GARE as Id, LANTERNE_NEIGE as Id, LUNETTES_NEIGE, PIOLET_ARETE, COUVERTURE_REFUGE, CLOCHETTE_CIMES, SERVANTE_THE];
+    let sans_voyage = [
+        HORLOGE_GARE as Id, LANTERNE_NEIGE as Id, LUNETTES_NEIGE, PIOLET_ARETE, COUVERTURE_REFUGE, CLOCHETTE_CIMES, SERVANTE_THE,
+        RIZ_GRATINE, TABLE_CAQUELON as Id, PARAVENT as Id, BOB, PONT_SUSPENDU, POSTE_MONDES as Id,
+    ];
     let faciles: Vec<String> = croises.iter().filter(|i| tout.contains(i) && !sans_voyage.contains(i)).map(|i| items::name(*i)).collect();
     assert!(faciles.is_empty(), "se fait sans voyager : {}", faciles.join(", "));
 }

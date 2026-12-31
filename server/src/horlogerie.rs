@@ -39,13 +39,6 @@ impl Server {
     pub(crate) fn poste_use(&mut self, id: u32, pos: [i32; 3], b: shared::blocks::B) -> bool {
         let Some((_, m)) = self.world.get(pos) else { return false };
         match b {
-            ap::ETABLI_HORLOGER => {
-                self.open_window(id, Win::Table);
-                if let Some(c) = self.clients.get_mut(&id) {
-                    c.poste = Some(b);
-                }
-                true
-            }
             // L'horloge : un clic avance l'heure ou elle sonnera, accroupi on la recule.
             ap::HORLOGE_CLOCHER => {
                 let recule = self.clients.get(&id).is_some_and(|c| c.sneaking);
@@ -300,28 +293,24 @@ mod tests {
     }
 
     /// M6 : l'etabli d'horloger monte la montre piece par piece ; elle porte le nom de son fabricant. Un etabli ordinaire
-    /// n'en fait rien.
+    /// en fait autant : c'est le meme metier.
     #[test]
     fn la_montre_se_monte_sur_l_etabli_et_se_signe() {
         let mut srv = Server::new(3, None);
         sol(&mut srv);
         let dim = srv.dim;
         let _rx = joueur(&mut srv, 1, dim, [0.5, 300.0, 0.5]);
-        let grille = [Some(Stack::new(ap::VERRE_CRISTAL, 1)), Some(Stack::new(ap::CADRAN, 1)), None, Some(Stack::new(ap::MOUVEMENT, 1)), Some(Stack::new(ap::BOITIER, 1)), None, None, None, None];
-        // Sur un etabli ordinaire : rien.
-        assert_eq!(shared::craft::result_at(&grille, false, None), None);
         srv.world.set([1, 300, 0], ap::ETABLI_HORLOGER, 0);
-        assert!(srv.poste_use(1, [1, 300, 0], ap::ETABLI_HORLOGER));
+        srv.use_item(1, Some(([1, 300, 0], [1, 300, -1])));
+        assert!(srv.postes.contains_key(&1), "son atelier s'ouvre");
         let c = srv.clients.get_mut(&1).unwrap();
-        assert_eq!((c.window, c.poste), (Win::Table, Some(ap::ETABLI_HORLOGER)));
-        c.craft = grille;
-        let st = srv.craft_once(1).expect("une montre");
-        assert_eq!(st.id, ap::MONTRE_POCHE);
+        c.name = "J1".into();
+        let st = crate::ateliers::essais::batir(&mut srv, 1, [1, 300, 0], ap::MONTRE_POCHE).expect("une montre");
         assert_eq!(srv.shown_name(&st), "Montre de poche signée J1");
-        // Le mouvement, piece par piece : l'echappement sur le rouage, sur le ressort.
-        let c = srv.clients.get_mut(&1).unwrap();
-        c.craft = [Some(Stack::new(ap::ECHAPPEMENT, 1)), None, None, Some(Stack::new(ap::ROUAGE, 1)), None, None, Some(Stack::new(ap::RESSORT, 1)), None, None];
-        assert_eq!(srv.craft_once(1).map(|s| (s.id, s.name)), Some((ap::MOUVEMENT, 0)));
+        // Le mouvement, piece par piece : l'echappement, le rouage, le ressort. Lui ne se signe pas.
+        assert!([ap::ECHAPPEMENT, ap::ROUAGE, ap::RESSORT].iter().all(|x| shared::modeles::demande(ap::MOUVEMENT, *x)));
+        srv.clients.get_mut(&1).unwrap().inv.iter_mut().for_each(|s| *s = None);
+        assert_eq!(crate::ateliers::essais::batir(&mut srv, 1, [1, 300, 0], ap::MOUVEMENT).map(|s| s.name), Some(0));
     }
 
     /// M6 : la montre est juste dans les trois pays. Trois joueurs, un par pays, a la meme heure du jeu : chacun lit

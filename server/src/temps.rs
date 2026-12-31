@@ -432,7 +432,7 @@ mod tests {
     #[test]
     fn les_tirages_suivent_la_vraie_duree() {
         let mut srv = reel();
-        let mut mesure = |srv: &mut Server| {
+        let mesure = |srv: &mut Server| {
             let tirages = (40.0 * vrai::BAMBOU / srv.hasard()) as u32;
             (0..tirages).map(|_| srv.crans(vrai::BAMBOU, 99)).sum::<u32>()
         };
@@ -443,17 +443,18 @@ mod tests {
         assert!((20..62).contains(&n), "a ×1440 : {n}");
     }
 
-    /// Une viande au four prend son vrai temps ; ×2, deux fois moins.
+    /// Un poisson a la friteuse prend son vrai temps ; ×2, deux fois moins.
     #[test]
-    fn un_four_cuit_au_temps_reel() {
-        let duree = vrai::cuisson(items::RAW_FISH);
+    fn une_friture_prend_son_vrai_temps() {
+        let friteuse = shared::apport::FRITEUSE;
+        let duree = shared::ro::donne(friteuse, items::RAW_FISH).unwrap().2;
         assert!(duree >= 5.0 * vrai::MINUTE, "{duree} s");
         let mut ticks = Vec::new();
         for e in ["1", "2"] {
             let mut srv = reel();
             srv.game.set(gr::ECHELLE_DU_TEMPS, e).unwrap();
             let p = [8, 301, 8];
-            srv.world.set(p, blocks::FURNACE, 0);
+            srv.world.set(p, friteuse, 0);
             let f = srv.world.furnaces.entry(p).or_default();
             (f.input, f.fuel) = (Some(Stack::new(items::RAW_FISH, 1)), Some(Stack::new(items::COAL, 8)));
             let mut n = 0;

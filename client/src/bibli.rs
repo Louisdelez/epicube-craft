@@ -6,7 +6,6 @@ use crate::mondiale::{Lien, Mondiale, Question};
 use crate::fenetres::{self as fe, ligne, mot, mots, num, teintes::*, Appli, Dessin, Genre, Gui, Rect};
 use crate::scene::longueur;
 use shared::ateliers::{self as at, Demande, Fiche};
-use shared::science::matieres::matiere;
 use shared::science::plan::Corps;
 use shared::science::ouvrage::Ouvrage;
 use std::collections::BTreeMap;
@@ -29,6 +28,9 @@ pub struct Bibli {
     retirer: bool,
     signale: bool,
     message: (String, f32),
+    /// De quel cote on est : les objets du jeu, ou les schemas des joueurs.
+    joueurs: bool,
+    pub objets: crate::objets::Objets,
 }
 const RAYONS: [&str; 4] = ["Tous les schémas", "Besoin d'aide", "Les miens", "Ceux que j'aime"];
 const TRIS: [&str; 4] = ["Les plus récents", "Les plus aimés", "Les plus montés", "Par nom"];
@@ -337,7 +339,7 @@ impl Bibli {
                 }
                 l.push((String::new(), DOUX));
                 l.push((mot("Matière"), JAUNE));
-                l.extend(at::cout(&o, 1).into_iter().map(|(k, kg)| (format!("{} : {}", mot(matiere(k).nom), kilos(kg)), TEXTE)));
+                l.extend(at::cout(&o, 1).into_iter().map(|(k, kg)| (format!("{} : {}", k.nom(), kilos(kg)), TEXTE)));
                 l.push((String::new(), DOUX));
                 l.push((mot("Cubes"), JAUNE));
                 let mut c: BTreeMap<u8, u32> = BTreeMap::new();
@@ -430,19 +432,41 @@ impl Appli for Bibli {
     fn genre(&self) -> App {
         App::Bibli
     }
-    fn en_bibli(&mut self) -> Option<&mut Bibli> {
-        Some(self)
-    }
     fn image(&mut self, g: &mut Gui, r: Rect, b: &mut Commun) {
         if g.mem.tenu != num("tourne", 0) {
             self.angle += g.dt * 0.4;
         }
         self.message.1 -= g.dt;
+        if let Some(id) = b.objet.take() {
+            self.joueurs = !self.objets.montrer(id);
+        }
         let lg = g.p(112.0);
         let gauche = [r[0], r[1], lg, r[3]];
         g.plein(gauche, NUIT);
         let hl = g.p(14.0);
         let mut y = r[1] + g.p(4.0);
+        for (k, n) in ["Objets du jeu", "Schémas des joueurs"].iter().enumerate() {
+            let q = [r[0] + g.p(4.0), y, lg - g.p(8.0), g.p(15.0)];
+            if g.bouton(q, &mot(n), if self.joueurs == (k == 1) { Genre::Choisi } else { Genre::Simple }) {
+                self.joueurs = k == 1;
+            }
+            y += g.p(17.0);
+        }
+        y += g.p(3.0);
+        if !self.joueurs {
+            self.objets.rayons(g, gauche, y, &b.inv);
+            let q = [r[0] + g.p(4.0), r[1] + r[3] - g.p(18.0), lg - g.p(8.0), g.p(14.0)];
+            if g.bouton(q, &mot("Aller à l'atelier"), Genre::Simple) {
+                b.lancer = Some(App::Atelier);
+            }
+            let ouvert = self.objets.ouvert();
+            self.objets.image(g, [r[0] + lg, r[1], r[2] - lg, r[3]], b);
+            if ouvert && g.clavier && g.mem.focus == 0 && g.inp.pressed.contains(&winit::keyboard::KeyCode::Escape) {
+                self.objets.revenir();
+                b.echap = true;
+            }
+            return;
+        }
         if let Some(m) = &mut b.monde {
             m.montrer(Question { q: self.cherche.trim().to_string(), rayon: self.rayon, tri: self.tri });
         }

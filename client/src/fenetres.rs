@@ -3,7 +3,6 @@
 //! champs, listes, menus, bulles) et le bureau qui les porte (`Bureau`).
 //!
 //! Tout se redessine a chaque image, et repond a la souris au meme endroit ou il se dessine.
-use crate::kanban::width;
 use crate::ui::Ui;
 use crate::Input;
 use shared::usa::dits::dit;
@@ -14,30 +13,7 @@ use winit::keyboard::KeyCode;
 pub type Rect = [f32; 4];
 pub type Coul = [f32; 4];
 
-pub mod teintes {
-    use super::Coul;
-    const fn g(v: u32) -> Coul {
-        [((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
-    }
-    pub const NUIT: Coul = g(0x16181d);
-    pub const FOND: Coul = g(0x1e2127);
-    pub const PANNEAU: Coul = g(0x262a32);
-    pub const TITRE: Coul = g(0x2f343e);
-    pub const CREUX: Coul = g(0x14161a);
-    pub const BORD: Coul = g(0x0d0e11);
-    pub const FILET: Coul = g(0x3a404c);
-    pub const BOUTON: Coul = g(0x363c48);
-    pub const SURVOL: Coul = g(0x454d5c);
-    pub const TEXTE: Coul = g(0xe4e7ee);
-    pub const DOUX: Coul = g(0x9aa3b4);
-    pub const PALE: Coul = g(0x687084);
-    pub const BLEU: Coul = g(0x3d86e0);
-    pub const NUANCE: Coul = g(0x274a78);
-    pub const VERT: Coul = g(0x4fb477);
-    pub const ORANGE: Coul = g(0xe0893a);
-    pub const ROUGE: Coul = g(0xe05a4a);
-    pub const JAUNE: Coul = g(0xf0c45a);
-}
+pub(crate) use crate::theme as teintes;
 use teintes::*;
 
 pub fn dedans(m: (f32, f32), r: Rect) -> bool {
@@ -148,15 +124,19 @@ impl<'a> Gui<'a> {
     pub fn p(&self, x: f32) -> f32 {
         (x * self.k).round()
     }
-    /// Un rectangle, en points depuis le coin de `r`.
-    pub fn r(&self, r: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
-        [r[0] + self.p(x), r[1] + self.p(y), self.p(w), self.p(h)]
-    }
 
     // ---- Ce qui se dessine ----
 
     pub fn plein(&mut self, r: Rect, c: Coul) {
         self.ui.rect(r[0], r[1], r[2], r[3], c);
+    }
+    /// Le meme, aux coins ronds : `a` points de rayon.
+    pub fn rond(&mut self, r: Rect, a: f32, c: Coul) {
+        self.ui.rond(r[0], r[1], r[2], r[3], a * self.k, c);
+    }
+    /// Le tour d'un rectangle aux coins ronds, en dedans.
+    pub fn anneau(&mut self, r: Rect, a: f32, c: Coul) {
+        self.ui.contour(r[0], r[1], r[2], r[3], a * self.k, (self.k * 0.5).round().max(1.0), c);
     }
     /// Le tour d'un rectangle, en dedans.
     pub fn cadre(&mut self, r: Rect, c: Coul) {
@@ -166,11 +146,11 @@ impl<'a> Gui<'a> {
         }
     }
     pub fn large(&self, t: &str) -> f32 {
-        width(t) * self.k
+        Ui::text_width(t, self.k)
     }
     /// Un texte, en pixels, tel quel.
     pub fn txt(&mut self, x: f32, y: f32, t: &str, c: Coul) {
-        self.ui.ink(x, y, self.k, t, c);
+        self.ui.plat(x, y, self.k, 0, t, c);
     }
     /// Un texte qui tient dans cette largeur : la fin se coupe.
     pub fn court(&self, t: &str, large: f32) -> String {
@@ -178,7 +158,7 @@ impl<'a> Gui<'a> {
             return t.into();
         }
         let mut s = String::new();
-        let mut l = self.large("..");
+        let mut l = self.large("…");
         for c in t.chars() {
             l += self.large(c.encode_utf8(&mut [0; 4]));
             if l > large {
@@ -186,7 +166,8 @@ impl<'a> Gui<'a> {
             }
             s.push(c);
         }
-        s + ".."
+        s.truncate(s.trim_end().len());
+        s + "…"
     }
     /// Un texte au milieu de la hauteur, a gauche ou au centre de `r`, coupe s'il deborde.
     pub fn dans(&mut self, r: Rect, t: &str, c: Coul, centre: bool) {
@@ -207,19 +188,7 @@ impl<'a> Gui<'a> {
     }
     /// Un petit dessin de neuf points de cote.
     pub fn dessin(&mut self, x: f32, y: f32, d: &Dessin, c: Coul) {
-        let k = self.k;
-        for (j, l) in d.iter().enumerate() {
-            let l = l.as_bytes();
-            let mut i = 0;
-            while i < l.len() {
-                let n = l[i..].iter().take_while(|z| **z == l[i]).count();
-                if l[i] != b'.' {
-                    let c = if l[i] == b'o' { [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, c[3]] } else { c };
-                    self.ui.rect(x.floor() + i as f32 * k, y.floor() + j as f32 * k, n as f32 * k, k, c);
-                }
-                i += n;
-            }
-        }
+        self.ui.dessin(x, y, 9.0 * self.k, d, c);
     }
     /// Ce qui suit ne se voit, et ne se touche, que dans ce rectangle, jusqu'a `fin`.
     pub fn debut(&mut self, r: Rect) {
@@ -251,9 +220,6 @@ impl<'a> Gui<'a> {
     /// Le clic qui vient de se faire ici.
     pub fn clic(&mut self, r: Rect) -> bool {
         self.inp.lmb_click && self.sur(r)
-    }
-    pub fn droit(&mut self, r: Rect) -> bool {
-        self.inp.rmb_click && self.sur(r)
     }
     /// Un double clic, au meme endroit.
     pub fn double(&mut self, r: Rect) -> bool {
@@ -291,52 +257,30 @@ impl<'a> Gui<'a> {
 
     pub fn bouton(&mut self, r: Rect, t: &str, genre: Genre) -> bool {
         let sur = self.sur(r) && genre != Genre::Eteint;
-        let fond = match genre {
-            Genre::Fort => if sur { [0.33, 0.62, 0.98, 1.0] } else { BLEU },
-            Genre::Vif => if sur { [0.95, 0.63, 0.32, 1.0] } else { ORANGE },
-            Genre::Choisi => if sur { [0.2, 0.36, 0.56, 1.0] } else { NUANCE },
-            Genre::Eteint => PANNEAU,
-            Genre::Simple => if sur { SURVOL } else { BOUTON },
-            Genre::Nu => if sur { SURVOL } else { [0.0; 4] },
+        let (fond, encre) = match genre {
+            Genre::Fort => (if sur { JAUNE_VIF } else { JAUNE }, ENCRE),
+            Genre::Vif => (if sur { [1.0, 0.68, 0.36, 1.0] } else { ORANGE }, ENCRE),
+            Genre::Choisi => (if sur { [0.28, 0.62, 1.0, 1.0] } else { BLEU }, TEXTE),
+            Genre::Eteint => (PANNEAU, PALE),
+            Genre::Simple => (if sur { SURVOL } else { BOUTON }, TEXTE),
         };
         if fond[3] > 0.0 {
-            self.plein(r, fond);
-            if matches!(genre, Genre::Choisi) {
-                self.cadre(r, BLEU);
-            }
+            self.rond(r, 4.0, fond);
         }
         let marge = self.p(3.0);
-        self.dans([r[0] + marge, r[1], r[2] - 2.0 * marge, r[3]], t, if genre == Genre::Eteint { PALE } else { TEXTE }, true);
+        self.dans([r[0] + marge, r[1], r[2] - 2.0 * marge, r[3]], t, encre, true);
         genre != Genre::Eteint && self.clic(r)
     }
     /// Un bouton carre et son dessin ; `on` : il est enfonce.
     pub fn outil(&mut self, r: Rect, d: &Dessin, aide: &str, on: bool) -> bool {
         let sur = self.sur(r);
         if on || sur {
-            self.plein(r, if on { NUANCE } else { SURVOL });
-        }
-        if on {
-            self.cadre(r, BLEU);
+            self.rond(r, 4.0, if on { BLEU } else { SURVOL });
         }
         let c = 9.0 * self.k;
         self.dessin(r[0] + (r[2] - c) / 2.0, r[1] + (r[3] - c) / 2.0, d, if on || sur { TEXTE } else { DOUX });
         self.aide(num(aide, r[0] as usize), r, aide);
         self.clic(r)
-    }
-    /// Une case a cocher et son texte.
-    pub fn case(&mut self, r: Rect, t: &str, v: &mut bool) -> bool {
-        let c = [r[0], r[1] + (r[3] - self.p(9.0)) / 2.0, self.p(9.0), self.p(9.0)];
-        self.plein(c, if *v { BLEU } else { CREUX });
-        self.cadre(c, if self.sur(r) { DOUX } else { FILET });
-        if *v {
-            self.dessin(c[0], c[1], &COCHE, TEXTE);
-        }
-        self.dans([r[0] + self.p(13.0), r[1], r[2] - self.p(13.0), r[3]], t, TEXTE, false);
-        let x = self.clic(r);
-        if x {
-            *v = !*v;
-        }
-        x
     }
     /// Des onglets cote a cote ; vrai si l'on en change.
     pub fn onglets(&mut self, r: Rect, noms: &[String], ici: &mut usize) -> bool {
@@ -350,8 +294,7 @@ impl<'a> Gui<'a> {
             let l = self.large(n) + vide;
             let q = [x, r[1], l, r[3]];
             if k == *ici {
-                self.plein(q, PANNEAU);
-                self.plein([x, r[1], l, self.p(1.0)], BLEU);
+                self.rond([q[0] + self.k, q[1] + self.k, q[2] - 2.0 * self.k, q[3] - 2.0 * self.k], 4.0, NUANCE);
             }
             let c = if k == *ici { TEXTE } else if self.sur(q) { DOUX } else { PALE };
             self.dans(q, n, c, true);
@@ -365,11 +308,11 @@ impl<'a> Gui<'a> {
     /// Une glissiere : une valeur de zero a un.
     pub fn glissiere(&mut self, id: u64, r: Rect, v: &mut f32) -> bool {
         let y = r[1] + r[3] / 2.0;
-        self.plein([r[0], y - self.k, r[2], 2.0 * self.k], CREUX);
-        self.plein([r[0], y - self.k, r[2] * *v, 2.0 * self.k], BLEU);
+        self.rond([r[0], y - self.k, r[2], 2.0 * self.k], 1.0, CREUX);
+        self.rond([r[0], y - self.k, r[2] * *v, 2.0 * self.k], 1.0, BLEU);
         let x = r[0] + r[2] * *v;
         let tenu = self.tirer(id, r).is_some();
-        self.plein([x - 2.0 * self.k, r[1] + self.k, 4.0 * self.k, r[3] - 2.0 * self.k], if tenu { TEXTE } else { DOUX });
+        self.rond([x - 3.5 * self.k, y - 3.5 * self.k, 7.0 * self.k, 7.0 * self.k], 3.5, if tenu { TEXTE } else { DOUX });
         if tenu {
             let n = ((self.inp.mouse.0 - r[0]) / r[2]).clamp(0.0, 1.0);
             let c = n != *v;
@@ -382,13 +325,13 @@ impl<'a> Gui<'a> {
     /// Un champ ou l'on ecrit une ligne ; vrai quand on valide par Entree.
     pub fn champ(&mut self, id: u64, r: Rect, v: &mut String, vide: &str, max: usize) -> bool {
         let on = self.mem.focus == id && self.clavier;
-        self.plein(r, CREUX);
-        self.cadre(r, if on { BLEU } else if self.sur(r) { DOUX } else { FILET });
+        self.rond(r, 4.0, CREUX);
+        self.anneau(r, 4.0, if on { BLEU } else if self.sur(r) { DOUX } else { FILET });
         if self.sur(r) {
             self.curseur = 3;
         }
-        let x0 = r[0] + self.p(3.0);
-        let place = r[2] - self.p(6.0);
+        let x0 = r[0] + self.p(4.0);
+        let place = r[2] - self.p(8.0);
         if self.inp.lmb_click && self.souris {
             if self.sur(r) {
                 let mut x = x0;
@@ -492,14 +435,16 @@ impl<'a> Gui<'a> {
         let avant = *v;
         let b = self.p(9.0);
         let (g, d) = ([r[0], r[1], b, r[3]], [r[0] + r[2] - b, r[1], b, r[3]]);
-        self.plein(r, CREUX);
-        self.cadre(r, if self.sur(r) { DOUX } else { FILET });
+        self.rond(r, 4.0, CREUX);
+        self.anneau(r, 4.0, if self.sur(r) { DOUX } else { FILET });
         let saut = if self.inp.shift() { 10 } else { 1 };
-        if self.bouton(g, "<", Genre::Nu) {
-            *v -= saut;
-        }
-        if self.bouton(d, ">", Genre::Nu) {
-            *v += saut;
+        for (q, i, sens) in [(g, crate::lettres::Icone::Gauche, -1), (d, crate::lettres::Icone::Droite, 1)] {
+            let c = (6.0 * self.k).round();
+            let sur = self.sur(q);
+            self.ui.icone(q[0] + (q[2] - c) / 2.0, q[1] + (q[3] - c) / 2.0, c, i, if sur { TEXTE } else { DOUX });
+            if self.clic(q) {
+                *v += sens * saut;
+            }
         }
         let milieu = [r[0] + b, r[1], r[2] - 2.0 * b, r[3]];
         if self.tirer(id, milieu).is_some() {
@@ -536,15 +481,11 @@ impl<'a> Gui<'a> {
             if tenu {
                 v = max * ((self.inp.mouse.1 - r[1] - l / 2.0) / (r[3] - l)).clamp(0.0, 1.0);
             }
-            self.plein(b, NUIT);
-            self.plein([b[0], y, b[2], l], if tenu || self.sur(b) { DOUX } else { SURVOL });
+            self.rond([b[0] + self.k, y, b[2] - 1.5 * self.k, l], 2.0, if tenu || self.sur(b) { DOUX } else { SURVOL });
         }
         v = v.clamp(0.0, max);
         self.mem.defile.insert(id, v);
         v.round()
-    }
-    pub fn aller(&mut self, id: u64, v: f32) {
-        self.mem.defile.insert(id, v);
     }
 
     // ---- Les menus ----
@@ -572,7 +513,7 @@ impl<'a> Gui<'a> {
             let ouvert = self.menu_ouvert();
             let sur = self.souris && dedans(self.inp.mouse, q);
             if ouvert == Some(id) || sur {
-                self.plein(q, SURVOL);
+                self.rond([q[0], q[1] + self.k, q[2], q[3] - 2.0 * self.k], 3.0, SURVOL);
             }
             self.dans(q, &t, TEXTE, true);
             // Un menu ouvert suit la souris d'un titre a l'autre.
@@ -588,9 +529,10 @@ impl<'a> Gui<'a> {
     /// Une liste deroulante : le rang choisi.
     pub fn deroulante(&mut self, id: u64, r: Rect, ici: &str, lignes: &dyn Fn() -> Vec<Ligne>) -> Option<u32> {
         let sur = self.sur(r);
-        self.plein(r, if sur { SURVOL } else { BOUTON });
-        self.dans([r[0] + self.p(4.0), r[1], r[2] - self.p(14.0), r[3]], ici, TEXTE, false);
-        self.dessin(r[0] + r[2] - self.p(11.0), r[1] + (r[3] - self.p(9.0)) / 2.0, &BAS, DOUX);
+        self.rond(r, 4.0, if sur { SURVOL } else { BOUTON });
+        self.dans([r[0] + self.p(5.0), r[1], r[2] - self.p(14.0), r[3]], ici, TEXTE, false);
+        let c = (6.0 * self.k).round();
+        self.ui.icone(r[0] + r[2] - self.p(10.0), r[1] + ((r[3] - c) / 2.0).round(), c, crate::lettres::Icone::Bas, DOUX);
         if self.clic(r) {
             self.menu(id, r, lignes());
         }
@@ -605,12 +547,12 @@ impl<'a> Gui<'a> {
         }
         if let Some(mut m) = self.mem.menu.take() {
             let k = self.k;
-            let hl = 12.0 * k;
-            let large = m.lignes.iter().map(|l| width(&l.nom) + if l.touche.is_empty() { 0.0 } else { width(l.touche) + 14.0 }).fold(60.0, f32::max) * k + 24.0 * k;
+            let hl = 13.0 * k;
+            let large = m.lignes.iter().map(|l| self.large(&l.nom) + if l.touche.is_empty() { 0.0 } else { self.large(l.touche) + 14.0 * k }).fold(60.0 * k, f32::max) + 26.0 * k;
             let large = large.max(m.ou[2]);
             let place = (((h - 8.0 * k) / hl) as usize).min(24);
             let n = m.lignes.len().min(place);
-            let haut = n as f32 * hl + 4.0 * k;
+            let haut = n as f32 * hl + 6.0 * k;
             let x = m.ou[0].min(w - large).max(0.0).floor();
             let mut y = m.ou[1] + m.ou[3];
             if y + haut > h {
@@ -621,18 +563,18 @@ impl<'a> Gui<'a> {
             }
             let y = y.floor();
             let r = [x, y, large, haut];
-            self.plein([x + 2.0 * k, y + 2.0 * k, large, haut], [0.0, 0.0, 0.0, 0.35]);
-            self.plein(r, PANNEAU);
-            self.cadre(r, FILET);
+            self.ui.ombre(x, y + k, large, haut, 7.0 * k, 0.55);
+            self.rond(r, 5.0, TITRE);
+            self.anneau(r, 5.0, FILET);
             let dans = dedans(self.inp.mouse, r);
             if dans && self.inp.scroll != 0.0 {
                 m.defile = (m.defile as i32 - self.inp.scroll.signum() as i32 * 3).clamp(0, (m.lignes.len() - n) as i32) as usize;
             }
             let mut choisi = None;
             for (i, l) in m.lignes.iter().skip(m.defile).take(n).enumerate() {
-                let q = [x + k, y + 2.0 * k + i as f32 * hl, large - 2.0 * k, hl];
+                let q = [x + 3.0 * k, y + 3.0 * k + i as f32 * hl, large - 6.0 * k, hl];
                 if dedans(self.inp.mouse, q) && !l.eteinte {
-                    self.plein(q, BLEU);
+                    self.rond(q, 3.5, BLEU);
                     if self.inp.lmb_click && !m.neuf {
                         choisi = Some(l.code);
                     }
@@ -641,13 +583,13 @@ impl<'a> Gui<'a> {
                     self.plein([q[0] + 4.0 * k, q[1], q[2] - 8.0 * k, (k * 0.5).max(1.0)], FILET);
                 }
                 if l.coche {
-                    self.dessin(q[0] + 3.0 * k, q[1] + 1.5 * k, &COCHE, TEXTE);
+                    self.ui.icone(q[0] + 4.0 * k, q[1] + 3.0 * k, 7.0 * k, crate::lettres::Icone::Coche, TEXTE);
                 }
                 let c = if l.eteinte { PALE } else { TEXTE };
-                self.txt(q[0] + 15.0 * k, q[1] + 2.0 * k, &l.nom, c);
+                self.txt(q[0] + 15.0 * k, q[1] + 2.5 * k, &l.nom, c);
                 if !l.touche.is_empty() {
-                    let lt = width(l.touche) * k;
-                    self.txt(q[0] + q[2] - lt - 5.0 * k, q[1] + 2.0 * k, l.touche, DOUX);
+                    let lt = self.large(l.touche);
+                    self.txt(q[0] + q[2] - lt - 5.0 * k, q[1] + 2.5 * k, l.touche, DOUX);
                 }
             }
             if m.lignes.len() > n {
@@ -663,13 +605,13 @@ impl<'a> Gui<'a> {
         } else if let Some(t) = self.bulle.take() {
             let k = self.k;
             let l = crate::atelier::couper(&t, 190.0 * k, k);
-            let (lw, lh) = (l.iter().map(|l| width(l) * k).fold(0.0, f32::max) + 8.0 * k, l.len() as f32 * 10.0 * k + 5.0 * k);
+            let (lw, lh) = (l.iter().map(|l| self.large(l)).fold(0.0, f32::max) + 12.0 * k, l.len() as f32 * 10.0 * k + 7.0 * k);
             let (x, y) = ((self.inp.mouse.0 + 8.0 * k).min(w - lw).max(0.0).floor(), self.inp.mouse.1 + 12.0 * k);
             let y = if y + lh > h { self.inp.mouse.1 - lh - 3.0 * k } else { y }.floor();
-            self.plein([x, y, lw, lh], NUIT);
-            self.cadre([x, y, lw, lh], FILET);
+            self.ui.ombre(x, y + k, lw, lh, 5.0 * k, 0.5);
+            self.rond([x, y, lw, lh], 4.0, TITRE);
             for (i, l) in l.iter().enumerate() {
-                self.txt(x + 4.0 * k, y + (3.0 + 10.0 * i as f32) * k, l, TEXTE);
+                self.txt(x + 6.0 * k, y + (4.0 + 10.0 * i as f32) * k, l, TEXTE);
             }
         }
         (self.ui, self.curseur)
@@ -684,8 +626,6 @@ pub enum Genre {
     Vif,
     Choisi,
     Eteint,
-    /// Sans fond.
-    Nu,
 }
 
 // ---- Les petits dessins ----
@@ -696,8 +636,6 @@ macro_rules! dessins {
     ($($nom:ident = $($l:literal)*;)*) => { $(pub const $nom: Dessin = [$($l),*];)* };
 }
 dessins! {
-    COCHE = "........." "........#" ".......##" "......##." "#....##.." "##..##..." ".####...." "..##....." ".........";
-    BAS = "........." "........." "........." "#.......#" "##.....##" ".##...##." "..##.##.." "...###..." "....#....";
     CROIX = "........." ".#.....#." "..#...#.." "...#.#..." "....#...." "...#.#..." "..#...#.." ".#.....#." ".........";
     MOINS = "........." "........." "........." "........." "........." ".#######." "........." "........." ".........";
     CARRE = "........." ".#######." ".#.....#." ".#.....#." ".#.....#." ".#.....#." ".#.....#." ".#######." ".........";
@@ -715,27 +653,19 @@ dessins! {
     CHOIX = "##.##.##." "#.......#" "........." "#.......#" "#.......#" "........." "#.......#" "#.......#" ".##.##.##";
     MIROIR = "....#...." ".#..#..#." ".##.#.##." ".#o#.#o#." ".#oo#oo#." ".#o#.#o#." ".##.#.##." ".#..#..#." "....#....";
     PIVOT = "..#####.." ".#.....#." "#.......#" "#...#...#" "#..###..#" "#...#...#" "#.......#" ".#.....#." "..#####..";
-    MAIN = "...#.#..." "...#.#.#." ".#.#.#.#." ".#.#.#.#." ".#.#####." ".#######." "..######." "...####.." "...####..";
     OEIL = "........." "........." "..#####.." ".#.....#." "#..###..#" ".#.....#." "..#####.." "........." ".........";
     ANNULER = "........." "..#......" ".##......" "######..." ".##...#.." "..#....#." ".......#." "......#.." "....##...";
     REFAIRE = "........." "......#.." "......##." "...######" "..#...##." ".#....#.." ".#......." "..#......" "...##....";
     DISQUE = "########." "#.####.##" "#.####..#" "#.####..#" "#.......#" "#.#####.#" "#.#ooo#.#" "#.#ooo#.#" "#########";
-    DOSSIER = "........." "####....." "#...####." "#.......#" "#########" "#ooooooo#" "#ooooooo#" "#ooooooo#" "#########";
     PAGE = ".#####..." ".#...##.." ".#...#.#." ".#...###." ".#.....#." ".#.###.#." ".#.....#." ".#.###.#." ".#######.";
     LOUPE = "..###...." ".#...#..." "#.....#.." "#.....#.." "#.....#.." ".#...#..." "..###.#.." ".......#." "........#";
-    ROUAGE = "...#.#..." ".#.###.#." "..#####.." ".###.###." "..#...#.." ".###.###." "..#####.." ".#.###.#." "...#.#...";
-    ECLAIR = ".....##.." "....##..." "...##...." "..##....." ".######.." "....##..." "...##...." "..##....." ".##......";
     MARTEAU = "..#####.." ".#######." ".#######." "....##..." "....##..." "....##..." "....##..." "....##..." "....##...";
     ETAGES = "....#...." "..##.##.." "##.....##" "..##.##.." "##..#..##" "..##.##.." "##..#..##" "..##.##.." "....#....";
     PLUS = "........." "....#...." "....#...." "....#...." ".#######." "....#...." "....#...." "....#...." ".........";
-    LECTURE = "..#......" "..###...." "..#####.." "..######." "..#######" "..######." "..#####.." "..###...." "..#......";
     BULLE = ".#######." "#.......#" "#.##.##.#" "#.......#" "#.####..#" "#.......#" ".###.###." "...#.#..." "...##....";
     COEUR = ".##...##." "#oo#.#oo#" "#ooo#ooo#" "#ooooooo#" "#ooooooo#" ".#ooooo#." "..#ooo#.." "...#o#..." "....#....";
-    BRANCHE = ".##......" "#..#..##." ".##..#..#" ".#....##." ".#....#.." ".#..##..." ".###....." ".##......" "#..#.....";
     AIDE = "..#####.." ".#.....#." "#..###..#" "#.....#.#" "#...##..#" "#.......#" "#...#...#" ".#.....#." "..#####..";
-    GRILLE = "#..#..#.." "#########" "#..#..#.." "#..#..#.." "#########" "#..#..#.." "#..#..#.." "#########" "#..#..#..";
     CORBEILLE = "...###..." ".#######." "........." ".#######." ".#.#.#.#." ".#.#.#.#." ".#.#.#.#." ".#.#.#.#." "..#####..";
-    MAISON = "....#...." "...###..." "..##o##.." ".##ooo##." "##ooooo##" ".#ooooo#." ".#o###o#." ".#o#.#o#." ".###.###.";
 }
 
 // ---- Le bureau ----
@@ -755,12 +685,6 @@ pub trait Appli {
     fn en_atelier(&mut self) -> Option<&mut crate::batir::Atelier> {
         None
     }
-    fn en_code(&mut self) -> Option<&mut crate::code::Code> {
-        None
-    }
-    fn en_bibli(&mut self) -> Option<&mut crate::bibli::Bibli> {
-        None
-    }
 }
 
 pub struct Fenetre {
@@ -774,8 +698,9 @@ pub struct Fenetre {
 
 /// Le plus petit qu'une fenetre peut etre (points).
 const MINI: [f32; 2] = [300.0, 180.0];
-const HAUT_TITRE: f32 = 14.0;
-const HAUT_BARRE: f32 = 17.0;
+const HAUT_TITRE: f32 = 16.0;
+const HAUT_BARRE: f32 = 20.0;
+const COINS: f32 = 6.0;
 
 #[derive(Default)]
 pub struct Fenetres {
@@ -868,10 +793,7 @@ impl Fenetres {
             g.souris = sous == Some(i) && !pris;
             g.clavier = active;
             if !f.grande {
-                for (e, a) in [(6.0, 0.10), (3.0, 0.16)] {
-                    let e = e * k;
-                    g.plein([r[0] - e, r[1] - e * 0.5, r[2] + 2.0 * e, r[3] + 1.7 * e], [0.0, 0.0, 0.0, a]);
-                }
+                g.ui.ombre(r[0], r[1] + 3.0 * k, r[2], r[3], 14.0 * k, 0.55);
                 // Les bords : on les tire.
                 let m = inp.mouse;
                 let cote = |v: f32, a: f32, l: f32| if (v - a).abs() <= bord { -1 } else if (v - a - l).abs() <= bord { 1 } else { 0 };
@@ -902,25 +824,21 @@ impl Fenetres {
                 }
             }
             let r = place(f);
-            g.plein(r, FOND);
-            // La barre de titre.
-            let titre = [r[0], r[1], r[2], ht];
-            g.plein(titre, if active { TITRE } else { FOND });
-            if active {
-                g.plein([r[0], r[1], r[2], (k * 0.5).max(1.0)], BLEU);
-            }
-            g.dessin(r[0] + g.p(4.0), r[1] + g.p(2.5), f.app.icone(), if active { JAUNE } else { PALE });
+            // Une fenetre a les coins ronds ; en grand, elle touche les bords.
+            let a = if f.grande { 0.0 } else { COINS };
+            g.rond(r, a, if active { TITRE } else { FOND });
+            g.dessin(r[0] + g.p(6.0), r[1] + g.p(3.5), f.app.icone(), if active { BLEU } else { PALE });
             let bl = g.p(16.0);
             let nom = f.app.titre();
-            g.dans([r[0] + g.p(17.0), r[1], r[2] - g.p(20.0) - 4.0 * bl, ht], &nom, if active { TEXTE } else { DOUX }, false);
-            let bout = |k: usize| [r[0] + r[2] - bl * (k as f32 + 1.0), r[1], bl, ht];
+            g.dans([r[0] + g.p(20.0), r[1], r[2] - g.p(24.0) - 4.0 * bl, ht], &nom, if active { TEXTE } else { DOUX }, false);
+            let bout = |n: usize| [r[0] + r[2] - bl * (n as f32 + 1.0) - k, r[1] + k, bl, ht - 2.0 * k];
             let mut ordre = 0;
             for (q, d, a, c) in [(0, &CROIX, "Fermer", 1), (1, if f.grande { &DEUX } else { &CARRE }, "Agrandir", 2), (2, &MOINS, "Ranger dans la barre", 3), (3, &PLEIN, "Plein écran", 4)] {
                 let q = bout(q);
                 if g.sur(q) {
-                    g.plein(q, if c == 1 { ROUGE } else { SURVOL });
+                    g.rond(q, 4.0, if c == 1 { ROUGE } else { SURVOL });
                 }
-                g.dessin(q[0] + (bl - 9.0 * k) / 2.0, q[1] + (ht - 9.0 * k) / 2.0, d, if g.sur(q) { TEXTE } else { DOUX });
+                g.dessin(q[0] + (bl - 9.0 * k) / 2.0, q[1] + (q[3] - 9.0 * k) / 2.0, d, if g.sur(q) { TEXTE } else { DOUX });
                 g.aide(num(a, f.id as usize), q, &mot(a));
                 if g.clic(q) {
                     ordre = c;
@@ -959,14 +877,14 @@ impl Fenetres {
                 }
             }
             // Son contenu.
-            let c = [r[0], r[1] + ht, r[2], r[3] - ht];
+            let c = if f.grande { [r[0], r[1] + ht, r[2], r[3] - ht] } else { [r[0] + k, r[1] + ht, r[2] - 2.0 * k, r[3] - ht - g.p(4.0)] };
             let tenait = f.app.tient_la_souris();
             g.souris = sous == Some(i) || tenait;
             g.debut(c);
             f.app.image(&mut g, c, b);
             g.fin();
             if !f.grande {
-                g.cadre(r, if active { FILET } else { BORD });
+                g.anneau(r, a, if active { FILET } else { BORD });
             }
             match ordre {
                 1 => fermer = Some(i),
@@ -993,11 +911,11 @@ impl Fenetres {
                 let t = mot(nom);
                 let q = [x, r[1] + g.p(2.0), g.large(&t) + g.p(20.0), barre - g.p(4.0)];
                 let devant = ou.is_some_and(|i| Some(i) == premiere);
-                g.plein(q, if devant { NUANCE } else if g.sur(q) { SURVOL } else if ou.is_some() { BOUTON } else { [0.0; 4] });
+                g.rond(q, 4.0, if devant { NUANCE } else if g.sur(q) { SURVOL } else if ou.is_some() { BOUTON } else { [0.0; 4] });
                 if ou.is_some() {
-                    g.plein([q[0], q[1] + q[3] - k, q[2], k], if devant { BLEU } else { PALE });
+                    g.rond([q[0] + q[2] * 0.4, q[1] + q[3] - k, q[2] * 0.2, k], 0.5, if devant { BLEU } else { PALE });
                 }
-                g.dessin(q[0] + g.p(4.0), q[1] + (q[3] - 9.0 * k) / 2.0, d, if ou.is_some() { JAUNE } else { DOUX });
+                g.dessin(q[0] + g.p(4.0), q[1] + (q[3] - 9.0 * k) / 2.0, d, if ou.is_some() { TEXTE } else { DOUX });
                 g.dans([q[0] + g.p(16.0), q[1], q[2] - g.p(18.0), q[3]], &t, if ou.is_some() { TEXTE } else { DOUX }, false);
                 if g.clic(q) {
                     match ou {

@@ -8,9 +8,7 @@
 //! chacune change chaque jour (`force`) ; la vaincue s'en va, aucune n'est blessee. La reine guide les autres : qu'un
 //! joueur la mene, tout le troupeau vient.
 use super::betes::{FERME, VACHE_D_HERENS};
-use crate::apport::*;
 use crate::gen::Seed;
-use crate::items::Id;
 use crate::mobs::Espece;
 
 /// La longueur du cycle, en jours de jeu.
@@ -97,11 +95,6 @@ pub fn chercher(seed: Seed, x: i32, z: i32, haut: bool) -> Option<[i32; 3]> {
         }
     }
     None
-}
-
-pub fn recettes(v: &mut Vec<crate::craft::Recipe>) {
-    use crate::items::{COPPER_INGOT, LEATHER};
-    crate::craft::add(v, &["L", "C"], &[('L', LEATHER), ('C', COPPER_INGOT)], SONNAILLE as Id, 1);
 }
 
 #[cfg(test)]

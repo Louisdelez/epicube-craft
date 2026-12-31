@@ -142,11 +142,9 @@ mod tests {
         assert_eq!(extend(world(&row), [0, 0, 0], true, [1, 0, 0], 256), None, "sept au plus de cote");
         assert_eq!(floors(meta(2, true)), &[2.0 / 16.0, 1.0]);
         assert_eq!(parts(meta(2, true)).len(), 10);
-        use crate::items::{self as it, Id, Stack};
+        use crate::items::{self as it, Id};
         assert_eq!(it::name(ASHIBA as Id), "Ashiba");
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (b, s) = (blocks::BAMBOO as Id, it::STRING);
-        assert_eq!(crate::craft::result(&grid([b, s, b, b, 0, b, b, 0, b])).map(|s| (s.id, s.n)), Some((ASHIBA as Id, 6)));
+        assert!(crate::modeles::de(ASHIBA as Id).is_some());
         // Trois kilos de bambou : quelques minutes de four.
         assert!((2.0..12.0).contains(&(crate::craft::fuel(ASHIBA as Id) / crate::temps::MINUTE)));
         assert!(!blocks::solid(ASHIBA, 0));

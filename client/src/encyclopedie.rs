@@ -13,8 +13,8 @@ use shared::planete::elements::{self, Nature};
 use glam::{Quat, Vec3};
 use shared::planete::{ecoregions, especes, gisements, globe, mineraux, vivant};
 
-const OR: [f32; 4] = [1.0, 0.86, 0.36, 1.0];
-const FOND: [f32; 4] = [0.0, 0.0, 0.02, 0.6];
+const OR: [f32; 4] = crate::theme::TEXTE;
+const FOND: [f32; 4] = crate::theme::voile(crate::theme::NUIT, 0.6);
 /// Au plus tant d'especes dans une liste : au-dela, on precise sa recherche.
 const LONGUE: usize = 3000;
 
@@ -367,7 +367,7 @@ pub(crate) fn dessiner(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f3
     for (k, (o, nom)) in [(Onglet::Elements, dit("Éléments", "Elements", "元素")), (Onglet::Mineraux, dit("Minéraux", "Minerals", "鉱物")), (Onglet::Vivant, dit("Vivant", "Wildlife", "生き物"))].into_iter().enumerate() {
         let x = x0 + k as f32 * (tw + 4.0 * s);
         if e.onglet == o {
-            wd.ui.bevel(x, haut, tw, bh, s, [0.85, 0.65, 0.16, 1.0], [1.0, 0.89, 0.54, 1.0], [0.3, 0.07, 0.07, 1.0]);
+            wd.ui.bevel(x, haut, tw, bh, s, crate::theme::BLEU, crate::theme::BLEU, crate::theme::CREUX);
             wd.ui.text((x + (tw - Ui::text_width(nom, s)) / 2.0).floor(), haut + 5.0 * s, s, nom, WHITE);
         } else if wd.button(x, haut, tw, bh, nom) {
             (e.onglet, e.avec) = (o, None);
@@ -459,7 +459,7 @@ fn liste(e: &mut Encyclopedie, wd: &mut W, inp: &Input, (x0, y0, large, haut): (
     let s = wd.s;
     let gauche = (large * 0.46).floor();
     let blink = (temps * 2.0) as i32 % 2 == 0;
-    wd.ui.rect(x0, y0, gauche, 14.0 * s, [0.05, 0.05, 0.08, 0.9]);
+    wd.ui.rect(x0, y0, gauche, 14.0 * s, crate::theme::voile(crate::theme::NUIT, 0.9));
     let t = if e.texte.is_empty() { dit("Rechercher", "Search", "検索").to_string() } else { format!("{}{}", e.texte, if blink { "_" } else { "" }) };
     wd.ui.text(x0 + 4.0 * s, y0 + 3.0 * s, s, &t, if e.texte.is_empty() { GREY } else { WHITE });
     let mut y = y0 + 16.0 * s;

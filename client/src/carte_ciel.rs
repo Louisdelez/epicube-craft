@@ -337,7 +337,7 @@ impl Voile {
             let libre = |x: f32| x >= cadre[0] && x + l <= cadre[2] && mises.iter().all(|m| x > m[2] || x + l < m[0] || p.1 - 6.0 * s > m[3] || p.1 + 5.0 * s < m[1]);
             let Some(x) = [p.0 + 5.0 * s, p.0 - 5.0 * s - l].into_iter().find(|x| libre(*x)) else { continue };
             mises.push([x, p.1 - 6.0 * s, x + l, p.1 + 5.0 * s]);
-            wd.ui.rect(x, p.1 - 6.0 * s, l, 11.0 * s, [0.0, 0.0, 0.02, 0.65]);
+            wd.ui.rect(x, p.1 - 6.0 * s, l, 11.0 * s, crate::theme::voile(crate::theme::NUIT, 0.65));
             wd.ui.text(x + 2.0 * s, p.1 - 4.0 * s, wd.s, &t, WHITE);
         }
     }
@@ -357,7 +357,7 @@ impl Voile {
         let large = 26.0 * s;
         let l = large * (r.len() - 1) as f32;
         let y = bas - 22.0 * s;
-        wd.ui.rect(x, y, l + 44.0 * s, 22.0 * s, [0.0, 0.0, 0.02, 0.65]);
+        wd.ui.rect(x, y, l + 44.0 * s, 22.0 * s, crate::theme::voile(crate::theme::NUIT, 0.65));
         for (k, q) in r.windows(2).enumerate() {
             let c = [q[0], q[1]].map(|p| { let c = couleur(r, p.0); [c[0], c[1], c[2], 1.0] });
             wd.ui.gradient(x + 6.0 * s + k as f32 * large, y + 3.0 * s, large, 6.0 * s, [c[0], c[1], c[1], c[0]]);
@@ -438,7 +438,7 @@ fn etiquette(wd: &mut W, p: (f32, f32), cadre: [f32; 4], t: &str) {
     let s = wd.s;
     let l = Ui::text_width(t, s) + 4.0 * s;
     let x = if p.0 + 5.0 * s + l > cadre[2] { p.0 - 5.0 * s - l } else { p.0 + 5.0 * s };
-    wd.ui.rect(x, p.1 - 6.0 * s, l, 11.0 * s, [0.0, 0.0, 0.02, 0.65]);
+    wd.ui.rect(x, p.1 - 6.0 * s, l, 11.0 * s, crate::theme::voile(crate::theme::NUIT, 0.65));
     wd.ui.text(x + 2.0 * s, p.1 - 4.0 * s, s, t, WHITE);
 }
 

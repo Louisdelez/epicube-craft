@@ -134,8 +134,34 @@ impl Vise {
     }
 }
 
-/// Suit le rayon d'un cube a l'autre.
-pub fn viser(dims: [usize; 3], plein: impl Fn(P3) -> bool, de: Vec3, d: Vec3) -> Option<Vise> {
+/// Ou ce rayon touche une dalle, une pente posee en `c` : la face vers ou elle regarde la.
+fn toucher(c: P3, taille: (u8, u8), de: Vec3, d: Vec3) -> Option<usize> {
+    let coin = Vec3::from(c.map(|x| x as f32));
+    let mut mieux: Option<(f32, Vec3)> = None;
+    for b in crate::peau::bouts(taille) {
+        let (n, p) = ((b.p[1] - b.p[0]).cross(b.p[2] - b.p[0]), b.p.map(|p| p + coin));
+        let t = (p[0] - de).dot(n) / d.dot(n);
+        if d.dot(n) >= 0.0 || t < 0.0 || mieux.is_some_and(|m| m.0 <= t) {
+            continue;
+        }
+        let q = de + d * t;
+        // Du bon cote des quatre bords.
+        if (0..4).all(|k| (p[(k + 1) % 4] - p[k]).cross(q - p[k]).dot(n) >= -1e-6) {
+            mieux = Some((t, b.n.iter().fold(Vec3::ZERO, |a, x| a + *x)));
+        }
+    }
+    mieux.map(|(_, n)| (0..6).max_by(|a, b| { let k = |f: usize| n.dot(Vec3::from(FACES[f].0.map(|v| v as f32))); k(*a).total_cmp(&k(*b)) }).unwrap_or(2))
+}
+/// Pose une forme en transparence.
+pub fn forme(out: &mut Vec<Vtx>, coin: Vec3, taille: (u8, u8), c: [f32; 4]) {
+    for b in crate::peau::bouts(taille) {
+        let s = crate::pieces::ombre(b.n[0]);
+        uni(out, b.p.map(|p| coin + 0.5 + (p - 0.5) * 0.9), [c[0] * s, c[1] * s, c[2] * s, c[3]]);
+    }
+}
+
+/// Suit le rayon d'un cube a l'autre ; `taille` : la forme de chacun.
+pub fn viser(dims: [usize; 3], taille: impl Fn(P3) -> (u8, u8), plein: impl Fn(P3) -> bool, de: Vec3, d: Vec3) -> Option<Vise> {
     let dim = Vec3::from(dims.map(|x| x as f32));
     // L'entree dans la boite du terrain.
     let (mut t0, mut t1, mut face) = (0.0f32, 1e6f32, None);
@@ -164,7 +190,11 @@ pub fn viser(dims: [usize; 3], plein: impl Fn(P3) -> bool, de: Vec3, d: Vec3) ->
     let mut f = face.unwrap_or(2);
     for _ in 0..(dims.iter().sum::<usize>() + 3) {
         if plein(c) {
-            return Some(Vise { cube: c, face: f, sol: false });
+            let t = taille(c);
+            let f = if t.0 == 0 { Some(f) } else { toucher(c, t, de, d) };
+            if let Some(face) = f {
+                return Some(Vise { cube: c, face, sol: false });
+            }
         }
         let k = (0..3).min_by(|a, b| prochain[*a].total_cmp(&prochain[*b])).unwrap();
         let q = c[k] + pas[k];
@@ -194,7 +224,7 @@ pub fn tuile(c: &Corps, f: usize) -> (Tile, [u8; 3]) {
         Forme::Aimant if c.axe as usize ^ 1 == f => (ap::T_SCIENCE + ap::S_POLE, [58, 104, 214]),
         Forme::Grave => (ap::T_SCIENCE + if m.transparente { ap::S_VITRE } else { ap::S_PUCE }, [255; 3]),
         Forme::Imprime => (ap::T_SCIENCE + ap::S_CARTE, [255; 3]),
-        _ => (ap::T_SCIENCE + c.matiere as Tile, [255; 3]),
+        _ => crate::pieces::habit(c, f).unwrap_or((ap::T_SCIENCE + c.matiere as Tile, [255; 3])),
     }
 }
 fn axes(f: usize) -> (Vec3, Vec3) {
@@ -253,12 +283,17 @@ pub enum Ebauche {
 }
 const PLUS_TARD: [f32; 4] = [0.45, 0.72, 1.0, 0.10];
 
+/// Combien de cubes couvre un dessin de matiere.
+const GRAIN: usize = 16;
+
 /// Les cubes d'un module (`m`, de seize de cote), en triangles ; en ebauche, tout se voit au travers.
 pub fn mailler(o: &Ouvrage, m: [usize; 3], voir: &dyn Fn(usize) -> bool, ebauche: Option<Ebauche>) -> (Vec<Vtx>, Vec<Vtx>) {
     let (mut plein, mut clair) = (Vec::new(), Vec::new());
     let cube = |p: P3| o.dedans(p).filter(|i| voir(*i)).and_then(|i| o.corps_de(i)).filter(|c| c.m().nature != Nature::Vide || ebauche.is_some());
-    let entier = |c: &Corps| !matches!(c.forme, Forme::Fil | Forme::Feuille | Forme::Film | Forme::Coulisse);
-    let opaque = |p: P3| cube(p).is_some_and(|c| entier(c) && !c.m().transparente);
+    let entier = |c: &Corps| !matches!(c.forme, Forme::Fil | Forme::Coulisse);
+    let opaque = |p: P3| cube(p).is_some_and(|c| entier(c) && c.entier() && !c.m().transparente);
+    // Ce qu'une voisine cache d'une face : tout, ou ce que montre sa taille.
+    let cache = |c: &Corps, q: P3, f: usize| cube(q).map_or(0, |v| if entier(v) && !v.m().transparente || v.matiere == c.matiere && entier(v) { shared::science::taille::montre(v.taille, f ^ 1) } else { 0 });
     for y in 0..N {
         for z in 0..N {
             for x in 0..N {
@@ -288,15 +323,34 @@ pub fn mailler(o: &Ouvrage, m: [usize; 3], voir: &dyn Fn(usize) -> bool, ebauche
                     }
                     continue;
                 }
-                // Ce qui est mince ou coulisse se dessine un peu en retrait : on le reconnait.
-                let e = match c.forme {
-                    Forme::Feuille | Forme::Film => 0.08,
-                    Forme::Coulisse => 0.03,
-                    _ => 0.0,
-                } + match ebauche { None => 0.0, Some(Ebauche::APoser) => 0.07, Some(Ebauche::PlusTard) => 0.02 };
+                if !c.entier() {
+                    // Une dalle, une pente, un rondin : son vrai dessin.
+                    let e = match ebauche { None => 1.0, Some(Ebauche::APoser) => 0.9, Some(Ebauche::PlusTard) => 0.97 };
+                    for b in crate::peau::bouts(c.taille) {
+                        if ebauche.is_none() && b.bord.is_some_and(|f| shared::science::taille::montre(c.taille, f) & !cache(c, std::array::from_fn(|k| p[k] + FACES[f].0[k]), f) == 0) {
+                            continue;
+                        }
+                        let coins = b.p.map(|v| base + 0.5 + (v - 0.5) * e);
+                        if ebauche == Some(Ebauche::PlusTard) {
+                            let o_ = crate::pieces::ombre(b.n[0]);
+                            uni(&mut clair, coins, [PLUS_TARD[0] * o_, PLUS_TARD[1] * o_, PLUS_TARD[2] * o_, PLUS_TARD[3]]);
+                            continue;
+                        }
+                        let f = (0..6).max_by(|a, z| { let k = |f: usize| b.n[0].dot(Vec3::from(FACES[f].0.map(|v| v as f32))); k(*a).total_cmp(&k(*z)) }).unwrap_or(2);
+                        let (t, teinte) = tuile(c, f);
+                        let (u0, v0) = crate::atlas::tile_uv(t);
+                        let dans = Vec3::from(p.map(|v| (v as usize % GRAIN) as f32));
+                        let uv = b.p.map(|v| crate::pieces::sur_tuile(f, (dans + v) / GRAIN as f32)).map(|[u, v]| [u0 + u.clamp(0.006, 0.994) / 32.0, v0 + v.clamp(0.006, 0.994) / 32.0]);
+                        let cols = b.n.map(|n| { let s = crate::pieces::ombre(n); let l = |z: usize| (teinte[z] as f32 * s) as u8; [l(0), l(1), l(2), if ebauche.is_some() { 150 } else if verre { 105 } else { 255 }] });
+                        carre(if verre || ebauche.is_some() { &mut clair } else { &mut plein }, coins, uv, cols);
+                    }
+                    continue;
+                }
+                // Un ouvrage est d'un seul tenant : rien ne se dessine en retrait, que ce qui coulisse, et l'ebauche.
+                let e = if c.forme == Forme::Coulisse { 0.03 } else { 0.0 } + match ebauche { None => 0.0, Some(Ebauche::APoser) => 0.07, Some(Ebauche::PlusTard) => 0.02 };
                 for f in 0..6 {
                     let q: P3 = std::array::from_fn(|k| p[k] + FACES[f].0[k]);
-                    if e == 0.0 && (opaque(q) || verre && cube(q).is_some_and(|v| v.matiere == c.matiere)) {
+                    if e == 0.0 && cache(c, q, f) == u64::MAX {
                         continue;
                     }
                     if ebauche == Some(Ebauche::PlusTard) && cube(q).is_some() {
@@ -310,9 +364,9 @@ pub fn mailler(o: &Ouvrage, m: [usize; 3], voir: &dyn Fn(usize) -> bool, ebauche
                     }
                     let (t, teinte) = tuile(c, f);
                     let (u0, v0) = crate::atlas::tile_uv(t);
-                    let d = 1.0 / 32.0;
-                    let z = 0.0004;
-                    let uv = crate::mesh::UVS.map(|[u, v]| [u0 + z + u * (d - 2.0 * z), v0 + z + v * (d - 2.0 * z)]);
+                    // Le grain de la matiere court d'un cube a l'autre : aucun joint ne se voit.
+                    let dans = Vec3::from(p.map(|v| (v as usize % GRAIN) as f32));
+                    let uv = FACES[f].1.map(|v| crate::pieces::sur_tuile(f, (dans + Vec3::from(v)) / GRAIN as f32)).map(|[u, v]| [u0 + u.clamp(0.006, 0.994) / 32.0, v0 + v.clamp(0.006, 0.994) / 32.0]);
                     if ebauche.is_some() {
                         let l = |z: usize| (teinte[z] as f32 * o_ * [0.96, 0.98, 1.0][z]) as u8;
                         carre(&mut clair, coins, uv, [[l(0), l(1), l(2), 150]; 4]);
@@ -447,6 +501,12 @@ impl Maillage {
     }
 }
 
+/// L'ouvrage fini, tel qu'on l'aura en main : d'un seul tenant, sans un cube apparent.
+pub fn fini(o: &Ouvrage, voir: &dyn Fn(usize) -> bool) -> (Vec<Vtx>, Vec<Vtx>) {
+    let cases: Vec<u8> = o.cases.iter().enumerate().map(|(i, c)| if voir(i) { *c } else { 0 }).collect();
+    crate::pieces::en_scene(&crate::pieces::carres(&crate::pieces::Champ { dims: o.dims, cases: cases.into(), corps: &o.corps, morceaux: &[] }, 0))
+}
+
 /// Une petite vue d'un ouvrage : une vignette qui tourne.
 #[derive(Clone)]
 pub struct Vignette {
@@ -458,18 +518,7 @@ impl Vignette {
     pub fn de(o: &Ouvrage) -> Vignette {
         let (a, b) = o.bornes().unwrap_or(([0; 3], [1; 3]));
         let (a, b) = (Vec3::from(a.map(|x| x as f32)), Vec3::from(b.map(|x| x as f32 + 1.0)));
-        let g = o.grille();
-        let mut tout = (Vec::new(), Vec::new());
-        for y in 0..g[1] {
-            for z in 0..g[2] {
-                for x in 0..g[0] {
-                    let v = mailler(o, [x, y, z], &|_| true, None);
-                    tout.0.extend(v.0);
-                    tout.1.extend(v.1);
-                }
-            }
-        }
-        Vignette { lots: vec![lot(tout)], milieu: (a + b) / 2.0, rayon: (b - a).length() / 2.0 }
+        Vignette { lots: vec![lot(fini(o, &|_| true))], milieu: (a + b) / 2.0, rayon: (b - a).length() / 2.0 }
     }
     pub fn montrer(&self, g: &mut Gui, r: Rect, angle: f32, fond: [f32; 3]) {
         let d = self.rayon.max(0.5) / (CHAMP * 0.5).sin() * 1.02 * (r[3] / r[2]).max(1.0);
@@ -514,14 +563,19 @@ mod tests {
         // Le milieu du terrain tombe dans le cadre, et le rayon de ce point y retourne.
         for but in [Vec3::new(16.5, 0.0, 16.5), Vec3::new(3.5, 0.0, 28.5), Vec3::new(30.5, 0.0, 2.5)] {
             let m = a_l_ecran(&vp, r, but).unwrap();
-            let v = viser(dims, |_| false, o.ou, rayon(&o, r, m)).unwrap();
+            let v = viser(dims, |_| (0, 0), |_| false, o.ou, rayon(&o, r, m)).unwrap();
             assert!(v.sol, "{v:?}");
             assert_eq!([v.cube[0], v.cube[2]], [but.x as i32, but.z as i32], "{v:?} pour {but}");
         }
         let m = a_l_ecran(&vp, r, Vec3::new(16.5, 1.0, 16.5)).unwrap();
-        let v = viser(dims, |p| p == [16, 0, 16], o.ou, rayon(&o, r, m)).unwrap();
+        let v = viser(dims, |_| (0, 0), |p| p == [16, 0, 16], o.ou, rayon(&o, r, m)).unwrap();
         assert_eq!((v.cube, v.face, v.sol), ([16, 0, 16], 2, false));
         assert_eq!(v.devant(), [16, 1, 16]);
+        // Au-dessus d'une dalle basse, le rayon passe : il touche ce qui est derriere, ou la dalle par son dessus.
+        let ras = viser(dims, |p| if p[2] == 16 { (1, 0) } else { (0, 0) }, |p| p[1] == 0 && (p[2] == 16 || p[2] == 14), Vec3::new(16.5, 0.8, 30.0), Vec3::NEG_Z).unwrap();
+        assert_eq!((ras.cube, ras.face), ([16, 0, 14], 4));
+        let haut = viser(dims, |_| (1, 0), |p| p == [16, 0, 16], Vec3::new(16.5, 5.0, 16.5), Vec3::NEG_Y).unwrap();
+        assert_eq!((haut.cube, haut.face), ([16, 0, 16], 2));
     }
 
     #[test]

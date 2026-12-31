@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Tenir C rapproche la vue en douceur, comme une longue-vue ; la molette change le zoom tant qu'on zoome. En bascule, la touche allume et éteint le zoom.",
   "author": "Epicube",
-  "allumee": false,
   "reglages": [
     {"cle": "zoom", "nom": "Zoomer", "type": "touche", "defaut": "KeyC"},
     {"cle": "bascule", "nom": "Bascule (sans tenir la touche)", "type": "interrupteur", "defaut": false},

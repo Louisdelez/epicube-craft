@@ -76,13 +76,5 @@ mod tests {
         assert_eq!(upgrade(hoko_id(3)), Some(hoko_id(4)));
         assert_eq!(upgrade(items::BAJO_DIAMOND), Some(items::BAJO_TAMAHAGANE));
         assert!(accepts(0, TAMA_GABARIT) && accepts(1, tool_id(PICK, 3)) && accepts(2, TAMAHAGANE) && !accepts(1, TAMAHAGANE));
-        // L'etabli ne forge plus le tamahagane ; il recopie le gabarit.
-        let mut g = vec![None; 9];
-        g[1] = Some(Stack::new(TAMAHAGANE, 1));
-        g[4] = Some(Stack::new(tool_id(PICK, 3), 1));
-        assert!(crate::craft::result(&g).is_none());
-        let d = Some(Stack::new(items::DIAMOND, 1));
-        let g = vec![d, Some(Stack::new(TAMA_GABARIT, 1)), d, d, Some(Stack::new(crate::blocks::ABYSS_ROCK as Id, 1)), d, d, d, d];
-        assert_eq!(crate::craft::result(&g), Some(Stack::new(TAMA_GABARIT, 2)));
     }
 }

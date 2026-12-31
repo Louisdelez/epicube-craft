@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Triche. Un cristal reiseki frappé disparaît tout de suite chez soi ; une touche pose un toro de rappel contre le bloc visé, le charge d'un bloc de braise et le fait exploser.",
   "author": "Epicube",
-  "allumee": false,
   "actions": true,
   "triche": true,
   "reglages": [

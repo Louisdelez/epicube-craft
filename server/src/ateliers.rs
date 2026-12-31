@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use shared::apport as ap;
 use shared::ateliers::{self as at, Composant, EtatMachine, Ordre};
 use shared::lots;
-use shared::science::{self as sc, matieres};
+use shared::science as sc;
 use shared::signal::{add, DIRS6};
+use shared::sortes::{self, Sorte};
 use shared::usa::dits::dit;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -108,15 +109,36 @@ impl Server {
         }
         vus.len() as u16 - 1
     }
+    /// Le rang de la machine qui est la ; il n'y en a pas : ce sont les mains de qui y travaille.
+    fn metier_ici(&self, pos: P3) -> Option<usize> {
+        Some(at::rang(self.world.get(pos)?.0).unwrap_or(at::MAINS))
+    }
+    /// Le feu le plus chaud a portee de pince d'une forge (degres Celsius) : un vrai four allume, ou de la lave.
+    pub(crate) fn feu_pres(&self, pos: P3) -> f64 {
+        const L: i32 = 3;
+        let mut chaud = 15.0f64;
+        for i in 0..(2 * L + 1).pow(3) {
+            let p = [pos[0] + i % 7 - L, pos[1] + i / 7 % 7 - L, pos[2] + i / 49 - L];
+            let t = match self.world.get(p) {
+                Some((ap::PIECE, _)) => self.braises_du_four(p),
+                Some((blocks::LAVA, _)) => 1100.0,
+                _ => continue,
+            };
+            chaud = chaud.max(t);
+        }
+        chaud
+    }
     fn etat_machine(&self, pos: P3) -> Option<EtatMachine> {
-        let k = at::rang(self.world.get(pos)?.0)?;
+        let k = self.metier_ici(pos)?;
+        let feu = if at::MACHINES[k].bloc == blocks::KAJIBA { self.feu_pres(pos) as f32 } else { 0.0 };
         let travail = self.world.science.travaux.get(&pos).map(|t| (at::connu(t.cle).map_or(String::new(), |o| o.nom.clone()), t.fait, t.faut, t.n));
-        Some(EtatMachine { pos, quoi: k as u8, chassis: self.chassis(pos), watts: self.world.science.watts(pos) as f32, vite: self.world.science.de.get(&pos).and_then(|k| self.world.science.chantiers.get(k)).map_or(1.0, |c| c.vite as f32), travail })
+        Some(EtatMachine { pos, quoi: k as u8, feu, chassis: self.chassis(pos), watts: self.world.science.watts(pos) as f32, vite: self.world.science.de.get(&pos).and_then(|k| self.world.science.chantiers.get(k)).map_or(1.0, |c| c.vite as f32), travail })
     }
     /// Un clic sur une machine : son bureau s'ouvre.
     pub(crate) fn ouvrir_machine(&mut self, id: u32, pos: P3) {
         let Some(e) = self.etat_machine(pos) else { return };
         self.postes.insert(id, pos);
+        self.stat(id, shared::kiroku::CRAFTING_TABLE, 1);
         if let Some(c) = self.clients.get(&id) {
             c.send(ServerMsg::Machine(e));
             c.send(ServerMsg::Atelier { pos });
@@ -128,8 +150,12 @@ impl Server {
             self.postes.remove(&id);
             return;
         }
-        let Some(k) = self.world.get(pos).and_then(|b| at::rang(b.0)) else { return };
+        let Some(k) = self.metier_ici(pos) else { return };
         if !self.in_reach(id, pos) || self.clients.get(&id).is_none_or(|c| c.dead) {
+            return;
+        }
+        if ordre == Ordre::Ouvrir {
+            self.ouvrir_machine(id, pos);
             return;
         }
         match ordre {
@@ -144,19 +170,52 @@ impl Server {
                     t.paye.into_iter().for_each(|s| self.donner(id, s));
                 }
             }
-            Ordre::Quitter => {}
+            Ordre::Finir { prend, sort } => {
+                let fait = self.clients.get_mut(&id).and_then(|c| {
+                    c.inv_dirty = true;
+                    let l = shared::finitions::faire(&mut c.inv, &prend, sort)?;
+                    Some((l, c.name.clone()))
+                });
+                for st in fait.into_iter().flat_map(|(l, qui)| l.into_iter().map(move |s| (s, qui.clone()))).map(|(s, qui)| horlogerie::signer(&mut self.names, &qui, s)).collect::<Vec<_>>() {
+                    if st.id == shared::haniwa::HANIWA as items::Id && shared::haniwa::sides(st.art).iter().all(|k| k.is_some()) {
+                        self.emaki_event(id, shared::emaki::ev::DECORATED_POT_SHERDS);
+                    }
+                    self.compter_fait(id, &st);
+                    self.donner(id, st);
+                    self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
+                }
+            }
+            Ordre::Quitter | Ordre::Ouvrir => {}
         }
         if let (Some(e), Some(c)) = (self.etat_machine(pos), self.clients.get(&id)) {
             c.send(ServerMsg::Machine(e));
         }
     }
     fn donner(&mut self, id: u32, s: Stack) {
-        if s.id == ap::LOT { self.donner_lot(id, s) } else { self.give(id, s) }
+        match s.id {
+            ap::LOT => self.donner_lot(id, s),
+            ap::CHUTE => self.donner_chute(id, s),
+            _ => self.give(id, s),
+        }
+    }
+    /// Une chute rejoint celle de la meme matiere ; assez de chutes refont un objet entier.
+    pub(crate) fn donner_chute(&mut self, id: u32, s: Stack) {
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        for k in 0..c.inv.len() {
+            let Some((reste, entiers)) = c.inv[k].and_then(|a| sortes::reunir(&a, &s)) else { continue };
+            c.inv[k] = reste;
+            c.inv_dirty = true;
+            if let Some(e) = entiers {
+                self.give(id, e);
+            }
+            return;
+        }
+        self.give(id, s);
     }
 
     /// Dit ce qui manque : des kilos, des puces.
-    fn manques(l: &[(u8, f64)], puces: &[Composant]) -> String {
-        let l: Vec<String> = l.iter().map(|(m, kg)| format!("{} {}", lots::kilos(*kg), dit(matieres::matiere(*m).nom, &[]))).chain(puces.iter().map(|p| format!("{} × {}", p.n, p.nom()))).collect();
+    fn manques(l: &[(Sorte, f64)], puces: &[Composant]) -> String {
+        let l: Vec<String> = l.iter().map(|(m, kg)| format!("{} {}", lots::kilos(*kg), m.nom())).chain(puces.iter().map(|p| format!("{} × {}", p.n, p.nom()))).collect();
         dit("Il manque : {}", &[&l.join(", ")])
     }
 
@@ -166,6 +225,9 @@ impl Server {
         o.nom = propre(&o.nom, 40);
         o.ranger();
         m.sait(&o).map_err(|(r, _)| dit(r.dit(), &[]))?;
+        if self.game.on(shared::gamerules::LIMITED_CRAFTING) && shared::modeles::reconnaitre(&o).is_none() {
+            return Err(dit("Ici, on ne fabrique que ce dont la bibliothèque a le schéma.", &[]));
+        }
         if self.world.science.travaux.contains_key(&pos) {
             return Err(dit("Cette machine travaille déjà.", &[]));
         }
@@ -175,6 +237,12 @@ impl Server {
         }
         if self.ouvrages.len() >= 4096 {
             return Err(dit("Ce monde a trop de plans.", &[]));
+        }
+        if m.bloc == blocks::KAJIBA && at::au_feu(&o) && self.clients.get(&id).is_some_and(|c| c.mode != shared::rules::CREATIVE) {
+            let t = self.feu_pres(pos);
+            if t < at::FORGEABLE {
+                return Err(dit("Le fer se bat au jaune : il faut un four à {} °C au moins tout près. Le plus chaud est à {} °C.", &[&format!("{:.0}", at::FORGEABLE), &format!("{t:.0}")]));
+            }
         }
         // Chaque module doit tenir debout : une puce qui se grave, des fils qui vont quelque part.
         for (_, p) in o.modules().into_iter().filter(|m| m.1.gravure.is_some()) {
@@ -187,7 +255,7 @@ impl Server {
         if !creatif {
             let avant = c.inv.clone();
             let puces = at::prendre_puces(&mut c.inv, &m.composants(&o), n as u32);
-            let cout = sc::payer_matiere(&mut c.inv, at::cout(&o, n as u32));
+            let cout = sortes::payer(&mut c.inv, at::cout(&o, n as u32));
             match (cout, puces) {
                 (Ok(x), Ok(())) => chutes = x,
                 (a, b) => {
@@ -201,18 +269,22 @@ impl Server {
                 let Some(a) = a else { continue };
                 if a.id == ap::LOT {
                     paye.extend(lots::objet(lots::cle_de(a.art), lots::masse(a.art) - b.map_or(0.0, |b| lots::masse(b.art))));
+                } else if let Some((quoi, kg)) = sortes::chute(a) {
+                    paye.extend(sortes::en_chute(quoi, kg - b.as_ref().and_then(sortes::chute).map_or(0.0, |b| b.1)));
                 } else {
                     paye.push(Stack { n: a.n - b.map_or(0, |b| b.n), ..*a });
                 }
             }
         }
         let qui = c.name.clone();
-        chutes.into_iter().for_each(|s| self.donner_lot(id, s));
+        chutes.into_iter().for_each(|s| self.donner(id, s));
         let faut = if creatif { 0.0 } else { m.energie_de(&o, n as u32) };
         if faut <= 0.0 || m.watts <= 0.0 {
             // A la main, ou d'un geste de createur.
-            let st = self.ouvrage_fait(o, n);
-            self.give(id, st);
+            for st in self.ouvrage_fait(o, n, &qui) {
+                self.compter_fait(id, &st);
+                self.give(id, st);
+            }
             self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
             return Ok(());
         }
@@ -221,8 +293,49 @@ impl Server {
         self.regler_machine(pos, true);
         Ok(())
     }
-    /// L'objet d'un ouvrage fini. Une seule piece d'un metre reste une piece : elle se pose et se tourne comme un bloc.
-    pub(crate) fn ouvrage_fait(&mut self, o: Ouvrage, n: u8) -> Stack {
+    /// Ce que l'on vient de faire se compte : le carnet, et les emaki qui l'attendent.
+    fn compter_fait(&mut self, id: u32, st: &Stack) {
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.kiroku.item(st.id, shared::kiroku::CRAFTED, st.n as u32);
+        }
+    }
+    /// Le plan d'un four que le jeu connait : un kamado, un gril.
+    pub(crate) fn plan_du_four(b: items::Id) -> Option<sc::Plan> {
+        if ![blocks::FURNACE as items::Id, blocks::SMOKER as items::Id].contains(&b) {
+            return None;
+        }
+        let l = shared::modeles::de(b)?.ouvrage().en_blocs().ok()?;
+        l.into_iter().next().map(|x| x.1)
+    }
+    /// Ce que donne un ouvrage fini. S'il est exactement celui d'un objet du jeu, c'est cet objet ; si c'est une arme ou un outil a sa
+    /// facon, il sert comme les autres, avec son dessin. Une seule piece d'un metre se pose et se tourne comme un bloc.
+    pub(crate) fn ouvrage_fait(&mut self, o: Ouvrage, n: u8, qui: &str) -> Vec<Stack> {
+        if let Some(m) = shared::modeles::reconnaitre(&o) {
+            if let Some(p) = Self::plan_du_four(m.id) {
+                if self.connaitre(&p) {
+                    self.save_plans();
+                    self.tell_plans();
+                    return vec![sc::objet(sc::cle(&p), n)];
+                }
+            }
+            let (mut reste, plein) = (m.n as u32 * n as u32, items::max_stack(m.id).max(1) as u32);
+            let mut l = Vec::new();
+            while reste > 0 {
+                let k = reste.min(plein);
+                l.push(horlogerie::signer(&mut self.names, qui, Stack::new(m.id, k as u8)));
+                reste -= k;
+            }
+            return l;
+        }
+        if o.pas < sc::plan::PAS {
+            if let Some(u) = shared::outils::usage(&o) {
+                let st = Stack { art: self.retenir_ouvrage(o), ..Stack::new(u.id(), 1) };
+                return vec![st; n as usize];
+            }
+        }
+        vec![self.ouvrage_brut(o, n)]
+    }
+    fn ouvrage_brut(&mut self, o: Ouvrage, n: u8) -> Stack {
         if o.pas == sc::plan::PAS {
             if let [(_, p)] = &o.modules()[..] {
                 if self.connaitre(p) {
@@ -266,14 +379,20 @@ impl Server {
             self.regler_machine(p, false);
             let Some(o) = at::connu(t.cle) else { continue };
             let nom = o.nom.clone();
-            let st = self.ouvrage_fait((*o).clone(), t.n);
-            self.spawn_drop(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 1.2, p[2] as f64 + 0.5), Vec3::Y * 2.0, st, 0.3);
+            let qui = self.clients.iter().find(|c| c.1.name == t.qui).map(|c| *c.0);
+            for st in self.ouvrage_fait((*o).clone(), t.n, &t.qui) {
+                if let Some(id) = qui {
+                    self.compter_fait(id, &st);
+                }
+                self.spawn_drop(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 1.2, p[2] as f64 + 0.5), Vec3::Y * 2.0, st, 0.3);
+            }
             self.sound(p, shared::proto::sound::LEVER, 1);
-            if let Some(id) = self.clients.iter().find(|c| c.1.name == t.qui).map(|c| *c.0) {
+            if let Some(id) = qui {
                 self.info(id, &dit("{} : c'est fini.", &[&nom]));
             }
         }
         if self.tick % 10 == 3 {
+            // Une forge refroidit, un chassis se retire : ceux qui y sont le voient.
             self.postes.retain(|id, _| self.clients.get(id).is_some_and(|c| c.ready && !c.dead));
             for (id, p) in &self.postes {
                 let c = &self.clients[id];
@@ -457,4 +576,4 @@ impl Server {
 
 #[cfg(test)]
 #[path = "ateliers_essais.rs"]
-mod essais;
+pub(crate) mod essais;

@@ -53,7 +53,7 @@ fn a_billes(nom: &str, circuit: &str, trait_: u16, pas: u32, rangs: usize) -> Ou
     let c = 2 * rangs + 1;
     let mut o = Ouvrage::neuf(nom, pas, [c, 2, c]);
     let e = o.etape("La plaquette", "Un carré de silicium peu dopé. Son circuit s'écrit dans l'application Code : c'est lui qui dit ce que la puce sait faire.");
-    o.remplir(Corps { matiere: rang("silicium_p_leger").unwrap(), forme: Forme::Grave, mesure: trait_, axe: 0 }, e, |p| p[1] == 0);
+    o.remplir(Corps { matiere: rang("silicium_p_leger").unwrap(), forme: Forme::Grave, mesure: trait_, axe: 0, taille: (0, 0) }, e, |p| p[1] == 0);
     let e = o.etape("Les billes", "Une bille de cuivre par broche, sans qu'aucune en touche une autre. La première, dans le coin, prend le plus ; les suivantes, dans l'ordre des rangs.");
     o.remplir(massif("cuivre"), e, |p| p[1] == 1 && p[0] % 2 == 1 && p[2] % 2 == 1);
     o.gravures.insert([0; 3], Gravure { circuit: circuit.into(), programme: String::new() });
@@ -84,7 +84,7 @@ fn pneu() -> Ouvrage {
     o.remplir(massif("caoutchouc"), e, |p| (13.0..29.0).contains(&r(p)) && bord(p) == 0 || (12.4..15.2).contains(&r(p)) && bord(p) < 4 && !((13.0..14.2).contains(&r(p)) && (1..3).contains(&bord(p))) || (26.6..27.8).contains(&r(p)));
     let e = o.etape("Les ceintures", "Des câbles d'acier sous la bande de roulement : elle reste à plat et ne se perce pas sur les roches.");
     // Des cables noyes dans la gomme, pas une tole : huit cents kilos, comme dans un vrai.
-    o.remplir(Corps { matiere: rang("acier").unwrap(), forme: Forme::Fil, mesure: 24_000, axe: 0 }, e, |p| (27.8..28.8).contains(&r(p)) && bord(p) > 1);
+    o.remplir(Corps { matiere: rang("acier").unwrap(), forme: Forme::Fil, mesure: 24_000, axe: 0, taille: (0, 0) }, e, |p| (27.8..28.8).contains(&r(p)) && bord(p) > 1);
     let e = o.etape("La bande de roulement", "Vingt centimètres de gomme, coupés de rainures larges : elles chassent la boue et laissent sortir la chaleur.");
     o.remplir(massif("caoutchouc"), e, |p| {
         let a = (p[1] as f64 - 31.5).atan2(p[0] as f64 - 31.5) + if p[2] < 12 { 0.0 } else { 0.13 };

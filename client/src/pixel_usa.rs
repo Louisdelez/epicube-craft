@@ -905,6 +905,9 @@ fn objet(id: u32) -> Art {
     if id == ap::LOT {
         return crate::pixel_science::lot(false);
     }
+    if id == ap::CHUTE {
+        return crate::pixel_science::chute();
+    }
     if let Some(a) = crate::pixel_terre::objet(id) {
         return a;
     }

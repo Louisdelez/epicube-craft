@@ -27,6 +27,12 @@ impl<K: PartialEq + Clone, V: Default + Send + 'static> Fond<K, V> {
         self.demande_en(PATIENCE, cle, f)
     }
 
+    /// La reponse a cette question, si on l'a deja ; Err(vrai) : elle se calcule.
+    pub fn deja(&mut self, cle: &K) -> Result<&V, bool> {
+        self.recevoir(Duration::ZERO);
+        if self.cle.as_ref() == Some(cle) { Ok(&self.valeur) } else { Err(self.attente.is_some()) }
+    }
+
     fn demande_en(&mut self, patience: Duration, cle: &K, f: impl FnOnce() -> V + Send + 'static) -> (&V, bool) {
         self.recevoir(Duration::ZERO);
         if self.cle.as_ref() != Some(cle) && self.attente.is_none() {

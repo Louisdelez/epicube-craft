@@ -161,8 +161,10 @@ pub struct Settings {
     pub glint_speed: f32,
     pub glint_strength: f32,
     pub panorama_speed: f32,
-    pub mono_logo: bool,
-    pub hide_splash: bool,
+    /// La mini-carte : montree ou non, sa portee (64, 128 ou 256 blocs), le lieu et les coordonnees dessous.
+    pub minicarte: bool,
+    pub minicarte_portee: u8,
+    pub minicarte_lieu: bool,
     pub rotate_cart: bool,
     /// G75 : « Police Unicode forcée » : tout le texte avec la police japonaise (l'ASCII en demi-chasse).
     pub unicode_font: bool,
@@ -313,8 +315,9 @@ impl Default for Settings {
             glint_speed: 0.5,
             glint_strength: 0.75,
             panorama_speed: 1.0,
-            mono_logo: false,
-            hide_splash: false,
+            minicarte: true,
+            minicarte_portee: 0,
+            minicarte_lieu: true,
             rotate_cart: false,
             unicode_font: false,
             shot_size: 0,
@@ -479,8 +482,9 @@ impl Settings {
                 "lueur_vitesse" => s.glint_speed = v.parse().unwrap_or(0.5f32).clamp(0.0, 1.0),
                 "lueur_force" => s.glint_strength = v.parse().unwrap_or(0.75f32).clamp(0.0, 1.0),
                 "vitesse_panorama" => s.panorama_speed = v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0),
-                "logo_monochrome" => s.mono_logo = flag,
-                "phrases_masquees" => s.hide_splash = flag,
+                "minicarte" => s.minicarte = flag,
+                "minicarte_portee" => s.minicarte_portee = v.parse().unwrap_or(0u8).min(2),
+                "minicarte_lieu" => s.minicarte_lieu = flag,
                 "tourner_chariot" => s.rotate_cart = flag,
                 "police_unicode" => s.unicode_font = flag,
                 "taille_captures" => s.shot_size = v.parse().unwrap_or(0u8).min(crate::shashin::SIZES.len() as u8 - 1),
@@ -633,7 +637,7 @@ impl Settings {
                 self.idle_afk as u8,
                 self.toast_time
             )
-            + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\nfaces_feuilles={}\ntick_partage={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.leaf_faces, self.tick_shared, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
+            + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\nfaces_feuilles={}\ntick_partage={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nminicarte={}\nminicarte_portee={}\nminicarte_lieu={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.leaf_faces, self.tick_shared, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.minicarte as u8, self.minicarte_portee, self.minicarte_lieu as u8, self.rotate_cart as u8, self.unicode_font as u8)
             + &format!("terrain_lointain={}\nanticrenelage={}\nmsaa={}\n", self.far_view, self.fxaa as u8, self.msaa as u8)
             + &format!("taille_captures={}\ncaptures_sans_interface={}\n", self.shot_size, self.shot_bare as u8)
             + &format!("rythme_images={}\nmode_batterie={}\n", if self.precise_pacing { "precis" } else { "efficace" }, self.battery as u8)

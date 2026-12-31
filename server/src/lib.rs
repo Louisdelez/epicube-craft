@@ -25,6 +25,7 @@ mod fromage;
 mod terroir;
 mod temps;
 mod fours;
+mod cuisson;
 mod portees;
 mod etable;
 mod organisme;
@@ -49,7 +50,6 @@ mod lanceur;
 mod lumiere;
 mod maconnerie;
 mod rangement;
-mod ishikiri;
 mod kendai;
 mod shodana;
 mod soshi;
@@ -86,7 +86,6 @@ mod makie;
 mod kekkai;
 mod emaki;
 mod kiroku;
-mod recueil;
 mod kyokai;
 mod ema;
 mod hinagata;
@@ -178,7 +177,7 @@ mod admin;
 use glam::DVec3 as Vec3;
 use serde::{Deserialize, Serialize};
 use shared::terre::{Terre, JAPON, TAKAMA, YOMI};
-use shared::blocks::{self, AIR, CRAFT, FURNACE, LAVA, WATER};
+use shared::blocks::{self, AIR, FURNACE, LAVA, WATER};
 use shared::chunk::H;
 use shared::craft;
 use shared::items::{self, add_to, Slot, Stack};
@@ -221,7 +220,6 @@ enum Event {
 enum Win {
     None,
     Inventory,
-    Table,
     Furnace([i32; 3]),
     Chest([i32; 3]),
     /// Echange avec le villageois de cet identifiant.
@@ -239,8 +237,6 @@ enum Win {
     Mount(u32),
     /// Metier hataori pose a cet endroit : la banniere, la teinture et le katagami dans les cases d'artisanat 0 a 2.
     Loom([i32; 3]),
-    /// Ishikiri-dai pose a cet endroit : la pierre dans la case d'artisanat 0.
-    Ishikiri([i32; 3]),
     /// Kajiba posee a cet endroit : le gabarit, la piece et le metal dans les cases d'artisanat 0 a 2.
     Kajiba([i32; 3]),
     /// Phare tōrō pose a cet endroit : le paiement dans la case d'artisanat 0.
@@ -258,7 +254,6 @@ impl Win {
         match self {
             Win::None => WindowKind::None,
             Win::Inventory => WindowKind::Inventory,
-            Win::Table => WindowKind::Table,
             Win::Furnace(_) => WindowKind::Furnace,
             Win::Chest(_) => WindowKind::Chest,
             Win::Trade(_) => WindowKind::Trade,
@@ -269,7 +264,6 @@ impl Win {
             Win::Cart(_) => WindowKind::Chest,
             Win::Mount(_) => WindowKind::Mount,
             Win::Loom(_) => WindowKind::Loom,
-            Win::Ishikiri(_) => WindowKind::Stonecutter,
             Win::Kajiba(_) => WindowKind::Smithing,
             Win::Toro(_) => WindowKind::Beacon,
             Win::Ezudai(_) => WindowKind::Cartography,
@@ -848,9 +842,6 @@ struct Client {
     kiroku: shared::kiroku::Stats,
     /// Son emaki des exploits (voir `emaki`).
     emaki: shared::emaki::Progress,
-    /// G13 : son recueil de recettes (les cles de `shared::recueil`), et les objets deja vus dans ses mains.
-    recueil: HashSet<u64>,
-    recueil_seen: HashSet<shared::items::Id>,
     /// La main secondaire (la gauche), et ce que les autres en ont vu.
     offhand: Slot,
     off_sent: shared::items::Id,
@@ -884,9 +875,6 @@ struct Client {
     window: Win,
     /// Le motif choisi au metier hataori (voir `nobori::selection`).
     loom: Option<u8>,
-    /// La recette choisie a l'ishikiri-dai, et la pierre pour laquelle elle l'a ete (voir `ishikiri`).
-    cut: Option<u8>,
-    cut_from: items::Id,
     /// Le panneau que le joueur est en train d'ecrire (voir `kanban`) : lui seul peut en changer le texte.
     editing: Option<[i32; 3]>,
     /// Le cahier que le joueur a ouvert (sa parure), et les soshi dont il connait le titre (voir `soshi`).
@@ -1016,8 +1004,6 @@ struct Client {
     bearings: Option<([i32; 3], Option<[i32; 4]>, Option<[i32; 3]>)>,
     /// Les gestes des outils d'Amerique en cours (voir `mobs::gestes`).
     gestes: mobs::gestes::Gestes,
-    /// Le poste qui a ouvert sa grille (l'etabli d'horloger : voir `horlogerie`) ; None, un etabli ordinaire.
-    poste: Option<shared::blocks::B>,
     /// Sa corde, ses pitons, ses montres (voir `cordee`, `horlogerie`).
     cordee: cordee::Cordee,
     /// Le compteur de ses pas de dessin des cartes ; la revision de chaque carte qu'il a recue, et ses marques.
@@ -2153,8 +2139,6 @@ impl Client {
                         combat: Default::default(),
                         kiroku: Default::default(),
                         emaki: Default::default(),
-                        recueil: HashSet::new(),
-                        recueil_seen: HashSet::new(),
                         gear_sent: [0; 4],
                         trims_sent: [0; 4],
                         tints_sent: [0; 4],
@@ -2174,8 +2158,6 @@ impl Client {
                         craft: [None; 9],
                         window: Win::None,
                         loom: None,
-                        cut: None,
-                        cut_from: 0,
                         editing: None,
                         reading: None,
                         titles: HashSet::new(),
@@ -2253,7 +2235,6 @@ impl Client {
                         death: None,
                         bearings: None,
                         gestes: Default::default(),
-                        poste: None,
                         cordee: Default::default(),
                         ezu_step: 0,
                         ezu_seen: HashMap::new(),
@@ -2665,7 +2646,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, malles: &'a mut std::co
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
         SlotRef::Armor(i) => c.armor.get_mut(i as usize),
         SlotRef::Craft(i) => {
-            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Ishikiri(_) | Win::Toro(_)) && i == 0) || (matches!(win, Win::Kajiba(_)) && i < 3) || (matches!(win, Win::Ezudai(_)) && i < 2);
+            let ok = (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Toro(_)) && i == 0) || (matches!(win, Win::Kajiba(_)) && i < 3) || (matches!(win, Win::Ezudai(_)) && i < 2);
             if ok {
                 c.craft.get_mut(i as usize)
             } else {
@@ -3113,8 +3094,6 @@ impl Server {
                 | ClientMsg::Swing { .. }
                 | ClientMsg::Interact { .. }
                 | ClientMsg::Click { .. }
-                | ClientMsg::Craft { .. }
-                | ClientMsg::FillGrid { .. }
                 | ClientMsg::FillFurnace { .. }
                 | ClientMsg::DropItem { .. }
                 | ClientMsg::Shoot { .. }
@@ -3126,7 +3105,6 @@ impl Server {
                 | ClientMsg::Pick { .. }
                 | ClientMsg::PickItem { .. }
                 | ClientMsg::Loom { .. }
-                | ClientMsg::Cut { .. }
                 | ClientMsg::Toro { .. }
                 | ClientMsg::SignText { .. }
                 | ClientMsg::Hinagata { .. }
@@ -3324,10 +3302,8 @@ impl Server {
                     }
                 }
                 self.loom_settle(id, None);
-                self.cut_settle(id, None);
             }
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
-            ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
             ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
             ClientMsg::Ouvrage { pos, ordre } => self.ouvrage_msg(id, pos, ordre),
             ClientMsg::Mesure { pos } => self.mesurer(id, pos),
@@ -3343,8 +3319,6 @@ impl Server {
             ClientMsg::SwapHands => self.swap_hands(id),
             ClientMsg::LeaveBed => self.wake(id),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
-            ClientMsg::Craft { recipe } => self.craft_recipe(id, recipe as usize),
-            ClientMsg::FillGrid { recipe, all } => self.fill_grid(id, recipe as usize, all),
             ClientMsg::FillFurnace { input, all } => self.fill_furnace(id, input, all),
             ClientMsg::DropItem { all } => self.drop_selected(id, all),
             ClientMsg::Attack { id: mob, sprint } => {
@@ -3764,7 +3738,6 @@ impl Server {
         c.xp_dirty = true;
         self.load_kiroku(id);
         self.load_emaki(id);
-        self.load_recueil(id);
         // Un compte verifie reserve son pseudo sur ce serveur (voir `hello`).
         if verified {
             let owner = shared::account::format_id(&account);
@@ -5209,8 +5182,11 @@ impl Server {
                 return;
             }
         }
-        // G18 : le densho apprend ses recettes.
-        if self.densho_use(id) {
+        // Le densho, le livre des savoirs : tous les schemas, et de quoi s'y mettre.
+        if self.clients.get(&id).is_some_and(|c| c.inv[c.sel].is_some_and(|s| s.id == shared::kaseki::DENSHO)) {
+            if let Some(p) = self.clients.get(&id).map(|c| c.pos.map(|x| x.floor() as i32)) {
+                self.ouvrir_machine(id, p);
+            }
             return;
         }
         if self.use_hand(id, target) {
@@ -5234,7 +5210,7 @@ impl Server {
                 self.fit_container(pos, b);
                 self.open_window(id, Win::Chest(pos));
             }
-            _ if shared::ro::is_oven(b) => self.open_oven(id, pos),
+            _ if shared::apport::machine_de(b) => self.open_oven(id, pos),
             blocks::YAKUEN => {
                 self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
                 self.world.brewers.entry(pos).or_insert((0, 0));
@@ -5458,7 +5434,16 @@ impl Server {
                     self.open_store(id, pos);
                     return true;
                 }
-                // L'atelier s'ouvre ; une piece se tourne, ou son rotor (voir `science`).
+                // Une chose deja faite se finit : une banniere au metier, une armure et son maki-e a la forge.
+                blocks::LOOM if self.clients.get(&id).and_then(|c| c.held()).is_some_and(|t| [0, 2].iter().any(|k| shared::nobori::loom_accepts(*k, t))) => {
+                    self.open_window(id, Win::Loom(pos));
+                    return true;
+                }
+                blocks::KAJIBA if self.clients.get(&id).and_then(|c| c.held()).is_some_and(|t| [0, 1].iter().any(|k| shared::kajiba::accepts(*k, t))) => {
+                    self.open_window(id, Win::Kajiba(pos));
+                    return true;
+                }
+                // Tout le reste se construit a l'atelier ; une piece se tourne, ou son rotor (voir `science`).
                 _ if shared::ateliers::machine(b).is_some() => {
                     self.ouvrir_machine(id, pos);
                     return true;
@@ -5478,10 +5463,6 @@ impl Server {
                     self.open_window(id, Win::Chest(pos));
                     return true;
                 }
-                CRAFT => {
-                    self.open_window(id, Win::Table);
-                    return true;
-                }
                 blocks::ENCHANT_TABLE => {
                     self.open_window(id, Win::Enchant(pos));
                     return true;
@@ -5494,14 +5475,6 @@ impl Server {
                     self.open_window(id, Win::Grindstone(pos));
                     return true;
                 }
-                blocks::LOOM => {
-                    self.open_window(id, Win::Loom(pos));
-                    return true;
-                }
-                blocks::ISHIKIRI => {
-                    self.open_window(id, Win::Ishikiri(pos));
-                    return true;
-                }
                 // Le shinbitsu ne s'ouvre pas sous un bloc plein (EnderChestBlock.useWithoutItem).
                 shared::shinbitsu::SHINBITSU => {
                     if !self.world.get([pos[0], pos[1] + 1, pos[2]]).is_some_and(|(b, _)| shared::signal::conductor(b)) {
@@ -5512,10 +5485,6 @@ impl Server {
                 shared::toro::TORO => {
                     self.open_window(id, Win::Toro(pos));
                     self.toro_state(id, pos);
-                    return true;
-                }
-                blocks::KAJIBA => {
-                    self.open_window(id, Win::Kajiba(pos));
                     return true;
                 }
                 shared::ezu::EZUDAI => {
@@ -5532,7 +5501,11 @@ impl Server {
                     self.refaire_tatara(id, pos);
                     return true;
                 }
-                _ if b == FURNACE || shared::apport::machine_de(b) => {
+                FURNACE | blocks::SMOKER if self.refaire_four(pos, b, bm) => {
+                    self.info(id, &shared::usa::dits::dit("Voici un vrai four : mets du charbon dans son foyer, allume-le au briquet, puis pose ce que tu veux cuire.", &[]));
+                    return true;
+                }
+                _ if shared::apport::machine_de(b) => {
                     self.open_oven(id, pos);
                     return true;
                 }
@@ -6561,6 +6534,8 @@ impl Server {
         if !self.world.set(cell, nb, meta) {
             return false;
         }
+        // Un kamado, un gril d'avant : ils se posent en vrais fours.
+        self.refaire_four(cell, nb, meta);
         // S8 : une graine semee part de la vraie terre, sous elle.
         if self.vrai_vivant() {
             if let Some(culture) = crate::terroir::culture_de(nb) {
@@ -6694,7 +6669,6 @@ impl Server {
         c.window = win;
         c.loom = None;
         c.anvil_name = None;
-        c.poste = None;
         self.kiroku_window(id, win);
         // Un rangement ouvert sous les yeux des inoshishi-bito les fache (voir `mobs::inoshishibito`).
         let guarded = match win {
@@ -6703,7 +6677,6 @@ impl Server {
             _ => false,
         };
         let Some(c) = self.clients.get_mut(&id) else { return };
-        (c.cut, c.cut_from) = (None, 0);
         c.inv_dirty = true;
         // Distributeurs et tremie ont leurs propres fenetres (neuf et cinq cases), le daihachi-entonnoir aussi.
         let kind = match win {
@@ -6854,12 +6827,6 @@ impl Server {
                 return;
             }
         }
-        // G13 : la recette de la grille, que l'on apprend en la fabriquant ; la regle `fabrication_limitee`
-        // refuse celles que l'on ne connait pas.
-        let (blocked, made_from) = match self.clients.get(&id).filter(|_| slot == SlotRef::CraftOut) {
-            Some(c) => (self.game.on(shared::gamerules::LIMITED_CRAFTING) && !recueil::may_craft(c), craft::match_grid(&c.craft).and_then(shared::recueil::index)),
-            None => (false, None),
-        };
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead || c.window == Win::None {
             return;
@@ -6925,38 +6892,6 @@ impl Server {
                 }
                 return;
             }
-            // L'ishikiri-dai : on prend la pierre taillee, une pierre s'en va. Maj : autant que possible, vers
-            // l'inventaire (StonecutterMenu.quickMoveStack).
-            if let Win::Ishikiri(at) = win {
-                let mut cut = false;
-                loop {
-                    let Some(out) = shared::ishikiri::result(c.craft[0], c.cut) else { break };
-                    if shift {
-                        let mut test = c.inv;
-                        if add_to(&mut test, out).is_some() {
-                            break;
-                        }
-                        c.inv = test;
-                    } else {
-                        match c.cursor {
-                            None => c.cursor = Some(out),
-                            Some(cur) if items::same(&cur, &out) && cur.n + out.n <= items::max_stack(out.id) => {
-                                c.cursor = Some(Stack { n: cur.n + out.n, ..cur });
-                            }
-                            _ => break,
-                        }
-                    }
-                    c.craft[0] = c.craft[0].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
-                    cut = true;
-                    if !shift {
-                        break;
-                    }
-                }
-                if cut {
-                    self.sound(at, shared::proto::sound::SAW, 0);
-                }
-                return;
-            }
             // La kajiba : on prend la piece forgee ; le gabarit, la piece et le metal s'en vont (SmithingMenu.onTake).
             if let Win::Kajiba(at) = win {
                 let Some(out) = shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]) else { return };
@@ -7006,60 +6941,6 @@ impl Server {
                 }
                 self.sound(at, shared::proto::sound::EZU, 1);
                 return;
-            }
-            if !matches!(win, Win::Inventory | Win::Table) {
-                return;
-            }
-            // Clic simple : une fabrication. Maj : autant que possible, vers l'inventaire.
-            let mut made = false;
-            let mut chutes = Vec::new();
-            loop {
-                let Some(out) = craft::result_at(&c.craft, self.world.graine().deep(), c.poste).filter(|_| !blocked) else { break };
-                // Le fabricant signe sa montre (voir `horlogerie`).
-                let out = horlogerie::signer(&mut self.names, &c.name, out);
-                if shift {
-                    let mut test = c.inv;
-                    if add_to(&mut test, out).is_some() {
-                        break;
-                    }
-                    c.inv = test;
-                } else {
-                    match c.cursor {
-                        None => c.cursor = Some(out),
-                        Some(cur) if items::same(&cur, &out) && cur.n + out.n <= items::max_stack(out.id) => {
-                            c.cursor = Some(Stack { n: cur.n + out.n, ..cur });
-                        }
-                        _ => break,
-                    }
-                }
-                c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
-                made = true;
-                if out.id == shared::haniwa::HANIWA as shared::items::Id && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
-                    self.emaki_due.push((id, shared::emaki::ev::DECORATED_POT_SHERDS));
-                }
-                // La banniere a motifs que l'on copie reste dans sa case.
-                let kept = craft::kept(&c.craft);
-                // Le lot qu'on forge laisse sa chute, a sa place si elle est libre.
-                let mut chute = craft::chute(&c.craft);
-                for (k, s) in c.craft.iter_mut().enumerate() {
-                    if let Some(st) = s.as_mut().filter(|_| kept != Some(k)) {
-                        let rend = craft::remainder(st.id).map(|r| Stack::new(r, 1));
-                        st.n -= 1;
-                        if st.n == 0 {
-                            *s = chute.take().or(rend);
-                        } else {
-                            chutes.extend(rend);
-                        }
-                    }
-                }
-                chutes.extend(chute);
-                if !shift {
-                    break;
-                }
-            }
-            chutes.into_iter().for_each(|s| self.give(id, s));
-            if let (true, Some(i)) = (made, made_from) {
-                self.recueil_learn(id, vec![i], Vec::new(), true);
             }
             return;
         }
@@ -7225,12 +7106,6 @@ impl Server {
                 return;
             }
         }
-        // L'ishikiri-dai : sa case n'accepte que la pierre qu'il sait tailler.
-        if let (Win::Ishikiri(_), SlotRef::Craft(_), false) = (win, slot, shift) {
-            if c.cursor.is_some_and(|cur| !shared::ishikiri::accepts(cur.id)) {
-                return;
-            }
-        }
         // Le harnachement : la selle en 0, le bajo en 1 (l'uma seul), le reste dans la malle.
         let mount = if let Win::Mount(v) = win { self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) } else { None };
         if let (Some(kind), SlotRef::Cont(k), false) = (mount, slot, shift) {
@@ -7325,9 +7200,7 @@ impl Server {
                     c.craft[0] = Some(Stack { n: 1, ..st });
                     (st.n > 1).then_some(Stack { n: st.n - 1, ..st })
                 }
-                // Vers la tailleuse : la pierre dans sa case.
-                (SlotRef::Inv(_), Win::Ishikiri(_)) if shared::ishikiri::accepts(st.id) => add_to(&mut c.craft[0..1], st),
-                (SlotRef::Inv(_), Win::Furnace(p)) => match (shared::ro::accepte(self.world.bloc_de(p), st.id), self.world.furnaces.get_mut(&p)) {
+                (SlotRef::Inv(_), Win::Furnace(p)) => match (shared::ro::donne(self.world.bloc_de(p), st.id).is_some(), self.world.furnaces.get_mut(&p)) {
                     (true, Some(f)) => add_to(std::slice::from_mut(&mut f.input), st),
                     (_, Some(f)) if craft::fuel(st.id) > 0.0 => add_to(std::slice::from_mut(&mut f.fuel), st),
                     _ => Some(st),
@@ -7356,25 +7229,6 @@ impl Server {
                 c.send(ServerMsg::Sound { pos: at, kind: shared::proto::sound::KINCHAKU, pitch: s });
             }
         }
-    }
-
-    /// Fabrique une recette directement depuis l'inventaire (liste des recettes).
-    fn craft_recipe(&mut self, id: u32, index: usize) {
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        let Some(r) = craft::recipes().get(index) else { return };
-        let allowed = match c.window {
-            Win::Table => true,
-            Win::Inventory => r.w <= 2 && r.h <= 2,
-            _ => false,
-        };
-        // Les ya enduites se font dans la grille (elles prennent le remede de la fiole qu'on y pose).
-        let unknown = self.game.on(shared::gamerules::LIMITED_CRAFTING) && !c.recueil.contains(&shared::recueil::key(r));
-        if c.dead || !allowed || unknown || !craft::can_craft(r, &c.inv) || r.out == items::TIPPED_ARROW || r.out == items::AYASHI_JIRU || (shared::kinchaku::is(r.out) && r.out != items::KINCHAKU) {
-            return;
-        }
-        craft::take(r, &mut c.inv);
-        c.kiroku.item(r.out, shared::kiroku::CRAFTED, r.n as u32);
-        self.give(id, Stack::new(r.out, r.n));
     }
 
     // ---------------------------------------------------------------- survie
@@ -8136,6 +7990,7 @@ impl Server {
         crate::chrono::mark("tick_mobs");
         self.tick_engins();
         self.tick_machines();
+        self.tick_cuissons();
         crate::chrono::mark("tick_engins");
         self.place_attelages();
         self.tick_horaires();
@@ -8295,7 +8150,6 @@ impl Server {
                         Win::Anvil(p) => (p, blocks::ANVIL),
                         Win::Grindstone(p) => (p, blocks::TOISHI),
                         Win::Loom(p) => (p, blocks::LOOM),
-                        Win::Ishikiri(p) => (p, blocks::ISHIKIRI),
                         Win::Toro(p) => (p, shared::toro::TORO),
                         Win::Shinbitsu(p) => (p, shared::shinbitsu::SHINBITSU),
                         Win::Jumelle(p, _) => (p, self.world.get(p).map(|b| b.0).filter(|b| croisees::ouvre_une_paire(*b)).unwrap_or(shared::apport::MALLE_JUMELLE)),
@@ -8704,17 +8558,10 @@ impl Server {
             self.emaki_inventory(id);
         }
         let mut looks: Vec<(u32, u8, u8)> = Vec::new();
-        // G13 : les objets nouveaux dans les mains de chacun, qui lui apprennent des recettes.
-        let mut taught: Vec<(u32, Vec<shared::items::Id>)> = Vec::new();
-        let limited = self.game.on(shared::gamerules::LIMITED_CRAFTING);
         for (id, c) in self.clients.iter_mut() {
             if c.inv_dirty {
                 c.inv_dirty = false;
                 let stacks: Vec<Slot> = c.inv.iter().chain(&c.craft).chain([&c.cursor, &c.offhand]).copied().collect();
-                let fresh: Vec<shared::items::Id> = stacks.iter().chain(c.armor.iter()).flatten().map(|s| s.id).filter(|i| c.recueil_seen.insert(*i)).collect();
-                if !fresh.is_empty() {
-                    taught.push((*id, fresh));
-                }
                 nafuda::tell((&self.books, &self.names, &self.bags, &self.jubako), c, stacks.iter());
                 c.send(ServerMsg::Inventory {
                     inv: c.inv.to_vec(),
@@ -8725,10 +8572,9 @@ impl Server {
                         Win::Enchant(_) | Win::Anvil(_) => None,
                         Win::Grindstone(_) => shared::ench::grind(c.craft[0], c.craft[1]).map(|g| g.0),
                         Win::Loom(_) => shared::nobori::woven(c.craft[0], c.craft[1], c.loom),
-                        Win::Ishikiri(_) => shared::ishikiri::result(c.craft[0], c.cut),
                         Win::Kajiba(_) => shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]),
                         Win::Ezudai(_) => shared::ezu::table(c.craft[0], c.craft[1], c.craft[0].and_then(|m| self.maps.all.get(&(m.art as u32))).map(|m| (m.data.scale, m.data.locked))),
-                        _ => craft::result_at(&c.craft, self.world.graine().deep(), c.poste).filter(|_| !limited || recueil::may_craft(c)),
+                        _ => None,
                     },
                     offhand: c.offhand,
                 });
@@ -8822,11 +8668,6 @@ impl Server {
             }
         }
         // Invisible, visible, lumineux ou non : les autres le voient.
-        for (id, fresh) in taught {
-            let cooks: Vec<shared::items::Id> = fresh.iter().copied().filter(|i| craft::smelt(*i).is_some()).collect();
-            let lessons: Vec<usize> = fresh.into_iter().flat_map(shared::recueil::taught_by).collect();
-            self.recueil_learn(id, lessons, cooks, true);
-        }
         for (id, changed, look) in looks {
             if changed & 1 != 0 {
                 self.act(id, if look & 1 != 0 { act::VEIL } else { act::UNVEIL });
@@ -8840,7 +8681,6 @@ impl Server {
     fn save_player(&self, id: u32) {
         self.save_kiroku(id);
         self.save_emaki(id);
-        self.save_recueil(id);
         let Some(c) = self.clients.get(&id).filter(|c| c.ready) else { return };
         let Some(path) = self.world.player_file(&c.account) else { return };
         // Un joueur mort reapparaitra au point de depart, en pleine forme.

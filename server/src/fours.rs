@@ -13,6 +13,41 @@ use shared::usa::machines as ma;
 const SECHOIR_MOYEN: f64 = 0.6;
 
 impl Server {
+    /// Une chose cliquee dans la liste de ce qu'une machine transforme : ce que porte sa case d'entree, si c'est autre chose, retourne a
+    /// l'inventaire ; puis un objet de plus y passe (Maj : jusqu'a la pile pleine).
+    pub(crate) fn fill_furnace(&mut self, id: u32, input: shared::items::Id, all: bool) {
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        let Win::Furnace(p) = c.window else { return };
+        let kind = self.world.bloc_de(p);
+        if c.dead || shared::ro::donne(kind, input).is_none() {
+            return;
+        }
+        let Some(f) = self.world.furnaces.get_mut(&p) else { return };
+        if let Some(old) = f.input.filter(|s| s.id != input) {
+            let mut inv = c.inv;
+            if add_to(&mut inv, old).is_some() {
+                return;
+            }
+            c.inv = inv;
+            f.input = None;
+        }
+        let have = f.input.map_or(0, |s| s.n);
+        let room = shared::items::max_stack(input).saturating_sub(have);
+        let mut want = if all { room } else { room.min(1) };
+        for slot in c.inv.iter_mut() {
+            let Some(st) = slot.as_mut().filter(|s| want > 0 && s.id == input && f.input.is_none_or(|i| shared::items::same(&i, s))) else { continue };
+            let moved = st.n.min(want);
+            f.input = Some(shared::items::Stack { n: f.input.map_or(0, |i| i.n) + moved, ..*st });
+            st.n -= moved;
+            want -= moved;
+            if st.n == 0 {
+                *slot = None;
+            }
+        }
+        c.inv_dirty = true;
+        self.cont_dirty.insert(p);
+    }
+
     /// Ce que cette machine met d'ardeur : la manivelle qu'on tient ou le courant de son moteur ; le soleil d'un sechoir.
     fn effort_de(&self, p: [i32; 3], b: B, pas: f64, bras: &HashSet<[i32; 3]>) -> f64 {
         if !shared::apport::machine_de(b) || !ma::sans_feu(b) || b == shared::apport::PRESSE_FROMAGE {
@@ -36,7 +71,11 @@ impl Server {
         if self.world.furnaces.is_empty() {
             return;
         }
-        // (Le gril shichirin ne cuit que la cuisine, mais deux fois plus vite, et brule d'autant ; voir `shared::ro`.)
+        // Un kamado, un gril d'avant qui brulaient encore par magie : ils deviennent de vrais fours, et rendent ce qu'ils tenaient.
+        let vieux: Vec<([i32; 3], (B, u8))> = self.world.furnaces.keys().filter_map(|p| Some((*p, self.world.get(*p)?))).filter(|x| matches!(x.1 .0, shared::blocks::FURNACE | shared::blocks::SMOKER)).collect();
+        for (p, (b, m)) in vieux {
+            self.refaire_four(p, b, m);
+        }
         let vus: Vec<([i32; 3], B)> = self.world.furnaces.keys().filter_map(|p| Some((*p, self.world.get(*p)?.0))).collect();
         let bras: HashSet<[i32; 3]> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim).filter_map(|c| if let Win::Furnace(p) = c.window { Some(p) } else { None }).collect();
         let (mut lit_changes, mut rendus) = (Vec::new(), Vec::new());
@@ -70,7 +109,7 @@ impl Server {
             if mis > vu && vu > 0 {
                 f.cook *= vu as f64 / mis as f64;
             }
-            let mut reste = pas * shared::ro::speed(kind) * effort;
+            let mut reste = pas * effort;
             let mut lit = false;
             for _ in 0..10_000 {
                 let Some((r, n, temps, lot)) = lot_de(f) else {
@@ -111,10 +150,6 @@ impl Server {
                 f.cook = 0.0;
                 if let Some(inp) = f.input.filter(|_| kind != shared::apport::DERRICK) {
                     *self.world.furnace_xp.entry(pos).or_default() += craft::smelt_xp(inp.id) * lot as f64;
-                    // Le kaimen gorge d'eau qui seche remplit le seau pose a la place du combustible.
-                    if inp.id == shared::kaimen::NURE as items::Id && f.fuel.is_some_and(|x| x.id == items::BUCKET) {
-                        f.fuel = Some(Stack::new(items::WATER_BUCKET, 1));
-                    }
                     // Le seau de seve bout, le sirop reste, et le seau se rend.
                     let seau = (machine || inp.id == shared::apport::SEAU_SEVE).then(|| ma::rendu(inp.id)).flatten().map(|x| Stack::new(x, lot));
                     f.input = (inp.n > lot).then_some(Stack { n: inp.n.saturating_sub(lot), ..inp });

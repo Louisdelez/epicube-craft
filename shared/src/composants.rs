@@ -16,8 +16,6 @@ pub struct Components {
     /// L'usure deja subie.
     pub damage: Option<u16>,
     pub rights: Rights,
-    /// G18 : les recettes d'un densho (voir `kaseki`).
-    pub recipes: Vec<String>,
     /// G49 : le joueur d'une tete de joueur (`profile`).
     pub profile: Option<String>,
 }
@@ -71,7 +69,6 @@ pub fn parse(text: &str) -> Result<Components, String> {
             "usure" | "damage" => c.damage = Some(v.parse::<u16>().map_err(|_| format!("Usure invalide : {v}"))?),
             "casser" | "can_break" | "peut_casser" => c.rights.can_break.extend(block_list(v)?),
             "poser_sur" | "can_place_on" | "peut_poser_sur" => c.rights.can_place_on.extend(block_list(v)?),
-            "recettes" | "recipes" => c.recipes.extend(crate::kaseki::parse_list(v)?),
             "profil" | "profile" => {
                 // G97 : `"Nom"`, `{name:"Nom"}`, ou le profil entier de /profil (`{name:"Nom",id:[I;…]}`).
                 let t = v.trim();
@@ -88,7 +85,7 @@ pub fn parse(text: &str) -> Result<Components, String> {
             other => {
                 let val = crate::snbt::parse(v).unwrap_or_else(|_| serde_json::Value::String(unquote(v)));
                 if !crate::aventure::set_component(&mut c.rights, other, &val)? {
-                    return Err(format!("Composant inconnu : {other} (nom, enchantements, usure, casser, poser_sur, recettes, profil, lore, custom_data, attribute_modifiers, tooltip_display, custom_model_data, container_loot)"));
+                    return Err(format!("Composant inconnu : {other} (nom, enchantements, usure, casser, poser_sur, profil, lore, custom_data, attribute_modifiers, tooltip_display, custom_model_data, container_loot)"));
                 }
             }
         }

@@ -329,17 +329,11 @@ mod tests {
         let at = Vec3::new(c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5);
         let _rx = player(&mut srv, at);
         let f = [c[0] + 2, c[1], c[2]];
-        srv.world.set(f, FURNACE, 0);
-        srv.world.furnaces.entry(f).or_default();
-        {
-            let fu = srv.world.furnaces.get_mut(&f).unwrap();
-            fu.input = Some(Stack::new(items::NENDO_BALL, 20));
-            fu.fuel = Some(Stack::new(items::COAL, 4));
-        }
-        // Trois fournees de neuf heures.
-        srv.vivre(14_000, |s| s.tick_furnaces());
+        srv.world.set(f, shared::apport::FRITEUSE, 0);
+        *srv.world.furnaces.entry(f).or_default() = crate::world::Furnace { input: Some(Stack::new(items::RAW_FISH, 20)), fuel: Some(Stack::new(items::COAL, 4)), ..Default::default() };
+        srv.vivre(4_000, |s| s.tick_furnaces());
         assert_eq!(srv.world.furnaces[&f].output.map(|s| s.n), Some(20));
-        let xp = 20.0 * craft::smelt_xp(items::NENDO_BALL);
+        let xp = 20.0 * craft::smelt_xp(items::RAW_FISH);
         assert!((srv.world.furnace_xp[&f] - xp).abs() < 1e-6);
         srv.open_window(1, Win::Furnace(f));
         srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Cont(2), right: false, shift: false });

@@ -354,7 +354,7 @@ pub fn is_stem(b: B) -> bool {
 }
 
 /// Les quatre formes du tronc (les etiquettes `*_logs` de Minecraft).
-const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
+pub const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
 
 /// La forme et l'essence d'un bloc de bois (les feuillages de plus du kaede sont des `LEAVES` de kaede).
 pub fn of(b: B) -> Option<(u8, Essence)> {

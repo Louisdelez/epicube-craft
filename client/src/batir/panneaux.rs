@@ -28,6 +28,7 @@ impl Atelier {
             let mut l = vec![ligne(C_VOLER, "Bâtir en volant").touche("Tab"), ligne(C_CENTRER, "Voir tout")];
             l.extend(["Vue de l'est", "Vue de l'ouest", "Vue de dessus", "Vue de dessous", "Vue du sud", "Vue du nord"].iter().enumerate().map(|(k, n)| ligne(C_FACE + k as u32, n)));
             l.push(ligne(C_COUCHE, "Travailler couche par couche").coche(couche).filet());
+            l.push(ligne(C_LISSE, "Montrer l'ouvrage fini, lisse").touche("L").coche(self.lisse));
             l.push(ligne(C_JUSQUA, "Montrer jusqu'à l'étape en cours").coche(jusqua));
             l
         };
@@ -151,7 +152,7 @@ impl Atelier {
         if let Some(k) = g.deroulante(num("forme", 0), [x, y, demi, h], &mot(nom(c.forme)), &|| choisies.iter().enumerate().map(|(k, f)| ligne(k as u32, f.1).coche(f.0 == c.forme).eteinte(refus(f.0))).collect()) {
             let f = choisies[k as usize].0;
             let l = mesures(f, pas);
-            c = Corps { forme: f, mesure: l.iter().copied().find(|x| *x as u32 >= if f == Forme::Grave { m.fin } else { 0 }).max(l.get(l.len() / 2).copied().filter(|_| f != Forme::Grave)).unwrap_or(0), axe: if matches!(f, Forme::Bobine | Forme::Aimant | Forme::Coulisse | Forme::Perce) { c.axe.max(2) } else { 0 }, ..c };
+            c = Corps { taille: if matches!(f, Forme::Massif | Forme::Aimant) { c.taille } else { (0, 0) }, forme: f, mesure: l.iter().copied().find(|x| *x as u32 >= if f == Forme::Grave { m.fin } else { 0 }).max(l.get(l.len() / 2).copied().filter(|_| f != Forme::Grave)).unwrap_or(0), axe: if matches!(f, Forme::Bobine | Forme::Aimant | Forme::Coulisse | Forme::Perce) { c.axe.max(2) } else { 0 }, ..c };
         }
         let l_ = mesures(c.forme, pas);
         if !l_.is_empty() {
@@ -168,43 +169,93 @@ impl Atelier {
             }
             y += h + g.p(2.0);
         }
+        // Sa taille : cube, dalle, escalier, pente, rondin... et le sens ou elle se pose.
+        if c.se_taille() {
+            const PAR: usize = 9;
+            let cote = ((l - g.p(8.0)) / PAR as f32).floor();
+            for (t, x_) in taille::TAILLES.iter().enumerate() {
+                let q = [x + (t % PAR) as f32 * (cote + g.p(1.0)), y + (t / PAR) as f32 * (cote + g.p(1.0)), cote, cote];
+                g.plein(q, if t as u8 == c.taille.0 { BLEU } else if g.sur(q) { SURVOL } else { CREUX });
+                g.ui.tile(q[0] + g.k, q[1] + g.k, cote - 2.0 * g.k, crate::pieces::tuile_de_taille(t as u8), 1.0, [1.0; 4]);
+                g.aide(num("taille", t), q, &mot(x_.nom));
+                if g.clic(q) {
+                    c = c.en((t as u8, 0));
+                    self.sens_libre = true;
+                }
+            }
+            y += taille::TAILLES.len().div_ceil(PAR) as f32 * (cote + g.p(1.0)) + g.p(1.0);
+            if !c.entier() {
+                let t = if self.sens_libre { mot("Sens : face visée") } else { mots("Sens : {} sur {}", &[&(taille::sens(c.taille.0).iter().position(|s| *s == c.taille.1).unwrap_or(0) + 1).to_string(), &taille::sens(c.taille.0).len().to_string()]) };
+                let q = [x, y, l, h];
+                self.barre[self.case] = c;
+                if g.bouton(q, &t, Genre::Simple) {
+                    self.tourner_la_forme();
+                    c = self.corps();
+                }
+                g.aide(num("sens", 0), q, &mot("Tourner cette forme (X)"));
+                y += h + g.p(2.0);
+            }
+        }
         self.barre[self.case] = c;
         // Les matieres.
         let _ = g.champ(num("chercher", 0), [x, y, l, h], &mut self.cherche, &mot("Chercher une matière"), 24);
         y += h + g.p(2.0);
-        let fam = ["Toutes", "Métaux", "Isolants", "Semi-conducteurs", "Liquides et vide"];
+        let fam = ["Toutes", "Mon sac", "Métaux", "Isolants", "Semi-conducteurs", "Liquides et vide"];
         if let Some(k) = g.deroulante(num("famille", 0), [x, y, l, h], &mot(fam[self.famille]), &|| fam.iter().enumerate().map(|(k, f)| ligne(k as u32, f)).collect()) {
             self.famille = k as usize;
         }
         y += h + g.p(3.0);
         let zone = [r[0], y, r[2], r[1] + r[3] - y];
         let cherche = bureau_nu(&self.cherche);
-        let liste: Vec<(u8, String)> = (1..matieres::MATIERES.len() as u8).filter(|k| famille(matieres::matiere(*k).nature, self.famille)).map(|k| (k, mot(matieres::matiere(k).nom))).filter(|x| cherche.is_empty() || bureau_nu(&x.1).contains(&cherche)).collect();
+        // D'abord ce que l'on a dans son sac : la planche de cerisier, la perle, la laine teinte ; puis toutes les matieres.
+        let mut liste: Vec<(Corps, String)> = Vec::new();
+        if self.famille == 0 || self.famille == 1 {
+            for c in b.inv.iter().flatten().filter_map(sortes::du_stack) {
+                if !liste.iter().any(|x| x.0 == c) {
+                    liste.push((c, dit_corps(&c)));
+                }
+            }
+        }
+        if self.famille == 0 && b.creatif && cherche.len() >= 3 {
+            // En creation, tout objet qui porte ce nom.
+            for c in shared::commands::all_items().into_iter().filter(|id| bureau_nu(&shared::items::name(*id)).contains(&cherche)).take(60).filter_map(|id| sortes::du_stack(&shared::items::Stack::new(id, 1))) {
+                if !liste.iter().any(|x| x.0 == c) {
+                    liste.push((c, dit_corps(&c)));
+                }
+            }
+        }
+        if self.famille != 1 {
+            liste.extend(sortes::matieres_du_choix().filter(|k| famille(matieres::matiere(*k).nature, self.famille)).map(Corps::massif).filter(|c| c.m().mot != "piece").map(|c| (c, dit_corps(&c))));
+        }
+        liste.retain(|x| cherche.is_empty() || bureau_nu(&x.1).contains(&cherche));
         let hl = g.p(13.0);
         let d = g.defiler(num("matieres", 0), zone, liste.len() as f32 * hl);
         g.debut(zone);
-        for (i, (k, n)) in liste.iter().enumerate() {
+        for (i, (essai, n)) in liste.iter().enumerate() {
             let q = [zone[0], zone[1] + i as f32 * hl - d, zone[2] - g.p(5.0), hl];
             if q[1] + hl < zone[1] || q[1] > zone[1] + zone[3] {
                 continue;
             }
-            let essai = Corps { matiere: *k, ..Corps::massif(*k) };
+            let (k, essai) = (&essai.matiere, *essai);
             let non = m.accepte(&essai).err();
-            if *k == c.matiere {
+            let essai = essai.en(c.taille);
+            if *k == c.matiere && essai.sorte() == c.sorte() {
                 g.plein(q, NUANCE);
             } else if g.sur(q) {
                 g.plein(q, SURVOL);
             }
-            self.pastille(g, [q[0] + ma, q[1] + g.k * 1.5, g.p(10.0), g.p(10.0)], &essai);
+            self.pastille(g, [q[0] + ma, q[1] + g.k * 1.5, g.p(10.0), g.p(10.0)], &essai.en(Default::default()));
             g.dans([q[0] + g.p(18.0), q[1], q[2] - g.p(20.0), hl], n, if non.is_some() { PALE } else { TEXTE }, false);
             if let Some(e) = non {
-                g.aide(num("refus", *k as usize), q, &mot(e.dit()));
+                g.aide(num("refus", i), q, &mot(e.dit()));
             } else {
                 let x = matieres::matiere(*k);
-                g.aide(num("matiere", *k as usize), q, &format!("{} · {} kg/m³ · {} °C", n, x.densite.round(), (x.fusion - 273.0).round()));
+                g.aide(num("matiere", i), q, &format!("{} · {} kg/m³ · {} °C", n, x.densite.round(), (x.fusion - 273.0).round()));
             }
             if g.clic(q) {
-                self.barre[self.case].matiere = *k;
+                let avant = self.barre[self.case];
+                // Une matiere pure garde la forme choisie ; une nuance est toujours pleine.
+                self.barre[self.case] = if essai.sorte() != 0 || avant.sorte() != 0 { essai } else { Corps { matiere: *k, ..avant } };
             }
         }
         g.fin();
@@ -212,6 +263,10 @@ impl Atelier {
     /// Le petit carre d'un corps : la texture de sa matiere.
     fn pastille(&self, g: &mut Gui, r: Rect, c: &Corps) {
         let (t, teinte) = scene::tuile(c, 2);
+        if !c.entier() {
+            let k = crate::pieces::teinte(c).map(|v| (v as f32 / 200.0).min(1.0));
+            return g.ui.tile(r[0], r[1], r[2], crate::pieces::tuile_de_taille(c.taille.0), 1.0, [k[0], k[1], k[2], 1.0]);
+        }
         g.ui.tile(r[0], r[1], r[2], t, 1.0, [teinte[0] as f32 / 255.0, teinte[1] as f32 / 255.0, teinte[2] as f32 / 255.0, 1.0]);
     }
 
@@ -652,9 +707,9 @@ impl Atelier {
         let zone = [r[0], y, r[2], bas - y - g.p(3.0)];
         let mut t: Vec<(String, fe::Coul)> = Vec::new();
         for (k, kg) in &l {
-            let a: f64 = b.inv.iter().flatten().filter_map(|s| sc::vaut(*k, s).map(|v| if s.id == shared::apport::LOT { v } else { v * s.n as f64 })).sum();
+            let a = sortes::dans_le_sac(&b.inv, *k);
             let bon = a >= *kg || b.creatif;
-            t.push((if b.creatif { format!("{} : {}", mot(matieres::matiere(*k).nom), kilos(*kg)) } else { mots("{} : {}, tu en as {}", &[&mot(matieres::matiere(*k).nom), &kilos(*kg), &kilos(a)]) }, if bon { VERT } else { ORANGE }));
+            t.push((if b.creatif { format!("{} : {}", k.nom(), kilos(*kg)) } else { mots("{} : {}, tu en as {}", &[&k.nom(), &kilos(*kg), &kilos(a)]) }, if bon { VERT } else { ORANGE }));
             pret &= bon;
         }
         // Les puces a souder : une autre machine les grave d'abord.
@@ -754,7 +809,7 @@ impl Atelier {
             Modale::Taille => (250.0, 150.0),
             Modale::Ouvrir => (270.0, 230.0),
             Modale::Publier => (270.0, 214.0),
-            Modale::Touches => (300.0, 216.0),
+            Modale::Touches => (300.0, 252.0),
         };
         let (l, ha) = (g.p(l).min(r[2]), g.p(ha).min(r[3]));
         let q = [(r[0] + (r[2] - l) / 2.0).floor(), (r[1] + (r[3] - ha) / 2.0).floor(), l, ha];
@@ -779,7 +834,7 @@ impl Atelier {
                 let mut y = c[1];
                 for (t, a) in [
                     ("Tab", "passer de la souris au vol, et revenir"), ("WASD, Espace, Maj", "voler ; Ctrl pour aller plus vite"), ("Clic gauche, droit", "en vol : casser, poser"), ("Clic du milieu", "en vol : prendre la même matière"),
-                    ("1 à 9, molette", "changer de matière"), ("Clic droit tiré", "tourner autour de l'ouvrage"), ("Maj + clic droit", "glisser"), ("Molette", "approcher, éloigner"), ("Ctrl + molette", "changer de couche"),
+                    ("1 à 9, molette", "changer de matière"), ("F", "changer de forme : dalle, escalier, pente…"), ("X", "tourner cette forme"), ("L", "voir l'ouvrage fini, lisse"), ("Clic droit tiré", "tourner autour de l'ouvrage"), ("Maj + clic droit", "glisser"), ("Molette", "approcher, éloigner"), ("Ctrl + molette", "changer de couche"),
                     ("P G B T C O R I S", "les outils"), ("Ctrl + deuxième clic", "creuser au lieu de remplir"), ("Ctrl Z, Ctrl Y", "annuler, rétablir"), ("Ctrl C, X, V", "copier, couper, coller le choix"),
                 ] {
                     g.dans([c[0], y, g.p(100.0), g.p(11.0)], &mot(t), JAUNE, false);

@@ -612,8 +612,15 @@ impl std::ops::Deref for Forme<'_> {
 /// Le modele de l'objet `id`. Un objet de pays ou de mod n'en a pas d'avance : son dessin prend de l'epaisseur la
 /// premiere fois qu'on le voit hors d'une case. None : un bloc plein, ou un objet sans modele.
 pub fn forme(shapes: &Shapes, id: shared::items::Id) -> Option<Forme<'_>> {
+    forme_de(shapes, id, 0)
+}
+/// De meme ; un outil dessine par un joueur (sa parure `art`) n'a pas le modele du jeu, `nobori::push_item_cloth` le montre.
+pub fn forme_de(shapes: &Shapes, id: shared::items::Id, art: u64) -> Option<Forme<'_>> {
     type Dessins = HashMap<(shared::blocks::Tile, shared::items::Id, u16, u32), std::sync::Arc<Model>>;
     static DESSINS: std::sync::Mutex<Option<Dessins>> = std::sync::Mutex::new(None);
+    if crate::pieces::dessine(id, art) {
+        return Some(Forme::Dessin(Default::default()));
+    }
     if let Some(m) = shapes.get(&id) {
         return Some(Forme::Jeu(m));
     }

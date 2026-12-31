@@ -126,9 +126,7 @@ mod tests {
         assert!(!vein_face(get, [0, 0, 0], [0, 1, 0]));
         use crate::items::{self as it, Id, Stack};
         assert_eq!(it::name(SUJI as Id), "Sasayaki-suji");
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (s, m) = (it::SUISHO, crate::sasayaki::MIMI as Id);
-        assert_eq!(crate::craft::result(&grid([0, s, 0, s, m, s, 0, 0, 0])).map(|s| s.id), Some(crate::sasayaki::MIMI_CHOSEI as Id));
+        assert!(crate::modeles::de(crate::sasayaki::MIMI_CHOSEI as Id).is_some());
         let mut rng = crate::util::Rng::new(1);
         let silk = crate::ench::Ench::NONE.with(crate::ench::SILK_TOUCH, 1);
         let m2 = crate::hotaru::DOWN | crate::hotaru::bit([1, 0, 0]);

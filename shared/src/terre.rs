@@ -157,8 +157,7 @@ pub struct Nation {
     pub niveaux: [&'static str; 5],
     /// Ce que tient un coffre, selon la meta que sa generation lui a donnee ; None : un coffre de tous les mondes.
     pub coffres: fn(u8) -> Option<&'static [Butin]>,
-    /// Ses recettes, ce que le four fait de ses matieres, et ses roches qui valent la pierre de muraille (familles).
-    pub recettes: fn(&mut Vec<crate::craft::Recipe>),
+    /// Ce que le four fait de ses matieres, et ses roches qui valent la pierre de muraille (familles).
     pub cuit: fn(crate::items::Id) -> Option<crate::items::Id>,
     pub roches: &'static [usize],
     /// Son carnet de route.
@@ -215,7 +214,6 @@ pub const VIERGE: Nation = Nation {
     monnaie: crate::items::KOBAN,
     niveaux: ["Novice", "Apprenti", "Compagnon", "Expert", "Maître"],
     coffres: |_| None,
-    recettes: |_| {},
     cuit: |_| None,
     roches: &[],
     carnet: None,

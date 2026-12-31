@@ -1748,10 +1748,9 @@ mod tests {
         assert_eq!(items::drops(ore, 0, &mut srv.rng), vec![Stack::new(gem, 1)]);
         assert_eq!(cmd::item_from("rubis"), Some(gem));
         // Recettes et cuisson.
-        let grid = |cells: [shared::items::Id; 9]| -> Vec<Slot> { cells.iter().map(|&id| if id == 0 { None } else { Some(Stack::new(id, 1)) }).collect() };
         let s = items::STICK;
-        assert_eq!(craft::result(&grid([gem, gem, gem, 0, s, 0, 0, s, 0])).map(|st| st.id), Some(pick));
-        assert_eq!(craft::result(&grid([0, 0, 0, 0, ore as shared::items::Id, 0, 0, 0, 0])), Some(Stack::new(gem, 4)));
+        assert!([gem, s].iter().all(|x| shared::modeles::demande(pick, *x)), "un schema se tire de sa recette");
+        assert!(shared::modeles::demande(gem, ore as shared::items::Id));
         assert_eq!(craft::smelt(ore as shared::items::Id), Some(gem));
         // La generation seme le minerai, toujours au meme endroit pour la meme graine.
         let count = |ch: &shared::chunk::Chunk| ch.b.iter().filter(|b| **b == ore).count();

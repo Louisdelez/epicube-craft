@@ -46,9 +46,7 @@ mod tests {
         let y = ground(&mut srv) as i32;
         join(&mut srv, 1, [0.5, y as f64, -2.5]);
         join(&mut srv, 2, [4.5, y as f64, -2.5]);
-        let o = Some(Stack::new(blocks::OBSIDIAN as shared::items::Id, 1));
-        let grid = [o, o, o, o, Some(Stack::new(shared::jingu::RYUJIN_ME, 1)), o, o, o, o];
-        assert_eq!(shared::craft::result(&grid).map(|st| st.id), Some(SHINBITSU as shared::items::Id));
+        assert!([blocks::OBSIDIAN as shared::items::Id, items::PEARL, items::HONOO_BO].iter().all(|x| shared::modeles::demande(SHINBITSU as shared::items::Id, *x)));
         let floor = [0, y - 1, 0];
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(SHINBITSU as shared::items::Id, 2));
         srv.on_msg(1, ClientMsg::Use { target: Some((floor, [0, y, 0])), hit: [128; 3] });

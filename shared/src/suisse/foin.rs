@@ -9,7 +9,7 @@
 //! La meta d'un andain : son sens (bits 0 et 1, comme un meuble), et son sechage (bits 2 a 5).
 use crate::apport::*;
 use crate::blocks::{self, B};
-use crate::items::{Id, Stack};
+use crate::items::Stack;
 use crate::usa::meubles::Mat;
 
 /// Les crans de sechage d'un andain.
@@ -72,14 +72,6 @@ pub fn seche(b: B, m: u8, mouille: bool) -> Option<(B, u8)> {
         FOIN_SEC if mouille => Some((ANDAIN, meta(sens, 0))),
         _ => None,
     }
-}
-
-pub fn recettes(v: &mut Vec<crate::craft::Recipe>) {
-    use crate::craft::{add, add_any};
-    use crate::items::{IRON_INGOT, STICK};
-    add(v, &["FFF", "FFF", "FFF"], &[('F', FOIN)], BOTTE_FOIN as Id, 1);
-    add_any(v, &[BOTTE_FOIN as Id], FOIN, 9);
-    add(v, &["III", "  S", " S "], &[('I', IRON_INGOT), ('S', STICK)], FAUX, 1);
 }
 
 #[cfg(test)]

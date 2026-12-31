@@ -3,8 +3,7 @@ use crate::models::Model;
 use crate::ui::Ui;
 use glam::{EulerRot, Mat3, Quat, Vec3};
 use crate::{App, Input};
-use shared::blocks::t;
-use shared::craft::{self, Recipe};
+use shared::craft;
 use shared::items::{self, Slot};
 use shared::proto::{ClientMsg, SlotRef, WindowKind};
 
@@ -19,15 +18,16 @@ fn rarity_color(r: u8) -> [f32; 4] {
         _ => WHITE,
     }
 }
-const PANEL: [f32; 4] = [0.137, 0.184, 0.333, 0.97];
-const PANEL_LIGHT: [f32; 4] = [0.36, 0.44, 0.68, 1.0];
-const PANEL_DARK: [f32; 4] = [0.06, 0.08, 0.17, 1.0];
-const SLOT: [f32; 4] = [0.086, 0.114, 0.227, 1.0];
-const SLOT_HOT: [f32; 4] = [0.24, 0.31, 0.53, 1.0];
-/// Colonnes de la liste des recettes.
+const PANEL: [f32; 4] = crate::theme::voile(crate::theme::FOND, 0.96);
+const PANEL_LIGHT: [f32; 4] = crate::theme::FILET;
+const PANEL_DARK: [f32; 4] = crate::theme::CREUX;
+const SLOT: [f32; 4] = crate::theme::voile(crate::theme::BOUTON, 0.62);
+const SLOT_HOT: [f32; 4] = crate::theme::SURVOL;
+/// Ce que l'on peut prendre ou faire, et sous la souris.
+const OUI: [f32; 4] = [0.13, 0.34, 0.27, 1.0];
+const OUI_HOT: [f32; 4] = [0.18, 0.50, 0.38, 1.0];
+/// Colonnes de la palette et du panneau « Fabriquer ».
 const RCOLS: usize = 7;
-/// L'icone du filtre « fabricables » du recueil : l'etabli.
-const CRAFT_ICON: shared::items::Id = shared::blocks::CRAFT as shared::items::Id;
 
 pub struct Layout {
     /// Inventaire creatif : (objet, x, y) des cases affichees.
@@ -36,22 +36,27 @@ pub struct Layout {
     pub panel: [f32; 4],
     pub slots: Vec<(SlotRef, f32, f32)>,
     pub rpanel: [f32; 4],
-    /// (indice de la recette, x, y)
-    pub recipes: Vec<(usize, f32, f32)>,
+    /// Le panneau « Fabriquer » : ses boutons (0 : l'atelier, 1 : la bibliotheque), les finitions, les objets que permet le sac.
+    pub boutons: Vec<(u8, [f32; 4])>,
+    pub finis: Vec<(usize, f32, f32)>,
+    pub objets: Vec<(shared::items::Id, f32, f32)>,
+    /// Ou s'ecrivent « Finir » et « Avec ton sac ».
+    pub titres: Vec<(&'static str, f32)>,
     /// Coin haut-gauche de la zone superieure (grille, four ou coffre).
     pub top: (f32, f32),
     /// Offres d'un villageois : (indice, x, y), chacune large de quatre cases.
     pub trades: Vec<(usize, f32, f32)>,
-    /// G13 : les onglets du recueil ou du creatif : (onglet, x, y).
+    /// G13 : les onglets du creatif : (onglet, x, y).
     pub tabs: Vec<(u8, f32, f32)>,
-    /// G13 : le bouton « fabricables seulement » du recueil.
-    pub toggle: Option<(f32, f32)>,
     /// G13 : le champ de recherche du creatif : x, y, largeur, hauteur.
     pub search: Option<[f32; 4]>,
-    /// G13 : les cuissons du recueil d'un four : (objet a cuire, x, y).
+    /// Ce qu'une machine sait travailler : (objet, x, y).
     pub smelts: Vec<(shared::items::Id, f32, f32)>,
 }
 
+fn dans(m: (f32, f32), b: [f32; 4]) -> bool {
+    m.0 >= b[0] && m.0 < b[0] + b[2] && m.1 >= b[1] && m.1 < b[1] + b[3]
+}
 fn inside(m: (f32, f32), x: f32, y: f32, size: f32) -> bool {
     m.0 >= x && m.0 < x + size && m.1 >= y && m.1 < y + size
 }
@@ -147,72 +152,37 @@ const CREDITS: [&str; 34] = [
 pub(crate) const CREDITS_SECS: f32 = (CREDITS.len() as f32 * 12.0 + 420.0) / 14.0;
 
 fn slot(ui: &mut Ui, x: f32, y: f32, size: f32, s: f32, hot: bool) {
-    ui.bevel(x, y, size, size, s, if hot { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
+    ui.rond(x, y, size, size, 3.0 * s, if hot { SLOT_HOT } else { SLOT });
 }
 
-/// Ce dont depend la liste du recueil : la liste des recettes, la fenetre, l'onglet, le filtre, et ce que l'on porte.
-type RecipeKey = (usize, WindowKind, u8, bool, Vec<Slot>);
+/// Une jauge du corps : son icone et sa barre, pleine a `part` ; `dessous`, ce que l'on vient de perdre. `droite` : elle se vide vers la
+/// droite, son icone au bout.
+#[allow(clippy::too_many_arguments)]
+fn jauge(ui: &mut Ui, x: f32, y: f32, l: f32, s: f32, i: crate::lettres::Icone, c: [f32; 4], part: f32, dessous: f32, droite: bool) {
+    use crate::theme::*;
+    let (d, h) = (8.0 * s, 4.0 * s);
+    let (bx, bl) = (if droite { x } else { x + d + 3.0 * s }, l - d - 3.0 * s);
+    let ix = if droite { x + l - d } else { x };
+    ui.icone(ix + 0.5 * s, y + 0.5 * s, d, i, [0.0, 0.0, 0.0, 0.45]);
+    ui.icone(ix, y, d, i, c);
+    let by = y + 2.0 * s;
+    ui.rond(bx - s, by - s, bl + 2.0 * s, h + 2.0 * s, 3.0 * s, voile(NUIT, 0.72));
+    let mut barre = |part: f32, c: [f32; 4]| {
+        let w = (bl * part.clamp(0.0, 1.0)).round();
+        if w >= 1.0 {
+            ui.rond(if droite { bx + bl - w } else { bx }, by, w, h, 2.0 * s, c);
+        }
+    };
+    barre(dessous, [1.0, 1.0, 1.0, 0.75]);
+    barre(part, c);
+}
+
 /// La liste du creatif : l'onglet, la recherche, le contenu de la partie, les objets d'operateur.
 pub(crate) type CreativeCache = std::cell::RefCell<crate::fond::Fond<(u8, String, u32, bool, bool), Vec<shared::items::Id>>>;
-/// La liste du recueil et ce qui l'a faite.
-pub(crate) type RecipeCache = std::cell::RefCell<Option<(RecipeKey, Vec<(usize, &'static Recipe)>)>>;
+/// Ce que l'on peut faire de son sac : les finitions, et les objets dont on a toutes les matieres.
+pub(crate) type FabriqueCache = std::cell::RefCell<crate::fond::Fond<Vec<Slot>, (Vec<shared::finitions::Finition>, Vec<shared::items::Id>)>>;
 
 impl App {
-    /// Recettes proposees dans la fenetre ouverte.
-    /// G13 : le recueil n'en montre que les recettes apprises, de l'onglet choisi, et seulement celles que l'on
-    /// peut faire si le filtre est mis (l'inventaire et la grille comptent).
-    fn recipe_list(&self) -> Vec<(usize, &'static Recipe)> {
-        let pool = self.craft_pool();
-        let toutes = craft::recipes();
-        let cle = (toutes.as_ptr() as usize, self.window, self.book_tab, self.book_craftable, pool);
-        if let Some((_, v)) = self.recipe_cache.borrow().as_ref().filter(|(k, _)| *k == cle) {
-            return v.clone();
-        }
-        // Faisables avec ce que l'on porte : les index donnent les candidates, parmi cent mille s'il le faut.
-        let pool = &cle.4;
-        let porte: Vec<shared::items::Id> = pool.iter().flatten().map(|s| s.id).collect();
-        let faisables: std::collections::HashSet<usize> = craft::possibles(&porte).into_iter().filter(|i| craft::can_craft(&toutes[*i], pool)).collect();
-        let all: Vec<(usize, &'static Recipe)> = toutes
-            .iter()
-            .enumerate()
-            .filter(|(i, r)| shared::recueil::shown(r) && self.recipes_known.contains(&(*i as shared::items::Id)))
-            .filter(|(_, r)| match self.window {
-                WindowKind::Table => true,
-                WindowKind::Inventory => r.w <= 2 && r.h <= 2,
-                _ => false,
-            })
-            .filter(|(_, r)| self.book_tab == shared::recueil::ALL || shared::recueil::tab(r.out) == self.book_tab)
-            .filter(|(i, _)| !self.book_craftable || faisables.contains(i))
-            .collect();
-        // Une seule variante par groupe : la premiere que l'inventaire permet, sinon la premiere.
-        let mut shown = std::collections::HashMap::new();
-        for (i, r) in &all {
-            if r.group != 0 {
-                let ok = faisables.contains(i);
-                shown.entry(r.group).and_modify(|e: &mut (usize, bool)| if ok && !e.1 { *e = (*i, true) }).or_insert((*i, ok));
-            }
-        }
-        let v: Vec<(usize, &'static Recipe)> = all.into_iter().filter(|(i, r)| r.group == 0 || shown.get(&r.group).is_some_and(|e| e.0 == *i)).collect();
-        *self.recipe_cache.borrow_mut() = Some((cle, v.clone()));
-        v
-    }
-
-    /// G13 : les cuissons du recueil du four ouvert : celles que l'on sait, de l'onglet choisi, et seulement celles
-    /// dont on porte l'objet si le filtre est mis.
-    fn smelt_list(&self) -> Vec<shared::items::Id> {
-        self.smelt_list
-            .iter()
-            .copied()
-            .filter(|i| shared::apport::machine_de(self.oven) || self.smelts_known.contains(i))
-            .filter(|i| self.book_tab == 0 || shared::recueil::oven_tab(*i) == self.book_tab)
-            .filter(|i| !self.book_craftable || items::find_slot(&self.inv, *i).is_some())
-            .collect()
-    }
-
-    /// Ce que l'on a pour fabriquer : l'inventaire et ce que porte deja la grille.
-    pub(crate) fn craft_pool(&self) -> Vec<Slot> {
-        self.inv.iter().chain(self.craft.iter()).copied().collect()
-    }
 
     /// G13 : les objets de l'onglet choisi du creatif (ou ceux que trouve la recherche), gardes d'une image a
     /// l'autre tant que rien ne change.
@@ -249,11 +219,27 @@ impl App {
         self.creative_cache.borrow_mut().demande(&cle, liste).0.clone()
     }
 
+    /// Ce que l'on peut faire de son sac : les finitions, puis les objets dont on a toutes les matieres (le plus lourd a faire d'abord).
+    pub(crate) fn a_fabriquer(&self) -> (Vec<shared::finitions::Finition>, Vec<shared::items::Id>) {
+        let sac = self.inv.clone();
+        self.fabrique_cache.borrow_mut().demande(&self.inv, move || (shared::finitions::possibles(&sac), crate::objets::faisables(&sac))).0.clone()
+    }
+    /// Ferme l'inventaire et ouvre l'atelier, a mains nues ; ou la bibliotheque, sur le schema d'un objet s'il y en a un.
+    pub(crate) fn vers_l_atelier(&mut self, bibliotheque: Option<Option<shared::items::Id>>) {
+        self.close_window();
+        let pos = [self.pos.x, self.pos.y, self.pos.z].map(|x| x.floor() as i32);
+        self.net.send(ClientMsg::Ouvrage { pos: self.abs_cell(pos), ordre: shared::ateliers::Ordre::Ouvrir });
+        match bibliotheque {
+            Some(Some(id)) => self.bureau.commun.objet = Some(id),
+            Some(None) => self.bureau.commun.lancer = Some(crate::bureau::Genre::Bibli),
+            None => {}
+        }
+    }
+
     pub fn layout(&self, w: f32, h: f32, s: f32) -> Layout {
         let cell = 18.0 * s;
-        // En creatif, l'inventaire propose tous les objets a la place des recettes.
+        // En creatif, l'inventaire propose tous les objets ; en survie, ce que l'on peut fabriquer.
         let creative = self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE;
-        let recipes = if creative { Vec::new() } else { self.recipe_list() };
         // L'inventaire a une rangee de plus en haut : quatre cases d'equipement et le personnage.
         // Le tansu double : six rangees.
         let rows = match self.window {
@@ -264,30 +250,19 @@ impl App {
             _ => 3.0,
         };
         let (pw, ph) = (9.0 * cell + 16.0 * s, (4.0 + rows) * cell + 38.0 * s);
-        let rw = if !creative && !matches!(self.window, WindowKind::Table | WindowKind::Inventory | WindowKind::Furnace) { 0.0 } else { RCOLS as f32 * cell + 12.0 * s + 4.0 * s };
+        let rw = if !creative && !matches!(self.window, WindowKind::Inventory | WindowKind::Furnace) { 0.0 } else { RCOLS as f32 * cell + 12.0 * s + 4.0 * s };
         let (px, py) = (((w - pw - rw) / 2.0).floor(), ((h - ph) / 2.0).floor());
         let x0 = px + 8.0 * s;
         let yt = py + 18.0 * s;
         let mut slots = Vec::new();
         match self.window {
             WindowKind::Inventory => {
-                for i in [0u8, 1, 3, 4] {
-                    let (cx, cy) = ((i % 3) as f32, (i / 3) as f32);
-                    slots.push((SlotRef::Craft(i), x0 + (4.5 + cx) * cell, yt + (1.0 + cy) * cell));
-                }
-                slots.push((SlotRef::CraftOut, x0 + 7.5 * cell, yt + 1.5 * cell));
                 // Equipement : une colonne, de la tete aux pieds, a gauche du personnage.
                 for i in 0..4u8 {
                     slots.push((SlotRef::Armor(i), x0, yt + i as f32 * cell));
                 }
                 // La main gauche : a droite du personnage, en bas, comme dans Minecraft.
                 slots.push((SlotRef::Offhand, x0 + 4.0 * cell, yt + 3.0 * cell));
-            }
-            WindowKind::Table => {
-                for i in 0..9u8 {
-                    slots.push((SlotRef::Craft(i), x0 + (1.5 + (i % 3) as f32) * cell, yt + (i / 3) as f32 * cell));
-                }
-                slots.push((SlotRef::CraftOut, x0 + 6.5 * cell, yt + cell));
             }
             WindowKind::Furnace => {
                 slots.push((SlotRef::Cont(0), x0 + 2.5 * cell, yt));
@@ -343,12 +318,6 @@ impl App {
                 slots.push((SlotRef::Craft(1), x0 + cell, yt + 0.3 * cell));
                 slots.push((SlotRef::Craft(2), x0 + 0.5 * cell, yt + 1.6 * cell));
                 slots.push((SlotRef::CraftOut, x0 + 8.0 * cell, yt + 1.9 * cell));
-            }
-            // L'ishikiri-dai : la pierre a gauche, les coupes proposees au milieu (voir `cut_box`), la piece taillee
-            // a droite.
-            WindowKind::Stonecutter => {
-                slots.push((SlotRef::Craft(0), x0 + 0.4 * cell, yt + cell));
-                slots.push((SlotRef::CraftOut, x0 + 7.8 * cell, yt + cell));
             }
             // Le phare tōrō : les pouvoirs a gauche (voir `toro_buttons`), le paiement en bas a droite.
             WindowKind::Beacon => slots.push((SlotRef::Craft(0), x0 + 5.5 * cell, yt + 2.0 * cell)),
@@ -411,20 +380,32 @@ impl App {
             slots.push((SlotRef::Inv(i), x0 + i as f32 * cell, yi + 3.0 * cell + 4.0 * s));
         }
         let rx = px + pw + 4.0 * s;
-        // G13 : le recueil a l'etabli et dans l'inventaire, meme vide (ses onglets et son filtre restent la).
-        let book = !creative && matches!(self.window, WindowKind::Table | WindowKind::Inventory | WindowKind::Furnace);
         let oven = self.window == WindowKind::Furnace;
         let mut tabs = Vec::new();
-        let mut toggle = None;
         let mut search = None;
         let mut top = py + 18.0 * s;
-        if book {
-            let n = if oven { shared::recueil::OVEN_TABS.len() } else { shared::recueil::TABS.len() };
-            for t in 0..n as u8 {
-                tabs.push((t, rx + 6.0 * s + t as f32 * cell, top));
+        let place = |k: usize, top: f32| (rx + 6.0 * s + (k % RCOLS) as f32 * cell, top + (k / RCOLS) as f32 * cell);
+        let (mut boutons, mut finis, mut objets, mut titres) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        if !creative && self.window == WindowKind::Inventory {
+            let l = ((RCOLS as f32 * cell - 3.0 * s) / 2.0).floor();
+            for k in 0..2u8 {
+                // Le second porte un mot plus long.
+                let g = (l * 0.8).floor();
+                boutons.push((k, if k == 0 { [rx + 6.0 * s, top, g, 15.0 * s] } else { [rx + 9.0 * s + g, top, 2.0 * l - g, 15.0 * s] }));
             }
-            toggle = Some((rx + 6.0 * s + (RCOLS - 1) as f32 * cell, top));
-            top += cell + 4.0 * s;
+            top += 20.0 * s;
+            let (finitions, faisables) = self.a_fabriquer();
+            if !finitions.is_empty() {
+                titres.push(("Finir", top));
+                top += 10.0 * s;
+                let n = finitions.len().min(2 * RCOLS);
+                finis = (0..n).map(|k| { let (x, y) = place(k, top); (k, x, y) }).collect();
+                top += n.div_ceil(RCOLS) as f32 * cell + 4.0 * s;
+            }
+            titres.push(("Avec ton sac", top));
+            top += 10.0 * s;
+            let rangs = ((py + ph - 6.0 * s - top) / cell).floor().max(1.0) as usize;
+            objets = faisables.into_iter().skip(self.book_row * RCOLS).take(rangs * RCOLS).enumerate().map(|(k, id)| { let (x, y) = place(k, top); (id, x, y) }).collect();
         }
         if creative {
             let count = if self.op_tab() { shared::creatif::TABS.len() } else { shared::creatif::OPERATOR as usize };
@@ -439,15 +420,6 @@ impl App {
             }
         }
         let rows = ((py + ph - 6.0 * s - top) / cell).floor().max(1.0) as usize;
-        let recipes = recipes
-            .iter()
-            .skip(self.book_row * RCOLS)
-            .take(rows * RCOLS)
-            .enumerate()
-            .map(|(k, (idx, _))| {
-                (*idx, rx + 6.0 * s + (k % RCOLS) as f32 * cell, top + (k / RCOLS) as f32 * cell)
-            })
-            .collect();
         let palette = if creative {
             self.creative_items()
                 .into_iter()
@@ -460,8 +432,9 @@ impl App {
             Vec::new()
         };
         let smelts = if oven {
-            self.smelt_list()
-                .into_iter()
+            self.smelt_list
+                .iter()
+                .copied()
                 .skip(self.book_row * RCOLS)
                 .take(rows * RCOLS)
                 .enumerate()
@@ -470,7 +443,7 @@ impl App {
         } else {
             Vec::new()
         };
-        Layout { palette, cell, panel: [px, py, pw, ph], slots, rpanel: [rx, py, rw - 4.0 * s, ph], recipes, top: (x0, yt), trades, tabs, toggle, search, smelts }
+        Layout { palette, cell, panel: [px, py, pw, ph], slots, rpanel: [rx, py, rw - 4.0 * s, ph], boutons, finis, objets, titres, top: (x0, yt), trades, tabs, search, smelts }
     }
 
     pub(crate) fn slot_stack(&self, r: SlotRef) -> Slot {
@@ -478,10 +451,10 @@ impl App {
             SlotRef::Inv(i) => self.inv.get(i as usize).copied().flatten(),
             SlotRef::Armor(i) => self.armor.get(i as usize).copied().flatten(),
             SlotRef::Craft(i) => self.craft.get(i as usize).copied().flatten(),
-            // L'artisan montre ce que sa grille donnerait (ses verrous comptent pour du vide).
+            // L'artisan montre ce qu'il refait : l'objet pose au milieu de sa grille.
             SlotRef::CraftOut if self.window == WindowKind::Crafter => {
-                let grid: Vec<Slot> = (0..9).map(|i| self.cont.get(i).copied().flatten().filter(|s| s.id != items::LOCKED_SLOT)).collect();
-                craft::result_at(&grid, false, None)
+                let modele = self.cont.get(4).copied().flatten().filter(|s| s.id != items::LOCKED_SLOT)?;
+                shared::modeles::de(modele.id).map(|m| items::Stack::new(m.id, m.n))
             }
             SlotRef::CraftOut => self.craft_out,
             SlotRef::Cont(i) => self.cont.get(i as usize).copied().flatten(),
@@ -535,26 +508,6 @@ impl App {
     /// Le choix peut-il etre paye ? Un paiement dans la case, un effet premier que permet la pyramide.
     fn toro_ready(&self) -> bool {
         self.craft.first().copied().flatten().is_some() && shared::toro::valid(self.toro.0, self.toro_pick.0, self.toro_pick.1)
-    }
-
-    /// Les coupes de la tailleuse : x, y de la premiere, largeur et hauteur de chacune (six par rangee).
-    fn cut_box(l: &Layout, s: f32) -> [f32; 4] {
-        let [px, py, _, _] = l.panel;
-        [px + 8.0 * s + 1.7 * l.cell, py + 19.0 * s, 0.95 * l.cell, 0.95 * l.cell]
-    }
-
-    /// Les coupes que propose la tailleuse pour la pierre posee.
-    fn cuts(&self) -> Vec<(items::Id, u8)> {
-        self.craft.first().copied().flatten().map(|st| shared::ishikiri::cuts(st.id)).unwrap_or_default()
-    }
-
-    /// La coupe sous la souris (son rang).
-    fn cut_hover(&self, inp: &Input, l: &Layout, s: f32) -> Option<u8> {
-        let [x, y, bw, bh] = Self::cut_box(l, s);
-        (0..self.cuts().len()).find(|k| {
-            let (bx, by) = (x + (k % 6) as f32 * bw, y + (k / 6) as f32 * bh);
-            inp.mouse.0 >= bx && inp.mouse.0 < bx + bw && inp.mouse.1 >= by && inp.mouse.1 < by + bh
-        }).map(|k| k as u8)
     }
 
     /// Les motifs que le metier propose, tant qu'il a une banniere (qui n'en porte pas deja six) et une teinture.
@@ -612,7 +565,7 @@ impl App {
     /// des boutons en dehors de leurs cases ne jettent rien.
     pub(crate) fn outside(&self, l: &Layout, m: (f32, f32)) -> bool {
         let inbox = |b: [f32; 4]| b[2] > 0.0 && m.0 >= b[0] && m.0 < b[0] + b[2] && m.1 >= b[1] && m.1 < b[1] + b[3];
-        let busy = matches!(self.window, WindowKind::None | WindowKind::Beacon | WindowKind::Loom | WindowKind::Stonecutter | WindowKind::Enchant | WindowKind::Anvil | WindowKind::Trade);
+        let busy = matches!(self.window, WindowKind::None | WindowKind::Beacon | WindowKind::Loom | WindowKind::Enchant | WindowKind::Anvil | WindowKind::Trade);
         !busy && !inbox(l.panel) && !inbox(l.rpanel)
     }
 
@@ -669,12 +622,20 @@ impl App {
                 if *t == shared::creatif::BARS {
                     let _ = self.bars();
                 }
-            } else {
-                (self.book_tab, self.book_row) = (*t, 0);
             }
-        } else if l.toggle.is_some_and(|(x, y)| inside(inp.mouse, x, y, l.cell)) {
+        } else if let Some((k, _)) = l.boutons.iter().find(|(_, b)| dans(inp.mouse, *b)) {
             crate::audio::play("case", 0.5);
-            (self.book_craftable, self.book_row) = (!self.book_craftable, 0);
+            self.vers_l_atelier(if *k == 1 { Some(None) } else { None });
+        } else if let Some((k, _, _)) = l.finis.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
+            // Une finition : le serveur la refait avec les memes cases, et la rend si elle tient toujours.
+            crate::audio::play("case", 0.5);
+            if let Some((f, sort)) = self.a_fabriquer().0.get(*k).and_then(|f| Some((f.clone(), f.rend.first()?.id))) {
+                let pos = [self.pos.x, self.pos.y, self.pos.z].map(|x| x.floor() as i32);
+                self.net.send(ClientMsg::Ouvrage { pos: self.abs_cell(pos), ordre: shared::ateliers::Ordre::Finir { prend: f.prend, sort } });
+            }
+        } else if let Some((id, _, _)) = l.objets.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
+            crate::audio::play("case", 0.5);
+            self.vers_l_atelier(Some(Some(*id)));
         } else if let Some((k, (id, _, _))) = l.palette.iter().enumerate().find(|(_, (_, x, y))| inside(inp.mouse, *x, *y, l.cell)) {
             // Curseur vide : on prend une pile de l'objet. Curseur plein : on le jette.
             crate::audio::play("case", 0.5);
@@ -688,13 +649,6 @@ impl App {
         } else if let Some((id, _, _)) = l.smelts.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
             crate::audio::play("case", 0.5);
             self.net.send(ClientMsg::FillFurnace { input: *id, all: inp.shift() });
-        } else if let Some((idx, _, _)) = l.recipes.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
-            // G13 : la grille se remplit (Maj : autant que possible) ; s'il manque de quoi, la recette se dessine en
-            // filigrane dans la grille vide.
-            crate::audio::play("case", 0.5);
-            let ok = craft::recipes().get(*idx).is_some_and(|r| craft::can_craft(r, &self.craft_pool()));
-            self.ghost = (!ok).then_some(*idx);
-            self.net.send(ClientMsg::FillGrid { recipe: *idx as shared::items::Id, all: inp.shift() });
         } else if let Some((idx, _, _)) = l.trades.iter().find(|(_, x, y)| inp.mouse.0 >= *x && inp.mouse.0 < x + 4.0 * l.cell && inp.mouse.1 >= *y && inp.mouse.1 < y + l.cell) {
             crate::audio::play("pieces", 0.7);
             self.net.send(ClientMsg::Trade { index: *idx as u8 });
@@ -732,12 +686,6 @@ impl App {
                 _ => return,
             }
             crate::audio::play("case", 0.5);
-        } else if self.window == WindowKind::Stonecutter {
-            // Une coupe de la tailleuse : le serveur la retient, et montre la piece taillee.
-            if let Some(recipe) = self.cut_hover(inp, &l, s) {
-                crate::audio::play("case", 0.5);
-                self.net.send(ClientMsg::Cut { recipe });
-            }
         }
     }
 
@@ -793,7 +741,7 @@ impl App {
     /// Le personnage en volume dans l'inventaire : il porte sa tenue, respire, et suit la souris du regard.
     #[allow(clippy::too_many_arguments)]
     fn draw_doll(&self, ui: &mut Ui, inp: &Input, models: &[Model], x: f32, y: f32, w: f32, h: f32, s: f32) {
-        ui.bevel(x, y, w, h, s, [0.04, 0.05, 0.11, 1.0], PANEL_DARK, PANEL_LIGHT);
+        ui.rond(x, y, w, h, 4.0 * s, crate::theme::voile(crate::theme::CREUX, 0.8));
         let Some(model) = models.get(crate::models::PLAYER) else { return };
         let (cx, feet) = (x + w / 2.0, y + h - 5.0 * s);
         let scale = (h - 10.0 * s) / 2.3;
@@ -848,34 +796,33 @@ impl App {
         let (w, h) = (ui.w, ui.h);
         let l = self.layout(w, h, s);
         let cell = l.cell;
-        ui.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.02, 0.55]);
+        ui.rect(0.0, 0.0, w, h, crate::theme::voile(crate::theme::NUIT, 0.55));
         let [px, py, pw, ph] = l.panel;
-        ui.bevel(px, py, pw, ph, s, PANEL, PANEL_LIGHT, PANEL_DARK);
+        ui.ombre(px, py + 2.0 * s, pw, ph, 12.0 * s, 0.4);
+        ui.rond(px, py, pw, ph, 8.0 * s, PANEL);
         let nom_machine = items::name(self.oven as items::Id);
         let title = match self.window {
             WindowKind::Inventory => "Inventaire",
-            WindowKind::Table => "Établi",
             WindowKind::Furnace if shared::apport::machine_de(self.oven) => nom_machine.as_str(),
             WindowKind::Furnace => "Four",
             WindowKind::Chest => "Coffre",
-            WindowKind::BigChest => "Grand tansu",
-            WindowKind::Dispenser => "Karakuri",
+            WindowKind::BigChest => "Grand coffre",
+            WindowKind::Dispenser => "Distributeur",
             WindowKind::Hopper => "Trémie",
-            WindowKind::Crafter => "Artisan karakuri",
+            WindowKind::Crafter => "Artisan automatique",
             WindowKind::Trade => &self.trade_title,
             WindowKind::Enchant => "Autel d'enchantement",
             WindowKind::Anvil => "Enclume",
-            WindowKind::Grindstone => "Meule toishi",
-            WindowKind::Loom => "Métier hataori",
-            WindowKind::Stonecutter => "Ishikiri-dai",
-            WindowKind::Smithing => "Kajiba",
-            WindowKind::Cartography => "Ezu-dai",
-            WindowKind::Beacon => "Phare tōrō",
-            WindowKind::Brewing => "Alambic yakuen",
+            WindowKind::Grindstone => "Meule",
+            WindowKind::Loom => "Métier à tisser",
+            WindowKind::Smithing => "Forge",
+            WindowKind::Cartography => "Table de cartographie",
+            WindowKind::Beacon => "Phare",
+            WindowKind::Brewing => "Alambic",
             WindowKind::Mount | WindowKind::Pack | WindowKind::Llama | WindowKind::Camel => "Harnachement",
             WindowKind::None => "",
         };
-        ui.text(px + 8.0 * s, py + 6.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
+        ui.gras(px + 8.0 * s, py + 6.0 * s, s, title, crate::theme::TEXTE);
 
         *self.ext_slots.borrow_mut() = l.slots.iter().map(|(r, x, y)| (*r, *x, *y, cell)).collect();
         let mut tip: Vec<String> = Vec::new();
@@ -1059,8 +1006,8 @@ impl App {
             let ok = !o.sold_out && items::count(&self.inv, cost.id) >= cost.n as u32 && o.cost2.is_none_or(|b| items::count(&self.inv, b.id) >= b.n as u32);
             let hover = inp.mouse.0 >= *x && inp.mouse.0 < x + 4.0 * cell && inp.mouse.1 >= *y && inp.mouse.1 < y + cell;
             let bg = match (ok, hover) {
-                (true, true) => [0.30, 0.66, 0.38, 1.0],
-                (true, false) => [0.20, 0.44, 0.26, 1.0],
+                (true, true) => OUI_HOT,
+                (true, false) => OUI,
                 (false, true) => SLOT_HOT,
                 (false, false) => SLOT,
             };
@@ -1103,19 +1050,12 @@ impl App {
 
         let (x0, yt) = l.top;
         match self.window {
-            WindowKind::Inventory | WindowKind::Table => {
-                let table = self.window == WindowKind::Table;
-                let (ax, ay) = if table { (x0 + 5.0 * cell, yt + cell) } else { (x0 + 6.6 * cell, yt + 1.5 * cell) };
-                ui.text(ax, ay + 5.0 * s, s, "=>", WHITE);
-                if !table {
-                    self.draw_doll(ui, inp, models, x0 + cell + 2.0 * s, yt + s, 3.0 * cell - 2.0 * s, 4.0 * cell - 2.0 * s, s);
-                }
-            }
+            WindowKind::Inventory => self.draw_doll(ui, inp, models, x0 + cell + 2.0 * s, yt + s, 3.0 * cell - 2.0 * s, 4.0 * cell - 2.0 * s, s),
             WindowKind::Enchant => {
                 let [x, y, bw, bh] = Self::offer_box(&l, s);
                 if self.offers.is_empty() {
                     let note = if self.craft.first().copied().flatten().is_some_and(|st| !st.ench.is_empty()) { "Déjà enchanté" } else { "Posez un objet" };
-                    ui.text(x + 4.0 * s, y + 6.0 * s, s, note, [0.7, 0.72, 0.8, 1.0]);
+                    ui.text(x + 4.0 * s, y + 6.0 * s, s, note, crate::theme::DOUX);
                 }
                 for (i, o) in self.offers.iter().take(3).enumerate() {
                     let oy = y + i as f32 * (bh + 2.0 * s);
@@ -1124,24 +1064,24 @@ impl App {
                     let bg = match (ok, hover) {
                         (true, true) => [0.42, 0.3, 0.66, 1.0],
                         (true, false) => [0.3, 0.22, 0.48, 1.0],
-                        _ => [0.16, 0.15, 0.2, 1.0],
+                        _ => crate::theme::PANNEAU,
                     };
                     ui.bevel(x, oy, bw, bh, s, bg, PANEL_LIGHT, PANEL_DARK);
                     let ink = if ok { WHITE } else { [0.55, 0.56, 0.62, 1.0] };
                     ui.text(x + 4.0 * s, oy + 4.0 * s, s, &format!("{} ...", shared::ench::label(o.shown.0, o.shown.1)), ink);
                     // Le niveau demande, puis ce que l'offre coute : son rang en niveaux et en gunjo.
                     let cost = format!("niv. {}  -{}", o.cost, i + 1);
-                    ui.text(x + bw - Ui::text_width(&cost, s) - 4.0 * s, oy + 4.0 * s, s, &cost, if ok { [0.6, 1.0, 0.5, 1.0] } else { [1.0, 0.5, 0.5, 1.0] });
+                    ui.text(x + bw - Ui::text_width(&cost, s) - 4.0 * s, oy + 4.0 * s, s, &cost, if ok { [0.6, 1.0, 0.5, 1.0] } else { crate::theme::ROUGE });
                 }
                 let shelves = format!("Bibliothèques : {} / 15", self.shelves);
-                ui.text(px + pw - Ui::text_width(&shelves, s) - 8.0 * s, py + 6.0 * s, s, &shelves, [0.7, 0.72, 0.8, 1.0]);
+                ui.text(px + pw - Ui::text_width(&shelves, s) - 8.0 * s, py + 6.0 * s, s, &shelves, crate::theme::DOUX);
             }
             WindowKind::Anvil => {
                 ui.text(x0 + 2.2 * cell, yt + 0.2 * cell + 5.0 * s, s, "+", WHITE);
                 // Le nom a donner : on l'ecrit des qu'un objet est pose a gauche (AnvilScreen.name).
                 let [fx, fy, fw, fh] = Self::anvil_field_box(&l, s);
                 let on = self.craft.first().copied().flatten().is_some();
-                ui.bevel(fx, fy, fw, fh, s, if on { [0.05, 0.05, 0.08, 1.0] } else { [0.16, 0.15, 0.2, 1.0] }, PANEL_DARK, PANEL_LIGHT);
+                ui.bevel(fx, fy, fw, fh, s, if on { crate::theme::CREUX } else { crate::theme::PANNEAU }, PANEL_DARK, PANEL_LIGHT);
                 if on {
                     let caret = if (self.clock * 2.0).fract() < 0.5 { "_" } else { "" };
                     let mut shown = format!("{}{caret}", self.anvil_field);
@@ -1156,13 +1096,13 @@ impl App {
                         let ok = self.pays(cost);
                         let hover = ok && inp.mouse.0 >= x && inp.mouse.0 < x + bw && inp.mouse.1 >= y && inp.mouse.1 < y + bh;
                         let bg = match (ok, hover) {
-                            (true, true) => [0.30, 0.66, 0.38, 1.0],
-                            (true, false) => [0.22, 0.5, 0.3, 1.0],
-                            _ => [0.16, 0.15, 0.2, 1.0],
+                            (true, true) => OUI_HOT,
+                            (true, false) => OUI,
+                            _ => crate::theme::PANNEAU,
                         };
                         ui.bevel(x, y, bw, bh, s, bg, PANEL_LIGHT, PANEL_DARK);
                         let text = format!("Forger : niv. {cost}");
-                        ui.text(x + ((bw - Ui::text_width(&text, s)) / 2.0).floor(), y + 5.0 * s, s, &text, if ok { WHITE } else { [1.0, 0.5, 0.5, 1.0] });
+                        ui.text(x + ((bw - Ui::text_width(&text, s)) / 2.0).floor(), y + 5.0 * s, s, &text, if ok { WHITE } else { crate::theme::ROUGE });
                         // Ce que l'on obtiendra.
                         if let Some(f) = self.forge() {
                             let out = f.out;
@@ -1177,7 +1117,7 @@ impl App {
                         // Rien a forger : soit il manque un objet, soit c'est trop cher (40 niveaux et plus).
                         let dear = shared::ench::anvil(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten(), true).is_some();
                         let text = if dear { "Trop cher !" } else { "Objet + matière, objet ou makimono" };
-                        ui.text(x, y + 5.0 * s, s, text, if dear { [1.0, 0.5, 0.5, 1.0] } else { [0.7, 0.72, 0.8, 1.0] });
+                        ui.text(x, y + 5.0 * s, s, text, if dear { crate::theme::ROUGE } else { crate::theme::DOUX });
                     }
                 }
             }
@@ -1189,7 +1129,7 @@ impl App {
                 ui.rect(fx, fy, (cell - 4.0 * s) * fuel.clamp(0.0, 1.0), 3.0 * s, [0.95, 0.55, 0.15, 1.0]);
                 let (bx, by) = (x0 + 4.7 * cell, yt + 2.0 * s);
                 ui.rect(bx, by, 4.0 * s, 1.4 * cell, PANEL_DARK);
-                ui.rect(bx, by, 4.0 * s, 1.4 * cell * brew.clamp(0.0, 1.0), [0.95, 0.95, 0.95, 1.0]);
+                ui.rect(bx, by, 4.0 * s, 1.4 * cell * brew.clamp(0.0, 1.0), crate::theme::TEXTE);
                 // Des bulles montent tant que ca infuse.
                 if brew > 0.0 {
                     for k in 0..3 {
@@ -1208,7 +1148,7 @@ impl App {
                     let (bx, by) = (x + (k % 8) as f32 * bw, y + (k / 8) as f32 * bh);
                     let picked = self.loom_sel == Some(*p);
                     let bg = match (picked, hover == Some(*p)) {
-                        (true, _) => [0.85, 0.65, 0.16, 1.0],
+                        (true, _) => crate::theme::BLEU,
                         (false, true) => SLOT_HOT,
                         (false, false) => [0.2, 0.25, 0.42, 1.0],
                     };
@@ -1225,7 +1165,7 @@ impl App {
                 }
                 if list.is_empty() {
                     let full = self.craft.first().copied().flatten().is_some_and(|st| shared::nobori::count(st.art) >= shared::nobori::MAX_LAYERS);
-                    let (note, ink) = if full { ("Six motifs : complet", [1.0, 0.5, 0.5, 1.0]) } else { ("Nobori + teinture", [0.7, 0.72, 0.8, 1.0]) };
+                    let (note, ink) = if full { ("Six motifs : complet", crate::theme::ROUGE) } else { ("Nobori + teinture", crate::theme::DOUX) };
                     ui.text(x + 4.0 * s, y + 20.0 * s, s, note, ink);
                 }
                 // Ce qui sera tisse, en grand, au-dessus de la case ou le prendre.
@@ -1254,7 +1194,7 @@ impl App {
                     };
                     let bg = match (open, picked, hover == Some(i)) {
                         (false, _, _) => [0.1, 0.11, 0.16, 1.0],
-                        (true, true, _) => [0.85, 0.65, 0.16, 1.0],
+                        (true, true, _) => crate::theme::BLEU,
                         (true, false, true) => SLOT_HOT,
                         (true, false, false) => [0.2, 0.25, 0.42, 1.0],
                     };
@@ -1307,7 +1247,7 @@ impl App {
                     (_, Some(b), Some(_)) if b.id == items::EZU_SHIRO => "Copier",
                     (_, Some(_), Some(_)) => "Figer",
                     (Some(_), Some(_), None) => {
-                        ui.text(ax, ay, s, "X", [1.0, 0.4, 0.4, 1.0]);
+                        ui.text(ax, ay, s, "X", crate::theme::ROUGE);
                         "X"
                     }
                     _ => "",
@@ -1359,35 +1299,7 @@ impl App {
                 let (ax, ay) = (x0 + 4.2 * cell, yt + 1.4 * cell + 5.0 * s);
                 ui.text(ax, ay, s, "=>", WHITE);
                 if self.craft.iter().take(3).any(|c| c.is_some()) && self.craft_out.is_none() {
-                    ui.text(ax, ay, s, "X", [1.0, 0.4, 0.4, 1.0]);
-                }
-            }
-            WindowKind::Stonecutter => {
-                // Les coupes proposees, chacune avec sa piece et son nombre ; celle que le serveur a retenue est
-                // enfoncee et doree.
-                let [x, y, bw, bh] = Self::cut_box(&l, s);
-                let hover = self.cut_hover(inp, &l, s);
-                for (k, (id, n)) in self.cuts().into_iter().enumerate() {
-                    let (bx, by) = (x + (k % 6) as f32 * bw, y + (k / 6) as f32 * bh);
-                    let picked = self.cut_sel == Some(k as u8);
-                    let bg = match (picked, hover == Some(k as u8)) {
-                        (true, _) => [0.85, 0.65, 0.16, 1.0],
-                        (false, true) => SLOT_HOT,
-                        (false, false) => [0.2, 0.25, 0.42, 1.0],
-                    };
-                    if picked {
-                        ui.bevel(bx, by, bw, bh, s, bg, PANEL_DARK, PANEL_LIGHT);
-                    } else {
-                        ui.bevel(bx, by, bw, bh, s, bg, PANEL_LIGHT, PANEL_DARK);
-                    }
-                    ui.item(bx + s, by + s, bw - 2.0 * s, &items::Stack::new(id, n));
-                    if hover == Some(k as u8) {
-                        tip.push(items::name(id));
-                        tip_col = rarity_color(items::rarity(id));
-                    }
-                }
-                if self.cuts().is_empty() {
-                    ui.text(x + 4.0 * s, y + 20.0 * s, s, "Une pierre à tailler", [0.7, 0.72, 0.8, 1.0]);
+                    ui.text(ax, ay, s, "X", crate::theme::ROUGE);
                 }
             }
             WindowKind::Grindstone => {
@@ -1424,19 +1336,20 @@ impl App {
         let creative_open = self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE;
         if creative_open {
             let [rx, ry, rw, rh] = l.rpanel;
-            ui.bevel(rx, ry, rw, rh, s, PANEL, PANEL_LIGHT, PANEL_DARK);
-            ui.text(rx + 6.0 * s, ry + 6.0 * s, s, shared::creatif::TABS[self.creative_tab as usize % shared::creatif::TABS.len()], [1.0, 0.9, 0.6, 1.0]);
+            ui.ombre(rx, ry + 2.0 * s, rw, rh, 12.0 * s, 0.4);
+            ui.rond(rx, ry, rw, rh, 8.0 * s, PANEL);
+            ui.text(rx + 6.0 * s, ry + 6.0 * s, s, shared::creatif::TABS[self.creative_tab as usize % shared::creatif::TABS.len()], crate::theme::TEXTE);
             for (t, x, y) in &l.tabs {
                 let hover = inside(inp.mouse, *x, *y, cell);
                 let on = *t == self.creative_tab;
-                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, if on { [0.55, 0.42, 0.2, 1.0] } else if hover { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
+                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, if on { crate::theme::BLEU } else if hover { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
                 ui.icon(x + 2.0 * s, y + 2.0 * s, cell - 4.0 * s, shared::creatif::icon(*t), WHITE);
                 if hover {
                     tip.push(shared::creatif::TABS[*t as usize].to_string());
                 }
             }
             if let Some([bx, by, bw, bh]) = l.search {
-                ui.bevel(bx, by, bw, bh, s, [0.02, 0.02, 0.05, 1.0], PANEL_DARK, PANEL_LIGHT);
+                ui.bevel(bx, by, bw, bh, s, crate::theme::CREUX, PANEL_DARK, PANEL_LIGHT);
                 let caret = if (self.clock * 2.0) as i64 % 2 == 0 { "_" } else { "" };
                 let text = if self.creative_search.is_empty() { "Chercher…".to_string() } else { format!("{}{caret}", self.creative_search) };
                 let col = if self.creative_search.is_empty() { [0.55, 0.55, 0.6, 1.0] } else { WHITE };
@@ -1461,31 +1374,73 @@ impl App {
                 }
             }
         }
-        let oven = self.window == WindowKind::Furnace;
-        if !creative_open && matches!(self.window, WindowKind::Table | WindowKind::Inventory | WindowKind::Furnace) {
+        // Le panneau « Fabriquer » : aller a l'atelier, finir une chose deja faite, monter ce que permet le sac.
+        if !creative_open && self.window == WindowKind::Inventory {
             let [rx, ry, rw, rh] = l.rpanel;
-            ui.bevel(rx, ry, rw, rh, s, PANEL, PANEL_LIGHT, PANEL_DARK);
-            ui.text(rx + 6.0 * s, ry + 6.0 * s, s, if oven { "Recueil des cuissons" } else { "Recueil de recettes" }, [1.0, 0.9, 0.6, 1.0]);
-            for (t, x, y) in &l.tabs {
-                let hover = inside(inp.mouse, *x, *y, cell);
-                let on = *t == self.book_tab;
-                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, if on { [0.55, 0.42, 0.2, 1.0] } else if hover { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
-                ui.icon(x + 2.0 * s, y + 2.0 * s, cell - 4.0 * s, if oven { shared::recueil::oven_icon(*t) } else { shared::recueil::tab_icon(*t) }, WHITE);
+            ui.ombre(rx, ry + 2.0 * s, rw, rh, 12.0 * s, 0.4);
+            ui.rond(rx, ry, rw, rh, 8.0 * s, PANEL);
+            ui.gras(rx + 6.0 * s, ry + 6.0 * s, s, "Fabriquer", crate::theme::TEXTE);
+            for (k, b) in &l.boutons {
+                let hover = dans(inp.mouse, *b);
+                let (fond, encre) = match (*k, hover) {
+                    (0, false) => (crate::theme::JAUNE, crate::theme::ENCRE),
+                    (0, true) => (crate::theme::JAUNE_VIF, crate::theme::ENCRE),
+                    (_, h) => (if h { SLOT_HOT } else { crate::theme::BOUTON }, WHITE),
+                };
+                ui.rond(b[0], b[1], b[2], b[3], 4.0 * s, fond);
+                let t = ["Atelier", "Bibliothèque"][*k as usize % 2];
+                ui.gras((b[0] + (b[2] - Ui::large(t, s, 1)) / 2.0).floor(), b[1] + 4.0 * s, s, t, encre);
                 if hover {
-                    tip.push(if oven { shared::recueil::OVEN_TABS[*t as usize % 4] } else { shared::recueil::TABS[*t as usize % 5] }.to_string());
+                    tip.push(["Bâtir cube par cube, à mains nues", "Tous les schémas du jeu et des joueurs"][*k as usize % 2].to_string());
                 }
             }
+            for (t, y) in &l.titres {
+                ui.text(rx + 6.0 * s, *y, s, t, crate::theme::DOUX);
+            }
+            let (finitions, _) = self.a_fabriquer();
+            for (k, x, y) in &l.finis {
+                let Some(f) = finitions.get(*k) else { continue };
+                let hover = inside(inp.mouse, *x, *y, cell);
+                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, if hover { OUI_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
+                if let Some(st) = f.rend.first() {
+                    ui.item(x + s, y + s, cell - 2.0 * s, st);
+                    if hover {
+                        tip.push(format!("{} : {}", crate::redire(shared::usa::dits::dit(f.geste, &[])), crate::kinchaku::label(st)));
+                        tip.extend(f.prend.iter().filter_map(|(i, n)| Some(format!("  {n} {}", crate::kinchaku::label(&self.inv.get(*i as usize).copied().flatten()?)))));
+                    }
+                }
+            }
+            for (id, x, y) in &l.objets {
+                let hover = inside(inp.mouse, *x, *y, cell);
+                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, if hover { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
+                ui.icon(x + s, y + s, cell - 2.0 * s, *id, WHITE);
+                if hover {
+                    tip.push(items::name(*id));
+                    tip_col = rarity_color(items::rarity(*id));
+                    tip.push("  Clic : son schéma, à monter soi-même".to_string());
+                }
+            }
+            if l.objets.is_empty() {
+                let y = l.titres.last().map_or(ry, |t| t.1) + 12.0 * s;
+                ui.text(rx + 6.0 * s, y, s, "Rien encore.", [0.55, 0.58, 0.66, 1.0]);
+            }
+        }
+        if self.window == WindowKind::Furnace {
+            let [rx, ry, rw, rh] = l.rpanel;
+            ui.ombre(rx, ry + 2.0 * s, rw, rh, 12.0 * s, 0.4);
+            ui.rond(rx, ry, rw, rh, 8.0 * s, PANEL);
+            ui.gras(rx + 6.0 * s, ry + 6.0 * s, s, "Ce qu'elle travaille", crate::theme::TEXTE);
             for (id, x, y) in &l.smelts {
                 let ok = items::find_slot(&self.inv, *id).is_some();
                 let hover = inside(inp.mouse, *x, *y, cell);
                 let bg = match (ok, hover) {
-                    (true, true) => [0.30, 0.66, 0.38, 1.0],
-                    (true, false) => [0.20, 0.44, 0.26, 1.0],
+                    (true, true) => OUI_HOT,
+                    (true, false) => OUI,
                     (false, true) => SLOT_HOT,
                     (false, false) => SLOT,
                 };
                 ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, bg, PANEL_DARK, PANEL_LIGHT);
-                let out = shared::ro::donne(self.oven, *id).map_or_else(|| craft::smelt(*id).unwrap_or(*id), |r| r.0);
+                let out = shared::ro::donne(self.oven, *id).map_or(*id, |r| r.0);
                 let a = if ok { 1.0 } else { 0.4 };
                 ui.icon(x + s, y + s, cell - 2.0 * s, out, [a, a, a, 1.0]);
                 if hover {
@@ -1493,68 +1448,6 @@ impl App {
                     tip_col = rarity_color(items::rarity(out));
                     tip.push(format!("  {} ({})", items::name(*id), craft::have(&self.inv, *id)));
                     tip.push("  Clic : en mettre un au four ; Maj : la pile".to_string());
-                }
-            }
-            if let Some((x, y)) = l.toggle {
-                let hover = inside(inp.mouse, x, y, cell);
-                let bg = if self.book_craftable { [0.30, 0.66, 0.38, 1.0] } else if hover { SLOT_HOT } else { SLOT };
-                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, bg, PANEL_DARK, PANEL_LIGHT);
-                ui.icon(x + 2.0 * s, y + 2.0 * s, cell - 4.0 * s, CRAFT_ICON, WHITE);
-                if hover {
-                    tip.push(if self.book_craftable { "Fabricables seulement".to_string() } else { "Toutes les recettes".to_string() });
-                }
-            }
-            if l.recipes.is_empty() && l.smelts.is_empty() {
-                let msg = if self.recipes_known.is_empty() { "Ramassez des objets pour" } else { "Aucune recette ici" };
-                ui.text(rx + 6.0 * s, ry + 18.0 * s + 2.0 * cell, s, msg, [0.7, 0.7, 0.75, 1.0]);
-                if self.recipes_known.is_empty() {
-                    ui.text(rx + 6.0 * s, ry + 28.0 * s + 2.0 * cell, s, "apprendre des recettes", [0.7, 0.7, 0.75, 1.0]);
-                }
-            }
-        }
-        // G13 : la recette fantome, en filigrane dans la grille vide.
-        if let Some(r) = self.ghost.and_then(|i| craft::recipes().get(i)).filter(|_| self.craft.iter().all(|c| c.is_none())) {
-            let table = self.window == WindowKind::Table;
-            if let Some(spots) = shared::recueil::layout(r, table) {
-                for (cell_k, need) in spots {
-                    if let Some((_, x, y)) = l.slots.iter().find(|(sr, _, _)| *sr == SlotRef::Craft(cell_k as u8)) {
-                        let members = craft::members(need);
-                        let id = members[(self.clock as usize) % members.len().max(1)];
-                        ui.rect(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, [0.6, 0.15, 0.15, 0.45]);
-                        ui.icon(x + s, y + s, cell - 2.0 * s, id, [1.0, 1.0, 1.0, 0.45]);
-                    }
-                }
-                if let Some((_, x, y)) = l.slots.iter().find(|(sr, _, _)| *sr == SlotRef::CraftOut) {
-                    ui.icon(x + s, y + s, cell - 2.0 * s, r.out, [1.0, 1.0, 1.0, 0.45]);
-                }
-            }
-        }
-        if !l.recipes.is_empty() {
-            let all = craft::recipes();
-            let pool = self.craft_pool();
-            for (idx, x, y) in &l.recipes {
-                let r = &all[*idx];
-                let ok = craft::can_craft(r, &pool);
-                let hover = inside(inp.mouse, *x, *y, cell);
-                let bg = match (ok, hover) {
-                    (true, true) => [0.30, 0.66, 0.38, 1.0],
-                    (true, false) => [0.20, 0.44, 0.26, 1.0],
-                    (false, true) => SLOT_HOT,
-                    (false, false) => SLOT,
-                };
-                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, bg, PANEL_DARK, PANEL_LIGHT);
-                let a = if ok { 1.0 } else { 0.4 };
-                ui.icon(x + s, y + s, cell - 2.0 * s, r.out, [a, a, a, 1.0]);
-                if hover {
-                    let n = if r.n > 1 { format!(" x{}", r.n) } else { String::new() };
-                    tip.push(format!("{}{n}", items::name(r.out)));
-                    for (id, need) in craft::ingredients(r) {
-                        tip.push(format!("  {need} {} ({})", craft::need_name(id), craft::have(&pool, id)));
-                    }
-                    tip.push("  Clic : poser dans la grille ; Maj : autant que possible".to_string());
-                    if r.w > 2 || r.h > 2 {
-                        tip.push("  (établi)".to_string());
-                    }
                 }
             }
         }
@@ -1573,9 +1466,10 @@ impl App {
             let th = tip.len() as f32 * 10.0 * s + 6.0 * s;
             let tx = (inp.mouse.0 + 12.0 * s).min(w - tw);
             let ty = (inp.mouse.1 - 4.0 * s).min(h - th).max(0.0);
-            ui.bevel(tx, ty, tw, th, s, [0.06, 0.03, 0.12, 0.96], [0.36, 0.2, 0.62, 1.0], [0.16, 0.08, 0.3, 1.0]);
+            ui.ombre(tx, ty + s, tw, th, 6.0 * s, 0.4);
+            ui.bevel(tx, ty, tw, th, s, crate::theme::voile(crate::theme::NUIT, 0.97), crate::theme::FILET, PANEL_DARK);
             for (i, line) in tip.iter().enumerate() {
-                let col = if i == 0 { tip_col } else { [0.75, 0.75, 0.8, 1.0] };
+                let col = if i == 0 { tip_col } else { crate::theme::DOUX };
                 ui.text(tx + 4.0 * s, ty + 4.0 * s + i as f32 * 10.0 * s, s, line, col);
             }
         }
@@ -1897,7 +1791,7 @@ impl App {
         let (w, h) = (ui.w, ui.h);
         let cell = 20.0 * s;
         let (bx, by) = (((w - 9.0 * cell) / 2.0).floor(), h - cell - 3.0 * s);
-        ui.bevel(bx - 2.0 * s, by - 2.0 * s, 9.0 * cell + 4.0 * s, cell + 4.0 * s, s, [0.1, 0.1, 0.13, 0.75], PANEL_LIGHT, PANEL_DARK);
+        ui.bevel(bx - 2.0 * s, by - 2.0 * s, 9.0 * cell + 4.0 * s, cell + 4.0 * s, s, crate::theme::voile(crate::theme::NUIT, 0.72), PANEL_LIGHT, PANEL_DARK);
         let teams = self.spec_teams();
         let mut cells: Vec<String> = vec![String::new(); 9];
         // G34 : une page de noms : leurs deux premieres lettres dans les cases, et la liste au-dessus.
@@ -1954,7 +1848,7 @@ impl App {
         let (cell, gap) = (26.0 * s, 5.0 * s);
         let total = 4.0 * cell + 3.0 * gap;
         let (bx, by) = (((w - total) / 2.0).floor(), (h * 0.5 - 31.0 * s).floor());
-        ui.bevel(bx - 10.0 * s, by - 22.0 * s, total + 20.0 * s, cell + 46.0 * s, s, [0.1, 0.1, 0.13, 0.8], PANEL_LIGHT, PANEL_DARK);
+        ui.bevel(bx - 10.0 * s, by - 22.0 * s, total + 20.0 * s, cell + 46.0 * s, s, crate::theme::voile(crate::theme::NUIT, 0.86), PANEL_LIGHT, PANEL_DARK);
         let name = r::mode_name(pick);
         ui.text(((w - Ui::text_width(name, s)) / 2.0).floor(), by - 14.0 * s, s, name, WHITE);
         for (k, (mode, icon)) in icons.iter().enumerate() {
@@ -2113,7 +2007,7 @@ impl App {
 
     fn draw_effects(&self, ui: &mut Ui, s: f32) {
         if self.window == WindowKind::None {
-            // La mini-carte (extension) occupe le coin : les ofuda se rangent a sa gauche.
+            // La mini-carte occupe le coin : les effets se rangent a sa gauche.
             let right = ui.w - 2.0 * s - self.ext_right(s);
             let (mut good_x, mut bad_x) = (right, right);
             for &(kind, amp, ticks) in &self.effects {
@@ -2129,16 +2023,11 @@ impl App {
                 // Les dix dernieres secondes, l'ofuda palit et revient (EffectRenderingInventoryScreen).
                 let a = if ticks >= 0.0 && ticks < 200.0 { 0.35 + 0.65 * ((ticks / 20.0 * std::f32::consts::PI).cos().abs()) } else { 1.0 };
                 let col = [((d.color >> 16) & 255) as f32 / 255.0, ((d.color >> 8) & 255) as f32 / 255.0, (d.color & 255) as f32 / 255.0, a];
-                // Le papier, son liseré vermillon en haut et en bas, le mon au milieu, le niveau dessous.
-                ui.rect(x, y, 14.0 * s, 21.0 * s, [0.15, 0.1, 0.08, 0.7 * a]);
-                ui.rect(x + s, y + s, 12.0 * s, 19.0 * s, [0.97, 0.93, 0.82, a]);
-                ui.rect(x + s, y + s, 12.0 * s, 2.0 * s, [0.8, 0.12, 0.1, a]);
-                ui.rect(x + s, y + 18.0 * s, 12.0 * s, 2.0 * s, [0.8, 0.12, 0.1, a]);
-                ui.rect(x + 4.0 * s, y + 5.0 * s, 6.0 * s, 6.0 * s, col);
-                ui.rect(x + 3.0 * s, y + 6.0 * s, 8.0 * s, 4.0 * s, col);
-                ui.rect(x + 5.0 * s, y + 4.0 * s, 4.0 * s, 8.0 * s, col);
+                // Une pastille de sa couleur, son niveau dessous.
+                ui.rond(x, y, 14.0 * s, 21.0 * s, 4.0 * s, crate::theme::voile(crate::theme::NUIT, 0.72 * a));
+                ui.rond(x + 3.0 * s, y + 3.0 * s, 8.0 * s, 8.0 * s, 4.0 * s, col);
                 let lvl = shared::effects::roman(amp);
-                ui.text(x + ((14.0 * s - Ui::text_width(&lvl, s * 0.75)) / 2.0).floor(), y + 12.5 * s, s * 0.75, &lvl, [0.2, 0.12, 0.08, a]);
+                ui.gras(x + ((14.0 * s - Ui::large(&lvl, s * 0.8, 1)) / 2.0).floor(), y + 12.5 * s, s * 0.8, &lvl, crate::theme::voile(WHITE, a));
             }
             return;
         }
@@ -2177,13 +2066,13 @@ impl App {
             if *platform == u8::MAX {
                 let tw = Ui::text_width(name, s);
                 let left = (x - tw / 2.0).floor();
-                ui.rect(left - 2.0 * s, y - 5.0 * s, tw + 4.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.25]);
+                ui.rond(left - 4.0 * s, y - 6.0 * s, tw + 8.0 * s, 12.0 * s, 6.0 * s, crate::theme::voile(crate::theme::NUIT, 0.45));
                 ui.text(left, y - 4.0 * s, s, name, WHITE);
                 continue;
             }
             let tw = Ui::text_width(name, s) + 11.0 * s;
             let left = (x - tw / 2.0).floor();
-            ui.rect(left - 2.0 * s, y - 5.0 * s, tw + 4.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.4]);
+            ui.rond(left - 4.0 * s, y - 6.0 * s, tw + 8.0 * s, 12.0 * s, 6.0 * s, crate::theme::voile(crate::theme::NUIT, 0.6));
             platform_logo(ui, left, y - 4.0 * s, s, *platform);
             ui.text(left + 11.0 * s, y - 4.0 * s, s, name, WHITE);
         }
@@ -2211,12 +2100,16 @@ impl App {
             let (nom, quoi) = v.dire();
             let y = h / 2.0 + 16.0 * s;
             let l = Ui::text_width(&nom, s).max(Ui::text_width(&quoi, s)) + 8.0 * s;
-            ui.rect(((w - l) / 2.0).floor(), y, l, 23.0 * s, [0.0, 0.0, 0.0, 0.55]);
-            for (k, (t, c)) in [(nom, [1.0, 0.86, 0.36, 1.0]), (quoi, WHITE)].into_iter().enumerate() {
+            ui.rond(((w - l) / 2.0).floor() - 4.0 * s, y, l + 8.0 * s, 24.0 * s, 6.0 * s, crate::theme::voile(crate::theme::NUIT, 0.72));
+            for (k, (t, c)) in [(nom, crate::theme::TEXTE), (quoi, WHITE)].into_iter().enumerate() {
                 ui.text(((w - Ui::text_width(&t, s)) / 2.0).floor(), y + (3.0 + 10.0 * k as f32) * s, s, &t, c);
             }
         }
-        // Les extensions : boussole, mini-carte, images par seconde, equipement, et celles du joueur.
+        // La mini-carte, puis les extensions, qui se rangent autour d'elle.
+        self.mini_place.set(self.draw_minicarte(ui, s, !bare && !self.bureau.ouvert && self.window == WindowKind::None));
+        if !bare && self.window == WindowKind::None {
+            self.draw_reperes(ui, s);
+        }
         self.draw_extensions(ui, s, !bare);
         if bare {
             return;
@@ -2247,9 +2140,9 @@ impl App {
             let gauge = gauge.filter(|_| self.attack_indicator == 0 && !self.ext_hides(hide::INDICATOR));
             if let Some(k) = gauge {
                 let (gx, gy) = (cx - 8.0 * s, cy + 8.0 * s);
-                ui.rect(gx - s, gy - s, 18.0 * s, 4.0 * s, [0.07, 0.06, 0.13, 0.8]);
+                ui.rond(gx - s, gy - s, 18.0 * s, 4.0 * s, 2.0 * s, crate::theme::voile(crate::theme::NUIT, 0.8));
                 let full = k >= 0.92;
-                ui.rect(gx, gy, (16.0 * k.clamp(0.0, 1.0)).floor() * s, 2.0 * s, if full { [0.91, 0.73, 0.23, 1.0] } else { [0.9, 0.9, 0.95, 1.0] });
+                ui.rect(gx, gy, (16.0 * k.clamp(0.0, 1.0)).floor() * s, 2.0 * s, if full { crate::theme::JAUNE } else { crate::theme::DOUX });
             }
         }
 
@@ -2268,8 +2161,8 @@ impl App {
             let labels: Vec<String> = if buttons.is_empty() { vec!["Fermer".into()] } else { buttons.clone() };
             for ((x, by, bw, bh), label) in dialog_buttons(w, h, s, labels.len()).into_iter().zip(labels) {
                 let hot = inp.mouse.0 >= x && inp.mouse.0 < x + bw && inp.mouse.1 >= by && inp.mouse.1 < by + bh;
-                ui.bevel(x, by, bw, bh, s, if hot { [0.45, 0.42, 0.62, 1.0] } else { [0.3, 0.3, 0.36, 1.0] }, PANEL_LIGHT, PANEL_DARK);
-                ui.text((x + (bw - Ui::text_width(&label, s)) / 2.0).floor(), by + 6.0 * s, s, &label, WHITE);
+                ui.rond(x, by, bw, bh, 5.0 * s, if hot { SLOT_HOT } else { crate::theme::BOUTON });
+                ui.gras((x + (bw - Ui::large(&label, s, 1)) / 2.0).floor(), by + 6.0 * s, s, &label, WHITE);
             }
         }
         // Un spectateur n'a ni barre rapide, ni vie, ni faim.
@@ -2282,11 +2175,11 @@ impl App {
         // Barre rapide.
         let cell = 20.0 * s;
         let (bx, by) = (((w - 9.0 * cell) / 2.0).floor(), h - cell - 3.0 * s);
-        let bar = [0.1, 0.1, 0.13, 0.75];
-        ui.bevel(bx - 2.0 * s, by - 2.0 * s, 9.0 * cell + 4.0 * s, cell + 4.0 * s, s, bar, PANEL_LIGHT, PANEL_DARK);
+        let bar = crate::theme::voile(crate::theme::NUIT, 0.62);
+        ui.rond(bx - 2.0 * s, by - 2.0 * s, 9.0 * cell + 4.0 * s, cell + 4.0 * s, 5.0 * s, bar);
         for i in 0..9 {
             let x = bx + i as f32 * cell;
-            slot(ui, x + s, by + s, cell - 2.0 * s, s, false);
+            slot(ui, x + s, by + s, cell - 2.0 * s, s, i == self.sel);
             if let Some(st) = self.inv.get(i).copied().flatten() {
                 ui.item(x + 2.0 * s, by + 2.0 * s, 16.0 * s, &st);
             }
@@ -2301,14 +2194,14 @@ impl App {
                 let (ix, iy) = (bx + 9.0 * cell + 8.0 * s, by + 2.0 * s);
                 ui.rect(ix, iy, 16.0 * s, 16.0 * s, [0.07, 0.06, 0.13, 0.8]);
                 let fill = (16.0 * k.clamp(0.0, 1.0)).floor() * s;
-                ui.rect(ix + 7.0 * s, iy + 16.0 * s - fill, 2.0 * s, fill, [0.9, 0.9, 0.95, 1.0]);
+                ui.rect(ix + 7.0 * s, iy + 16.0 * s - fill, 2.0 * s, fill, crate::theme::DOUX);
                 ui.rect(ix + 4.0 * s, iy + 11.0 * s, 8.0 * s, 1.0 * s, [0.91, 0.73, 0.23, 1.0]);
             }
         }
         // La main gauche, quand elle tient quelque chose : une case a gauche de la barre.
         if let Some(st) = self.offhand {
             let ox = bx - cell - 8.0 * s;
-            ui.bevel(ox - 2.0 * s, by - 2.0 * s, cell + 4.0 * s, cell + 4.0 * s, s, bar, PANEL_LIGHT, PANEL_DARK);
+            ui.rond(ox - 2.0 * s, by - 2.0 * s, cell + 4.0 * s, cell + 4.0 * s, 5.0 * s, bar);
             slot(ui, ox + s, by + s, cell - 2.0 * s, s, false);
             ui.item(ox + 2.0 * s, by + 2.0 * s, 16.0 * s, &st);
             if !st.ench.is_empty() {
@@ -2329,8 +2222,8 @@ impl App {
         if self.steed_jumper && !own_steed {
             let (xw, xy) = (9.0 * cell, by - 5.0 * s);
             let charge = self.ride_charge.map_or(0.0, |t| shared::proto::ride_jump((t * shared::TPS as f32).ceil() as u32));
-            ui.rect(bx, xy, xw, 2.0 * s, [0.08, 0.05, 0.04, 0.8]);
-            ui.rect(bx, xy, (xw * charge.clamp(0.0, 1.0)).floor(), 2.0 * s, [1.0, 0.62, 0.2, 1.0]);
+            ui.rond(bx, xy, xw, 2.0 * s, s, crate::theme::voile(crate::theme::NUIT, 0.72));
+            ui.rond(bx, xy, (xw * charge.clamp(0.0, 1.0)).floor(), 2.0 * s, s, crate::theme::ORANGE);
         } else if !self.waypoints.is_empty() && self.clock - self.xp_seen > shared::repere::XP_TICKS as f32 / shared::TPS as f32 {
             // G20 : la barre de reperage prend la place de l'experience (son niveau reste ecrit au-dessus).
             self.locator_bar(ui, bx, by - 5.0 * s, 9.0 * cell, s);
@@ -2338,160 +2231,87 @@ impl App {
                 let text = self.xp_level.to_string();
                 let tx = (bx + (9.0 * cell - Ui::text_width(&text, s)) / 2.0).floor();
                 let xy = by - 5.0 * s;
-                ui.text(tx + s, xy - 8.0 * s + s, s, &text, [0.0, 0.0, 0.0, 0.8]);
-                ui.text(tx, xy - 8.0 * s, s, &text, [0.5, 1.0, 0.3, 1.0]);
+                ui.text(tx + s, xy - 9.0 * s + s, s, &text, [0.0, 0.0, 0.0, 0.6]);
+                ui.gras(tx, xy - 9.0 * s, s, &text, crate::theme::VERT);
             }
         } else if !shared::rules::invulnerable(self.mode) && (self.xp_level > 0 || self.xp_progress > 0.0) && !self.ext_hides(hide::XP) {
             let (xw, xy) = (9.0 * cell, by - 5.0 * s);
-            ui.rect(bx, xy, xw, 2.0 * s, [0.05, 0.08, 0.05, 0.8]);
-            ui.rect(bx, xy, (xw * self.xp_progress.clamp(0.0, 1.0)).floor(), 2.0 * s, [0.5, 1.0, 0.3, 1.0]);
+            ui.rond(bx, xy, xw, 2.0 * s, s, crate::theme::voile(crate::theme::NUIT, 0.72));
+            ui.rond(bx, xy, (xw * self.xp_progress.clamp(0.0, 1.0)).floor(), 2.0 * s, s, crate::theme::VERT);
             if self.xp_level > 0 {
                 let text = self.xp_level.to_string();
                 let tx = (bx + (xw - Ui::text_width(&text, s)) / 2.0).floor();
-                ui.text(tx + s, xy - 8.0 * s + s, s, &text, [0.0, 0.0, 0.0, 0.8]);
-                ui.text(tx, xy - 8.0 * s, s, &text, [0.5, 1.0, 0.3, 1.0]);
+                ui.text(tx + s, xy - 9.0 * s + s, s, &text, [0.0, 0.0, 0.0, 0.6]);
+                ui.gras(tx, xy - 9.0 * s, s, &text, crate::theme::VERT);
             }
         }
-        // Case choisie : cadre clair par-dessus.
+        // La case choisie : un anneau clair.
         let sx = bx + self.sel as f32 * cell;
-        for (x, y, rw, rh) in [
-            (sx - s, by - s, cell + 2.0 * s, 2.0 * s),
-            (sx - s, by + cell - s, cell + 2.0 * s, 2.0 * s),
-            (sx - s, by - s, 2.0 * s, cell + 2.0 * s),
-            (sx + cell - s, by - s, 2.0 * s, cell + 2.0 * s),
-        ] {
-            ui.rect(x, y, rw, rh, [1.0, 0.95, 0.7, 1.0]);
-        }
+        ui.contour(sx, by, cell, cell, 4.0 * s, 1.5 * s, crate::theme::TEXTE);
 
-        // Vie a gauche, faim a droite : dix icones de deux points chacune.
-        let iy = by - 12.0 * s;
-        let mortal = !shared::rules::invulnerable(self.mode);
-        // Armure au-dessus de la vie, seulement quand on en porte.
-        // G99 : les pieces aux modificateurs propres comptent par les attributs du joueur.
-        let points = self.armor_points().0;
-        // La vie renforcee ajoute des coeurs, par rangees de dix empilees (plus serrees quand il y en a beaucoup).
-        let boost = self.fx(shared::effects::HEALTH_BOOST).map_or(0.0, |a| 4.0 * (a as f32 + 1.0));
-        // G20 : la vie maximale de ses attributs.
-        let top = self.attr(false, self.me, shared::zokusei::MAX_HEALTH, 20.0) as f32;
-        let hearts = ((top + boost) / 2.0).ceil().max(1.0) as usize;
-        let rows = hearts.div_ceil(10);
-        let spacing = (10.0 - (rows as f32 - 2.0).max(0.0)).max(3.0) * s;
-        let lift = (rows - 1) as f32 * spacing;
-        // Les coeurs dores de l'absorption, au-dessus de la vie (l'armure monte d'une rangee).
-        let gold = if self.absorb > 0.0 && mortal { 10.0 * s + lift } else { lift };
-        let (no_health, no_armor) = (self.ext_hides(hide::HEALTH), self.ext_hides(hide::ARMOR));
-        if self.absorb > 0.0 && mortal && !no_health {
-            for i in 0..((self.absorb / 2.0).ceil() as usize).min(10) {
-                let x = bx + i as f32 * 8.0 * s;
-                let fill = ((self.absorb - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
-                ui.hud(x, iy - gold, s, t::HEART_EMPTY, 0, 9, WHITE);
-                ui.hud(x, iy - gold, s, t::HEART_GOLD, 0, if fill < 1.0 { 5 } else { 9 }, WHITE);
-            }
-        }
-        if points > 0.0 && mortal && !no_armor {
-            for i in 0..10 {
-                let x = bx + i as f32 * 8.0 * s;
-                ui.hud(x, iy - 10.0 * s - gold, s, t::ARMOR_EMPTY, 0, 9, WHITE);
-                let fill = ((points - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
-                if fill > 0.0 {
-                    ui.hud(x, iy - 10.0 * s - gold, s, t::ARMOR, 0, if fill < 1.0 { 5 } else { 9 }, WHITE);
-                }
-            }
-        }
-        // G16 : sous regeneration, une vague souleve les coeurs l'un apres l'autre (tickCount % ceil(vie max + 5)) ;
-        // blesse ou soigne, ils clignotent tous les trois ticks, la vie perdue encore dessinee en pale.
-        let ticks = (self.clock * 20.0) as i64;
-        let regen_at = self.fx(shared::effects::REGENERATION).map(|_| (ticks % (20.0 + boost + 5.0).ceil() as i64) as usize);
-        let blink = self.hp_blink > 0.0 && ((self.hp_blink * 20.0) as i32 / 3) % 2 == 1;
-        for k in (0..hearts).filter(|_| mortal && !no_health) {
-            let (i, row) = (k % 10, k / 10);
-            let y = iy - row as f32 * spacing - if regen_at == Some(k) { 2.0 * s } else { 0.0 };
-            // Les coeurs tremblent quand la vie est basse : 4 points au plus (Gui.renderHearts).
-            let shake = if self.hp <= 4.0 { ((self.clock * 14.0 + k as f32 * 1.7).sin() * s).round() } else { 0.0 };
-            let x = bx + i as f32 * 8.0 * s;
-            ui.hud(x, y + shake, s, t::HEART_EMPTY, 0, 9, if blink { [1.0, 1.0, 1.0, 0.6] } else { WHITE });
-            let fill = ((self.hp - k as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
-            let lost = ((self.hp_lost - k as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
-            if blink && lost > fill {
-                ui.hud(x, y + shake, s, t::HEART, 0, if lost < 1.0 { 5 } else { 9 }, [1.0, 0.85, 0.85, 0.55]);
-            }
-            if fill > 0.0 {
-                // Empoisonne : les coeurs virent au vert.
-                // Mode extreme : des coeurs sombres, pour se rappeler qu'il n'y en aura pas d'autres.
-                // Malediction tatari : des coeurs noirs ; poison : des coeurs verts.
-                let heart = if self.fx(shared::effects::WITHER).is_some() {
-                    t::HEART_WITHER
-                } else if self.fx(shared::effects::POISON).is_some() {
-                    t::HEART_POISON
-                } else {
-                    t::HEART
-                };
-                // Gele tout a fait (la neige poudreuse) : des coeurs de givre.
-                let tint = if shared::kori::frozen(self.frozen) && heart == t::HEART {
+        // Le corps : la vie et l'armure a gauche, la faim et la soif a droite, l'air au milieu, chacun sa barre.
+        let iy = by - 15.0 * s;
+        {
+            use crate::lettres::Icone;
+            use shared::effects as fx;
+            let (l, haut) = (4.35 * cell, iy - 10.0 * s);
+            let droite = bx + 9.0 * cell - l;
+            let mortal = !shared::rules::invulnerable(self.mode);
+            // G20 : la vie maximale de ses attributs, et ce qu'ajoute la vie renforcee.
+            let boost = self.fx(fx::HEALTH_BOOST).map_or(0.0, |a| 4.0 * (a as f32 + 1.0));
+            let max = (self.attr(false, self.me, shared::zokusei::MAX_HEALTH, 20.0) as f32 + boost).max(1.0);
+            if mortal && !self.ext_hides(hide::HEALTH) {
+                // La couleur dit de quoi l'on souffre : malediction, poison, froid ; elle bat quand la vie est basse.
+                let mut c = if self.fx(fx::WITHER).is_some() {
+                    [0.42, 0.36, 0.46, 1.0]
+                } else if self.fx(fx::POISON).is_some() {
+                    [0.55, 0.78, 0.25, 1.0]
+                } else if shared::kori::frozen(self.frozen) {
                     [0.55, 0.82, 1.0, 1.0]
-                } else if self.rules.hardcore && heart == t::HEART {
-                    [0.72, 0.42, 0.62, 1.0]
+                } else if self.rules.hardcore {
+                    [0.78, 0.36, 0.62, 1.0]
                 } else {
-                    WHITE
+                    crate::theme::ROUGE
                 };
-                ui.hud(x, y + shake, s, heart, 0, if fill < 1.0 { 5 } else { 9 }, tint);
-            }
-        }
-        // En selle sur une monture vivante, ses coeurs remplacent la faim, par rangees de dix vers le haut.
-        if let Some([hp, max]) = self.steed_hp.filter(|_| !own_steed) {
-            for k in 0..((max / 2.0).ceil() as usize).min(30) {
-                let fx = bx + 9.0 * cell - 8.0 * s - (k % 10) as f32 * 8.0 * s;
-                let fy = iy - (k / 10) as f32 * 10.0 * s;
-                ui.hud(fx, fy, s, t::HEART_EMPTY, 0, 9, WHITE);
-                let fill = ((hp - k as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
-                if fill > 0.0 {
-                    ui.hud(fx, fy, s, t::HEART, 0, if fill < 1.0 { 5 } else { 9 }, [1.0, 0.78, 0.6, 1.0]);
+                if self.hp <= 0.25 * max {
+                    let bat = 0.75 + 0.25 * (self.clock * 7.0).sin();
+                    c = [(c[0] + 0.25 * bat).min(1.0), c[1] * bat, c[2] * bat, 1.0];
+                }
+                let perdu = if self.hp_blink > 0.0 { self.hp_lost / max } else { 0.0 };
+                jauge(ui, bx, iy, l, s, Icone::Coeur, c, self.hp / max, perdu, false);
+                // L'absorption : une seconde vie, par-dessus la premiere.
+                if self.absorb > 0.0 {
+                    let (x, w) = (bx + 11.0 * s, l - 11.0 * s);
+                    ui.rond(x, iy + 2.0 * s, (w * (self.absorb / max).min(1.0)).round(), 1.5 * s, 0.75 * s, crate::theme::JAUNE);
                 }
             }
-        }
-        // G16 : sans saturation, les onigiris tremblent d'un point, d'autant plus souvent que la faim est basse
-        // (tickCount % (faim * 3 + 1) == 0, Gui.renderFood).
-        let jitter = self.sat_empty && ticks % (self.hunger.max(0.0) as i64 * 3 + 1) == 0;
-        for i in (0..10).filter(|_| mortal && (self.steed_hp.is_none() || own_steed) && !self.ext_hides(hide::FOOD)) {
-            let fx = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
-            let iy = if jitter { iy + ((shared::util::hash(ticks as i32, i as i32, 77, 16) % 3) as f32 - 1.0) * s } else { iy };
-            ui.hud(fx, iy, s, t::FOOD_EMPTY, 0, 9, WHITE);
-            let fill = ((self.hunger - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
-            if fill > 0.0 {
-                // Effet de faim : les onigiris verdissent.
-                let tint = if self.fx(shared::effects::HUNGER).is_some() { [0.7, 0.85, 0.4, 1.0] } else { WHITE };
-                if fill < 1.0 {
-                    ui.hud(fx, iy, s, t::FOOD, 4, 5, tint);
-                } else {
-                    ui.hud(fx, iy, s, t::FOOD, 0, 9, tint);
+            // G99 : les pieces aux modificateurs propres comptent par les attributs du joueur.
+            let points = self.armor_points().0;
+            if points > 0.0 && mortal && !self.ext_hides(hide::ARMOR) {
+                jauge(ui, bx, haut, l, s, Icone::Bouclier, crate::theme::DOUX, points / 20.0, 0.0, false);
+            }
+            // En selle sur une monture vivante, sa vie remplace la faim.
+            if let Some([hp, max]) = self.steed_hp.filter(|_| !own_steed) {
+                jauge(ui, droite, iy, l, s, Icone::Coeur, crate::theme::ORANGE, hp / max.max(1.0), 0.0, true);
+            } else if mortal && !self.ext_hides(hide::FOOD) {
+                let c = if self.fx(fx::HUNGER).is_some() { [0.62, 0.72, 0.3, 1.0] } else { crate::theme::ORANGE };
+                jauge(ui, droite, iy, l, s, Icone::Repas, c, self.hunger / 20.0, 0.0, true);
+                // La soif d'un vrai corps.
+                if self.eau_du_corps >= 0.0 {
+                    jauge(ui, droite, haut, l, s, Icone::Goutte, crate::theme::BLEU, self.eau_du_corps / 20.0, 0.0, true);
                 }
             }
-        }
-        // La soif d'un vrai corps : dix gouttes au-dessus de la faim.
-        let soif = self.eau_du_corps >= 0.0 && mortal && self.steed_hp.is_none() && !self.ext_hides(hide::FOOD);
-        for i in (0..10).filter(|_| soif) {
-            let x = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
-            let y = iy - 10.0 * s;
-            ui.hud(x, y, s, t::GOUTTE, 0, 9, [0.22, 0.2, 0.32, 1.0]);
-            let plein = ((self.eau_du_corps - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
-            if plein >= 0.75 {
-                ui.hud(x, y, s, t::GOUTTE, 0, 9, WHITE);
-            } else if plein > 0.0 {
-                ui.hud(x, y, s, t::GOUTTE, 4, 5, WHITE);
-            }
-        }
-        // Bulles d'air sous l'eau.
-        if self.air < 10.0 && mortal && !self.ext_hides(hide::AIR) {
-            for i in 0..self.air.ceil().max(0.0) as usize {
-                let x = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
-                ui.hud(x, iy - if soif { 20.0 } else { 10.0 } * s, s, t::BUBBLE, 0, 9, WHITE);
+            // L'air qui reste, la tete sous l'eau.
+            if self.air < 10.0 && mortal && !self.ext_hides(hide::AIR) {
+                let y = haut - 10.0 * s;
+                jauge(ui, droite, y, l, s, Icone::Reseau, [0.72, 0.9, 1.0, 1.0], self.air / 10.0, 0.0, true);
             }
         }
         if self.name_t > 0.0 && !self.ext_hides(hide::ITEM_NAME) {
             if let Some(st) = self.inv.get(self.sel).copied().flatten() {
                 let name = crate::kinchaku::label(&st);
                 let a = (self.name_t / 0.5).min(1.0);
-                ui.text((w - Ui::text_width(&name, s)) / 2.0, iy - 14.0 * s, s, &name, [1.0, 1.0, 1.0, a]);
+                ui.text((w - Ui::text_width(&name, s)) / 2.0, iy - 24.0 * s, s, &name, [1.0, 1.0, 1.0, a]);
                 // G11 : ce que l'objet permet de casser et ce sur quoi il se pose en aventure (can_break, can_place_on).
                 if let Some(r) = crate::kinchaku::rights(&st) {
                     let list = |v: &[shared::items::Id]| v.iter().map(|b| items::name(*b)).collect::<Vec<_>>().join(", ");
@@ -2503,7 +2323,7 @@ impl App {
                         lines.push(format!("Se pose sur : {}", list(&r.can_place_on)));
                     }
                     for (k, line) in lines.iter().enumerate() {
-                        ui.text((w - Ui::text_width(line, s)) / 2.0, iy - (26.0 + 11.0 * k as f32) * s, s, line, [0.7, 0.7, 0.75, a]);
+                        ui.text((w - Ui::text_width(line, s)) / 2.0, iy - (36.0 + 11.0 * k as f32) * s, s, line, [0.7, 0.7, 0.75, a]);
                     }
                 }
             }
@@ -2514,19 +2334,19 @@ impl App {
             let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
             let (x, y) = (((w - bw) / 2.0).floor(), 16.0 * s + self.ext_top(s));
             // Le Ryujin en mauve, Orochi en rouge sang.
-            let (title, ink, bar) = if kind == shared::usa::betes::BALEINE_BLANCHE { ("La Baleine blanche", [0.86, 0.95, 1.0, 1.0], [0.78, 0.88, 0.94, 1.0]) } else if kind == shared::usa::betes::MARTEAU_VAPEUR { ("Le Marteau à vapeur", [1.0, 0.78, 0.5, 1.0], [0.9, 0.46, 0.16, 1.0]) } else if kind == shared::mobs::OROCHI { ("Orochi, le serpent aux trois têtes", [1.0, 0.55, 0.5, 1.0], [0.75, 0.12, 0.2, 1.0]) } else { ("Ryûjin, dragon de Takamagahara", [0.9, 0.6, 1.0, 1.0], [0.72, 0.25, 0.9, 1.0]) };
+            let (title, ink, bar) = if kind == shared::usa::betes::BALEINE_BLANCHE { ("La Baleine blanche", [0.86, 0.95, 1.0, 1.0], [0.78, 0.88, 0.94, 1.0]) } else if kind == shared::usa::betes::MARTEAU_VAPEUR { ("Le Marteau à vapeur", [1.0, 0.78, 0.5, 1.0], [0.9, 0.46, 0.16, 1.0]) } else if kind == shared::mobs::OROCHI { ("Orochi, le serpent aux trois têtes", crate::theme::ROUGE, [0.75, 0.12, 0.2, 1.0]) } else { ("Ryûjin, dragon de Takamagahara", [0.9, 0.6, 1.0, 1.0], [0.72, 0.25, 0.9, 1.0]) };
             ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, ink);
-            ui.bevel(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
-            ui.rect(x, y, bw * hp.clamp(0.0, 1.0), bh, bar);
+            ui.rond(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, 3.5 * s, crate::theme::voile(crate::theme::NUIT, 0.75));
+            ui.rond(x, y, bw * hp.clamp(0.0, 1.0), bh, 2.5 * s, bar);
         }
         // La barre du raid : rouge, sous celle du boss s'il y en a un.
         if let Some((progress, title)) = &self.raid {
             let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
             let y = if self.boss.is_some() { 36.0 * s } else { 16.0 * s } + self.ext_top(s);
             let x = ((w - bw) / 2.0).floor();
-            ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, [1.0, 0.55, 0.5, 1.0]);
-            ui.bevel(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
-            ui.rect(x, y, bw * progress.clamp(0.0, 1.0), bh, [0.85, 0.18, 0.2, 1.0]);
+            ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, crate::theme::ROUGE);
+            ui.rond(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, 3.5 * s, crate::theme::voile(crate::theme::NUIT, 0.75));
+            ui.rond(x, y, bw * progress.clamp(0.0, 1.0), bh, 2.5 * s, crate::theme::ROUGE);
         }
         // G12 : les barres de /barre, sous celles du boss et du raid.
         let mut by = 16.0 * s + self.ext_top(s) + if self.boss.is_some() { 20.0 * s } else { 0.0 } + if self.raid.is_some() { 20.0 * s } else { 0.0 };
@@ -2540,11 +2360,11 @@ impl App {
                 3 => [0.3, 0.85, 0.3, 1.0],
                 4 => [0.95, 0.85, 0.25, 1.0],
                 5 => [0.65, 0.3, 0.9, 1.0],
-                _ => [0.95, 0.95, 0.95, 1.0],
+                _ => crate::theme::TEXTE,
             };
             ui.text((w - Ui::text_width(title, s)) / 2.0, by - 11.0 * s, s, title, WHITE);
-            ui.bevel(x - s, by - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
-            ui.rect(x, by, bw * progress.clamp(0.0, 1.0), bh, ink);
+            ui.rond(x - s, by - s, bw + 2.0 * s, bh + 2.0 * s, 3.5 * s, crate::theme::voile(crate::theme::NUIT, 0.75));
+            ui.rond(x, by, bw * progress.clamp(0.0, 1.0), bh, 2.5 * s, ink);
             // Les crans du style : 6, 10, 12 ou 20 parts.
             let notches = [0, 6, 10, 12, 20].get(*style as usize).copied().unwrap_or(0);
             for k in 1..notches {
@@ -2563,8 +2383,8 @@ impl App {
         if let Some((text, left)) = &self.info {
             let a = left.min(1.0);
             let tw = Ui::text_width(text, s);
-            ui.rect((w - tw) / 2.0 - 4.0 * s, h * 0.25 - 3.0 * s, tw + 8.0 * s, 14.0 * s, [0.0, 0.0, 0.0, 0.4 * a]);
-            ui.text((w - tw) / 2.0, h * 0.25, s, text, [1.0, 0.95, 0.6, a]);
+            ui.rond((w - tw) / 2.0 - 10.0 * s, h * 0.25 - 5.0 * s, tw + 20.0 * s, 18.0 * s, 9.0 * s, crate::theme::voile(crate::theme::NUIT, 0.72 * a));
+            ui.text((w - tw) / 2.0, h * 0.25, s, text, [1.0, 1.0, 1.0, a]);
         }
     }
 
@@ -2626,8 +2446,8 @@ impl App {
         for (k, name) in talkers.iter().enumerate() {
             let line = format!("(( {name} ))");
             let (tx, ty) = (w - Ui::text_width(&line, s) - 8.0 * s, 30.0 * s + k as f32 * 12.0 * s);
-            ui.rect(tx - 3.0 * s, ty - 2.0 * s, Ui::text_width(&line, s) + 6.0 * s, 11.0 * s, [0.0, 0.0, 0.02, 0.5]);
-            ui.text(tx, ty, s, &line, if name == "Vous" { [0.6, 1.0, 0.6, 1.0] } else { [1.0, 0.9, 0.5, 1.0] });
+            ui.rect(tx - 3.0 * s, ty - 2.0 * s, Ui::text_width(&line, s) + 6.0 * s, 11.0 * s, crate::theme::voile(crate::theme::NUIT, 0.5));
+            ui.text(tx, ty, s, &line, if name == "Vous" { crate::theme::VERT } else { crate::theme::TEXTE });
         }
         if self.debug && self.ext_hides(crate::extensions::hide::DEBUG) {
             // Une extension remplace l'ecran d'informations.
@@ -2717,7 +2537,7 @@ impl App {
                 let y = if self.ext_top_left(s) > 0.0 { (self.ext_top_left(s) + 2.0 * s).floor() } else { 4.0 * s };
                 ui.rect(x, y, tw, 14.0 * s, [0.08, 0.06, 0.12, 0.85]);
                 ui.rect(x, y, 2.0 * s, 14.0 * s, [0.85, 0.2, 0.2, 1.0]);
-                ui.text(x + 7.0 * s, y + 3.5 * s, s, &line, [1.0, 0.92, 0.7, 1.0]);
+                ui.text(x + 7.0 * s, y + 3.5 * s, s, &line, crate::theme::TEXTE);
             }
         }
         // Les exploits tombes : un rouleau glisse en haut a droite, cinq secondes chacun, l'un apres l'autre.
@@ -2747,13 +2567,13 @@ impl App {
             let lh = 10.0 * s;
             let width = std::iter::once(Ui::text_width(title, s)).chain(lines.iter().map(|(n, v)| Ui::text_width(&format!("{n}  {v}"), s))).fold(0.0f32, f32::max) + 12.0 * s;
             let (x, y) = (w - width - 4.0 * s, (h * 0.35).floor());
-            ui.rect(x, y, width, lh * (lines.len() as f32 + 1.0) + 6.0 * s, [0.0, 0.0, 0.0, 0.4]);
-            ui.text(x + ((width - Ui::text_width(title, s)) / 2.0).floor(), y + 2.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
+            ui.rond(x, y - 2.0 * s, width, lh * (lines.len() as f32 + 1.0) + 9.0 * s, 6.0 * s, crate::theme::voile(crate::theme::NUIT, 0.66));
+            ui.gras(x + ((width - Ui::large(title, s, 1)) / 2.0).floor(), y + 2.0 * s, s, title, crate::theme::TEXTE);
             for (k, (name, v)) in lines.iter().enumerate() {
                 let ly = y + lh * (k as f32 + 1.0) + 3.0 * s;
                 ui.text(x + 4.0 * s, ly, s, name, WHITE);
                 let sv = v.to_string();
-                ui.text(x + width - Ui::text_width(&sv, s) - 4.0 * s, ly, s, &sv, [1.0, 0.4, 0.4, 1.0]);
+                ui.text(x + width - Ui::text_width(&sv, s) - 4.0 * s, ly, s, &sv, crate::theme::JAUNE);
             }
         }
         // Couche dans le futon : l'ecran s'assombrit en cinq secondes, et l'on sait comment se lever.
@@ -2776,7 +2596,7 @@ impl App {
         };
         if let Some((title, sub)) = msg {
             let s2 = s * 2.0;
-            let bg = if dead { [0.45, 0.0, 0.0, 0.55] } else { [0.0, 0.0, 0.0, 0.5] };
+            let bg = crate::theme::voile(crate::theme::NUIT, 0.8);
             // Un message court s'ecrit en grand ; un long (motif d'un refus) passe en petit, sur plusieurs lignes.
             let (ts, lines) = if Ui::text_width(&title, s2) <= w - 16.0 * s {
                 (s2, vec![title])
@@ -2816,28 +2636,33 @@ impl App {
     fn draw_death(&self, ui: &mut Ui, inp: &Input, s: f32) {
         let (w, h) = (ui.w, ui.h);
         let k = (self.death_t / 1.0).min(1.0);
-        ui.gradient(0.0, 0.0, w, h, [[0.31, 0.0, 0.0, 0.38 * k], [0.31, 0.0, 0.0, 0.38 * k], [0.63, 0.12, 0.12, 0.63 * k], [0.63, 0.12, 0.12, 0.63 * k]]);
+        ui.rect(0.0, 0.0, w, h, crate::theme::voile(crate::theme::NUIT, 0.55 * k));
+        ui.gradient(0.0, 0.0, w, h, [[0.35, 0.03, 0.04, 0.0], [0.35, 0.03, 0.04, 0.0], [0.50, 0.06, 0.06, 0.55 * k], [0.50, 0.06, 0.06, 0.55 * k]]);
         let big = s * 2.0;
         let head = if self.rules.hardcore { "Partie terminée !" } else { "Vous êtes mort !" };
         let y = (h / 4.0 - 10.0 * s).floor();
-        ui.text(((w - Ui::text_width(head, big)) / 2.0).floor(), y, big, head, WHITE);
+        ui.title(((w - Ui::large(head, big, 1)) / 2.0).floor(), y, big, head, WHITE);
         if let Some((cause, score)) = &self.died {
             let lines = crate::chatbox::wrap(cause, s, w - 40.0 * s);
             for (i, l) in lines.iter().enumerate() {
                 ui.text(((w - Ui::text_width(l, s)) / 2.0).floor(), y + 26.0 * s + i as f32 * 10.0 * s, s, l, WHITE);
             }
             let sc = format!("Score : {score}");
-            ui.text(((w - Ui::text_width(&sc, s)) / 2.0).floor(), y + 52.0 * s, s, &sc, [1.0, 1.0, 0.33, 1.0]);
+            ui.text(((w - Ui::text_width(&sc, s)) / 2.0).floor(), y + 52.0 * s, s, &sc, crate::theme::DOUX);
         }
         let ready = self.death_t >= 1.0;
         let again = if self.rules.hardcore { "Mode spectateur" } else { "Réapparaître" };
         let out = if self.death_confirm { "Confirmer : écran titre ?" } else { "Écran titre" };
-        for ((x, y, bw, bh), label) in death_buttons(w, h, s).into_iter().zip([again, out]) {
+        for (n, ((x, y, bw, bh), label)) in death_buttons(w, h, s).into_iter().zip([again, out]).enumerate() {
             let hot = ready && inp.mouse.0 >= x && inp.mouse.0 < x + bw && inp.mouse.1 >= y && inp.mouse.1 < y + bh;
-            let fill = if !ready { [0.2, 0.2, 0.22, 0.8] } else if hot { [0.45, 0.42, 0.62, 1.0] } else { [0.3, 0.3, 0.36, 1.0] };
-            ui.bevel(x, y, bw, bh, s, fill, PANEL_LIGHT, PANEL_DARK);
-            let col = if ready { WHITE } else { [0.72, 0.74, 0.8, 1.0] };
-            ui.text(((x + (bw - Ui::text_width(label, s)) / 2.0)).floor(), y + 6.0 * s, s, label, col);
+            let (fill, col) = match (n, ready, hot) {
+                (_, false, _) => (crate::theme::voile(crate::theme::BOUTON, 0.7), crate::theme::PALE),
+                (0, _, false) => (crate::theme::JAUNE, crate::theme::ENCRE),
+                (0, _, true) => (crate::theme::JAUNE_VIF, crate::theme::ENCRE),
+                (_, _, h) => (if h { SLOT_HOT } else { crate::theme::BOUTON }, WHITE),
+            };
+            ui.rond(x, y, bw, bh, 5.0 * s, fill);
+            ui.gras((x + (bw - Ui::large(label, s, 1)) / 2.0).floor(), y + 6.0 * s, s, label, col);
         }
     }
 
@@ -2863,20 +2688,18 @@ impl App {
             // Sous la languette des amis, ou sous la mini-carte.
             let y = top;
             let (head, col) = match e.frame {
-                Frame::Task => ("Exploit accompli !", [1.0, 0.86, 0.36, 1.0]),
-                Frame::Goal => ("But atteint !", [1.0, 0.86, 0.36, 1.0]),
+                Frame::Task => ("Exploit accompli !", crate::theme::JAUNE),
+                Frame::Goal => ("But atteint !", crate::theme::JAUNE),
                 Frame::Challenge => ("Épreuve relevée !", [0.85, 0.55, 1.0, 1.0]),
             };
-            ui.bevel(x, y, tw, th, s, [0.1, 0.07, 0.12, 0.95], [0.55, 0.42, 0.2, 1.0], [0.25, 0.16, 0.08, 1.0]);
-            // Les deux baguettes du rouleau, a ses bords.
-            ui.rect(x, y - s, 3.0 * s, th + 2.0 * s, [0.6, 0.2, 0.15, 1.0]);
-            ui.rect(x + tw - 3.0 * s, y - s, 3.0 * s, th + 2.0 * s, [0.6, 0.2, 0.15, 1.0]);
+            ui.ombre(x, y + s, tw, th, 6.0 * s, 0.35);
+            ui.rond(x, y, tw, th, 6.0 * s, crate::theme::voile(crate::theme::NUIT, 0.92));
             ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, e.icon, WHITE);
-            ui.text(x + 30.0 * s, y + 6.0 * s, s, head, col);
+            ui.gras(x + 30.0 * s, y + 6.0 * s, s, head, col);
             ui.text(x + 30.0 * s, y + 18.0 * s, s, e.title, WHITE);
         }
         // G32 : le conseil du tutoriel (TutorialToast), tant que l'etape n'est pas faite, sous les autres notifications.
-        if self.tutorial < 5 && self.joined && self.mode == shared::rules::SURVIVAL && !self.dead() {
+        if self.tutorial < 5 && self.joined && self.window == WindowKind::None && !self.bureau.ouvert && self.mode == shared::rules::SURVIVAL && !self.dead() {
             use crate::controls::Act;
             let k = |a: Act| self.keys.shown_for(a);
             let log = shared::woods::log(shared::woods::SUGI) as shared::items::Id;
@@ -2885,33 +2708,20 @@ impl App {
                 1 => (log, "Trouver un arbre".to_string(), "Ses troncs donnent du bois".to_string()),
                 2 => (log, "Abattre l'arbre".to_string(), "Tenez le clic gauche".to_string()),
                 3 => (shared::blocks::CHEST as shared::items::Id, "Ouvrir l'inventaire".to_string(), format!("Appuyez sur {}", k(Act::Inventory))),
-                _ => (shared::woods::planks(shared::woods::SUGI) as shared::items::Id, "Fabriquer des planches".to_string(), "Avec un tronc, dans l'inventaire".to_string()),
+                _ => (shared::woods::planks(shared::woods::SUGI) as shared::items::Id, "Fabriquer des planches".to_string(), "Cliquez sur leur schéma, puis « Monter »".to_string()),
             };
             // Assez large pour sa ligne (les touches et les conseils ne tiennent pas toujours dans les 160).
             let tw = tw.max(Ui::text_width(&line, s).max(Ui::text_width(&head, s)) + 36.0 * s).floor();
             let x = (ui.w - 4.0 * s - tw).floor();
-            let y = top + if free_at > now { th + 4.0 * s } else { 0.0 } + if self.recipe_toast.as_ref().is_some_and(|(_, t)| (0.0..life).contains(&(now - t))) { th + 4.0 * s } else { 0.0 };
-            ui.bevel(x, y, tw, th, s, [0.95, 0.93, 0.86, 0.96], [1.0, 1.0, 1.0, 1.0], [0.6, 0.55, 0.45, 1.0]);
+            let y = top + if free_at > now { th + 4.0 * s } else { 0.0 };
+            ui.ombre(x, y + s, tw, th, 6.0 * s, 0.35);
+            ui.rond(x, y, tw, th, 6.0 * s, crate::theme::voile(crate::theme::NUIT, 0.92));
             ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, icon, WHITE);
-            ui.text(x + 30.0 * s, y + 6.0 * s, s, &head, [0.35, 0.12, 0.45, 1.0]);
-            ui.text(x + 30.0 * s, y + 18.0 * s, s, &line, [0.15, 0.12, 0.1, 1.0]);
+            ui.gras(x + 30.0 * s, y + 6.0 * s, s, &head, WHITE);
+            ui.text(x + 30.0 * s, y + 18.0 * s, s, &line, crate::theme::DOUX);
             if self.tutorial == 0 {
                 let done = (self.tut_move.min(2.0) + self.tut_look.min(2.0)) / 4.0;
-                ui.rect(x + 3.0 * s, y + th - 3.0 * s, (tw - 6.0 * s) * done, s, [0.35, 0.12, 0.45, 1.0]);
-            }
-        }
-        // G13 : la banniere des recettes apprises (RecipeToast), sous celle des exploits, ses icones a tour de role.
-        if let Some((icons, t)) = &self.recipe_toast {
-            let age = now - t;
-            if (0.0..life).contains(&age) && !icons.is_empty() {
-                let slide = (age / 0.3).min(1.0).min((life - age) / 0.3).clamp(0.0, 1.0);
-                let x = (ui.w - 4.0 * s - tw * slide).floor();
-                let y = top + if free_at > now { th + 4.0 * s } else { 0.0 };
-                ui.bevel(x, y, tw, th, s, [0.07, 0.09, 0.14, 0.95], [0.3, 0.45, 0.6, 1.0], [0.12, 0.18, 0.26, 1.0]);
-                let icon = icons[((age / life) * icons.len() as f32) as usize % icons.len()];
-                ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, icon, WHITE);
-                ui.text(x + 30.0 * s, y + 6.0 * s, s, "Nouvelles recettes !", [0.6, 0.85, 1.0, 1.0]);
-                ui.text(x + 30.0 * s, y + 18.0 * s, s, "Voyez votre recueil", WHITE);
+                ui.rond(x + 6.0 * s, y + th - 3.0 * s, (tw - 12.0 * s) * done, s, 0.5 * s, crate::theme::BLEU);
             }
         }
     }
@@ -2929,20 +2739,20 @@ impl App {
         let cw = (name_w + 32.0 * s).max(80.0 * s);
         let (tw, lh) = (cw * cols as f32 + (cols as f32 - 1.0) * 5.0 * s, 9.0 * s);
         let x0 = ((w - tw) / 2.0).floor();
-        let y0 = 12.0 * s;
-        let head = "Registre des présences";
-        ui.rect(x0 - 2.0 * s, y0 - 12.0 * s, tw + 4.0 * s, rows as f32 * lh + 14.0 * s, [0.0, 0.0, 0.0, 0.5]);
-        ui.text(((w - Ui::text_width(head, s)) / 2.0).floor(), y0 - 10.0 * s, s, head, [1.0, 0.86, 0.5, 1.0]);
+        let y0 = 18.0 * s;
+        let head = "Joueurs";
+        ui.rond(x0 - 5.0 * s, y0 - 15.0 * s, tw + 10.0 * s, rows as f32 * lh + 20.0 * s, 7.0 * s, crate::theme::voile(crate::theme::NUIT, 0.84));
+        ui.gras(((w - Ui::large(head, s, 1)) / 2.0).floor(), y0 - 11.0 * s, s, head, crate::theme::TEXTE);
         for (i, ligne) in self.tab.iter().enumerate() {
             let (name, platform, ping, mode, _) = ligne;
             let (c, r) = (i / rows, i % rows);
             let (x, y) = (x0 + c as f32 * (cw + 5.0 * s), y0 + r as f32 * lh);
-            ui.rect(x, y, cw, lh - s, [1.0, 1.0, 1.0, 0.12]);
+            ui.rond(x, y, cw, lh - s, 2.0 * s, crate::theme::voile(crate::theme::BOUTON, 0.7));
             platform_logo(ui, x + s, y, s, *platform);
             let spectator = *mode == shared::rules::SPECTATOR;
             ui.text(x + 11.0 * s, y + 0.5 * s, s, &shown(name), if spectator { [0.6, 0.6, 0.62, 1.0] } else { WHITE });
             let ou = lieu(ligne);
-            ui.text(x + cw - 14.0 * s - Ui::text_width(&ou, s), y + 0.5 * s, s, &ou, [1.0, 0.86, 0.5, 1.0]);
+            ui.text(x + cw - 14.0 * s - Ui::text_width(&ou, s), y + 0.5 * s, s, &ou, crate::theme::TEXTE);
             // La latence : cinq barres sous 150 ms, quatre sous 300, trois sous 600, deux sous 1000, une au-dela ;
             // une croix rouge si on ne la connait pas.
             let bars = match *ping {
@@ -2959,7 +2769,7 @@ impl App {
             }
             for k in 0..5 {
                 let bh = (k + 1) as f32 * 1.4 * s;
-                let col = if k < bars { [0.35, 0.95, 0.35, 1.0] } else { [0.25, 0.25, 0.28, 1.0] };
+                let col = if k < bars { crate::theme::VERT } else { crate::theme::FILET };
                 ui.rect(bx + k as f32 * 2.0 * s, y + 7.5 * s - bh, s, bh, col);
             }
         }

@@ -721,15 +721,7 @@ mod tests {
         assert_eq!(get([l.site.x, l.site.y + 1, l.site.z]).0, crate::ishi::block(crate::ishi::ISHIGAKI));
         assert_eq!(get([l.site.x + 2, l.site.y + 2, l.site.z]).0, AIR);
         // L'oeil et la porte de lune.
-        let grid = |a: crate::items::Id, b: crate::items::Id| [Some(crate::items::Stack::new(a, 1)), Some(crate::items::Stack::new(b, 1)), None, None, None, None, None, None, None];
-        assert_eq!(crate::craft::result(&grid(crate::items::PEARL, crate::items::HONOO_KONA)).map(|s| s.id), Some(RYUJIN_ME));
-        assert_eq!(crate::craft::result(&grid(crate::items::PEARL, crate::items::EMBER_CRYSTAL)), None);
-        let pe = Some(crate::items::Stack::new(crate::items::PEARL, 1));
-        let em = Some(crate::items::Stack::new(crate::items::HONOO_KONA, 1));
-        let di = Some(crate::items::Stack::new(crate::items::DIAMOND, 1));
-        let gate = [pe, em, pe, em, di, em, pe, em, pe];
-        assert_eq!(crate::craft::result_in(&gate, false).map(|s| s.id), Some(ZENITH_PORTAL as Id));
-        assert_eq!(crate::craft::result_in(&gate, true), None);
+        assert!(crate::modeles::de(RYUJIN_ME).is_some());
         assert!(crate::props::props(DAIZA).is_some_and(|p| p.hardness < 0.0));
         assert_eq!(crate::items::name(RYUJIN_ME), "Œil de Ryūjin");
         assert_eq!(crate::items::name(DAIZA as Id), "Daiza du sanctuaire");

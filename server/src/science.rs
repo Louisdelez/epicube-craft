@@ -179,6 +179,8 @@ pub struct Science {
     pub budget: f64,
     /// Ce que fabriquent les machines des ateliers (voir `ateliers`).
     pub(crate) travaux: BTreeMap<P3, super::ateliers::Travail>,
+    /// Ce qui cuit dans les fours (voir `cuisson`).
+    pub(crate) mets: BTreeMap<P3, Vec<super::cuisson::Met>>,
     pub(crate) radio: super::radio::Radio,
     /// Ce que chaque joueur voit de chaque ecran (sa `peau`), et qui a les mains sur quel clavier.
     ecrans: HashMap<(u32, P3), u64>,
@@ -188,7 +190,7 @@ pub struct Science {
 
 impl Default for Science {
     fn default() -> Science {
-        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), engins: Vec::new(), courroies: Vec::new(), courroies_dites: true, bouts: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, travaux: BTreeMap::new(), radio: Default::default(), ecrans: HashMap::new(), mains: HashMap::new(), lu: false }
+        Science { chantiers: BTreeMap::new(), de: HashMap::new(), suivant: 0, sales: Vec::new(), sous_tension: HashSet::new(), etats: HashMap::new(), engins: Vec::new(), courroies: Vec::new(), courroies_dites: true, bouts: HashMap::new(), verse: HashMap::new(), coulees: HashMap::new(), budget: BUDGET, mets: BTreeMap::new(), travaux: BTreeMap::new(), radio: Default::default(), ecrans: HashMap::new(), mains: HashMap::new(), lu: false }
     }
 }
 
@@ -247,6 +249,20 @@ pub(crate) fn load(dir: &Option<PathBuf>) -> BTreeMap<u64, Arc<Analyse>> {
     lots::recevoir(connus);
     let modeles = sc::modeles().iter().map(|m| m.1.clone());
     modeles.chain(lus.iter().filter_map(|b| Plan::lire(b))).filter_map(|p| Some((sc::cle(&p), Arc::new(Analyse::de(&p).ok()?)))).collect()
+}
+
+/// Ce que cette chose verse dans un foyer : ses kilos, et de quoi. Une chute de bois brule comme sa planche.
+fn se_jette(st: &Stack, insiste: bool) -> Option<(f64, Arc<lots::Compo>)> {
+    if st.id == ap::LOT {
+        return lots::compo(st.art).map(|c| (lots::masse(st.art), c));
+    }
+    let (id, kg) = shared::sortes::chute(st).map_or((st.id, None), |(id, kg)| (id, Some(kg)));
+    lots::brut(id).filter(|_| lots::au_four(id, insiste)).map(|(un, c)| (kg.unwrap_or(un), c))
+}
+
+/// Ce qui porte une flamme ou une etincelle : le briquet, un silex, une torche, une boule de feu.
+pub(crate) fn donne_du_feu(s: items::Id) -> bool {
+    matches!(s, items::LIGHTER | items::FLINT | items::HIDAMA) || s == blocks::TORCH as items::Id
 }
 
 impl Server {
@@ -394,10 +410,17 @@ impl Server {
             self.courroie_use(id, pos);
             return true;
         }
-        if st.is_some_and(|s| s == items::HIDAMA || s == items::FLINT || s == blocks::TORCH as items::Id) {
+        if st.is_some_and(donne_du_feu) {
             // Une flamme approchee : ce qui peut bruler prend, si c'est assez chaud.
             let pris = self.avec_machine(pos, |m, p, _, _| m.allumer(p)).unwrap_or(false);
+            if !pris && self.chaleur_du_four(pos).is_some() {
+                self.info(id, &shared::usa::dits::dit("Rien n'y brûle : mets du charbon ou du bois dans son foyer.", &[]));
+                return true;
+            }
             if pris {
+                if st == Some(items::LIGHTER) {
+                    self.wear_held(id);
+                }
                 self.puffs("flamme", self.lieu_de(pos).map(|x| x as f64 + 0.5), [0.4, 0.4, 0.4], 0.01, 8);
             }
             return pris;
@@ -407,9 +430,10 @@ impl Server {
         }
         if let Some(s) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) {
             // Un bloc se pose, si l'on est accroupi.
-            return !(accroupi && blocks::is_block_item(s.id)) && self.charger_piece(id, pos, s, accroupi);
+            // Ce qui se cuit s'enfourne ; ce qui brule ou se fond se jette au tas.
+            return !(accroupi && blocks::is_block_item(s.id) && shared::cuisson::de(s.id).is_none()) && (self.enfourner(id, pos, s, accroupi) || self.charger_piece(id, pos, s, accroupi));
         }
-        if self.ramasser_piece(id, pos, accroupi) {
+        if self.defourner(id, pos, accroupi) || self.ramasser_piece(id, pos, accroupi) {
             return true;
         }
         if let Some(k) = self.world.science.de.get(&pos).copied() {
@@ -458,7 +482,7 @@ impl Server {
     /// Jette dans une piece ce que tient la main : un panier, ou, accroupi, tout ce qui y entre.
     fn charger_piece(&mut self, id: u32, pos: P3, st: Stack, tout: bool) -> bool {
         let lot = st.id == ap::LOT;
-        let Some((kg, compo)) = (if lot { lots::compo(st.art).map(|c| (lots::masse(st.art), c)) } else { lots::brut(st.id).filter(|_| lots::au_four(st.id, tout)) }) else { return false };
+        let Some((kg, compo)) = se_jette(&st, tout) else { return false };
         let veut = if tout { kg } else { kg.min(PANIER) };
         let Some((reste, plein)) = self.avec_machine(pos, |m, p, air, dehors| {
             let reste = m.charger(p, lots::tas(&compo, veut, air.temperature), dehors).masse();
@@ -484,6 +508,28 @@ impl Server {
             }
         } else {
             c.inv[c.sel] = garde;
+        }
+        true
+    }
+    /// Un four ou rien n'est encore entre : son air se met a compter.
+    pub(crate) fn eveiller_le_four(&mut self, pos: P3) {
+        self.avec_machine(pos, |m, p, _, dehors| m.eveiller(p, dehors));
+    }
+    /// Une matiere que verse une tremie dans un four : tout, si son foyer a de la place ; ce qui deborde tombe a cote.
+    pub(crate) fn nourrir_le_feu(&mut self, pos: P3, st: Stack) -> bool {
+        let lot = st.id == ap::LOT;
+        let Some((kg, compo)) = se_jette(&st, false) else { return false };
+        let Some(reste) = self.avec_machine(pos, |m, p, air, dehors| {
+            let deja: f64 = m.fluides.volumes_de(p).iter().filter_map(|v| v.charge.as_deref()).map(|c| c.masse()).sum();
+            (deja < 0.5 * kg).then(|| m.charger(p, lots::tas(&compo, kg, air.temperature), dehors).masse())
+        }).flatten() else { return false };
+        if kg - reste < lots::GRAIN {
+            return false;
+        }
+        self.redire(pos);
+        let cle = if lot { lots::cle_de(st.art) } else { lots::apprendre((*compo).clone()) };
+        if let Some(g) = lots::objet(cle, reste) {
+            self.drop_at_block([pos[0], pos[1] + 1, pos[2]], g);
         }
         true
     }
@@ -586,6 +632,7 @@ impl Server {
             }
             self.load_engins();
             self.load_machines();
+            self.load_cuissons();
         }
         if self.world.fige() {
             self.world.science.sales.clear();
@@ -1220,7 +1267,8 @@ impl Server {
     /// Montre aux joueurs des alentours ce que font les pieces : leur rotation, leur chaleur, ce qui y a cede.
     pub(crate) fn dire_pieces(&self, k: u32, tout: bool) {
         let Some(ch) = self.world.science.chantiers.get(&k) else { return };
-        let list = vues(&ch.m, ch.vite, tout, |p| p);
+        let mut list = vues(&ch.m, ch.vite, tout, |p| p);
+        list.iter_mut().for_each(|v| v.mets = self.mets_vus(v.pos));
         for l in list.chunks(256) {
             let p = l[0].pos;
             self.broadcast_near(ServerMsg::Pieces { list: l.to_vec() }, [p[0] as f64, p[1] as f64, p[2] as f64]);
@@ -1480,6 +1528,7 @@ impl Server {
         }
         self.save_engins();
         self.save_machines();
+        self.save_cuissons();
         let mut l: Vec<(P3, Etat)> = self.world.science.etats.iter().map(|(p, e)| (*p, e.clone())).collect();
         for ch in self.world.science.chantiers.values_mut() {
             l.retain(|x| !ch.arts.contains_key(&x.0));
@@ -1944,7 +1993,7 @@ pub(crate) fn vues(m: &Machine, vite: f64, tout: bool, nom: impl Fn(P3) -> P3) -
         let eaux: Vec<(u16, f32)> = m.fluides.eaux(*p).into_iter().map(|(c, h)| (c, h as f32)).collect();
         let tas: Vec<TasVu> = m.fluides.tas(*p).into_iter().map(|t| TasVu { case: t.case, morceaux: t.morceaux as f32, bain: t.bain as f32, t: t.t.clamp(1.0, 6e4) as u16, solide: t.solide.map_or(0, |k| k as u8 + 1), fondu: t.fondu.map_or(0, |k| k as u8 + 1), feu: t.feu }).collect();
         if tout || !glisses.is_empty() || !eaux.is_empty() || !tas.is_empty() || r.is_some_and(|r| r.vitesse != 0.0 || r.angle != 0.0) || chaud.iter().any(|t| *t == 0 || *t > 600) {
-            list.push(PieceVue { pos: nom(*p), rotor: r.map(|r| (r.axe as u8, [0, 1, 2].map(|k| (r.centre[k] - p[k] as f64) as f32), r.angle as f32, (r.vitesse * vite) as f32)), chaud, glisses, eaux, tas });
+            list.push(PieceVue { pos: nom(*p), rotor: r.map(|r| (r.axe as u8, [0, 1, 2].map(|k| (r.centre[k] - p[k] as f64) as f32), r.angle as f32, (r.vitesse * vite) as f32)), chaud, glisses, eaux, tas, mets: Vec::new() });
         }
     }
     list
@@ -2101,6 +2150,87 @@ mod tests {
         assert!((apres.0 - avant.0).abs() < 0.01 * avant.0 && (apres.2 - avant.2).abs() < 0.01 * avant.2, "{avant:?} {apres:?}");
         main(&mut srv, true);
         assert!(eau(&srv) < plein - 20.0, "{} kg sur {plein}", eau(&srv));
+    }
+
+    /// Un four d'un bloc, garni de charbon de bois et allume, trois heures durant : son air le plus chaud, ses braises, la forge posee a
+    /// cote, et ou en est arrivee la cuisson de ce que l'on y a mis.
+    fn chauffer(plan: Plan, cru: items::Id, fini: items::Id) -> (f64, f64, f64, f64) {
+        let (mut srv, c) = labo();
+        srv.world.science.budget = f64::INFINITY;
+        srv.temps.pas = 0.05 * 144.0;
+        srv.poser_montage(c, vec![([0, 0, 0], plan, 0)]);
+        srv.relier_circuits();
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 2.5]);
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        let main = |srv: &mut Server, st: Option<Stack>| {
+            let j = srv.clients.get_mut(&1).unwrap();
+            (j.inv[0], j.sneaking) = (st, false);
+            srv.piece_use(1, c, [0, 0, 1])
+        };
+        let charbon = |srv: &Server| srv.tenue(c).map_or(0.0, |t| t.m.fluides.volumes_de(c).iter().filter_map(|v| v.charge.as_deref()).map(|q| q.kg[substances::de("carbone")]).sum::<f64>());
+        assert!(main(&mut srv, Some(Stack::new(items::CHARCOAL, 1))));
+        battements(&mut srv, 3);
+        assert!(main(&mut srv, Some(Stack::new(items::LIGHTER, 1))), "il prend");
+        let (mut air, mut coeur, mut forge, mut cuit, mut pose) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, false);
+        for n in 0..1600 {
+            srv.tick += 1;
+            if n % 10 == 0 && charbon(&srv) < 8.0 {
+                main(&mut srv, lots::objet(substances::de("carbone") as u64 + 1, 2.0));
+            }
+            battements(&mut srv, 1);
+            srv.tick_cuissons();
+            let t = srv.chaleur_du_four(c).unwrap().1;
+            (air, coeur, forge) = (air.max(t), coeur.max(srv.braises_du_four(c)), forge.max(srv.feu_pres(add(c, [2, 0, 0]))));
+            if !pose && t > 100.0 {
+                pose = main(&mut srv, Some(Stack::new(cru, 1)));
+            }
+            cuit = srv.world.science.mets.get(&c).into_iter().flatten().filter(|m| shared::cuisson::du(&m.st).is_some()).map(|m| m.fait).fold(cuit, f64::max);
+            if cuit < 1.0 && srv.mets_vus(c).iter().any(|m| m.0 == fini) {
+                println!("cuit a {t:.0} °C");
+                cuit = 1.0;
+                srv.clients.get_mut(&1).unwrap().inv[0] = None;
+                assert!(main(&mut srv, None));
+                assert!(srv.clients[&1].inv.iter().flatten().any(|s| s.id == fini), "la main le sort");
+            }
+        }
+        assert!(srv.feu_pres(add(c, [5, 0, 0])) < 50.0, "trop loin");
+        println!("air {air:.0} °C, braises {coeur:.0} °C, forge {forge:.0} °C, cuit a {:.0} %", 100.0 * cuit);
+        (air, coeur, forge, cuit)
+    }
+    /// Un gril d'avant devient un vrai four des qu'une tremie le touche : elle le garnit et le nourrit, celle du dessous en tire le cuit.
+    #[test]
+    fn une_tremie_sert_un_vrai_four() {
+        let (mut srv, c) = labo();
+        srv.world.set(c, blocks::FURNACE, 0);
+        srv.world.furnaces.insert(c, crate::world::Furnace { input: Some(Stack::new(items::RAW_FISH, 2)), ..Default::default() });
+        let viande = Stack::new(items::RAW_MEAT, 1);
+        srv.tick_furnaces();
+        assert_eq!(srv.world.bloc_de(c), ap::PIECE);
+        assert!(srv.world.furnaces.is_empty() && srv.drops.iter().any(|d| d.stack.id == items::RAW_FISH && d.stack.n == 2), "il rend ce qu'il tenait");
+        srv.relier_circuits();
+        assert!(srv.insert_into(c, viande, [0, -1, 0]), "la viande");
+        assert!(srv.insert_into(c, Stack::new(items::CHARCOAL, 1), [1, 0, 0]), "le charbon");
+        assert!(!srv.insert_into(c, Stack::new(items::CHARCOAL, 1), [1, 0, 0]), "le foyer est garni : la tremie attend");
+        assert_eq!((srv.mets_vus(c), srv.hopper_source(c)), (vec![(items::RAW_MEAT, 1)], Some(None)));
+        let cuit = Stack::new(items::COOKED_MEAT, 1);
+        srv.world.science.mets.get_mut(&c).unwrap()[0].st = cuit;
+        assert_eq!(srv.hopper_source(c), Some(Some(cuit)));
+        srv.hopper_take(c, cuit);
+        assert_eq!((srv.mets_vus(c), srv.hopper_source(c)), (vec![], Some(None)));
+    }
+    /// Les fours du catalogue, tels qu'on les batit : ils tirent. En pierre, la terre cuit et les braises suffisent au fer ; le meme en brique,
+    /// qui garde sa chaleur, monte bien plus haut ; au-dessus du gril ouvert, un repas dore sans noircir.
+    #[test]
+    fn les_fours_des_schemas_cuisent_et_forgent() {
+        let de = |b: blocks::B| Server::plan_du_four(b as items::Id).unwrap();
+        let mut brique = de(blocks::FURNACE);
+        brique.corps[0] = sc::plan::Corps::massif(sc::matieres::rang("brique").unwrap());
+        let [pierre, brique, gril] = std::thread::scope(|s| [(de(blocks::FURNACE), items::NENDO_BALL, items::KAWARA_HEN), (brique, items::NENDO_BALL, items::KAWARA_HEN), (de(blocks::SMOKER), items::RAW_MEAT, items::COOKED_MEAT)].map(|(p, a, b)| s.spawn(move || chauffer(p, a, b))).map(|h| h.join().unwrap()));
+        assert!(pierre.3 > 0.05 && gril.3 == 1.0, "{pierre:?} {brique:?} {gril:?}");
+        assert!(pierre.0 > 650.0 && pierre.2 >= shared::ateliers::FORGEABLE, "{pierre:?}");
+        assert!(brique.0 > pierre.0 + 200.0 && brique.2 > 1000.0, "{brique:?}");
     }
 
     /// Un joueur, un sac de charbon, du minerai, un briquet : le four va a l'heure du soleil, le cuivre s'y fait, la main le sort,
@@ -2457,13 +2587,14 @@ mod tests {
             srv.clients.get_mut(&1).unwrap().inv[k] = Some(Stack::new(id, (kg / un).ceil().min(64.0) as u8));
         }
         srv.atelier_msg(1, c, &plan.ecrire(), 2);
-        let st = srv.clients[&1].inv.iter().flatten().filter(|s| s.id != ap::LOT).copied().collect::<Vec<_>>();
+        let neufs = |srv: &Server| srv.clients[&1].inv.iter().flatten().filter(|s| s.id == ap::PIECE as items::Id).copied().collect::<Vec<_>>();
+        let st = neufs(&srv);
         assert_eq!((st.len(), st[0].id, st[0].n), (1, ap::PIECE as items::Id, 2), "{:?}", srv.clients[&1].inv);
         assert_eq!(srv.plans[&st[0].art].plan.nom, "Le mien");
         // Un plan illisible, ou vide, ne donne rien.
         srv.atelier_msg(1, c, &[1, 2, 3], 1);
         srv.atelier_msg(1, c, &Plan::default().ecrire(), 1);
-        assert_eq!(srv.clients[&1].inv.iter().flatten().filter(|s| s.id != ap::LOT).count(), 1);
+        assert_eq!(neufs(&srv).len(), 1);
     }
 
     /// Tout le chemin, sans un gramme de metal au depart : la main, l'etabli, le kamado, l'atelier, le vrai four, le marteau, et
@@ -2471,13 +2602,12 @@ mod tests {
     #[test]
     fn du_minerai_a_la_premiere_pioche() {
         use shared::craft;
-        let grille = |l: &[items::Id]| craft::result(&std::array::from_fn::<_, 9, _>(|k| l.get(k).filter(|id| **id != 0).map(|id| Stack::new(*id, 1)))).map(|s| (s.id, s.n));
-        let (moellon, pierre, planche) = (COBBLE as items::Id, STONE as items::Id, PLANKS as items::Id);
-        assert_eq!(grille(&[moellon, moellon, 0, moellon, moellon]), Some((pierre, 3)));
-        assert_eq!(grille(&[planche, planche, 0, planche, planche]), Some((blocks::CRAFT as items::Id, 1)));
-        assert_eq!(grille(&[moellon, moellon, moellon, 0, blocks::CRAFT as items::Id]), Some((ap::ATELIER as items::Id, 1)));
+        use shared::modeles::demande;
+        // Des mains nues au four : le moellon taille, l'etabli de planches, l'atelier, la brique d'argile cuite.
+        assert!(demande(STONE as items::Id, COBBLE as items::Id) && demande(blocks::CRAFT as items::Id, PLANKS as items::Id));
+        assert!(shared::modeles::de(ap::ATELIER as items::Id).is_some());
         assert_eq!(craft::smelt(items::NENDO_BALL), Some(items::KAWARA_HEN));
-        assert_eq!(grille(&[items::KAWARA_HEN, items::KAWARA_HEN, 0, items::KAWARA_HEN, items::KAWARA_HEN]), Some((blocks::BRICK as items::Id, 1)));
+        assert!(demande(blocks::BRICK as items::Id, items::KAWARA_HEN));
         // Le four se paie en briques, et rien d'autre.
         let mut inv = vec![Some(Stack::new(blocks::BRICK as items::Id, 64)); 2];
         let montage = sc::exemples::bas_fourneau(5);
@@ -2531,14 +2661,16 @@ mod tests {
         for _ in 0..12 {
             main(&mut srv, None, c, true);
             if let Some(st) = srv.clients.get_mut(&1).unwrap().inv[0].take() {
-                let g: [Option<Stack>; 9] = std::array::from_fn(|k| (k == 0).then_some(st));
-                println!("{} : {} -> {:?} et {:?}", lots::nommer(&lots::compo(st.art).unwrap()), lots::kilos(lots::masse(st.art)), craft::result_at(&g, false, None).map(|s| (items::name(s.id), s.n)), craft::chute(&g).map(|s| lots::kilos(lots::masse(s.art))));
-                lingots += craft::result_at(&g, false, None).filter(|s| s.id == items::IRON_INGOT).map_or(0, |s| s.n as u32);
+                let f = lots::forger(&st);
+                println!("{} : {} -> {:?}", lots::nommer(&lots::compo(st.art).unwrap()), lots::kilos(lots::masse(st.art)), f.map(|f| (items::name(f.0.id), f.0.n)));
+                lingots += f.filter(|f| f.0.id == items::IRON_INGOT).map_or(0, |f| f.0.n as u32);
             }
         }
         assert!(lingots >= 5, "{lingots} lingots de fer, {:?}", etat(&srv));
-        let (f, b) = (items::IRON_INGOT, items::STICK);
-        assert_eq!(grille(&[f, f, f, 0, b, 0, 0, b, 0]), Some((items::tool_id(items::PICK, 2), 1)));
+        // Et la pioche se paie de ce fer-la.
+        let pioche = shared::modeles::de(items::tool_id(items::PICK, 2)).expect("le schema de la pioche");
+        let mut sac = [Some(Stack::new(items::IRON_INGOT, lingots.min(64) as u8)), Some(Stack::new(items::STICK, 16))];
+        assert!(shared::sortes::payer(&mut sac, pioche.cout.clone()).is_ok(), "{lingots} lingots ne font pas une pioche : {:?}", pioche.cout);
     }
 
     /// Le bureau entier dans un vrai monde : l'ecran arrive chez le joueur, ses doigts ecrivent, la lampe s'allume quand le programme

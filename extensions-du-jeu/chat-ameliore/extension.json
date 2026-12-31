@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "L'heure au bout des lignes du chat, les lignes répétées regroupées, et l'historique du chat gardé d'une partie à l'autre dans chaque monde, à relire et fouiller dans sa fenêtre.",
   "author": "Epicube",
-  "allumee": false,
   "reglages": [
     {"cle": "historique", "nom": "Ouvrir l'historique", "type": "touche", "defaut": "Quote"},
     {"cle": "heure", "nom": "Heure au bout des lignes", "type": "interrupteur", "defaut": true},

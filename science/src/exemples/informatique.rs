@@ -13,10 +13,10 @@ fn fil_du_bus(p: [usize; 3]) -> bool {
 const TRAIT: u16 = 4000;
 
 fn grave(mot: &str, nm: u16) -> Corps {
-    Corps { matiere: m(mot), forme: Forme::Grave, mesure: nm, axe: 0 }
+    Corps { matiere: m(mot), forme: Forme::Grave, mesure: nm, axe: 0, taille: (0, 0) }
 }
 fn imprime() -> Corps {
-    Corps { matiere: m("porcelaine"), forme: Forme::Imprime, mesure: 35, axe: 0 }
+    Corps { matiere: m("porcelaine"), forme: Forme::Imprime, mesure: 35, axe: 0, taille: (0, 0) }
 }
 fn avec(p: &mut Plan, circuit: &str, programme: &str) {
     p.gravure = Some(Gravure { circuit: circuit.into(), programme: programme.into() });

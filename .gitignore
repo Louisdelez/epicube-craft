@@ -40,3 +40,6 @@ wgpu_pipeline_cache_*
 # Ce que le jeu garde de la bibliotheque mondiale de schemas
 /bibliotheque/
 /puces/
+
+# La carte de ce que chacun a parcouru
+/cartes/

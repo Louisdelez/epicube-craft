@@ -179,16 +179,11 @@ pub fn hit_height_sized(feet: [f64; 3], eye: [f64; 3], dir: [f64; 3], (half, hei
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::Stack;
 
     /// D16l : la recette, la pile, la piece visee selon la hauteur, le regard arrondi, la hauteur du clic.
     #[test]
     fn the_yoroi_kake_wears_what_it_is_given() {
-        let s = it::STICK;
-        let slab = crate::ishi::id(crate::ishi::LISSE, crate::ishi::SLAB).unwrap() as Id;
-        let g = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let out = crate::craft::result(&g([s, s, s, 0, s, 0, s, slab, s])).unwrap();
-        assert_eq!((out.id, out.n), (YOROI_KAKE, 1));
+        assert!(crate::modeles::de(YOROI_KAKE).is_some());
         assert_eq!(it::max_stack(YOROI_KAKE), 16);
         assert_eq!(it::name(YOROI_KAKE), "Yoroi-kake");
         // Les pieces qu'il prend.

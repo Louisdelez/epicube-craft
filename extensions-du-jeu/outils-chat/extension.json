@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Cache les lignes où passent des mots choisis, alerte (son, bandeau) quand on écrit votre nom ou un mot ; « :sourire: » devient ^_^ ; « =2+3*4 » calcule, un « = » au bout met le résultat.",
   "author": "Epicube",
-  "allumee": false,
   "reglages": [
     {"cle": "fenetre", "nom": "Ouvrir les filtres et les alertes", "type": "touche", "defaut": "F9"},
     {"cle": "filtres", "nom": "Cacher les lignes filtrées", "type": "interrupteur", "defaut": true},

@@ -1,5 +1,6 @@
 //! Le plan d'une piece : seize cases de cote, chacune d'une vraie matiere (ou d'air). Un bloc fait un metre, une case
 //! 6,25 cm. Une case peut aussi ne tenir qu'un fil, une tole, un bobinage ou un aimant oriente.
+use crate::taille;
 use crate::informatique::paquet;
 use crate::matieres::{matiere, Matiere, MATIERES};
 
@@ -50,7 +51,7 @@ impl Drop for Echelle {
     }
 }
 /// Combien de corps differents une piece peut avoir.
-pub const CORPS_MAX: usize = 32;
+pub const CORPS_MAX: usize = 120;
 pub const NOM_MAX: usize = 40;
 /// La part de cuivre dans un bobinage serre (le reste : le vernis et les jours).
 pub const REMPLI: f64 = 0.6;
@@ -96,11 +97,38 @@ pub struct Corps {
     pub forme: Forme,
     pub mesure: u16,
     pub axe: u8,
+    /// Sa taille (dalle, pente, rondin... : `taille::TAILLES`), et le sens ou elle est posee. (0, 0) : un cube.
+    pub taille: (u8, u8),
 }
 
 impl Corps {
     pub fn massif(matiere: u8) -> Corps {
-        Corps { matiere, forme: Forme::Massif, mesure: 0, axe: 0 }
+        Corps { matiere, forme: Forme::Massif, mesure: 0, axe: 0, taille: (0, 0) }
+    }
+    /// Le meme corps, taille ainsi ; ce qui ne se taille pas (un fil, une feuille) reste tel quel.
+    pub fn en(self, t: (u8, u8)) -> Corps {
+        Corps { taille: if self.se_taille() { taille::vraie(t) } else { (0, 0) }, ..self }
+    }
+    pub fn se_taille(&self) -> bool {
+        matches!(self.forme, Forme::Massif | Forme::Aimant) && self.m().nature != crate::matieres::Nature::Vide && self.m().mot != "eau"
+    }
+    pub fn entier(&self) -> bool {
+        self.taille.0 == taille::CUBE
+    }
+    /// Un cube plein d'une sorte bien a lui de cette matiere : ce bois-ci, cette pierre-la. Le noyau n'en sait que le numero (celui de
+    /// l'objet du jeu d'ou il vient, sur vingt-quatre bits) ; il se range dans la mesure et l'axe, dont un massif ne se sert pas.
+    pub fn nuance(matiere: u8, n: u32) -> Corps {
+        debug_assert!(n < 1 << 24);
+        Corps { matiere, forme: Forme::Massif, mesure: n as u16, axe: (n >> 16) as u8, taille: (0, 0) }
+    }
+    /// Sa nuance ; 0 : la matiere, quelle qu'en soit la sorte.
+    pub fn sorte(&self) -> u32 {
+        if self.forme == Forme::Massif { (self.axe as u32) << 16 | self.mesure as u32 } else { 0 }
+    }
+    /// Peut-il s'ecrire dans un plan ?
+    pub fn permis(&self) -> bool {
+        self.matiere != 0 && (self.matiere as usize) < MATIERES.len() && (self.axe < 6 || self.forme == Forme::Massif)
+            && (self.taille == (0, 0) || (self.taille.0 as usize) < taille::TAILLES.len() && self.taille.0 != 0 && self.se_taille() && taille::vraie(self.taille) == self.taille)
     }
     pub fn m(&self) -> &'static Matiere {
         matiere(self.matiere)
@@ -133,6 +161,7 @@ impl Corps {
     /// La part de la case que la matiere traverse, vue d'une face.
     pub fn section(&self) -> f64 {
         match self.forme {
+            Forme::Massif | Forme::Aimant if !self.entier() => taille::TAILLES[self.taille.0 as usize].volume,
             Forme::Massif | Forme::Aimant | Forme::Coulisse => 1.0,
             Forme::Perce => 1.0 - (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (cube() * cube())).min(0.8),
             Forme::Fil => (std::f64::consts::FRAC_PI_4 * self.d() * self.d() / (cube() * cube())).min(1.0),
@@ -302,7 +331,8 @@ impl Plan {
     pub fn ecrire(&self) -> Vec<u8> {
         // Une piece ordinaire s'ecrit comme avant qu'il y ait des echelles : sa cle n'a pas change.
         let fine = self.pas != PAS;
-        let mut v = vec![1 + self.gravure.is_some() as u8 + 2 * fine as u8];
+        let taille = self.corps.iter().any(|c| !c.entier());
+        let mut v = vec![1 + self.gravure.is_some() as u8 + 2 * fine as u8 + 4 * taille as u8];
         if fine {
             v.extend(self.pas.to_le_bytes());
         }
@@ -316,6 +346,9 @@ impl Plan {
             v.push(FORMES.iter().position(|x| x.0 == c.forme).unwrap() as u8);
             v.extend(c.mesure.to_le_bytes());
             v.push(c.axe);
+            if taille {
+                v.extend([c.taille.0, c.taille.1]);
+            }
         }
         let mut i = 0;
         while i < CASES {
@@ -337,7 +370,7 @@ impl Plan {
     /// Relit un plan ; None s'il est abime. Un plan vient aussi des joueurs : tout y est verifie.
     pub fn lire(o: &[u8]) -> Option<Plan> {
         let mut it = o.iter().copied();
-        let genre = it.next()?.checked_sub(1).filter(|g| *g < 4)?;
+        let genre = it.next()?.checked_sub(1).filter(|g| *g < 8)?;
         let grave = genre & 1 == 1;
         let pas = if genre & 2 == 2 {
             let p = u32::from_le_bytes([it.next()?, it.next()?, it.next()?, it.next()?]);
@@ -364,10 +397,8 @@ impl Plan {
             let forme = FORMES.get(it.next()? as usize)?.0;
             let mesure = u16::from_le_bytes([it.next()?, it.next()?]);
             let axe = it.next()?;
-            if matiere == 0 || matiere as usize >= MATIERES.len() || axe > 5 {
-                return None;
-            }
-            corps.push(Corps { matiere, forme, mesure, axe });
+            let taille = if genre & 4 == 4 { (it.next()?, it.next()?) } else { (0, 0) };
+            corps.push(Some(Corps { matiere, forme, mesure, axe, taille }).filter(Corps::permis)?);
         }
         let mut cases = Vec::with_capacity(CASES);
         while cases.len() < CASES {

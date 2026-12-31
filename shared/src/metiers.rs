@@ -89,10 +89,20 @@ mod tests {
                     mettre(&mut cout, o.out.id, (a + b) / o.out.n as f64);
                 }
             }
-            for r in crate::craft::recipes() {
-                let total: Option<f64> = r.cells.iter().filter(|c| **c != 0).map(|c| crate::craft::members(*c).iter().chain([c]).filter_map(|m| cout.get(m)).copied().reduce(f64::min)).sum();
+            // Bati a l'atelier : chaque matiere au kilo, de l'objet qui la donne au meilleur prix.
+            let mut au_kilo: HashMap<crate::sortes::Sorte, Option<f64>> = HashMap::new();
+            for m in crate::modeles::catalogue() {
+                let mut un_kilo = |s: crate::sortes::Sorte| *au_kilo.entry(s).or_insert_with(|| crate::sortes::fournisseurs(s).iter().filter_map(|(id, un)| Some(cout.get(id)? / un)).min_by(f64::total_cmp));
+                // Un pigment se mele aussi de deux autres.
+                let mut prix = |s: crate::sortes::Sorte| -> Option<f64> {
+                    use crate::dyes::{dye, dye_color, parts, COUNT};
+                    let mut melanges: Vec<f64> = dye_color(s.n).map_or(Vec::new(), parts).iter().filter_map(|p| (0..COUNT).filter(|k| p[*k as usize] > 0.0).map(|k| Some(p[k as usize] * un_kilo(crate::sortes::Sorte { n: dye(k), ..s })?)).sum()).collect();
+                    melanges.extend(un_kilo(s));
+                    melanges.into_iter().min_by(f64::total_cmp)
+                };
+                let total: Option<f64> = m.cout.iter().map(|(s, kg)| Some(prix(*s)? * kg)).sum();
                 if let Some(total) = total {
-                    mettre(&mut cout, r.out, total / r.n as f64);
+                    mettre(&mut cout, m.id, total / m.n as f64);
                 }
             }
             for (id, v) in cout.clone() {
@@ -148,7 +158,7 @@ mod tests {
         }
         let mut neufs = gains(&tout, &monnaies);
         neufs.retain(|k, v| deja.get(k).is_none_or(|d| *v > d + 1e-9));
-        assert!(neufs.is_empty(), "{:?}", noms(&neufs));
+        assert!(neufs.is_empty() && deja.is_empty(), "{:?} ; {:?}", noms(&neufs), noms(&deja));
 
         // Et l'essai voit bien une boucle : du pain moitie moins cher que ce qu'un autre en donnerait, ou un change qui
         // rend deux francs pour un koban.

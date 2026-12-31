@@ -3,7 +3,6 @@
 //! trouvent : `gisements`.
 use crate::apport::*;
 use crate::blocks::B;
-use crate::craft::Recipe;
 use crate::items::{Id, Stack};
 use crate::util::Rng;
 
@@ -83,25 +82,6 @@ pub fn cuit(id: Id) -> Option<Id> {
     Some(r.cuit)
 }
 
-/// Neuf lingots ou neuf pierres font un bloc, et retour ; le phosphate et la potasse engraissent la terre.
-pub fn recettes(v: &mut Vec<Recipe>) {
-    use crate::craft::{add, add_any};
-    for r in RICHESSES.iter().filter(|r| r.entier != 0) {
-        let objet = if r.cuit != 0 { r.cuit } else { r.rend };
-        add(v, &["XXX", "XXX", "XXX"], &[('X', objet)], r.entier as Id, 1);
-        add(v, &["X"], &[('X', r.entier as Id)], objet, 9);
-    }
-    add_any(v, &[PHOSPHATE, POTASSE], crate::items::FERTILIZER, 6);
-    // Ce que seuls les etres inventes donnaient, fait comme en vrai : la laine se file, la poudre noire est de soufre, de
-    // charbon et de salpetre, le zinc se broie.
-    use crate::items as it;
-    add(v, &["GCG", "GBG", "III"], &[('G', crate::blocks::GLASS as Id), ('C', it::COPPER_INGOT), ('B', it::BOWL), ('I', it::IRON_INGOT)], LABORATOIRE as Id, 1);
-    add(v, &["W"], &[('W', crate::blocks::WOOL as Id)], it::STRING, 4);
-    add_any(v, &[it::IO, crate::craft::ANY_COAL, POTASSE], it::SPORE, 4);
-    add(v, &["Z"], &[('Z', LINGOT_ZINC)], it::VOLT_DUST, 9);
-    add(v, &["ZZZ", "ZZZ", "ZZZ"], &[('Z', it::VOLT_DUST)], LINGOT_ZINC, 1);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,27 +89,18 @@ mod tests {
     /// Chaque chose de la vraie Terre se trouve : dans la roche, au four ou a l'etabli.
     #[test]
     fn chaque_richesse_se_trouve() {
-        let mut r = Vec::new();
-        recettes(&mut r);
         let d_ici = |id: Id| neuf(id).is_some_and(|n| n.pays == "terre") || objet_de(id).is_some_and(|o| o.pays == "terre");
-        let trouve = |id: Id| RICHESSES.iter().any(|x| x.bloc as Id == id || x.rend == id || x.cuit == id) || r.iter().chain(crate::craft::recipes()).any(|x| x.out == id);
+        let trouve = |id: Id| RICHESSES.iter().any(|x| x.bloc as Id == id || x.rend == id || x.cuit == id) || crate::modeles::de(id).is_some();
         // Les roches a cristaux, les elements et les mineraux ont leurs propres essais (`mineraux`, `elements`).
-        // Une piece se fait a l'atelier, un lot au four ; la tringlerie est celle des vieux temples.
-        let a_part = |id: Id| id >= ELEMENTS || [PIECE as Id, TRINGLERIE as Id, LOT, OUVRAGE].contains(&id) || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
+        // Une piece se fait a l'atelier, un lot au four, une chute reste d'un ouvrage ; la tringlerie est celle des vieux temples.
+        let a_part = |id: Id| id >= ELEMENTS || [PIECE as Id, TRINGLERIE as Id, LOT, OUVRAGE, CHUTE].contains(&id) || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
         for id in blocs().chain(objets()).filter(|id| d_ici(*id) && !plante_de(*id) && !a_part(*id)) {
             assert!(trouve(id), "{} est introuvable", crate::items::name(id));
         }
         // Sans les monstres, l'arc, la poudre et les signaux se font quand meme.
-        let fait = |c: &[Id]| {
-            let mut g = [None; 9];
-            c.iter().enumerate().for_each(|(k, id)| g[k * 3] = Some(Stack::new(*id, 1)));
-            crate::craft::result(&g).map(|s| s.id)
-        };
-        use crate::items as it;
-        assert_eq!(fait(&[crate::blocks::WOOL as Id]), Some(it::STRING));
-        assert_eq!(fait(&[it::IO, it::COAL, POTASSE]), Some(it::SPORE));
-        assert_eq!(fait(&[LINGOT_ZINC]), Some(it::VOLT_DUST));
-        assert_eq!(fait(&[crate::blocks::GLASS as Id, crate::blocks::WIRE as Id, crate::blocks::BAMBOO as Id]), Some(crate::blocks::LAMP as Id));
+        for id in [crate::items::STRING, crate::items::SPORE, crate::items::VOLT_DUST, crate::blocks::LAMP as Id] {
+            assert!(trouve(id), "{}", crate::items::name(id));
+        }
         let mut rng = Rng::new(7);
         for x in RICHESSES {
             assert_eq!(crate::usa::mines::rend(x.bloc, 0, &mut rng, 0)[0].id, x.rend, "{}", crate::items::name(x.bloc as Id));

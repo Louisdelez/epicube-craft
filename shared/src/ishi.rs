@@ -616,45 +616,20 @@ mod tests {
 
     #[test]
     fn masonry_is_crafted_and_fired_like_minecraft() {
-        use crate::craft::match_grid;
-        use crate::items::{Id, Stack};
-        let out = |cells: [B; 9]| {
-            let grid: Vec<_> = cells.iter().map(|&b| if b == 0 { None } else { Some(Stack::new(b as Id, 1)) }).collect();
-            match_grid(&grid).map(|r| (r.out, r.n))
-        };
-        let (c, st) = (COBBLE, crate::blocks::STONE);
-        // Six murets de six blocs ; quatre pierres font quatre ishigaki ; quatre sables, un sagan.
-        assert_eq!(out([c, c, c, c, c, c, 0, 0, 0]), Some((id(MURAILLE, WALL).unwrap() as Id, 6)));
-        let g = block(MIKAGE);
-        assert_eq!(out([g, g, g, g, g, g, 0, 0, 0]), Some((id(MIKAGE, WALL).unwrap() as Id, 6)));
-        assert_eq!(out([g, g, g, 0, 0, 0, 0, 0, 0]), Some((id(MIKAGE, SLAB).unwrap() as Id, 6)));
-        assert_eq!(out([g, 0, 0, g, g, 0, g, g, g]), Some((id(MIKAGE, STAIRS).unwrap() as Id, 4)));
-        assert_eq!(out([st, st, 0, st, st, 0, 0, 0, 0]), Some((block(ISHIGAKI) as Id, 4)));
-        assert_eq!(out([g, g, 0, g, g, 0, 0, 0, 0]), Some((block(MIKAGE_POLI) as Id, 4)));
-        let sa = crate::blocks::SAND;
-        assert_eq!(out([sa, sa, 0, sa, sa, 0, 0, 0, 0]), Some((block(SAGAN) as Id, 1)));
-        // Deux demi-blocs d'ishigaki, l'un sur l'autre : l'ishigaki sculpte ; la mousse sur la muraille.
-        let h = id(ISHIGAKI, SLAB).unwrap();
-        assert_eq!(out([h, 0, 0, h, 0, 0, 0, 0, 0]), Some((block(ISHIGAKI_SCULPTE) as Id, 1)));
-        assert_eq!(out([c, crate::blocks::MOSS, 0, 0, 0, 0, 0, 0, 0]), Some((block(MURAILLE_MOUSSUE) as Id, 1)));
-        assert_eq!(out([block(SENRYOKU), c, 0, 0, 0, 0, 0, 0, 0]), Some((block(ANZAN) as Id, 2)));
+        use crate::items::Id;
+        let st = crate::blocks::STONE;
+        // Chaque famille se taille sous toutes ses formes.
+        for (k, f) in [(MURAILLE, WALL), (MIKAGE, WALL), (MIKAGE, SLAB), (MIKAGE, STAIRS), (ISHIGAKI, BLOCK), (MIKAGE_POLI, BLOCK), (SAGAN, BLOCK), (ISHIGAKI_SCULPTE, BLOCK), (MURAILLE_MOUSSUE, BLOCK), (ANZAN, BLOCK), (IO_POLI, BLOCK), (SHINSHA_BRIQUES, BLOCK), (SHINSHA_SCULPTE, BLOCK), (SHINSHA, WALL)] {
+            assert!(crate::modeles::de(id(k, f).unwrap() as Id).is_some(), "{:?}", name(id(k, f).unwrap()));
+        }
         // Le feu fend ; il ne lisse rien, et ne fait pas de verre.
         assert_eq!(smelt(block(ISHIGAKI)), Some(block(ISHIGAKI_FENDU)));
         assert_eq!((smelt(st), smelt(block(ARDOISE_MURAILLE)), crate::craft::smelt(crate::blocks::AKASUNA as Id)), (None, None, None));
-        // L'io-ishi et le shinsha : polis par quatre, en briques par quatre polis, sculptes de deux demi-blocs.
-        let (io, sh) = (block(IO), block(SHINSHA));
-        assert_eq!(out([io, io, 0, io, io, 0, 0, 0, 0]), Some((block(IO_POLI) as Id, 4)));
-        let p = block(SHINSHA_POLI);
-        assert_eq!(out([p, p, 0, p, p, 0, 0, 0, 0]), Some((block(SHINSHA_BRIQUES) as Id, 4)));
-        let h = id(SHINSHA, SLAB).unwrap();
-        assert_eq!(out([h, 0, 0, h, 0, 0, 0, 0, 0]), Some((block(SHINSHA_SCULPTE) as Id, 1)));
-        assert_eq!(out([sh, sh, sh, sh, sh, sh, 0, 0, 0]), Some((id(SHINSHA, WALL).unwrap() as Id, 6)));
         // Les tuiles kawara : la boule d'argile cuit en tuile, quatre tuiles font le bloc ; l'ardoise rend sa muraille
         // (elle-meme au Toucher de soie) et ne cuit plus.
         use crate::items::{KAWARA_HEN, NENDO_BALL};
         assert_eq!((crate::craft::smelt(NENDO_BALL), crate::craft::smelt_xp(NENDO_BALL)), (Some(KAWARA_HEN), 0.3));
-        let k = KAWARA_HEN;
-        assert_eq!(out([k as B, k as B, 0, k as B, k as B, 0, 0, 0, 0]), Some((crate::blocks::BRICK as Id, 1)));
+        assert!(crate::modeles::de(crate::blocks::BRICK as Id).is_some());
         assert_eq!(crate::craft::smelt(crate::blocks::SLATE as Id), None);
         let mut rng = crate::util::Rng::new(1);
         assert_eq!(crate::items::drops(crate::blocks::SLATE, 0, &mut rng), vec![crate::items::Stack::new(block(ARDOISE_MURAILLE) as Id, 1)]);

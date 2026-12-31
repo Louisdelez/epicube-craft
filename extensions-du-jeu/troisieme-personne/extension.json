@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "F4 passe de la vue normale à la vue de derrière, puis à la vue d'épaule. Tenir Alt tourne la caméra autour du joueur sans le tourner ; avec la molette, elle s'approche ou recule.",
   "author": "Epicube",
-  "allumee": false,
   "reglages": [
     {"cle": "vue", "nom": "Changer de vue", "type": "touche", "defaut": "F4"},
     {"cle": "regard", "nom": "Regard libre (tenir)", "type": "touche", "defaut": "AltLeft"},

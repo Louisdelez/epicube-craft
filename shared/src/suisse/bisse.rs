@@ -80,13 +80,6 @@ pub fn seche(p: Pays) -> bool {
     matches!(p, c::PLAINE_FLEUVE | c::STEPPE_ROCHEUSE | c::VIGNES_MURS | c::PINEDE_CLAIRE | c::ABRICOTIERS)
 }
 
-pub fn recettes(v: &mut Vec<crate::craft::Recipe>) {
-    use crate::items::Id;
-    // Le canal de meleze, comme ceux du Valais.
-    let dalle = crate::woods::slab(crate::woods::MELEZE) as Id;
-    crate::craft::add(v, &["D D", " D "], &[('D', dalle)], BISSE as Id, 2);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

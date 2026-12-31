@@ -5,6 +5,7 @@
 //!   morceau vient de l'equation de Laplace, resolue case par case ;
 //! - les bobinages : leurs spires, leur fil, leur inductance (formule de Neumann), leur noyau ;
 //! - les aimants : des dipoles ; la prise au vent : des bouts de surface et leur normale.
+use crate::taille;
 use crate::electronique::composants::{self, Composants};
 use crate::geometrie::*;
 use crate::informatique::montage::{self, Puce};
@@ -20,6 +21,8 @@ const RIEN: u16 = u16::MAX;
 pub struct Morceau {
     pub corps: Corps,
     pub cases: Vec<u16>,
+    /// Ce que ses tailles (dalles, pentes...) laissent de ses cubes : 1, s'ils sont entiers.
+    pub part: f64,
     pub volume: f64,
     pub masse: f64,
     /// Ce qu'il faut de chaleur pour un kelvin (J/K).
@@ -51,7 +54,7 @@ impl Morceau {
     pub fn montre(&self, axe: usize) -> f64 {
         match self.normale {
             Some(n) if n as usize == axe => cube() * cube(),
-            _ => cube() * cube() * self.corps.section(),
+            _ => cube() * cube() * self.corps.section() * self.part,
         }
     }
     /// De son milieu a ce bord, le long de cet axe (m).
@@ -213,6 +216,10 @@ impl Analyse {
         face.and_then(|f| l.iter().copied().find(|p| self.prises[*p].ou == Ou::Face(f as u8))).or_else(|| l.first().copied())
     }
 
+    /// La taille de ce qui est dans cette case (un cube, le plus souvent).
+    pub fn taille(&self, i: usize) -> (u8, u8) {
+        self.plan.corps_de(i).map_or((0, 0), |c| c.taille)
+    }
     /// Etudie un plan ; en erreur, pourquoi il ne peut pas exister.
     pub fn de(plan: &Plan) -> Result<Analyse, String> {
         let _e = plan.echelle();
@@ -224,7 +231,11 @@ impl Analyse {
         let mut avis: Vec<String> = Vec::new();
         let est_vide = |i: usize| plan.corps_de(i).is_some_and(|c| c.m().nature == Nature::Vide);
         let est_eau = |i: usize| plan.corps_de(i).is_some_and(|c| c.m().mot == "eau");
-        let plein = |i: usize| plan.cases[i] != 0 && !est_vide(i) && !est_eau(i);
+        // Une dalle, une pente : l'air entre dans ce qu'elle laisse de sa case.
+        let creuse = |i: usize| plan.corps_de(i).filter(|c| taille::aeree(c.taille.0)).map(|c| c.taille);
+        let taille_de = |i: usize| plan.corps_de(i).map_or((0, 0), |c| c.taille);
+        let matiere = |i: usize| plan.cases[i] != 0 && !est_vide(i) && !est_eau(i);
+        let plein = |i: usize| matiere(i) && creuse(i).is_none();
         // L'air libre : ce qui communique avec le dehors. Le vide mal ferme s'emplit d'air.
         let mut libre = vec![false; CASES];
         let mut pile: Vec<usize> = (0..CASES).filter(|i| !plein(*i) && place(*i).iter().any(|k| *k == 0 || *k == N - 1)).collect();
@@ -232,7 +243,7 @@ impl Analyse {
             if std::mem::replace(&mut libre[i], true) {
                 continue;
             }
-            pile.extend((0..6).filter_map(|f| voisine(i, f)).filter(|j| !plein(*j) && !libre[*j]));
+            pile.extend((0..6).filter_map(|f| Some((f, voisine(i, f)?))).filter(|(f, j)| !plein(*j) && !libre[*j] && taille::passe(creuse(i), *f, creuse(*j))).map(|x| x.1));
         }
         if (0..CASES).any(|i| est_vide(i) && libre[i]) {
             avis.push("Le vide n'est pas fermé : l'air y rentre.".into());
@@ -243,28 +254,30 @@ impl Analyse {
         let mut cases = vec![0u16; CASES];
         let mut morceaux: Vec<Morceau> = Vec::new();
         for i in 0..CASES {
-            if !plein(i) || cases[i] != 0 {
+            if !matiere(i) || cases[i] != 0 {
                 continue;
             }
             if morceaux.len() == MORCEAUX_MAX {
                 return Err(format!("La pièce a trop de morceaux séparés ({MORCEAUX_MAX} au plus)."));
             }
-            let (n, corps) = (morceaux.len() as u16 + 1, *plan.corps_de(i).unwrap());
-            let (mut lot, mut k) = (vec![i as u16], 0);
+            let (n, corps) = (morceaux.len() as u16 + 1, plan.corps_de(i).unwrap().en((0, 0)));
+            let (mut lot, mut k, mut part) = (vec![i as u16], 0, 0.0);
             cases[i] = n;
             while k < lot.len() {
                 let c = lot[k] as usize;
                 k += 1;
-                for j in (0..6).filter_map(|f| voisine(c, f)) {
-                    if cases[j] == 0 && plan.cases[j] == plan.cases[i] {
+                part += taille::TAILLES[taille_de(c).0 as usize].volume;
+                for (f, j) in (0..6).filter_map(|f| Some((f, voisine(c, f)?))) {
+                    if cases[j] == 0 && (plan.cases[j] == plan.cases[c] || matiere(j) && plan.corps_de(j).is_some_and(|x| x.en((0, 0)) == corps)) && taille::touche(taille_de(c), f, taille_de(j)) > 0.0 {
                         cases[j] = n;
                         lot.push(j as u16);
                     }
                 }
             }
-            let volume = lot.len() as f64 * cube().powi(3) * corps.volume();
+            let volume = part * cube().powi(3) * corps.volume();
+            let part = part / lot.len() as f64;
             let masse = volume * corps.m().densite;
-            morceaux.push(Morceau { corps, cases: lot, volume, masse, capacite: masse * corps.m().chaleur, a_l_air: 0.0, enfermee: 0.0, au_vide: 0.0, au_bord: [0.0; 6], prises: Vec::new(), y: Vec::new(), fuit: 0, normale: None });
+            morceaux.push(Morceau { corps, cases: lot, part, volume, masse, capacite: masse * corps.m().chaleur, a_l_air: 0.0, enfermee: 0.0, au_vide: 0.0, au_bord: [0.0; 6], prises: Vec::new(), y: Vec::new(), fuit: 0, normale: None });
         }
         if morceaux.is_empty() {
             return Err("La pièce est vide.".into());
@@ -282,7 +295,16 @@ impl Analyse {
                 let i = morceaux[n].cases[k] as usize;
                 let corps = morceaux[n].corps;
                 let (mut air, mut clos, mut vide, mut bord) = (0usize, 0usize, 0usize, [0usize; 6]);
+                let ici = taille_de(i);
+                if creuse(i).is_some() {
+                    // Ce qu'elle montre au-dedans de sa propre case.
+                    let a = taille::aire(ici.0) * cube() * cube();
+                    if libre[i] { morceaux[n].a_l_air += a } else { morceaux[n].enfermee += a }
+                }
                 for f in 0..6 {
+                    if ici.0 != 0 && taille::montre(ici, f) == 0 {
+                        continue;
+                    }
                     match voisine(i, f) {
                         None => bord[f] += 1,
                         Some(j) if cases[j] == 0 && pompe(j) => vide += 1,
@@ -291,11 +313,12 @@ impl Analyse {
                             morceaux[n].fuit |= 1 << f;
                         }
                         Some(j) if cases[j] == 0 => clos += 1,
+                        Some(j) if taille::touche(ici, f, taille_de(j)) == 0.0 => if libre[j] { air += 1 } else { clos += 1 },
                         Some(j) if cases[j] as usize != n + 1 => {
                             let m = cases[j] as usize - 1;
                             touches.entry((n, m)).or_default().push((i, f));
                             if n < m {
-                                *chaleurs.entry((n, m)).or_default() += morceaux[n].chaleur_vers(f / 2, &morceaux[m], f / 2);
+                                *chaleurs.entry((n, m)).or_default() += morceaux[n].chaleur_vers(f / 2, &morceaux[m], f / 2) * if ici.0 | taille_de(j).0 == 0 { 1.0 } else { taille::touche(ici, f, taille_de(j)) };
                             }
                         }
                         _ => {}
@@ -555,7 +578,7 @@ pub fn filets(a: &Analyse, morceau: usize) -> Vec<V3> {
         };
         m.cases.iter().flat_map(|c| (0..6).map(move |f| (*c as usize, f))).filter(|x| contre(x.0, x.1)).map(|x| (x.0, x.1 / 2)).collect()
     }).collect();
-    let g = m.corps.section() * cube() / m.corps.m().resistivite;
+    let g = m.corps.section() * m.part * cube() / m.corps.m().resistivite;
     let mut v = Vec::new();
     let y = laplace_vu(m, &l, &mut |x| v = x.to_vec());
     let place_de: std::collections::BTreeMap<u16, usize> = m.cases.iter().enumerate().map(|(k, c)| (*c, k)).collect();
@@ -578,7 +601,7 @@ fn laplace_vu(m: &Morceau, prises: &[Vec<(usize, usize)>], vu: &mut dyn FnMut(&[
         place_de[*c as usize] = k as u16;
     }
     let n = m.cases.len();
-    let g = m.corps.section() * cube() / m.corps.m().resistivite;
+    let g = m.corps.section() * m.part * cube() / m.corps.m().resistivite;
     let voisins: Vec<[u16; 6]> = m.cases.iter().map(|c| std::array::from_fn(|f| voisine(*c as usize, f).map_or(RIEN, |j| place_de[j]))).collect();
     // Une prise touche le milieu d'une case par une demi-case, ou par la moitie d'une couche mince prise de face.
     let entre = |axe: usize| m.montre(axe) / (m.demi(axe) * m.corps.m().resistivite);

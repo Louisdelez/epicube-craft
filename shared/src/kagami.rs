@@ -130,16 +130,13 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::{self as it, Stack};
+    use crate::items as it;
 
     /// D16k : la recette, ses parts, la balance, la bougie, ce qu'il laisse.
     #[test]
     fn the_kagami_mochi_has_seven_slices() {
-        let g = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (m, s, e, w) = (it::MILK_BUCKET, it::KUROMITSU, it::EGG, it::WHEAT_ITEM);
-        let out = crate::craft::result(&g([m, m, m, s, e, s, w, w, w])).unwrap();
-        assert_eq!((out.id, out.n), (KAGAMI as Id, 1));
-        assert_eq!(crate::craft::remainder(m), Some(it::BUCKET));
+        assert!(crate::modeles::de(KAGAMI as Id).is_some());
+        assert_eq!(crate::craft::remainder(it::MILK_BUCKET), Some(it::BUCKET));
         assert_eq!(it::max_stack(KAGAMI as Id), 1);
         assert_eq!(it::place_block(KAGAMI as Id), Some(KAGAMI));
         assert_eq!(it::place_block(KAGAMI_ROSOKU as Id), None);

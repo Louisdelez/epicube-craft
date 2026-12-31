@@ -77,7 +77,6 @@ pub const NATION: Nation = Nation {
     metiers: &[(PAYS, metiers::METIERS)],
     monnaie: crate::apport::DOLLAR,
     coffres: coffres::table,
-    recettes: recettes::toutes,
     cuit: recettes::cuit,
     roches: &recettes::ROCHES,
     carnet: Some(&carnet::CARNET),

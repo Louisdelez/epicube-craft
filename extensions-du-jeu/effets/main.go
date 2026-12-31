@@ -1,4 +1,4 @@
-// Effets détaillés : en haut à droite (à gauche de la mini-carte), chaque effet a sa ligne : sa couleur, son nom
+// Effets détaillés : en haut à droite (sous la mini-carte du jeu), chaque effet a sa ligne : sa couleur, son nom
 // et son niveau, le temps qui reste, et une barre qui se vide depuis la durée qu'il avait en arrivant ; les dix
 // dernières secondes, le temps clignote (Status Effect Bars, Status Effect Timer).
 package main

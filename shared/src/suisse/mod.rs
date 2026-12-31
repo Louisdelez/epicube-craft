@@ -86,24 +86,9 @@ pub const NATION: Nation = Nation {
     contrees: CONTREES,
     metiers: &[(metiers::PREMIER, metiers::METIERS)],
     monnaie: crate::apport::FRANC,
-    recettes: |v| {
-        recettes(v);
-        fromage::recettes(v);
-        horlogerie::recettes(v);
-        montagne::recettes(v);
-        croisees::recettes(v);
-        ski::recettes(v);
-        vergers::recettes(v);
-        bisse::recettes(v);
-        foin::recettes(v);
-        alpage::recettes(v);
-        meubles::recettes(v);
-        cuisine::recettes(v);
-        habits::recettes(v);
-    },
     // Les betes de ferme et les chiens (B4, B6), les creatures de la nuit (B11) et les betes sauvages (B7 a B10),
     // chacune dans sa tranche ; le fromage et les champs
-    // ont leurs recettes (M5, B1), l'horlogerie (M6) et la montagne (M8) aussi.
+    // ont leurs cuissons (M5, B1), l'horlogerie (M6) et la montagne (M8) aussi.
     betes: &[(betes::NUITS_DEBUT, betes::NUITS), (betes::FERME, betes::BETES_DE_FERME), (faune::FAUNE, faune::SAUVAGES), (betes::LEGENDES_DEBUT, betes::LEGENDES), (betes::AIDES_DEBUT, betes::AIDES)],
     ferme: Some(&betes::FERME_SUISSE),
     cuit: |id| fromage::cuit(id).or_else(|| vergers::cuit(id)),
@@ -341,55 +326,6 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let familles = pays.map(|r| r.map(|p| p.family()));
     crate::gen::freeze_top(&mut c, seed, &familles, &pays, &hs, (x0, z0));
     c
-}
-
-/// Les recettes de la Suisse.
-fn recettes(v: &mut Vec<crate::craft::Recipe>) {
-    use crate::apport::*;
-    use crate::craft::{add, add_any};
-    use crate::items::*;
-    // La pierre a batir se taille a l'etabli comme au tailleur (`ishikiri`) ; le crepi et le sgraffito se font a la
-    // chaux.
-    let b = |f: usize| crate::ishi::block(f) as Id;
-    add(v, &["SS", "SS"], &[('S', b(crate::ishi::CALCAIRE_JAUNE))], b(crate::ishi::CALCAIRE_JAUNE_TAILLE), 4);
-    add(v, &["SS", "SS"], &[('S', b(crate::ishi::MOLASSE))], b(crate::ishi::MOLASSE_TAILLEE), 4);
-    add(v, &["SS", "SS"], &[('S', b(crate::ishi::MARBRE_BLANC))], b(crate::ishi::MARBRE_POLI), 4);
-    add(v, &["SS", "SS"], &[('S', b(crate::ishi::GNEISS))], b(crate::ishi::DALLES_GNEISS), 4);
-    add(v, &["SS", "SS"], &[('S', b(crate::ishi::ARDOISE_NOIRE))], b(crate::ishi::TOIT_ARDOISE_NOIRE), 4);
-    add_any(v, &[COBBLE as Id, COBBLE as Id, GRAVEL as Id], b(crate::ishi::PIERRE_SECHE), 2);
-    add_any(v, &[b(crate::ishi::CALCAIRE_JAUNE), SAND as Id, WATER_BUCKET], b(crate::ishi::CREPI_BLANC), 4);
-    add_any(v, &[b(crate::ishi::CREPI_BLANC), CHARCOAL], b(crate::ishi::SGRAFFITO), 1);
-    add(v, &["B B", "BBB"], &[('B', crate::blocks::BRICK as Id)], b(crate::ishi::TUILE_PLATE), 8);
-    add(v, &["I I", "III"], &[('I', COPPER_INGOT)], b(crate::ishi::CUIVRE_VERT), 1);
-    add_any(v, &[crate::woods::log(crate::woods::EPICEA) as Id, CHARCOAL], b(crate::ishi::MADRIER_NOIRCI), 2);
-    add(v, &["PSP", "SPS", "PSP"], &[('P', crate::woods::planks(crate::woods::EPICEA) as Id), ('S', b(crate::ishi::CREPI_BLANC))], b(crate::ishi::COLOMBAGE), 5);
-    add(v, &["PP"], &[('P', crate::woods::slab(crate::woods::MELEZE) as Id)], b(crate::ishi::TAVILLONS), 4);
-    // Ce que vendent les metiers se fait aussi a la main.
-    add_any(v, &[WHEAT as Id, WHEAT as Id, WHEAT as Id, SEL], PAIN_SEIGLE, 2);
-    // Les postes des metiers, chacun dans son bois.
-    let p = |e| crate::woods::planks(e) as Id;
-    use crate::woods::*;
-    add(v, &["PPP", "S S"], &[('P', p(EPICEA)), ('S', STICK)], BANC_TRAITE as Id, 1);
-    add(v, &["PIP", "P P", "PPP"], &[('P', p(CHATAIGNIER)), ('I', IRON_INGOT)], PRESSOIR_VIN as Id, 1);
-    add(v, &["TTT", "PPP"], &[('T', TSUNA), ('P', p(MELEZE))], BUREAU_GUIDES as Id, 1);
-    add(v, &["III", " C ", "PPP"], &[('I', IRON_INGOT), ('C', CRISTAL_ROCHE), ('P', p(AROLE))], ETAU_CRISTAUX as Id, 1);
-    add(v, &["I I", "IKI", "PPP"], &[('I', IRON_INGOT), ('K', KAKAO_MAME), ('P', p(NOYER))], CONCHE as Id, 1);
-    add(v, &["MMM", "M M", "MMM"], &[('M', b(crate::ishi::MOLASSE))], FOUR_PAIN as Id, 1);
-    add(v, &["II", "PP"], &[('I', IRON_INGOT), ('P', p(TILLEUL))], ETABLI_GOUGES as Id, 1);
-    add(v, &["SSS", "PPP"], &[('S', STRING), ('P', p(CERISIER))], METIER_BRODER as Id, 1);
-    add(v, &["LL", "SS"], &[('L', crate::woods::log(SAPIN_BLANC) as Id), ('S', STICK)], CHEVALET as Id, 1);
-    add(v, &["BB", "PP"], &[('B', BOOK), ('P', p(HETRE))], RECEPTION as Id, 1);
-    add_any(v, &[WHEAT as Id, WHEAT as Id, EGG, MILK_BUCKET], TRESSE, 2);
-    add_any(v, &[WHEAT as Id, crate::items::KAKAO_MAME, HACHIMITSU], BISCOME, 2);
-    add_any(v, &[CRISTAL_ROCHE, CRISTAL_ROCHE], LENTILLE, 1);
-    add_any(v, &[STRING, STRING, STRING], DENTELLE, 1);
-    add_any(v, &[crate::woods::planks(crate::woods::AROLE) as Id, crate::dyes::dye(14)], MASQUE_FETE, 1);
-    // Le papier de lin d'ici vaut le washi.
-    for papier in [WASHI, PAPIER_CHIFFON] {
-        add(v, &["WWW", "PPP"], &[('W', papier), ('P', p(FRENE))], POSTE_GUICHET as Id, 1);
-        add_any(v, &[papier, STRING], COLIS, 1);
-        add_any(v, &[papier, CRISTAL_ROCHE, INK_SAC], CARTE_COLS, 1);
-    }
 }
 
 /// Pose sur ce chunk ce qui lui revient de l'arbre au pied en (`x`, `z`).

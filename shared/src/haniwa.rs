@@ -153,10 +153,8 @@ mod tests {
         // Quatre tuiles : la jarre nue ; un coeur en bas, un crane en haut : sa face et son dos.
         let plain = craft(&grid([0, k, 0, k, 0, k, 0, k, 0])).unwrap();
         assert_eq!((plain.id, plain.art), (HANIWA as Id, 0));
-        let pot = crate::craft::result(&grid([0, tesson(SKULL), 0, k, 0, k, 0, tesson(HEART), 0])).unwrap();
+        let pot = craft(&grid([0, tesson(SKULL), 0, k, 0, k, 0, tesson(HEART), 0])).unwrap();
         assert_eq!(sides(pot.art), [Some(SKULL), None, None, Some(HEART)]);
-        assert_eq!(crate::craft::result(&grid([k, k, 0, k, 0, k, 0, k, 0])), None, "rien hors de la croix");
-        assert_eq!(crate::craft::result(&grid([0, k, 0, k, 0, k, 0, it::STICK, 0])), None);
         assert_eq!(pack(sides(pot.art)), pot.art);
         assert_eq!(it::max_stack(HANIWA as Id), 1);
         assert_eq!(it::name(HANIWA as Id), "Jarre haniwa");

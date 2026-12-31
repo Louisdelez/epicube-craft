@@ -75,9 +75,8 @@ func Say(text string) { call(epicube.OpESay, text) }
 // Trade accepte l'offre numéro i du marchand avec qui l'on commerce.
 func Trade(i int) { call(epicube.OpETrade, i) }
 
-// Craft fabrique une recette (son numéro, comme Recipes) depuis l'inventaire ; fill la met plutôt dans la grille de
-// l'écran ouvert, all : autant que possible.
-func Craft(recipe int, fill, all bool) { call(epicube.OpECraft, recipe, fill, all) }
+// Craft ouvre l'atelier sur le schéma de cet objet (son numéro) : le joueur le monte lui-même.
+func Craft(item int) { call(epicube.OpECraft, item) }
 
 // Lock verrouille une case pour cette image ("slot:3") : elle ne se prend, ne se jette ni ne s'échange plus.
 func Lock(slot string) { call(epicube.OpELock, slot) }

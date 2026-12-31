@@ -107,10 +107,9 @@ mod tests {
         let out = |q: [i32; 3]| if q == [0, 0, 0] { (KANJU, 0) } else { sea(42)(q) };
         assert_eq!(frame_count([0, 0, 0], out), 0);
         assert_eq!((range(16), range(41), range(42)), (32.0, 80.0, 96.0));
-        use crate::items::{self as it, Id, Stack};
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (s, h) = (it::OMUGAI_KARA, it::UMI_KOKORO);
-        assert_eq!(crate::craft::result(&grid([s, s, s, s, h, s, s, s, s])).map(|s| s.id), Some(KANJU as Id));
+        use crate::items::{self as it, Id};
+        let h = it::UMI_KOKORO;
+        assert!(crate::modeles::de(KANJU as Id).is_some());
         assert_eq!(it::name(KANJU as Id), "Kanju");
         assert_eq!(it::name(h), "Umi-no-kokoro");
         assert_eq!(crate::blocks::emit(KANJU, 0), 15);

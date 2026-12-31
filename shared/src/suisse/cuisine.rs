@@ -7,7 +7,6 @@
 //! Trente-six plats, par region ; aucun n'est le meilleur en tout. Deux se mangent ensemble (`server::table`) : la
 //! **fondue**, au caquelon, faite au jus de raisin ; la **raclette**, a la demi-meule posee face au feu.
 use crate::apport::*;
-use crate::craft::{add, add_any, Recipe};
 use crate::items::*;
 use crate::temps::{HEURE, JOUR, MINUTE};
 use crate::usa::machines::Recette;
@@ -82,55 +81,6 @@ pub fn elan(id: Id) -> Option<u32> {
     }
 }
 
-pub fn recettes(v: &mut Vec<Recipe>) {
-    let farine = FARINE;
-    // Le moulin a mais rend la farine et la semoule ; le grain d'ici s'y moud aussi, a l'etabli.
-    add_any(v, &[GRAINS_SEIGLE, GRAINS_SEIGLE, GRAINS_EPEAUTRE], FARINE, 2);
-    add_any(v, &[CHOCOLAT_NOIR, LAIT_ALPAGE], CHOCOLAT_LAIT, 2);
-    add_any(v, &[CHOCOLAT_NOIR, LAIT_MONTAGNE], CHOCOLAT_LAIT, 2);
-    add_any(v, &[CHOCOLAT_NOIR, LAIT_PLAINE], CHOCOLAT_LAIT, 2);
-    add_any(v, &[CHOCOLAT_NOIR, MILK_BUCKET], CHOCOLAT_LAIT, 2);
-    // Le Plateau.
-    add_any(v, &[POMME_DE_TERRE_CUITE, POMME_DE_TERRE_CUITE, OIGNON], ROSTI, 1);
-    add_any(v, &[COOKED_MEAT, LAIT_PLAINE, OIGNON, BOWL], EMINCE, 1);
-    add_any(v, &[GRAINS_ORGE, NOIX, APPLE, LAIT_PLAINE, BOWL], MUESLI, 1);
-    add_any(v, &[GRAINS_ORGE, GRAINS_ORGE, POIREAU, OIGNON, BOWL], SOUPE_ORGE, 1);
-    add_any(v, &[CHOU, CHOU, SEL, COOKED_MEAT, POMME_DE_TERRE_CUITE, BOWL], CHOUCROUTE, 1);
-    // L'Ouest.
-    add_any(v, &[POIREAU, POIREAU, POMME_DE_TERRE_CUITE, LAIT_PLAINE, BOWL], PAPET, 1);
-    add_any(v, &[COOKED_FISH, farine, SEL], FILETS_PERCHE, 1);
-    add_any(v, &[farine, EGG, PATE_MOLLE_JEUNE], GATEAU_FROMAGE, 2);
-    add_any(v, &[farine, farine, COOKED_MEAT, SEL], TAILLE, 3);
-    add_any(v, &[farine, EGG, RACLER_JEUNE], MALAKOFF, 3);
-    add_any(v, &[POIREAU, CHOU, POMME_DE_TERRE, BETTERAVE, BOWL], SOUPE_LEGUMES, 1);
-    // Les alpages.
-    add_any(v, &[farine, POMME_DE_TERRE_CUITE, ALPAGE_JEUNE, OIGNON, BOWL], MACARONIS, 1);
-    add_any(v, &[EGG, EGG, HACHIMITSU, LAIT_ALPAGE], MERINGUES, 4);
-    // Les grandes vallees.
-    add_any(v, &[VIANDE_GRISONS, RACLER_JEUNE, PAIN_SEIGLE], ASSIETTE_SECHEE, 1);
-    add_any(v, &[farine, POMME_DE_TERRE_CUITE, POIREAU, RACLER_JEUNE, APPLE], CHOLERA, 1);
-    add_any(v, &[ABRICOT, ABRICOT, ABRICOT, farine, HACHIMITSU], TARTE_ABRICOTS, 2);
-    add_any(v, &[COOKED_RICE, SAFRAN, ALPAGE_JEUNE, BOWL], RISOTTO_SAFRAN, 1);
-    // L'Est.
-    add_any(v, &[CHOU, farine, EGG, VIANDE_GRISONS], CAPUNS, 2);
-    add_any(v, &[GRAINS_ORGE, GRAINS_ORGE, VIANDE_GRISONS, POIREAU, BOWL], SOUPE_GRISONS, 1);
-    add_any(v, &[farine, farine, EGG, CHOU, ALPAGE_JEUNE, BOWL], PIZOKEL, 1);
-    add_any(v, &[NOIX, NOIX, NOIX, farine, HACHIMITSU], TOURTE_NOIX, 2);
-    // Le Tessin.
-    add_any(v, &[SEMOULE, SEMOULE, PATE_MOLLE_JEUNE, BOWL], POLENTA, 1);
-    add_any(v, &[BOEUF_GRILLE, OIGNON, JUS_RAISIN, BOWL], BRASATO, 1);
-    add_any(v, &[COOKED_MEAT, OIGNON, JUS_RAISIN, BOWL], BRASATO, 1);
-    add_any(v, &[CHATAIGNES_GRILLEES, CHATAIGNES_GRILLEES, farine], PAIN_CHATAIGNES, 2);
-    add_any(v, &[HARICOTS, CHOU, OIGNON, POMME_DE_TERRE, BOWL], MINESTRONE, 1);
-    add_any(v, &[POIREAU, CHOU, OIGNON, GRAINS_ORGE, BOWL], MINESTRONE, 1);
-    add_any(v, &[PAIN_SEIGLE, LAIT_PLAINE, CHOCOLAT_NOIR, RAISIN], TOURTE_PAIN, 2);
-    // Les fetes.
-    add_any(v, &[farine, EGG, HACHIMITSU, HACHIMITSU], PAIN_ANIS, 4);
-    add_any(v, &[POMME_DE_TERRE, POIREAU, COOKED_MEAT, HARICOTS, BOWL], SOUPE_AOUT, 1);
-    add_any(v, &[POMME_DE_TERRE, POIREAU, COOKED_MEAT, GRAINS_ORGE, BOWL], SOUPE_AOUT, 1);
-    add(v, &["FFF", "FRF", "FFF"], &[('F', farine), ('R', RAISIN)], GATEAU_ROIS, 4);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,7 +94,7 @@ mod tests {
         let repas: Vec<(Id, (f64, f64))> = PLATS.into_iter().filter(|p| *p != CAQUELON as Id).map(|p| (p, items::meal(p).unwrap_or_else(|| panic!("{} ne se mange pas", items::name(p))))).collect();
         for (p, m) in &repas {
             assert!(repas.iter().any(|(q, o)| q != p && (o.0 > m.0 || o.1 > m.1)), "{} bat tous les autres", items::name(*p));
-            let fait = crate::craft::recipes().iter().any(|r| r.out == *p) || crate::usa::machines::sort(*p) || *p == RACLETTE;
+            let fait = crate::modeles::de(*p).is_some() || crate::usa::machines::sort(*p) || *p == RACLETTE;
             assert!(fait, "{} ne se fait pas", items::name(*p));
         }
     }

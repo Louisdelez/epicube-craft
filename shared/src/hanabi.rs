@@ -262,7 +262,7 @@ pub fn blast(n: usize, distance: Option<f64>) -> f64 {
 }
 
 /// La forme que donne un objet a l'etoile.
-fn shape_of(id: Id) -> Option<u8> {
+pub fn shape_of(id: Id) -> Option<u8> {
     match id {
         items::HIDAMA => Some(LARGE),
         items::GOLD_NUGGET => Some(STAR),

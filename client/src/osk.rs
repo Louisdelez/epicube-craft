@@ -138,13 +138,13 @@ impl Osk {
             let room = ((w - 24.0 * s) / (6.0 * s)) as usize;
             echo.chars().skip(n.saturating_sub(room)).collect()
         };
-        ui.bevel(6.0 * s, top + 2.0 * s, w - 12.0 * s, 12.0 * s, s, [0.05, 0.05, 0.07, 1.0], [0.02, 0.02, 0.03, 1.0], [0.55, 0.68, 0.9, 1.0]);
+        ui.bevel(6.0 * s, top + 2.0 * s, w - 12.0 * s, 12.0 * s, s, crate::theme::CREUX, crate::theme::CREUX, [0.55, 0.68, 0.9, 1.0]);
         ui.text(10.0 * s, top + 4.0 * s, s, &format!("{tail}_"), [1.0; 4]);
         for (key, x, y, kw, kh) in self.layout(w, h, s) {
             let over = pointer.0 >= x && pointer.0 < x + kw && pointer.1 >= y && pointer.1 < y + kh;
             let lit = over || (key == Key::Shift && self.shift) || (key == Key::Page && self.symbols);
             let fill = if lit { [0.3, 0.36, 0.5, 1.0] } else { [0.13, 0.13, 0.17, 1.0] };
-            ui.bevel(x + s, y + s, kw - 2.0 * s, kh - 2.0 * s, s, fill, [0.06, 0.06, 0.08, 1.0], [0.36, 0.37, 0.44, 1.0]);
+            ui.bevel(x + s, y + s, kw - 2.0 * s, kh - 2.0 * s, s, fill, crate::theme::CREUX, crate::theme::FILET);
             let label = match key {
                 Key::Ch(c) => c.to_string(),
                 Key::Shift => "Maj".into(),

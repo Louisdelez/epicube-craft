@@ -546,23 +546,8 @@ mod tests {
 
     #[test]
     fn derived_carts_are_crafted_and_carry_their_block() {
-        let grid = |a: shared::items::Id, b: shared::items::Id, at: usize| {
-            let mut g = [None; 9];
-            g[at] = Some(Stack::new(a, 1));
-            g[8 - at] = Some(Stack::new(b, 1));
-            g
-        };
-        for (block, vehicle, item) in [
-            (CHEST as shared::items::Id, items::CART, items::CHEST_CART),
-            (HOPPER as shared::items::Id, items::CART, items::HOPPER_CART),
-            (EXPLOSIVE as shared::items::Id, items::CART, items::TNT_CART),
-            (FURNACE as shared::items::Id, items::CART, items::FURNACE_CART),
-            (CHEST as shared::items::Id, items::FUNE, items::CHEST_FUNE),
-        ] {
-            // Sans forme : n'importe ou dans la grille.
-            for at in [0, 2, 3] {
-                assert_eq!(shared::craft::result(&grid(block, vehicle, at)).map(|s| s.id), Some(item));
-            }
+        for item in [items::CHEST_CART, items::HOPPER_CART, items::TNT_CART, items::FURNACE_CART, items::CHEST_FUNE] {
+            assert!(shared::modeles::de(item).is_some());
             let kind = mk::vehicle_of_item(item).expect("un vehicule");
             assert_eq!(mk::vehicle_item(kind), Some(item));
             assert_eq!(items::max_stack(item), 1);

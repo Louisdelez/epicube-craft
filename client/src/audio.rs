@@ -39,7 +39,7 @@ pub enum Cat {
 }
 
 pub const CATS: [(Cat, &str, &str); 7] = [
-    (Cat::Records, "disques", "Rekōdo et taiko"),
+    (Cat::Records, "disques", "Disques et instruments"),
     (Cat::Weather, "meteo", "Météo"),
     (Cat::Blocks, "blocs", "Blocs"),
     (Cat::Hostile, "hostiles", "Créatures hostiles"),

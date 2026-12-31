@@ -123,16 +123,15 @@ pub fn chill_speed(ticks: u16) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blocks::{self, ICE};
+    use crate::blocks;
     use crate::items::{self as it, Stack};
 
     /// E2d : la glace tassee de neuf glaces, la bleue de neuf tassees ; elles glissent, ne se prennent qu'au Toucher
     /// de soie.
     #[test]
     fn packed_ice_and_blue_ice() {
-        let grid = |b: B| vec![Some(Stack::new(b as it::Id, 1)); 9];
-        assert_eq!(crate::craft::result(&grid(ICE)).map(|s| (s.id, s.n)), Some((ASSHUKU as it::Id, 1)));
-        assert_eq!(crate::craft::result(&grid(ASSHUKU)).map(|s| (s.id, s.n)), Some((AOGORI as it::Id, 1)));
+        assert!(crate::modeles::de(ASSHUKU as it::Id).is_some());
+        assert!(crate::modeles::de(AOGORI as it::Id).is_some());
         assert_eq!((blocks::friction(ASSHUKU), blocks::friction(AOGORI), blocks::friction(blocks::STONE)), (0.98, 0.989, 0.6));
         let mut rng = crate::util::Rng::new(3);
         assert!(it::drops(ASSHUKU, 0, &mut rng).is_empty() && it::drops(AOGORI, 0, &mut rng).is_empty());

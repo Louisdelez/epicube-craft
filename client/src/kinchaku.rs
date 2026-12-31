@@ -36,7 +36,7 @@ pub fn rights(st: &Stack) -> Option<shared::aventure::Rights> {
 
 /// Le nom qu'on lit sur un objet : son nom donne, sinon celui de son genre.
 pub fn label(st: &Stack) -> String {
-    given(st).or_else(|| (st.id == shared::apport::PIECE as items::Id || st.id == shared::apport::OUVRAGE).then(|| crate::pieces::nom(st.art).map(|n| crate::redire(n))).flatten()).or_else(|| (st.id == shared::apport::LOT).then(|| lot(st)).flatten()).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
+    given(st).or_else(|| (st.id == shared::apport::PIECE as items::Id || st.id == shared::apport::OUVRAGE || crate::pieces::dessine(st.id, st.art)).then(|| crate::pieces::nom(st.art).map(|n| crate::redire(n))).flatten()).or_else(|| (st.id == shared::apport::LOT).then(|| lot(st)).flatten()).or_else(|| shared::sortes::chute(st).map(|(id, kg)| crate::redire(shared::usa::dits::dit("Chute : {}, {}", &[&items::name(id), &shared::lots::kilos(kg)])))).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
 }
 
 /// Un lot de matiere : ce qu'il est, et ses kilos.

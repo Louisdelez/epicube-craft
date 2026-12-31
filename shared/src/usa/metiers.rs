@@ -82,7 +82,7 @@ fn marchand(n: u8) -> Vec<Deal> {
 fn menuisier(n: u8) -> Vec<Deal> {
     let clin = |c: usize| d(Sell(1, ishi::block(CLIN + c) as Id, 8), 16, 10);
     match n {
-        1 => vec![d(Buy(STICK, 32), 16, 2), d(Sell(1, w::planks(w::HICKORY) as Id, 8), 16, 1), d(Sell(1, ishi::block(BARDEAUX) as Id, 8), 16, 1)],
+        1 => vec![d(Buy(w::log(w::HICKORY) as Id, 16), 16, 2), d(Sell(1, w::planks(w::HICKORY) as Id, 8), 16, 1), d(Sell(1, ishi::block(BARDEAUX) as Id, 8), 16, 1)],
         2 => vec![d(Buy(w::log(w::CHENE_BLANC) as Id, 16), 16, 10), d(Buy(w::log(w::PONDEROSA) as Id, 16), 16, 10), d(Sell(1, RONDINS as Id, 6), 16, 5)],
         3 => vec![clin(0), clin(14), clin(11)],
         4 => vec![d(Sell(2, w::sapling(w::ERABLE) as Id, 1), 12, 15), d(Sell(2, w::sapling(w::CORNOUILLER) as Id, 1), 12, 15), d(Sell(3, w::sapling(w::SEQUOIA) as Id, 1), 12, 15)],
@@ -143,7 +143,7 @@ fn orpailleur(n: u8) -> Vec<Deal> {
 fn docteur(n: u8) -> Vec<Deal> {
     match n {
         1 => vec![d(Buy(ECHINACEE as Id, 14), 16, 2), d(Brew(3, po::HEALING), 12, 1), d(Sell(1, SEL, 8), 12, 1)],
-        2 => vec![d(Buy(TOKKURI, 9), 12, 10), d(Brew(4, po::REGENERATION), 12, 5)],
+        2 => vec![d(Buy(ECORCE_BOULEAU, 12), 12, 10), d(Brew(4, po::REGENERATION), 12, 5)],
         3 => vec![d(Buy(BAIES_CANNEBERGE, 20), 12, 20), d(Brew(4, po::FIRE_RESISTANCE), 12, 10)],
         4 => vec![d(Buy(BORAX, 12), 12, 30), d(Brew(5, po::STRONG_HEALING), 12, 15)],
         _ => vec![d(Sell(3, XP_BOTTLE, 1), 12, 30), d(Brew(6, po::LONG_REGENERATION), 12, 30)],
@@ -154,7 +154,7 @@ fn instituteur(n: u8) -> Vec<Deal> {
     match n {
         1 => vec![d(Buy(WASHI, 24), 16, 2), g(Book, 12, 1), d(Sell(1, GLASS as Id, 4), 12, 1)],
         2 => vec![d(Buy(BOOK, 4), 12, 10), g(Book, 12, 5), d(Sell(1, LANTERN as Id, 1), 12, 5)],
-        3 => vec![d(Buy(INK_SAC, 5), 12, 20), g(Book, 12, 10)],
+        3 => vec![d(Buy(FEATHER, 24), 12, 20), g(Book, 12, 10)],
         4 => vec![d(Buy(WRITABLE_BOOK, 2), 12, 30), g(Book, 12, 15), d(Sell(9, BOOKSHELF as Id, 1), 12, 15)],
         _ => vec![g(Sell(12, CLOCHE as Id, 1), 6, 30), g(Book, 12, 30)],
     }

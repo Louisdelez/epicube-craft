@@ -453,6 +453,6 @@ mod tests {
             assert!((1..=2).contains(&l[0].n));
         }
         assert!(loot(false, 3, &mut rng).is_empty());
-        assert!(shared::craft::recipes().iter().any(|r| r.out == items::KAZEDAMA && r.n == 4));
+        assert!(shared::modeles::de(items::KAZEDAMA).is_some());
     }
 }

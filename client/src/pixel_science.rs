@@ -28,7 +28,7 @@ pub fn art(tile: Tile) -> Option<Art> {
         S_BATTERIE => batterie(),
         S_PLUS => borne(0xC83A2C, true),
         S_MOINS => borne(0x2C5AA8, false),
-        75 => solaire(),
+        S_SOLAIRE => solaire(),
         S_SOLAIRE_BORD => shape(N, 9076, false, |_, y| pxh(if y < 22.0 { 0xAEB6BE } else if y < 26.0 { 0xC8CED4 } else { 0x7C848C }, G::Metal, 0.5, 0.5)),
         S_FIL => image(&["", "....oooooo", "..oocccccboo", ".occoooooobbo", ".ocobbbbbbobo", ".occoooooobbo", ".obccccccbbbo", ".occoooooobbo", ".obccccccbbbo", ".occoooooobbo", ".obbbbbbbbbbo", "..oobbbbbboo.cc", "....oooooocccoo", "..........ooo"], &[('o', 0x6E3418), ('b', 0xB8623A), ('c', 0xF0A070)]),
         S_LOUPE => lot(true),
@@ -39,7 +39,11 @@ pub fn art(tile: Tile) -> Option<Art> {
             pxh(match (i + j).rem_euclid(16) { 3 | 4 => 0x2A2D36, 9 => 0x24272F, _ => 0x1C1E25 }, G::Flat, 0.5, 0.8)
         }),
         S_CARTE => carte(),
-        71..=74 => relais(k >= 73, k % 2 == 0),
+        S_NEUTRE => shape(N, 9082, false, |x, y| {
+            let n = rnd(x as i32 / 2, y as i32 / 2, 9082);
+            pxh(if n > 0.86 { 0xFFFFFF } else if n < 0.16 { 0xE2E2E2 } else { 0xF2F2F2 }, G::Fine, 0.5, 0.1)
+        }),
+        S_RELAIS..=202 => relais(k >= S_RELAIS + 2, k % 2 == 0),
         _ => return None,
     })
 }
@@ -361,6 +365,11 @@ pub fn lot(loupe: bool) -> Art {
     } else {
         image(&["", "", "", "......aa", ".....awab", "....aabbc.a", "...awabcaab", "..aabbcawabb", "..abbcaabbbc", ".aabaabbcabcc", ".awabbbcaabbcc", "aabbcabbabbccd", "abccaabbccbccd", ".ddddddddddddd"], &[('w', 0xFFFFFF), ('a', 0xE0E0E0), ('b', 0xB8B8B8), ('c', 0x8A8A8A), ('d', 0x5C5C5C)])
     }
+}
+/// Une chute : un bout de barre coupe de biais et deux eclats, en gris clair ; l'icone les teinte.
+pub fn chute() -> Art {
+    let pal = [('w', 0xFFFFFF), ('a', 0xE4E4E4), ('b', 0xBEBEBE), ('c', 0x8C8C8C)];
+    image(&["", "", "..........ww", ".........wwac", ".......wwaabc", "......waaabbc", "....wwaaabbcc", "..wwaaabbbcc", "..aaaabbbcc", "..babbbcc", "..bbbcc...ww", "...cc....waac", ".....w....bbc", "....wabc...c", "....bbcc", ".....c"], &pal)
 }
 
 #[cfg(test)]

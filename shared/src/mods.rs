@@ -716,11 +716,12 @@ fn catalogue<R>(f: impl FnOnce(&Catalogue) -> Option<R>) -> Option<R> {
 pub fn set_content(mut c: Content) {
     c.blocks.retain(|d| is_mod_block(d.id));
     c.items.retain(|d| is_mod_item(d.id));
-    crate::craft::set_mod_recipes(&c.recipes);
+    let recettes = c.recipes.clone();
     if let Ok(mut slot) = CONTENT.write() {
         *slot = Some(std::sync::Arc::new(Catalogue::new(c)));
         EDITION.fetch_add(1, std::sync::atomic::Ordering::Release);
     }
+    crate::modeles::apprendre_des_mods(&recettes);
 }
 
 /// Retire tout ce que les mods avaient ajoute.

@@ -465,10 +465,7 @@ mod tests {
         assert_eq!(turtles(&srv).len(), 2, "pas de petit");
         assert_eq!(turtles(&srv).iter().filter(|m| m.umigame.egg).count(), 1, "l'une porte ses oeufs");
         // Le petit qui grandit laisse une ecaille ; la carapace de kappa se fait de cinq.
-        let s = shared::items::UMIGAME_UROKO;
-        let g = [Some(s), Some(s), Some(s), Some(s), None, Some(s), None, None, None];
-        let g: Vec<Slot> = g.iter().map(|s| s.map(|id| Stack::new(id, 1))).collect();
-        assert_eq!(shared::craft::result(&g).map(|st| st.id), Some(shared::items::KAPPA_SHELL));
+        assert!(shared::modeles::demande(shared::items::KAPPA_SHELL, shared::items::UMIGAME_UROKO));
         assert_eq!(shared::items::max_dur(shared::items::KAPPA_SHELL), 275);
         assert_eq!(shared::items::armor_points(shared::items::KAPPA_SHELL), 2.0);
         assert_eq!(shared::items::wear_slot(shared::items::KAPPA_SHELL), Some(shared::items::HEAD));

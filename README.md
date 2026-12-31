@@ -50,13 +50,15 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 | Page | Contenu |
 |---|---|
 | [Guide du joueur](docs/jouer.md) | commandes, modes de jeu, difficultés, chat et commandes, chat vocal, réglages |
+| [Tout se fabrique à l'atelier](docs/plan-fabrication.md) | bâtir morceau par morceau, les matières au kilo, la forge et le four, les 2 490 schémas du jeu |
+| [L'interface](docs/plan-interface.md) | ses règles, la carte, la barre latérale |
 | [Le monde](docs/monde.md) | biomes, mondes, structures, créatures, objets, armures, ferme, circuits |
 | [Jouer et serveur](docs/serveur.md) | rejoindre et héberger une partie, amis, modes de jeu, serveur dédié, sauvegardes |
 | [Comptes des joueurs](docs/comptes.md) | jeton signé, branchement du launcher et du service de comptes, réglage d'un serveur |
 | [Modifier le jeu](docs/modifier-le-jeu.md) | les quatre sortes de modifications (mods, plugins, extensions, packs de ressources), les modèles à copier |
 | [Mods](docs/mods.md) | installer des mods (serveur et joueur), en écrire en Go ou en Rust, modes de jeu, les publier |
 | [Plugins](docs/plugins.md) | ce qui ne tourne que sur le serveur : accueil, modération, commandes ; en écrire en Go ou en Rust |
-| [Extensions](docs/extensions.md) | ce qui ne change que l'expérience du joueur : boussole, mini-carte, images par seconde, vision nocturne, équipement ; en écrire en Go ou en Rust |
+| [Extensions](docs/extensions.md) | ce qui ne change que l'expérience du joueur : boussole, images par seconde, vision nocturne, équipement ; toutes éteintes au départ ; en écrire en Go ou en Rust |
 | [Modifier les ressources](docs/ressources.md) | textures (résolution 16 à 128, relief profond, ombres du soleil, eau, halo), packs de ressources (une texture par fichier, sons), modèles Blockbench, sons |
 | [Compiler et distribuer](docs/compiler.md) | compilation par système, empaquetage, tests, mesure des performances |
 | [Architecture](docs/architecture.md) | organisation du code, protocole, rendu, formats de sauvegarde |

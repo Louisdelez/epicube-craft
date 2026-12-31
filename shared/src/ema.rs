@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(it::name(crate::momen::EMA), "Ema d'invocation : ittan-momen");
         assert_eq!(it::name(ema(COW).unwrap()), "Ema d'invocation : cerf");
         assert_eq!(it::max_stack(ema(ZOMBIE).unwrap()), 64);
-        assert!(crate::craft::recipes().iter().all(|r| kind_of(r.out).is_none()));
+        assert!(crate::modeles::catalogue().iter().all(|m| kind_of(m.id).is_none()));
         assert!(can_be_baby(SHEEP) && can_be_baby(ZOMBIE) && !can_be_baby(SKELETON));
         // Dans l'herbe, a sa place ; contre la pierre, devant ; sur une cloture, dessus.
         assert_eq!(spawn_cell([1, 2, 3], [1, 3, 3], true), [1, 2, 3]);

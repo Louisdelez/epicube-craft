@@ -580,12 +580,9 @@ mod tests {
         assert!(srv.world.clouds.is_empty(), "la brume a fondu");
 
         // Huit fleches et une fiole de brume font huit ya enduites ; tiree, elle porte un huitieme.
-        let mut grid = [None; 9];
-        for k in 0..9 {
-            grid[k] = Some(Stack::new(items::ARROW, 1));
-        }
-        grid[4] = Some(pot::stack(items::LINGERING_POTION, pot::SLOWNESS));
-        let made = craft::result(&grid).unwrap();
+        let mut sac = [Some(Stack::new(items::ARROW, 8)), Some(pot::stack(items::LINGERING_POTION, pot::SLOWNESS))];
+        let f = shared::finitions::possibles(&sac).into_iter().find(|f| f.rend.iter().any(|s| s.id == items::TIPPED_ARROW)).expect("des ya enduites");
+        let made = shared::finitions::faire(&mut sac, &f.prend, items::TIPPED_ARROW).unwrap()[0];
         assert_eq!((made.id, made.n, pot::of(&made)), (items::TIPPED_ARROW, 8, Some(pot::SLOWNESS)));
         let (mut srv, c) = lab();
         let at = Vec3::new(c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5);

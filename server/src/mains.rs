@@ -149,13 +149,11 @@ impl Server {
         let mut v = Vec::new();
         match c.window {
             Win::Inventory => {
-                v.extend([0u8, 1, 3, 4].map(SlotRef::Craft));
                 v.extend((0..4).map(SlotRef::Armor));
             }
-            Win::Table => v.extend((0..9).map(SlotRef::Craft)),
             Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_) => v.extend((0..2).map(SlotRef::Craft)),
             Win::Loom(_) => v.extend((0..3).map(SlotRef::Craft)),
-            Win::Ishikiri(_) | Win::Toro(_) => v.push(SlotRef::Craft(0)),
+            Win::Toro(_) => v.push(SlotRef::Craft(0)),
             Win::Kajiba(_) => v.extend((0..3).map(SlotRef::Craft)),
             Win::Ezudai(_) => v.extend((0..2).map(SlotRef::Craft)),
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
@@ -185,7 +183,6 @@ impl Server {
             SlotRef::Craft(1) if matches!(c.window, Win::Enchant(_)) => st.id == items::GUNJO,
             // Le metier hataori : la banniere, la teinture, le katagami, chacun dans sa case.
             SlotRef::Craft(k) if matches!(c.window, Win::Loom(_)) => shared::nobori::loom_accepts(k, st.id),
-            SlotRef::Craft(_) if matches!(c.window, Win::Ishikiri(_)) => shared::ishikiri::accepts(st.id),
             SlotRef::Craft(_) if matches!(c.window, Win::Toro(_)) => shared::toro::payment(st.id),
             SlotRef::Craft(k) if matches!(c.window, Win::Kajiba(_)) => shared::kajiba::accepts(k, st.id),
             SlotRef::Craft(k) if matches!(c.window, Win::Ezudai(_)) => shared::ezu::table_accepts(k, st.id),
@@ -225,48 +222,6 @@ impl Server {
         }
     }
 
-    /// Une fabrication depuis la case de sortie, rendue au lieu d'etre posee sur le curseur.
-    pub(crate) fn craft_once(&mut self, id: u32) -> Option<Stack> {
-        let c = self.clients.get_mut(&id)?;
-        if !matches!(c.window, Win::Inventory | Win::Table) {
-            return None;
-        }
-        let out = craft::result_at(&c.craft, self.world.graine().deep(), c.poste)?;
-        let out = crate::horlogerie::signer(&mut self.names, &c.name, out);
-        c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
-        if out.id == shared::haniwa::HANIWA as shared::items::Id && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
-            self.emaki_due.push((id, shared::emaki::ev::DECORATED_POT_SHERDS));
-        }
-        // La banniere a motifs que l'on copie reste dans sa case.
-        let kept = craft::kept(&c.craft);
-        // Et le lot qu'on forge laisse sa chute.
-        let chute = craft::chute(&c.craft);
-        // Ce qu'un ingredient laisse (le seau vide du lait) reprend sa case, ou va dans le sac (Item.getCraftingRemainder).
-        let mut spare = Vec::new();
-        for (k, s) in c.craft.iter_mut().enumerate() {
-            if let Some(st) = s.as_mut().filter(|_| kept != Some(k)) {
-                let rest = craft::remainder(st.id);
-                st.n -= 1;
-                if st.n == 0 {
-                    *s = None;
-                }
-                if let Some(r) = rest {
-                    if s.is_none() {
-                        *s = Some(Stack::new(r, 1));
-                    } else {
-                        spare.push(Stack::new(r, 1));
-                    }
-                }
-            }
-        }
-        spare.extend(chute);
-        c.inv_dirty = true;
-        for st in spare {
-            self.give(id, st);
-        }
-        Some(out)
-    }
-
     /// Une piece d'armure maudite du lien : elle ne quitte pas sa case (sauf en creatif).
     fn bound(&self, id: u32, slot: SlotRef) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
@@ -292,13 +247,7 @@ impl Server {
             return;
         }
         let Some(b) = self.read_slot(id, target) else { return };
-        // La sortie de l'etabli : une fabrication, dans la case visee si elle est libre.
         if slot == SlotRef::CraftOut {
-            if b.is_none() {
-                if let Some(out) = self.craft_once(id) {
-                    self.write_slot(id, target, Some(out));
-                }
-            }
             return;
         }
         let Some(a) = self.read_slot(id, slot) else { return };
@@ -365,15 +314,7 @@ impl Server {
             return;
         }
         let mut out = Vec::new();
-        if slot == SlotRef::CraftOut {
-            // Depuis la sortie : une fabrication, ou toutes celles possibles.
-            while let Some(st) = self.craft_once(id) {
-                out.push(st);
-                if !all {
-                    break;
-                }
-            }
-        } else {
+        if slot != SlotRef::CraftOut {
             if self.bound(id, slot) {
                 return;
             }

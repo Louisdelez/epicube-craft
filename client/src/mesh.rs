@@ -113,6 +113,7 @@ pub static CUT_LEAVES: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 /// meme espece.
 pub static LEAF_FACES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(LEAVES_HOLLOW);
 pub const LEAVES_ALL: u8 = 0;
+#[cfg(test)]
 pub const LEAVES_HIDDEN: u8 = 1;
 pub const LEAVES_HOLLOW: u8 = 2;
 

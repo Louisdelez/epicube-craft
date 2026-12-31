@@ -63,7 +63,7 @@ impl Carcasse {
             tient.insert(*p, (0..CASES).map(|i| (q.analyse.cases[vers_piece(&t, place(i))] as usize).checked_sub(1).filter(|n| !q.casse[*n])
                 .map_or((0.0, false), |n| {
                 let x = q.analyse.morceaux[n].corps;
-                let part = if x.plate() || x.forme == Forme::Film { (x.d() / cube()).min(1.0) } else { (x.volume() / cube().powi(3)).min(1.0) };
+                let part = q.analyse.morceaux[n].part * if x.plate() || x.forme == Forme::Film { (x.d() / cube()).min(1.0) } else { (x.volume() / cube().powi(3)).min(1.0) };
                 // Un metal rouge ne tient plus grand-chose.
                 let mou = if x.m().nature == Nature::Metal { (1.0 - (q.temperature[n] / x.m().fusion - 0.35) / 0.26).clamp(0.02, 1.0) } else { 1.0 };
                 ((x.m().traction * part * q.reste[n] * mou) as f32, x.m().souple())

@@ -144,10 +144,8 @@ mod tests {
         assert_eq!(it::name(TOGE as Id), "Iō-toge");
         assert_eq!(it::name(FUNKI as Id), "Funki-ishi");
         assert_eq!(it::name(it::IO), "Iō");
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (t, s) = (TOGE as Id, it::IO);
-        assert_eq!(crate::craft::result(&grid([t, t, 0, t, t, 0, 0, 0, 0])).map(|s| s.id), Some(it::IO));
-        assert_eq!(crate::craft::result(&grid([s; 9])).map(|s| s.id), Some(FUNKI as Id));
+        assert!(crate::modeles::de(it::IO).is_some());
+        assert!(crate::modeles::de(FUNKI as Id).is_some());
         // La funki-ishi ne se recolte qu'a la pioche ; l'iō-toge toujours.
         let mut rng = crate::util::Rng::new(5);
         let pick = Some(it::tool_id(it::PICK, 0));

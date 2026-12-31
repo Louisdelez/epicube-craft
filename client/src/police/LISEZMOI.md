@@ -15,3 +15,9 @@ l'avance en points (8 pleine chasse, 4 demi-chasse), puis les 8 rangées du dess
 gauche). Les rangées 0 à 6 correspondent aux rangées des capitales de la police du jeu ; la rangée 7 à celle des
 jambages. L'ASCII y est aussi, en demi-chasse : il ne sert qu'avec l'option « Police Unicode forcée » ; sinon l'ASCII et les
 lettres accentuées gardent la police dessinée pour le jeu.
+
+# Police de l'interface : Inter
+
+`inter.ttf` est la police Inter, Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter), sous licence
+SIL Open Font License 1.1 : le texte entier est dans `inter-OFL.txt`. Elle peut être embarquée dans un jeu vendu ; elle ne peut pas
+être vendue seule.

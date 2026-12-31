@@ -225,12 +225,13 @@ type Stack struct {
 	Count   int
 }
 
-// Recipe est une recette : "artisanat", "cuisson", "alambic", "tailleur" (de pierre) ou "forge".
+// Recipe est une façon d'obtenir un objet : "atelier" (une case par matière de son schéma), "cuisson", "alambic" ou
+// "forge".
 type Recipe struct {
 	Kind  string
 	W, H  int
 	Out   Stack
-	Known bool    // le joueur l'a dans son recueil (toujours vrai hors artisanat et cuisson)
+	Known bool    // toujours vrai : tous les schémas du jeu sont dans la bibliothèque
 	Cells []Stack // W × H cases, rangée après rangée ; ID 0 : vide
 }
 

@@ -1026,7 +1026,7 @@ pub fn matiere(kg: &[(usize, f64)]) -> Option<&'static str> {
     if part("nickel") > 0.7 && part("chrome") > 0.1 && part("nickel") + part("chrome") > 0.97 {
         return Some("nichrome");
     }
-    ["cuivre", "or", "argent", "platine", "aluminium", "zinc", "nickel", "plomb", "etain", "tungstene", "titane", "magnesium"].into_iter().find(|s| part(s) > 0.985)
+    ["cuivre", "or", "argent", "platine", "aluminium", "zinc", "nickel", "plomb", "etain", "tungstene", "titane", "magnesium", "mercure", "chrome", "cobalt", "molybdene", "manganese", "vanadium", "niobium", "tantale", "antimoine", "lithium", "uranium"].into_iter().find(|s| part(s) > 0.985)
 }
 
 #[cfg(test)]

@@ -386,17 +386,17 @@ impl App {
         }
         if o.chat_shown == 2 {
             let note = "Le chat est caché (Paramètres > Options du chat)";
-            ui.rect(x, y, Ui::text_width(note, s) + 6.0 * s, 10.0 * s, [0.0, 0.0, 0.02, 0.6]);
-            ui.text(x + 3.0 * s, y + s, s, note, [0.7, 0.72, 0.8, 1.0]);
+            ui.rect(x, y, Ui::text_width(note, s) + 6.0 * s, 10.0 * s, crate::theme::voile(crate::theme::NUIT, 0.6));
+            ui.text(x + 3.0 * s, y + s, s, note, crate::theme::DOUX);
         }
         // Saisie : la ligne tapee, son curseur clignotant, et en gris la fin de la suggestion.
         crate::osk::want(&c.text);
         crate::osk::open(false);
         let (ix, iy, iw) = (x, h - 62.0 * s, ui.w - 8.0 * s);
-        ui.rect(ix, iy, iw, 12.0 * s, [0.0, 0.0, 0.02, 0.7]);
+        ui.rect(ix, iy, iw, 12.0 * s, crate::theme::voile(crate::theme::NUIT, 0.7));
         let sug = c.suggestions(self.rules.cheats);
         let unknown = c.text.starts_with('/') && c.text.contains(' ') && cmd::find(c.text[1..].split(' ').next().unwrap_or("")).is_none();
-        let color = if unknown { [1.0, 0.45, 0.4, 1.0] } else { [1.0, 1.0, 1.0, 1.0] };
+        let color = if unknown { crate::theme::ROUGE } else { [1.0, 1.0, 1.0, 1.0] };
         ui.text(ix + 3.0 * s, iy + 2.0 * s, s, &c.text, color);
         let tw = Ui::text_width(&c.text, s);
         let word = c.text.rsplit(' ').next().unwrap_or("").trim_start_matches('/');
@@ -404,7 +404,7 @@ impl App {
             // La suggestion prolonge ce qui est tape quand elle commence pareil.
             if cmd::plain(choice).starts_with(&cmd::plain(word)) {
                 let rest: String = choice.chars().skip(word.chars().count()).collect();
-                ui.text(ix + 3.0 * s + tw, iy + 2.0 * s, s, &rest, [0.6, 0.62, 0.7, 1.0]);
+                ui.text(ix + 3.0 * s + tw, iy + 2.0 * s, s, &rest, crate::theme::DOUX);
             }
         }
         if (self.clock * 2.0) as i32 % 2 == 0 {
@@ -427,19 +427,19 @@ impl App {
                 if chosen {
                     ui.rect(bx, ly - s, bw, line_h, [0.24, 0.31, 0.53, 1.0]);
                 }
-                ui.text(bx + 4.0 * s, ly, s, w, if chosen { [1.0, 0.9, 0.5, 1.0] } else { [0.85, 0.87, 0.95, 1.0] });
+                ui.text(bx + 4.0 * s, ly, s, w, if chosen { crate::theme::TEXTE } else { [0.85, 0.87, 0.95, 1.0] });
             }
             if sug.len() > shown {
                 let more = format!("{} / {}", c.pick.min(sug.len() - 1) + 1, sug.len());
-                ui.text(bx + bw + 4.0 * s, top + s, s, &more, [0.6, 0.62, 0.7, 1.0]);
+                ui.text(bx + bw + 4.0 * s, top + s, s, &more, crate::theme::DOUX);
             }
         }
         // Mode d'emploi de la commande reconnue, ou rappel des touches.
         let hint = cmd::hint(&c.text).unwrap_or_else(|| {
             if c.text.starts_with('/') { "Tab : compléter - flèches : choisir - Entrée : exécuter".into() } else { "Entrée : envoyer - / pour une commande - Échap : fermer".into() }
         });
-        ui.rect(ix, top - line_h - s, Ui::text_width(&hint, s) + 6.0 * s, line_h, [0.0, 0.0, 0.02, 0.6]);
-        ui.text(ix + 3.0 * s, top - line_h, s, &hint, if unknown { [1.0, 0.45, 0.4, 1.0] } else { [0.7, 0.72, 0.8, 1.0] });
+        ui.rect(ix, top - line_h - s, Ui::text_width(&hint, s) + 6.0 * s, line_h, crate::theme::voile(crate::theme::NUIT, 0.6));
+        ui.text(ix + 3.0 * s, top - line_h, s, &hint, if unknown { crate::theme::ROUGE } else { crate::theme::DOUX });
     }
 }
 

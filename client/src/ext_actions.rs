@@ -40,7 +40,8 @@ pub enum Act {
     Say(String),
     Trade(u8),
     /// Fabriquer une recette depuis l'inventaire, ou en remplir la grille (`all` : autant que possible).
-    Craft { recipe: shared::items::Id, fill: bool, all: bool },
+    /// Ouvre l'atelier sur le schema de cet objet.
+    Craft(shared::items::Id),
 }
 
 impl Act {
@@ -203,8 +204,7 @@ impl App {
                 }
                 Act::Say(text) => self.send_chat(text),
                 Act::Trade(i) => self.net.send(ClientMsg::Trade { index: i }),
-                Act::Craft { recipe, fill: false, .. } => self.net.send(ClientMsg::Craft { recipe }),
-                Act::Craft { recipe, all, .. } => self.net.send(ClientMsg::FillGrid { recipe, all }),
+                Act::Craft(id) => self.vers_l_atelier(Some(Some(id))),
             }
         }
         // C16 : la ligne du chat que reecrit une extension.
@@ -321,8 +321,8 @@ pub fn op(code: u32, a: &[Val], io: &Io, next: &RefCell<Layout>) -> Result<Vec<V
         },
         eop::TRADE => push(Act::Trade(num(a, 0).filter(|i| (0.0..256.0).contains(i)).ok_or("trade(numéro de l'offre)")? as u8)),
         eop::CRAFT => {
-            let recipe = num(a, 0).filter(|r| (0.0..65536.0).contains(r)).ok_or("craft(recette)")? as shared::items::Id;
-            push(Act::Craft { recipe, fill: flag(a, 1, false), all: flag(a, 2, false) })
+            let id = num(a, 0).filter(|r| (0.0..65536.0).contains(r)).ok_or("craft(objet)")? as shared::items::Id;
+            push(Act::Craft(id))
         }
         eop::LOCK => {
             let w = match a.first() {

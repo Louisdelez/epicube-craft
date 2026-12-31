@@ -4,11 +4,11 @@ use super::*;
 
 /// Une couche mince : `um` micrometres.
 pub fn feuille(mot: &str, um: u16) -> Corps {
-    Corps { matiere: m(mot), forme: Forme::Feuille, mesure: um, axe: 0 }
+    Corps { matiere: m(mot), forme: Forme::Feuille, mesure: um, axe: 0, taille: (0, 0) }
 }
 /// Un film depose : `nm` nanometres.
 pub fn film(mot: &str, nm: u16) -> Corps {
-    Corps { matiere: m(mot), forme: Forme::Film, mesure: nm, axe: 0 }
+    Corps { matiere: m(mot), forme: Forme::Film, mesure: nm, axe: 0, taille: (0, 0) }
 }
 /// Le milieu d'une face, la ou arrivent les cables.
 fn mi(a: usize, b: usize) -> bool {
@@ -73,7 +73,7 @@ pub fn transistor_rapide() -> Plan {
     p.remplir(fil("silicium_n_moyen", 500), |q| q == [6, 7, 7]);
     p.remplir(fil("silicium_n", 500), |q| q == [8, 7, 7]);
     p.remplir(massif("silicium_p"), |q| q[0] == 7 && dans(q[1], 6, 9) && dans(q[2], 6, 9) || q == [7, 9, 7]);
-    p.remplir(Corps { matiere: m("silicium_p_moyen"), forme: Forme::Film, mesure: 2500, axe: 0 }, |q| q == [7, 7, 7]);
+    p.remplir(Corps { matiere: m("silicium_p_moyen"), forme: Forme::Film, mesure: 2500, axe: 0, taille: (0, 0) }, |q| q == [7, 7, 7]);
     p
 }
 

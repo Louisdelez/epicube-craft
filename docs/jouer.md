@@ -4,8 +4,9 @@
 
 À l'écran titre :
 
+- **Reprendre** : la dernière partie, d'un clic.
 - **Jouer** : la liste des modes de jeu ; pour chacun, les parties à rejoindre et un « + » pour créer aussitôt la sienne, publique ou privée (voir [Jouer et serveurs](serveur.md)).
-- **Paramètres** : affichage, son, micro, performances, [textures et packs de ressources](ressources.md#textures), et les [extensions](extensions.md) (boussole, mini-carte, images par seconde et ping, vision nocturne, équipement), chacune avec son interrupteur.
+- **La barre de droite** : amis, sauvegardes, captures, relectures, réglages (affichage, son, micro, performances, [textures et packs de ressources](ressources.md#textures)) et [extensions](extensions.md), toutes éteintes au départ. La même barre est là en pause.
 
 À la création d'un monde, vous réglez aussi le [mode de jeu](#modes-de-jeu), la [difficulté](#difficultés), le **pays de départ** (au hasard, sauf si vous en [choisissez un](monde.md#les-pays-et-leurs-portails)) et la **triche** (le droit de changer de mode et d'utiliser les commandes qui modifient la partie).
 
@@ -27,6 +28,8 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 | Inventaire | `E` |
 | Échanger les deux mains | `F` |
 | Jeter l'objet tenu | `A` (`Ctrl` + `A` : toute la pile) |
+| La grande carte | `M` |
+| Poser un repère sur la carte | `B` |
 | Chat | `T` |
 | Commande | `/` |
 | Parler (micro en mode « appuyer pour parler ») | `V` |
@@ -56,11 +59,11 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **Portes, trappes et kido.** Un clic droit ouvre ou ferme une fusuma, une porte d'akagane, une trappe de bois ou d'akagane, ou un kido (le portillon des barrières kakine, qui s'ouvre toujours en s'éloignant de vous) ; celles de fer (kura) ne s'ouvrent qu'au ki. La porte se tourne comme vous regardez ; visez la moitié gauche ou droite de la case pour choisir le côté de sa charnière (un mur ou une porte voisine décident avant). Contre le côté d'un bloc, une trappe, un demi-bloc ou une marche se posent en haut si vous visez au-dessus du milieu, en bas sinon. Accroupi (`Maj`) avec un objet en main, le clic droit sert l'objet et n'ouvre rien : ainsi le rayon de miel cire une porte ou un tansu d'akagane, et la hache les gratte.
 
-**Kabocha sculptée.** Un clic droit aux cisailles sur une kabocha y sculpte un visage, tourné vers la face visée (ou vers vous si vous visez le dessus) ; quatre graines en tombent. Posée sur une torche à l'établi, elle donne la kabocha-chochin, qui éclaire.
+**Kabocha sculptée.** Un clic droit aux cisailles sur une kabocha y sculpte un visage, tourné vers la face visée (ou vers vous si vous visez le dessus) ; quatre graines en tombent. Bâtie autour d'une torche à l'atelier, elle donne la kabocha-chochin, qui éclaire.
 
-**Teintures.** Un clic droit avec une teinture sur un tanuki qui a sa fourrure lui donne sa couleur ; sur votre ōkami ou votre neko, elle teint son collier. À l'établi, une teinture et une fourrure d'une autre couleur donnent une fourrure teinte, et deux teintures se mélangent (rouge et blanche : rose).
+**Teintures.** Un clic droit avec une teinture sur un tanuki qui a sa fourrure lui donne sa couleur ; sur votre ōkami ou votre neko, elle teint son collier. À l'atelier, une couche de teinture sur une fourrure la reteint, et deux teintures se mélangent (rouge et blanche : rose).
 
-**Bannières nobori et métier hataori.** Une bannière se dresse sur le sol, tournée vers vous, ou s'accroche au mur que vous visez. Un clic droit sur un **métier hataori** (deux cordes sur deux planches) ouvre sa fenêtre : posez une bannière en haut à gauche, une teinture à côté d'elle et, au besoin, un pochoir katagami dessous. Cliquez l'un des motifs proposés (celui qui est choisi est cerclé d'or) : l'aperçu montre la bannière tissée, que vous prenez dans la case de droite (`Maj` + clic : autant que les piles le permettent). Chaque tissage prend une bannière et une teinture ; le katagami reste. Une bannière porte six motifs au plus, que son infobulle énumère. À l'établi, une bannière à motifs et une bannière nue de la même couleur copient les motifs sur la nue, sans rien ôter à la première ; un bouclier tate et une bannière donnent un bouclier paré de son étoffe. Un clic droit sur un kama plein d'eau lave le dernier motif d'une bannière.
+**Bannières nobori et métier hataori.** Une bannière se dresse sur le sol, tournée vers vous, ou s'accroche au mur que vous visez. Un clic droit sur un **métier hataori** ouvre sa fenêtre : posez une bannière en haut à gauche, une teinture à côté d'elle et, au besoin, un pochoir katagami dessous. Cliquez l'un des motifs proposés (celui qui est choisi est cerclé d'or) : l'aperçu montre la bannière tissée, que vous prenez dans la case de droite (`Maj` + clic : autant que les piles le permettent). Chaque tissage prend une bannière et une teinture ; le katagami reste. Une bannière porte six motifs au plus, que son infobulle énumère. À l'établi, une bannière à motifs et une bannière nue de la même couleur copient les motifs sur la nue, sans rien ôter à la première ; un bouclier tate et une bannière donnent un bouclier paré de son étoffe. Un clic droit sur un kama plein d'eau lave le dernier motif d'une bannière.
 
 **Panneaux kanban et ema.** Un kanban se dresse sur le sol, tourné vers vous, ou se plaque au mur que vous visez ; un ema se suspend sous un bloc (accroupi : en biais) ou, contre le côté d'un bloc, à sa potence. L'écran d'écriture s'ouvre aussitôt : tapez vos quatre lignes ; `Entrée` ou `↓` passe à la ligne suivante, `↑` revient à la précédente, `Retour arrière` efface, `Échap` ou le bouton **Terminé** valide. Un clic droit sur un panneau rouvre la face que vous regardez, le devant ou le dos. Clic droit avec une teinture : l'encre de cette face prend sa couleur ; avec l'encre de hotaru-ika : elle luit ; avec la poche d'encre sumi : elle s'éteint ; avec un rayon de mitsurō : le panneau est ciré, et plus personne ne le modifie. Sans clavier (tactile, manette), celui de l'écran monte tout seul ; sa touche de rangement découvre le bouton Terminé.
 
@@ -128,7 +131,11 @@ Les mêmes règles valent contre les créatures et, quand la partie l'autorise, 
 
 ### Extensions
 
-**Paramètres → Extensions** allume et éteint ce qui ne change que votre affichage : boussole en haut, mini-carte en haut à droite, images par seconde et ping en haut à gauche, vision nocturne (touche **N**), armure et objet tenu avec leur usure en bas à droite. On y télécharge, ajoute et crée d'autres extensions : voir [Extensions](extensions.md).
+**Extensions**, dans la barre de droite, allume et éteint ce qui ne change que votre affichage : boussole, images par seconde et ping, vision nocturne, armure et objet tenu avec leur usure... Toutes sont éteintes au départ et vous attendent dans le magasin. On y télécharge, ajoute et crée d'autres extensions : voir [Extensions](extensions.md).
+
+### Carte
+
+La **mini-carte** est en haut à droite : le nord, ce qui vous entoure, et votre position dessous (latitude et longitude sur la Terre). **M** ouvre la grande carte de tout ce que vous avez exploré : on la tire à la souris, la molette zoome ; **B** pose un repère là où vous êtes. *Réglages → Jeu* éteint la mini-carte, change sa portée et cache la position.
 
 ### Captures
 
@@ -160,16 +167,16 @@ Le bouton **Relectures** de l'écran titre liste les parties enregistrées (doss
 
 L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes qui palpitent, comme les orbes de Minecraft : elles naissent d'une créature vaincue (5 points pour un monstre, 1 à 3 pour un animal), d'un minerai (charbon, blende, diamant, gunjō, or de Yomi), d'une naissance à l'élevage (1 à 7), d'une prise à la pêche (1 à 6), d'un échange avec un villageois (3 à 6) et de ce qu'on retire d'un four (1 point par lingot d'or ou diamant, 0,7 par lingot de fer ou d'akagane, 0,35 par plat, 0,1 pour la pierre, le verre et les pépites). Une hitodama file vers le joueur le plus proche à 8 blocs, d'autant plus vite qu'il est près, et s'éteint au bout de 5 minutes ; on en prend une tous les deux ticks. Le **Raccommodage** d'un objet tenu, porté ou dans la main gauche en prend d'abord sa part. La barre verte au-dessus de la barre rapide montre la progression, et le niveau en son milieu. À la mort, on laisse 7 points par niveau (100 au plus) ; le reste est perdu.
 
-**L'autel d'enchantement** (un livre, deux diamants, quatre obsidiennes) enchante un objet encore vierge, ou un livre. On y pose l'objet (un seul à la fois) et, dans la case du dessous, du **gunjō** (le lapis-lazuli de Minecraft, qui se mine sous terre) : cette case ne prend rien d'autre, et un Maj-clic sur du gunjō l'y envoie ; il propose jusqu'à trois offres, tirées comme dans Minecraft :
+**L'autel d'enchantement** enchante un objet encore vierge, ou un livre. On y pose l'objet (un seul à la fois) et, dans la case du dessous, du **gunjō** (le lapis-lazuli de Minecraft, qui se mine sous terre) : cette case ne prend rien d'autre, et un Maj-clic sur du gunjō l'y envoie ; il propose jusqu'à trois offres, tirées comme dans Minecraft :
 
 - le prix des offres dépend des **bibliothèques** posées à deux blocs de l'autel, à sa hauteur ou juste au-dessus (quinze suffisent pour une offre de niveau 30) ;
 - chaque offre affiche le niveau qu'il faut avoir atteint, coûte 1, 2 ou 3 niveaux et autant de gunjō selon son rang, et montre l'un des enchantements qu'elle pose ; d'autres peuvent venir avec, d'autant plus que l'offre est chère ;
 - la matière compte (l'« enchantabilité ») : l'or et le bois s'enchantent richement, la pierre et le fer d'armure pauvrement ; un bouclier, des cisailles, un briquet ou la robe hagoromo ne passent pas par l'autel, seulement par l'enclume ;
 - les **trésors** (Raccommodage, Semelle givrante, Agilité des âmes, Furtivité, Rafale et les deux malédictions) ne sortent jamais de l'autel : on les trouve en makimono dans les coffres des sanctuaires, des temples et des tombeaux, en pêchant, ou chez le prêtre kannushi (Raccommodage, 24 koban).
 
-**Livres et makimono.** Trois bambous font trois feuilles de **papier washi** ; trois feuilles et un cuir, un **livre** ; trois livres et six planches, une bibliothèque (qui rend ses trois livres quand on la casse). Un livre enchanté à l'autel devient un **makimono**, un rouleau qui garde ses enchantements (un de moins s'il en tire plusieurs) pour les poser à l'enclume sur n'importe quel objet qui les accepte.
+**Livres et makimono.** Le **papier washi** se fait de fibre de bambou, un **livre** de papier et de cuir, une bibliothèque de planches et de livres (qu'elle rend quand on la casse). Un livre enchanté à l'autel devient un **makimono**, un rouleau qui garde ses enchantements (un de moins s'il en tire plusieurs) pour les poser à l'enclume sur n'importe quel objet qui les accepte.
 
-**L'enclume** (trois blocs de fer, quatre lingots) travaille comme celle de Minecraft, objet à gauche, ajout à droite :
+**L'enclume** (une trentaine de kilos de fer, à la forge) travaille comme celle de Minecraft, objet à gauche, ajout à droite :
 
 - avec la **matière** de l'objet (planches, pierre, fer, or, diamant, tamahagane, cuir, bambou ; plumes pour la robe hagoromo), chaque unité répare un quart de l'usure, pour un niveau ;
 - avec un **objet pareil**, les usures s'ajoutent (plus 12 %) pour deux niveaux, et les enchantements se combinent : deux niveaux égaux donnent le suivant ;
@@ -237,9 +244,9 @@ On rebondit sur un futon (sauf accroupi), et il amortit la chute de moitié. La 
 
 ### Remèdes et alambic
 
-Les **remèdes** sont les potions de Minecraft, dans des **tokkuri** (trois verres font trois tokkuri). On remplit un tokkuri en visant l'eau ; on boit un remède en tenant le clic droit 1,6 seconde, le ventre plein ou non, et le tokkuri vide revient.
+Les **remèdes** sont les potions de Minecraft, dans des **tokkuri**, de petites fioles de verre. On remplit un tokkuri en visant l'eau ; on boit un remède en tenant le clic droit 1,6 seconde, le ventre plein ou non, et le tokkuri vide revient.
 
-**L'alambic yakuen** (un cristal de braise sur trois pierres taillées) infuse trois fioles à la fois en 20 secondes. Il se chauffe au **cristal de braise** : un cristal vaut vingt infusions. L'ingrédient se pose en haut, les fioles en bas ; l'infusion ne part que si l'ingrédient change au moins une fiole.
+**L'alambic yakuen** infuse trois fioles à la fois en 20 secondes. Il se chauffe au **cristal de braise** : un cristal vaut vingt infusions. L'ingrédient se pose en haut, les fioles en bas ; l'infusion ne part que si l'ingrédient change au moins une fiole.
 
 - On commence par l'eau et le **reishi**, le champignon de Yomi (dans les coffres de Yomi ; il pousse sur le sable des âmes, sans lumière ni eau) : c'est l'**infusion de reishi**, la base de tout. D'autres ingrédients sur l'eau ne donnent qu'une eau trouble.
 - Puis un ingrédient donne le remède : daikon doré (vision nocturne), crème de braise (résistance au feu), patte d'usagi (saut), carapace de kappa (lenteur IV et résistance III), kuromitsu (rapidité), fugu (respiration), suika dorée (soin), œil de tsuchigumo (poison), larme d'ōkubi (régénération), cristal de braise (force), voile de yūrei (chute lente), plume (chargé de vent), toile (tissage), mochi (suintement), pierre (infestation).
@@ -247,7 +254,7 @@ Les **remèdes** sont les potions de Minecraft, dans des **tokkuri** (trois verr
 - Les **spores** de lanterne hantée font une **fiole éclatante**, qu'on lance : elle agit à 4 blocs autour du point d'impact, d'autant moins qu'on est loin ; l'eau éclatante éteint ce qui brûle. Le **souffle de Ryūjin** (laissé par le Ryūjin) fait d'une fiole éclatante une **fiole de brume** : un nuage de 3 blocs qui dure 30 secondes et agit une fois par seconde, avec un quart de la durée.
 - Huit flèches autour d'une fiole de brume font huit **ya enduites**, qui portent un huitième de la durée.
 
-Le soin blesse les morts-vivants et les dégâts les soignent. Les créatures ne reçoivent encore que le soin, les dégâts et la lenteur. Les ingrédients : daikon doré (huit pépites d'or autour d'un daikon), suika dorée (huit pépites d'or autour d'une tranche de suika), kuromitsu (un bambou), mochi (deux riz cuits), crème de braise (cristal de braise sur un mochi), œil fermenté (œil de tsuchigumo, kuromitsu et chair avariée) ; la patte d'usagi tombe une fois sur dix de l'usagi, l'œil de la tsuchigumo, la larme de l'ōkubi, le voile du makura-gaeshi ; la carapace de kappa se trouve dans les temples.
+Le soin blesse les morts-vivants et les dégâts les soignent. Les créatures ne reçoivent encore que le soin, les dégâts et la lenteur. Les ingrédients (daikon doré, suika dorée, kuromitsu, mochi, crème de braise, œil fermenté) se préparent à l'atelier ; la patte d'usagi tombe une fois sur dix de l'usagi, l'œil de la tsuchigumo, la larme de l'ōkubi, le voile du makura-gaeshi ; la carapace de kappa se trouve dans les temples.
 
 ### Inventaire
 
@@ -258,7 +265,20 @@ Le soin blesse les morts-vivants et les dégâts les soignent. Les créatures ne
 - Sur une case, `1` à `9` l'échangent avec la case de la barre rapide, `F` avec la main gauche, `A` en jette un objet (`Ctrl` + `A` : toute la pile). En créatif, la molette enfoncée prend une pile pleine de l'objet.
 - **La main gauche** : sa case est en bas, à droite du personnage. `F` échange les deux mains, en jeu comme sur une case. Le clic droit sert la main droite ; si elle n'a rien à faire, la main gauche prend le relais : une lanterne à gauche se pose quand on tient une pioche, un bouclier à gauche pare quand on tient un sabre, un aliment à gauche se mange, un arc à gauche tire. L'arc prend d'abord les flèches de la main gauche. Ce qu'on ramasse complète d'abord la pile tenue, puis celle de la main gauche. `Maj` + clic sur un bouclier l'y place. Ce que tient la main gauche se voit à gauche de la barre rapide, dans sa main et pour les autres joueurs ; à la mort, il tombe avec le reste.
 - À gauche, quatre cases d'**équipement** (tête, torse, jambes, pieds) et votre personnage, qui porte ce que vous équipez. `Maj` + clic sur une pièce d'armure l'enfile ; en jeu, le clic droit avec une pièce en main fait de même.
-- À droite, les **recettes** que vous pouvez fabriquer (en vert) ou non. L'inventaire propose celles qui tiennent dans une grille de 2 × 2 ; l'établi, toutes.
+- À droite, **Fabriquer** : *Atelier* ouvre vos mains et ce que vous savez bâtir ici, *Bibliothèque* tous les schémas.
+
+### Fabriquer
+
+Il n'y a ni grille ni recette : **tout se bâtit, morceau par morceau**, comme on pose des blocs, en plus petit. Vos mains suffisent pour commencer ; l'établi, la forge, la taille de pierre et le métier à tisser font ce qu'elles ne peuvent pas, puis viennent les grandes machines.
+
+- **Un schéma** montre en transparence quoi poser et où, étape par étape, comme la notice d'un Lego. Tous les objets du jeu en ont un, et les joueurs partagent les leurs.
+- **Sans schéma**, vous bâtissez ce que vous voulez. Trente-quatre formes : cube, dalle, planche, escalier, pente, rondin, tube, arche, boule... `F` change de forme, `X` la tourne, `L` montre l'objet fini. Un outil ou une arme de votre invention marche pour de bon, selon sa forme, son poids et sa matière, et garde votre dessin.
+- **Les matières se paient au kilo**, prises dans votre sac. Ce qui reste d'un objet entamé vous revient en chute, qui ressert.
+- **Le fer et l'acier se forgent** : il faut un foyer à plus de 900 °C à trois blocs de la forge.
+
+**Le four** se bâtit en brique ou en pierre : un creux, une gueule pour l'air, une cheminée pour le tirage. On y jette du charbon, on l'allume, et on y pose d'un clic droit ce que l'on veut cuire (accroupi, toute la pile). Une viande cuit vers 180 °C et brûle au-delà de 320 ; une brique demande 900 °C. Le jeu calcule la vraie chaleur : plus d'air et une cheminée plus haute chauffent plus fort.
+
+Le détail est dans [Tout se fabrique à l'atelier](plan-fabrication.md).
 
 ## Modes de jeu
 
@@ -380,7 +400,7 @@ Les 59 règles de jeu de Minecraft, avec leurs valeurs d'origine. `/regle` les l
 | `reapparition_immediate` | `immediate_respawn` | faux | On reapparait sans attendre |
 | `garder_inventaire` | `keep_inventory` | faux | On garde ses objets et son experience a la mort |
 | `sources_de_lave` | `lava_source_conversion` | faux | Deux sources de lave en font une troisieme |
-| `fabrication_limitee` | `limited_crafting` | faux | On ne fabrique que les recettes connues |
+| `fabrication_limitee` | `limited_crafting` | faux | On ne fabrique que les objets du jeu, d'après leur schéma |
 | `barre_de_reperage` | `locator_bar` | vrai | La barre de reperage montre les autres joueurs |
 | `journal_des_commandes` | `log_admin_commands` | vrai | Les commandes des administrateurs sont notees |
 | `blocs_par_commande` | `max_block_modifications` | 32768 | Blocs qu'une commande (/remplir, /cloner) change au plus |

@@ -1561,7 +1561,8 @@ mod tests {
             let (b, m) = srv.world.get(p).unwrap();
             assert_eq!(b, LEVER);
             srv.world.set(p, LEVER, if on { m | 1 } else { m & !1 });
-            for _ in 0..20 {
+            // Un poussoir en pousse un autre, de sept cents kilos : il lui faut quatre secondes.
+            for _ in 0..60 {
                 srv.tick_signal();
             }
         };

@@ -239,12 +239,6 @@ mod tests {
         // Annoncee : sur une piece d'armure seulement.
         assert_eq!(code(Some(out)), out.art as u16);
         assert_eq!(code(Some(Stack { art: out.art, ..Stack::new(it::STICK, 1) })), 0);
-        // L'etabli recopie chaque gabarit avec son bloc.
-        let d = Some(Stack::new(it::DIAMOND, 1));
-        for k in 0..PATTERNS {
-            let g = vec![d, Some(Stack::new(template(k), 1)), d, d, Some(Stack::new(base(k), 1)), d, d, d, d];
-            assert_eq!(crate::craft::result(&g), Some(Stack::new(template(k), 2)), "{}", NAMES[k]);
-        }
         assert!(MOTIFS.iter().all(|m| !m.is_empty() && m.iter().all(|r| r[0].abs() <= 1.0 && r[1].abs() <= 1.0)));
     }
 }

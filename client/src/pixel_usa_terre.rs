@@ -206,7 +206,7 @@ fn champ(b: u32, f: Tile) -> Option<Art> {
     let verts: Gamme = vec![('t', 0x4C7A32), ('u', 0x68983E), ('v', 0x8CBC58), ('b', 0x6E5438)];
     let avec = |plus: &[(char, u32)]| -> Gamme { verts.iter().chain(plus).copied().collect() };
     // Les plants dresses : leurs tiges, et des feuilles de part et d'autre.
-    let mut plants = |t: &mut Toile, xs: &[i32], haut: i32| {
+    let plants = |t: &mut Toile, xs: &[i32], haut: i32| {
         for (k, &x) in xs.iter().enumerate() {
             let h = (14 - s * (14 - haut) / 7 + k as i32 % 2).max(haut);
             t.tige(x, h, 't');

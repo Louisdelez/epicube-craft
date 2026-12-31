@@ -137,6 +137,12 @@ thread_local! {
 }
 
 fn etat<R>(f: impl FnOnce(&mut Etat) -> R) -> R {
+    #[cfg(test)]
+    if !tests::A_PART.with(|a| a.get()) {
+        // Un essai qui dessine en passant ne remplit pas les pages de ceux qui les comptent.
+        static AILLEURS: Mutex<Option<Etat>> = Mutex::new(None);
+        return f(AILLEURS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Etat::new));
+    }
     let mut e = ETAT.lock().unwrap_or_else(|e| e.into_inner());
     f(e.get_or_insert_with(Etat::new))
 }
@@ -285,7 +291,29 @@ pub fn couches() -> usize {
 
 /// La couleur moyenne d'une texture a la demande (les cartes).
 pub fn moyenne(tile: Tile) -> Option<[u8; 3]> {
-    let px = pixels(tile);
+    if fixe(tile) {
+        return FIXES.read().ok().and_then(|l| l.get(tile as usize).copied().flatten());
+    }
+    teinte_de(&pixels(tile))
+}
+/// La couleur moyenne de chaque texture du jeu d'origine : celles-la vivent dans l'image de l'atlas, pas ici.
+static FIXES: RwLock<Vec<Option<[u8; 3]>>> = RwLock::new(Vec::new());
+/// L'image de l'atlas vient de changer : ses couleurs aussi.
+pub fn retenir_les_couleurs(img: &crate::atlas::Img) {
+    let mut px = Vec::with_capacity(TILE * TILE * 4);
+    let l = (0..PAGES * 1024).map(|t| {
+        px.clear();
+        for y in 0..TILE {
+            let i = ((t / 32 * TILE + y) * 32 * TILE + t % 32 * TILE) * 4;
+            px.extend_from_slice(img.0.get(i..i + TILE * 4).unwrap_or(&[]));
+        }
+        teinte_de(&px)
+    }).collect();
+    if let Ok(mut f) = FIXES.write() {
+        *f = l;
+    }
+}
+fn teinte_de(px: &[u8]) -> Option<[u8; 3]> {
     let (mut s, mut n) = ([0u64; 3], 0u64);
     for p in px.chunks_exact(4).filter(|p| p[3] > 40) {
         for k in 0..3 {
@@ -299,7 +327,7 @@ pub fn moyenne(tile: Tile) -> Option<[u8; 3]> {
 /// Pour les essais des autres fichiers : l'atlas a soi, remis a neuf.
 #[cfg(test)]
 pub(crate) fn essai() -> std::sync::MutexGuard<'static, ()> {
-    let g = tests::SEUL.lock().unwrap_or_else(|e| e.into_inner());
+    let g = tests::seul();
     sources(Default::default());
     g
 }
@@ -309,7 +337,15 @@ pub(crate) mod tests {
     use super::*;
 
     /// L'atlas est le meme pour tout le programme : ces essais passent l'un apres l'autre.
-    pub(crate) static SEUL: Mutex<()> = Mutex::new(());
+    static SEUL: Mutex<()> = Mutex::new(());
+    thread_local! {
+        /// Cet essai a les pages pour lui.
+        pub(crate) static A_PART: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    pub(crate) fn seul() -> std::sync::MutexGuard<'static, ()> {
+        A_PART.with(|a| a.set(true));
+        SEUL.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     fn unie(c: [u8; 4]) -> Source {
         Source::Pixels(Arc::new(c.repeat(TILE * TILE)))
@@ -331,7 +367,7 @@ pub(crate) mod tests {
 
     #[test]
     fn une_texture_n_entre_que_si_on_la_voit() {
-        let _seul = SEUL.lock().unwrap_or_else(|e| e.into_inner());
+        let _seul = seul();
         let n = 100_000;
         let debut = shared::registre::PAYS;
         sources((0..n).map(|k| (debut + k, unie([k as u8, (k >> 8) as u8, 7, 255]))).collect());
@@ -358,7 +394,7 @@ pub(crate) mod tests {
 
     #[test]
     fn plein_l_atlas_le_dit_et_repart() {
-        let _seul = SEUL.lock().unwrap_or_else(|e| e.into_inner());
+        let _seul = seul();
         let debut = shared::registre::PAYS;
         sources(HashMap::new());
         etat(|e| {

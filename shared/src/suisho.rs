@@ -134,11 +134,8 @@ mod tests {
         use crate::items::{self as it, Id, Stack};
         assert_eq!(it::name(SUISHO_BLOCK as Id), "Bloc de suishō");
         assert_eq!(it::name(KAGE_SHOJI as Id), "Kage-shōji");
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let s = it::SUISHO;
-        assert_eq!(crate::craft::result(&grid([s, s, 0, s, s, 0, 0, 0, 0])).map(|s| s.id), Some(SUISHO_BLOCK as Id));
-        let g = crate::blocks::GLASS as Id;
-        assert_eq!(crate::craft::result(&grid([0, s, 0, s, g, s, 0, s, 0])).map(|s| (s.id, s.n)), Some((KAGE_SHOJI as Id, 2)));
+        assert!(crate::modeles::de(SUISHO_BLOCK as Id).is_some());
+        assert!(crate::modeles::de(KAGE_SHOJI as Id).is_some());
         // Ce qu'ils rendent : la roche bourgeonnante, rien ; une pousse, rien sans le Toucher de soie ; le
         // kage-shōji, lui-meme.
         let mut rng = crate::util::Rng::new(3);

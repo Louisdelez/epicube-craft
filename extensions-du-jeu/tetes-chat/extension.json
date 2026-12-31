@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Le visage de qui parle, avec son chapeau, devant ses lignes du chat ; les messages privés aussi.",
   "author": "Epicube",
-  "allumee": false,
   "taille": false,
   "reglages": []
 }

@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Triche. Une canne à pêche en main, la ligne se relève toute seule quand un poisson mord, puis se relance ; une autre canne de la barre rapide prend la relève quand elle casse.",
   "author": "Epicube",
-  "allumee": false,
   "actions": true,
   "triche": true,
   "reglages": [

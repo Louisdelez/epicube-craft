@@ -1,5 +1,8 @@
 # Le monde
 
+> Les « recettes » dont parle cette page disent de quoi une chose est faite. Il n'y a plus de grille : tout se bâtit à l'atelier, morceau par
+> morceau ([Tout se fabrique à l'atelier](plan-fabrication.md)).
+
 ## Dimensions du monde
 
 - Le monde s'étend sur environ **60 millions de blocs** de côté (bordure à ±29 999 984) et **384 blocs** de haut ; le niveau de la mer est à 120.
@@ -1497,11 +1500,11 @@ La lune a huit phases, une par jour : pleine, gibbeuse, dernier quartier, croiss
 - **Lancers** : boules de neige (la neige en couches et le bloc de neige en donnent ; elles brûlent le wanyūdō de 3 points), œufs (un petit une fois sur huit), perles d'esprit (on est transporté où elles tombent, 5 points de choc, une seconde entre deux), fioles d'expérience (3 à 11 points, vendues par le prêtre).
 - **Botte de wara** : neuf riz ; elle nourrit les montures et amortit les chutes (un cinquième des dégâts).
 - **Composteur** : transforme les restes de plantes en engrais.
-- **Cuisson** : le **fourneau kamado** (huit pierres de muraille) cuit tout en dix secondes ; le **gril shichirin** (un kamado entre quatre troncs) ne cuit que la cuisine, en cinq secondes  et brûle deux fois plus vite. Aucun des deux ne fond un minerai, un métal ou du sable : c'est l'affaire des vrais fours, faits de pièces ([la fiche](plan-science/03-chimie.md)) ; l'ancien tatara, touché, redevient la base de l'un d'eux. Un combustible dure ce que vaut la chaleur de ses kilos : un bâton, moins d'une demi-seconde ; un charbon de bois, une minute vingt ; une houille, quatre minutes ; un tronc, neuf (les durées citées ailleurs dans ce document sont celles d'avant l'audit). Tous deux regardent qui les pose et éclairent quand ils brûlent ; la trémie les remplit (par le haut, la matière ; par le côté, le combustible) et les vide par le bas. Le foyer irori cuit quatre aliments à la fois, en trente secondes, sans combustible.
+- **Cuisson** : le **fourneau kamado** et le **gril shichirin** sont de vrais fours, bâtis morceau par morceau ([la fiche](plan-fabrication.md)) : du charbon dans le foyer, un briquet, et l'on pose ce qui cuit, au clic droit. Le gril dore un repas à 280 °C ; le kamado, plus chaud, cuit la terre et chauffe le fer. Une trémie au-dessus enfourne, une sur le côté remet du charbon, une dessous retire ce qui est cuit. Aucun ne fond un minerai : c'est l'affaire des fours à cuve ([la fiche](plan-science/03-chimie.md)). Le foyer irori cuit quatre aliments à la fois, sans combustible.
 
 La faim se remplit en mangeant ; chaque plat a sa valeur et sa satiété. Comme dans Minecraft, marcher ne fatigue pas ; courir, sauter, nager, frapper et miner, si. Bien nourri (faim pleine), la vie remonte vite en puisant dans la satiété ; à 18 points de faim ou plus, elle remonte lentement ; le ventre vide, elle descend. On ne court plus à 6 points de faim ou moins. Sous l'eau, le souffle dure quinze secondes. Quelques plats : onigiri, sushi, tofu, soupe miso, marmite nabe, yakitori, poisson grillé, tamagoyaki, kabocha rôti, thé vert (il rend un peu de vie), bento (le plus nourrissant). La chair d'oni et le fugu peuvent empoisonner ou donner la nausée.
 
-Toutes les recettes sont visibles en jeu, dans le panneau de droite de l'inventaire et de l'établi.
+Tous les schémas sont visibles en jeu, dans l'inventaire et dans la bibliothèque des ateliers.
 
 ## Le courant et les machines
 

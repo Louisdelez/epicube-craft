@@ -638,26 +638,6 @@ pub fn unpack(px: &mut [u32], x0: usize, w: usize, data: &[u8]) -> bool {
     k == w * SIZE
 }
 
-/// Les recettes particulieres : la copie (un ezu dessine et des ezu vierges, sans forme) et l'agrandissement (un
-/// ezu dessine entoure de huit washi).
-pub fn craft(grid: &[Option<crate::items::Stack>]) -> Option<crate::items::Stack> {
-    use crate::items::{Stack, EZU, EZU_SHIRO, WASHI};
-    let used: Vec<(usize, Stack)> = grid.iter().enumerate().filter_map(|(k, s)| s.map(|s| (k, s))).collect();
-    let maps: Vec<&(usize, Stack)> = used.iter().filter(|(_, s)| s.id == EZU).collect();
-    if maps.len() != 1 || maps[0].1.art >> 32 != 0 {
-        return None;
-    }
-    let map = maps[0].1;
-    let blanks = used.iter().filter(|(_, s)| s.id == EZU_SHIRO).count();
-    if blanks > 0 && blanks + 1 == used.len() && map.art & GROW == 0 {
-        return Some(Stack { n: blanks as u8 + 1, art: map.art, ..Stack::new(EZU, 1) });
-    }
-    if grid.len() == 9 && maps[0].0 == 4 && used.len() == 9 && used.iter().all(|(k, s)| *k == 4 || s.id == WASHI) {
-        return Some(Stack { art: map.art | GROW, ..Stack::new(EZU, 1) });
-    }
-    None
-}
-
 /// Ce que donne l'ezu-dai (CartographyTableMenu.setupResultSlot) : un ezu dessine en haut ; en bas, un washi
 /// l'agrandit (s'il n'est ni fige ni deja a 1:16), un ezu vierge le copie (deux), une cloison shoji le fige (s'il ne
 /// l'est pas deja). `info` : l'echelle de sa carte et si elle est figee (None : carte inconnue).
@@ -800,18 +780,7 @@ mod tests {
         assert!(unpack(&mut px, 3, 40, &data));
         assert!((0..SIZE).all(|z| (3..43).all(|x| px[z * SIZE + x] == m.px[z * SIZE + x])));
         assert!(!unpack(&mut px, 3, 41, &data));
-        // Les recettes : la copie, l'agrandissement ; l'ezu vierge.
-        let full = Stack { art: 7, ..Stack::new(EZU, 1) };
-        let mut grid = vec![None; 9];
-        grid[0] = Some(full);
-        grid[5] = Some(Stack::new(EZU_SHIRO, 1));
-        grid[8] = Some(Stack::new(EZU_SHIRO, 1));
-        assert_eq!(crate::craft::result(&grid), Some(Stack { n: 3, art: 7, ..Stack::new(EZU, 1) }));
-        let mut grid = vec![Some(Stack::new(WASHI, 1)); 9];
-        grid[4] = Some(full);
-        assert_eq!(crate::craft::result(&grid), Some(Stack { art: 7 | GROW, ..Stack::new(EZU, 1) }));
-        grid[4] = Some(Stack::new(crate::items::HOIBAN, 1));
-        assert_eq!(crate::craft::result(&grid).map(|s| s.id), Some(EZU_SHIRO));
+        assert!(crate::modeles::de(EZU_SHIRO).is_some());
     }
 
     /// D14c : l'ezu-dai agrandit, copie, fige ; les bannieres se marquent et s'effacent ; la copie figee.
@@ -830,11 +799,6 @@ mod tests {
         assert_eq!(table(map, paper, None), None, "carte inconnue");
         assert_eq!(table(paper, map, Some((0, false))), None);
         assert!(table_accepts(0, EZU) && !table_accepts(0, WASHI) && table_accepts(1, EZU_SHIRO) && table_accepts(1, blocks::SHOJI as crate::items::Id));
-        // Un ezu deja en attente d'agrandissement ne se copie pas.
-        let mut grid = vec![None; 9];
-        grid[0] = Some(Stack { art: 5 | GROW, ..Stack::new(EZU, 1) });
-        grid[1] = blank;
-        assert_eq!(crate::craft::result(&grid), None);
         // Les bannieres.
         let mut m = MapData::fresh(0, 0, 0, 0);
         let b = Banner { pos: [10, 70, -20], color: 14 };

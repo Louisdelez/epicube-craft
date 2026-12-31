@@ -93,17 +93,6 @@ pub fn direction(dx: f64, dz: f64) -> &'static str {
     ["à l'est", "au sud-est", "au sud", "au sud-ouest", "à l'ouest", "au nord-ouest", "au nord", "au nord-est"][((a + 22.5) / 45.0) as usize % 8]
 }
 
-/// Les recettes de la montagne.
-pub fn recettes(v: &mut Vec<crate::craft::Recipe>) {
-    use crate::craft::{add, ANY_LOG};
-    use items::{IRON_INGOT as I, IRON_NUGGET as N, STICK as S, STRING as F};
-    add(v, &["INI", " S ", " S "], &[('I', I), ('N', N), ('S', S)], PIOLET, 1);
-    add(v, &["I I", "N N"], &[('I', I), ('N', N)], CRAMPONS, 1);
-    add(v, &["FF", "FF", "FF"], &[('F', F)], CORDE, 1);
-    add(v, &["I", "N"], &[('I', I), ('N', N)], PITON, 4);
-    add(v, &["  L", " L ", "L  "], &[('L', ANY_LOG)], COR_DES_ALPES, 1);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

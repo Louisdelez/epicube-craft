@@ -137,18 +137,6 @@ pub fn herbe(p: Pays, rng: &mut Rng) -> Option<Stack> {
     (rng.chance(HERBE) && !l.is_empty()).then(|| Stack::new(l[rng.range(0, l.len() as i32) as usize], 1))
 }
 
-pub fn recettes(v: &mut Vec<crate::craft::Recipe>) {
-    use crate::craft::add_any;
-    // Pas de vin : le raisin se presse en jus.
-    add_any(v, &[RAISIN, RAISIN, RAISIN, RAISIN], JUS_RAISIN, 1);
-    // La racine amere fait un remede ; le safran, une teinture jaune ; le vert du poireau, une verte (ici, pas de cactus) ;
-    // la betterave, une rouge.
-    add_any(v, &[RACINE_GENTIANE, RACINE_GENTIANE], REMEDE_GENTIANE, 1);
-    add_any(v, &[SAFRAN, SAFRAN, SAFRAN], crate::dyes::dye(4), 2);
-    add_any(v, &[POIREAU, POIREAU], crate::dyes::dye(crate::dyes::GREEN), 1);
-    add_any(v, &[BETTERAVE, BETTERAVE], crate::dyes::dye(crate::dyes::RED), 1);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

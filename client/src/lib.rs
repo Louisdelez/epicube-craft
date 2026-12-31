@@ -10,7 +10,6 @@
 mod account;
 mod invitations;
 mod assets;
-mod panorama;
 mod relight;
 mod horizon;
 mod horizon_http;
@@ -53,6 +52,14 @@ mod carte;
 mod atelier;
 mod batir;
 mod bibli;
+mod objets;
+mod lettres;
+mod theme;
+mod accueil;
+mod jouer;
+mod parametres;
+mod lisse;
+mod peau;
 mod bureau;
 mod code;
 mod fenetres;
@@ -103,6 +110,7 @@ mod ext_monde;
 mod packs;
 mod texres;
 mod menu;
+mod minimap;
 mod mondiale;
 mod mesh;
 mod mesher;
@@ -203,14 +211,14 @@ fn frozen_swing() -> Option<f32> {
 
 /// De combien l'oeil descend quand on s'accroupit.
 const SNEAK_DROP: f32 = 0.3;
+/// La version du jeu, telle qu'on la montre.
+pub const VERSION: &str = "0.22.1";
 const REACH: f32 = 5.0;
 /// Altitude et taille des cases de nuages.
 const CLOUD_Y: f32 = 250.0;
 const CLOUD_CELL: f32 = 12.0;
 /// Le plus de particules a la fois (n° 63 de l'audit, comme Horizon).
 const MAX_PARTICLES: usize = 16_384;
-/// La version du ciel quand il montre le cube du panorama (le titre).
-const PANO_SKY: u64 = u64::MAX - 1;
 
 /// G16 : le fichier des barres sauvegardees du creatif (hotbar.nbt).
 const BARS_FILE: &str = "barres.json";
@@ -1057,12 +1065,6 @@ fn push_item(out: &mut impl Out, m: &Model, origin: Vec3, basis: [Vec3; 3], size
     }
 }
 
-/// Dessine un modele ; `walk` balance les membres autour de leur pivot, `k` est l'echelle.
-#[allow(clippy::too_many_arguments)]
-fn push_model(out: &mut impl Out, m: &Model, origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
-    push_parts(out, &m.parts, origin, yaw, k, walk, color, light);
-}
-
 /// G23 : le yoroi-kake est-il petit (Small) ?
 fn yoroi_small(m: &MobView) -> bool {
     m.kind == mk::YOROI_KAKE && m.stand.as_ref().is_some_and(|s| s.0 & shared::yoroikake::SMALL != 0)
@@ -1678,7 +1680,7 @@ fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Sha
     }
     push_gear(out, feet, p.body_yaw, &st, p.gear, p.trims, p.tints, p.head_skin, light);
     // L'objet tenu, dans la main droite : un outil se tient par le manche, pointe en avant.
-    if let Some(parts) = items3d::forme(shapes, p.held).filter(|_| p.held != 0) {
+    if let Some(parts) = items3d::forme_de(shapes, p.held, p.art[0]).filter(|_| p.held != 0) {
         let (hand, q) = st.hand();
         let tool = !blocks::is_block_item(p.held) && matches!(itemdefs::pose(p.held), items3d::Pose::Tool);
         // Le modele d'un outil est dresse, manche en bas : on le couche vers l'avant, tenu par le manche.
@@ -1711,7 +1713,7 @@ fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Sha
         nobori::push_item_cloth(out.verts(), feet + world(center), axes, size, p.held, p.art[0], light);
     }
     // Ce que tient la main gauche : le bouclier se leve quand on pare et que la droite n'en a pas.
-    if let Some(parts) = items3d::forme(shapes, p.off).filter(|_| p.off != 0) {
+    if let Some(parts) = items3d::forme_de(shapes, p.off, p.art[1]).filter(|_| p.off != 0) {
         let (hand, q) = st.hand_left();
         let tool = !blocks::is_block_item(p.off) && matches!(itemdefs::pose(p.off), items3d::Pose::Tool);
         let (grip, size, center) = if p.off == items::SHIELD {
@@ -2378,25 +2380,18 @@ pub struct App {
     walk: f32,
     /// Premiere rangee affichee de l'inventaire creatif.
     pub palette_row: usize,
-    /// G13 : le recueil de recettes (rangs dans `craft::recipes`), son onglet, son filtre « fabricables », sa
-    /// rangee de defilement, la recette fantome cliquee sans de quoi la faire, la banniere des recettes apprises.
-    pub recipes_known: HashSet<shared::items::Id>,
-    /// G13 : les objets que l'on sait cuire, et tout ce qui se cuit (relu a l'ouverture d'un four).
-    pub smelts_known: HashSet<shared::items::Id>,
     /// Le four ou la machine ouverte.
     pub oven: B,
+    /// Ce que cette machine sait travailler.
     pub smelt_list: Vec<shared::items::Id>,
-    pub book_tab: u8,
-    pub book_craftable: bool,
+    /// La rangee du haut du panneau « Fabriquer ».
     pub book_row: usize,
-    pub ghost: Option<usize>,
-    pub recipe_toast: Option<(Vec<shared::items::Id>, f32)>,
     /// G13 : l'onglet du creatif, la recherche, et la liste qu'ils donnent (gardee d'une image a l'autre).
     pub creative_tab: u8,
     pub creative_search: String,
     pub(crate) creative_cache: hud::CreativeCache,
-    /// La liste du recueil, gardee tant que rien de ce qui la fait ne change.
-    pub(crate) recipe_cache: hud::RecipeCache,
+    /// Ce que l'on peut faire de son sac, garde tant qu'il ne change pas.
+    pub(crate) fabrique_cache: hud::FabriqueCache,
     /// Messages du serveur recus mais pas encore traites.
     inbox: std::collections::VecDeque<ServerMsg>,
     /// n° 109 : la memoire du terrain et du terrain lointain dans la carte graphique (pour F3).
@@ -2455,6 +2450,9 @@ pub struct App {
     ride_passe: f32,
     /// Le serveur ouvre la carte du monde, ici : l'ecran `Screen::Carte` la prend (lot J4).
     carte_du_monde: Option<[f64; 2]>,
+    /// La mini-carte et la carte, et la place que prend la premiere (largeur, bas).
+    pub(crate) carto: std::cell::RefCell<minimap::Carto>,
+    pub(crate) mini_place: std::cell::Cell<(f32, f32)>,
     /// Le globe de cette carte : la camera qui tourne autour de la Terre prend la place de l'oeil du joueur.
     globe: Option<vue_globe::Camera>,
     /// On vient d'arriver quelque part : la carte du monde, qui l'attendait, se ferme.
@@ -2785,8 +2783,6 @@ pub struct App {
     shelves: u8,
     /// Le motif choisi au metier hataori ouvert, tel que le serveur le tient.
     loom_sel: Option<u8>,
-    /// La coupe que l'ishikiri-dai tient pour choisie.
-    cut_sel: Option<u8>,
     /// Les bannieres nobori de chaque chunk charge (leur case, en coordonnees locales) : elles se dessinent a
     /// chaque image, hors du maillage.
     banners: HashMap<(i32, i32), Vec<[i32; 3]>>,
@@ -3010,19 +3006,13 @@ impl App {
             body_yaw: 0.0,
             walk: 0.0,
             palette_row: 0,
-            recipes_known: HashSet::new(),
-            smelts_known: HashSet::new(),
             oven: shared::blocks::FURNACE,
             smelt_list: Vec::new(),
-            book_tab: 0,
-            book_craftable: false,
             book_row: 0,
-            ghost: None,
-            recipe_toast: None,
             creative_tab: shared::creatif::SEARCH,
             creative_search: String::new(),
             creative_cache: Default::default(),
-            recipe_cache: Default::default(),
+            fabrique_cache: Default::default(),
             inbox: std::collections::VecDeque::new(),
             epoch: 0,
             joined: false,
@@ -3059,6 +3049,8 @@ impl App {
             ride_yaw: None,
             ride_passe: 0.0,
             carte_du_monde: None,
+            carto: Default::default(),
+            mini_place: Default::default(),
             globe: None,
             arrive: false,
             horizon_http: None,
@@ -3250,7 +3242,6 @@ impl App {
             offers: Vec::new(),
             shelves: 0,
             loom_sel: None,
-            cut_sel: None,
             banners: HashMap::new(),
             signs: HashMap::new(),
             tanas: HashMap::new(),
@@ -3504,30 +3495,6 @@ impl App {
             }
             match msg {
                 ServerMsg::Kiroku { stats } => self.kiroku = Some(stats),
-                ServerMsg::Recipes { list, smelts, reset, toast } => {
-                    if reset {
-                        self.recipes_known.clear();
-                        self.smelts_known.clear();
-                    }
-                    self.recipe_cache.take();
-                    let fresh: Vec<shared::items::Id> = list.into_iter().filter(|i| self.recipes_known.insert(*i)).collect();
-                    let cooked: Vec<shared::items::Id> = smelts.into_iter().filter(|i| self.smelts_known.insert(*i)).collect();
-                    if toast && (!fresh.is_empty() || !cooked.is_empty()) {
-                        let now = self.now();
-                        let icons: Vec<shared::items::Id> = fresh.iter().filter_map(|i| shared::craft::recipes().get(*i as usize)).map(|r| r.out).chain(cooked.iter().filter_map(|i| shared::craft::smelt(*i))).collect();
-                        // Une banniere encore visible s'allonge des nouvelles recettes et repart pour cinq secondes.
-                        match self.recipe_toast.as_mut().filter(|(_, t)| now - *t < 5.0) {
-                            Some((all, t)) => {
-                                all.extend(icons);
-                                *t = now - 0.3;
-                            }
-                            None => {
-                                self.recipe_toast = Some((icons, now));
-                                audio::play("exploit", 0.5);
-                            }
-                        }
-                    }
-                }
                 ServerMsg::Emaki { progress } => self.emaki = Some(progress),
                 ServerMsg::Exploit { key } => {
                     if let Some(e) = shared::emaki::find(&key) {
@@ -3791,7 +3758,6 @@ impl App {
                     }
                 }
                 ServerMsg::LoomPick { pattern } => self.loom_sel = pattern,
-                ServerMsg::CutPick { recipe } => self.cut_sel = recipe,
                 ServerMsg::Hanabi { pos, stars } => {
                     let at = self.loc(pos);
                     for code in stars {
@@ -4117,16 +4083,13 @@ impl App {
                         audio::play(if kind == WindowKind::None { "ferme" } else { "ouvre" }, 0.6);
                     }
                     self.window = kind;
-                    self.ghost = None;
                     self.book_row = 0;
                     if kind == WindowKind::Furnace {
                         // Le four, ou la machine qu'on vient d'ouvrir : son nom et ses recettes.
                         self.oven = self.target.map(|(p, _)| self.world.block(p.x, p.y, p.z).0).filter(|b| shared::ro::is_oven(*b)).unwrap_or(shared::blocks::FURNACE);
-                        self.smelt_list = if shared::apport::machine_de(self.oven) { shared::usa::machines::entrees(self.oven) } else { shared::recueil::smelt_inputs() };
-                        self.book_tab = self.book_tab.min(shared::recueil::OVEN_TABS.len() as u8 - 1);
+                        self.smelt_list = shared::usa::machines::entrees(self.oven);
                     }
                     self.loom_sel = None;
-                    self.cut_sel = None;
                     self.cont.clear();
                     self.cont_prog = [0.0; 2];
                 }
@@ -6055,7 +6018,6 @@ impl App {
             audio::play("ferme", 0.6);
         }
         self.window = WindowKind::None;
-        self.ghost = None;
         self.net.send(ClientMsg::CloseWindow);
     }
 
@@ -8569,18 +8531,6 @@ impl App {
                     self.inv[1] = n::katagami_of(n::KIKU).map(|id| items::Stack::new(id, 1));
                     self.mode = shared::rules::SURVIVAL;
                 }
-                // La fenetre de l'ishikiri-dai : de l'ardoise de muraille, ses seize coupes, les marches de carreaux
-                // choisies.
-                Some("tailleuse") => {
-                    use shared::ishi;
-                    self.craft = vec![None; 9];
-                    self.window = WindowKind::Stonecutter;
-                    self.craft[0] = Some(items::Stack::new(ishi::block(ishi::ARDOISE_MURAILLE), 12));
-                    self.cut_sel = Some(12);
-                    self.craft_out = shared::ishikiri::result(self.craft[0], self.cut_sel);
-                    self.inv[0] = Some(items::Stack::new(shared::blocks::STONE, 30));
-                    self.mode = shared::rules::SURVIVAL;
-                }
                 // La fenetre du phare tōrō : une pyramide complete, la celerite choisie, un diamant pour payer.
                 Some("phare") => {
                     use shared::{effects as fx, toro};
@@ -8708,7 +8658,8 @@ impl App {
         }
         if self.bureau.ouvert {
             let p = self.bureau.pos;
-            if self.dead() || shared::ateliers::machine(self.world.block(p[0], p[1], p[2]).0).is_none() {
+            let mains = self.bureau.commun.machine.quoi as usize == shared::ateliers::MAINS;
+            if self.dead() || !mains && shared::ateliers::machine(self.world.block(p[0], p[1], p[2]).0).is_none() {
                 self.bureau.fermer();
             }
         }
@@ -8915,9 +8866,9 @@ impl App {
             // Inventaire creatif : la molette fait defiler les objets.
                 let rows = self.creative_items().len().div_ceil(7);
                 self.palette_row = if inp.scroll > 0.0 { self.palette_row.saturating_sub(1) } else { (self.palette_row + 1).min(rows.saturating_sub(4)) };
-            } else if !grabbed && matches!(self.window, WindowKind::Inventory | WindowKind::Table | WindowKind::Furnace) && inp.scroll != 0.0 {
-                // G13 : la molette fait defiler le recueil.
-                let rows = if self.window == WindowKind::Furnace { self.smelts_known.len() } else { self.recipes_known.len() }.div_ceil(7);
+            } else if !grabbed && matches!(self.window, WindowKind::Inventory | WindowKind::Furnace) && inp.scroll != 0.0 {
+                // La molette fait defiler ce que l'on peut faire.
+                let rows = if self.window == WindowKind::Furnace { self.smelt_list.len() } else { self.a_fabriquer().1.len() }.div_ceil(7);
                 self.book_row = if inp.scroll > 0.0 { self.book_row.saturating_sub(1) } else { (self.book_row + 1).min(rows.saturating_sub(4)) };
             }
         }
@@ -10248,7 +10199,9 @@ impl App {
                 // Une piece de l'atelier : sa forme, sa chaleur, la rotation de son rotor depuis la derniere nouvelle.
                 if b == shared::apport::PIECE {
                     let art = c.art_at(lx, ly, lz);
-                    let Some(v) = pieces::vue(art) else { continue };
+                    // Contre une autre piece, sa peau se prolonge chez elle.
+                    let suite = (0..6).filter(|f| { let n = mesh::FACES[*f].0; self.world.block(p[0] + n[0], p[1] + n[1], p[2] + n[2]).0 == shared::apport::PIECE }).fold(0, |a, f| a | 1 << f);
+                    let Some(v) = pieces::vue_suivie(art, suite) else { continue };
                     let l = self.light_at(corner + Vec3::splat(0.5));
                     let etat = self.pieces.get(&self.abs_cell(*p));
                     let chaud = etat.map_or(&[][..], |e| &e.0.chaud);
@@ -10271,7 +10224,7 @@ impl App {
                         let vitre = a_vitre.then(|| (self.ecrans.get(&ici).map_or(0, |e| e.version), touches, (loin.sqrt() / 2.0) as u8));
                         let places: Vec<u32> = glisses.iter().map(|g| g.1.element_sum().to_bits()).collect();
                         let amas: Vec<(u16, i32, i32, u16, u8, u8, bool)> = tas.map_or(Vec::new(), |e| e.tas.iter().map(|t| (t.case, (t.morceaux * 64.0) as i32, (t.bain * 64.0) as i32, t.t / 20, t.solide, t.fondu, t.feu)).collect());
-                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&(art, chaud, places, amas, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l, vitre)), &mut ents, |out| {
+                        cached(&mut ent_cache, self.ent_frame, *p, key_of(&((art, suite), chaud, places, amas, etat.and_then(|e| e.0.rotor).map(|r| r.2.to_bits()), l, vitre)), &mut ents, |out| {
                             pieces::pousser(out, &v, m, o, (chaud, &glisses), l, false);
                             if a_vitre {
                                 ecrans::pousser(out, &v, m, o, self.ecrans.get_mut(&ici), touches, loin, l);
@@ -10280,6 +10233,25 @@ impl App {
                                 pieces::pousser_tas(out, &v, corner, tour, e, l);
                             }
                         });
+                    }
+                    // Ce qui cuit, pose sur la sole : de pres seulement.
+                    if let Some((e, _)) = etat.filter(|e| !e.0.mets.is_empty() && loin < 32.0 * 32.0) {
+                        if let Some((sole, large)) = pieces::sole(&v, tour, e) {
+                            let n = e.mets.len() as f32;
+                            for (k, (id, _)) in e.mets.iter().enumerate() {
+                                let au = if n > 1.0 { large * 0.55 } else { 0.0 };
+                                let tourne = k as f32 / n * std::f32::consts::TAU + 0.6;
+                                let at = corner + sole + Vec3::new(tourne.cos() * au, 0.012 + 0.004 * k as f32, tourne.sin() * au);
+                                // Couche sur le dos.
+                                let q = Quat::from_rotation_y(tourne) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+                                let basis = [q * Vec3::X, q * Vec3::Y, q * Vec3::Z];
+                                let size = large * if n > 1.0 { 0.62 } else { 0.95 };
+                                match items3d::forme(shapes, *id) {
+                                    Some(parts) => push_item(&mut ents, &parts, at, basis, size, l),
+                                    None => push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::new(size * 0.5, size * 0.5, 0.01), [255; 4], Tex::Tile(items::icon(*id)), l),
+                                }
+                            }
+                        }
                     }
                     if v.a_du_verre() {
                         pieces::pousser_verre(&mut overlay, &v, m, o, eye, (chaud, &glisses), l);
@@ -10509,7 +10481,7 @@ impl App {
             }
             let bob = 0.2 + (d.age * 2.5).sin() * 0.06;
             let l = self.light_at(d.pos + Vec3::Y * 0.3);
-            match items3d::forme(shapes, d.item) {
+            match items3d::forme_de(shapes, d.item, d.art) {
                 // Objet : son modele en volume, qui tourne sur lui-meme.
                 Some(parts) => {
                     let (at, basis) = (d.pos + Vec3::Y * (bob + 0.05), yaw_basis(d.age * 1.5));
@@ -12002,7 +11974,7 @@ impl App {
                     // sort.
                     push_map_marks(&mut ents, mid, at, right, mn, md, half, l, false);
                 }
-                Some(id) => match items3d::forme(shapes, id) {
+                Some(id) => match items3d::forme_de(shapes, id, self.inv.get(self.sel).copied().flatten().filter(|st| st.id == id).map_or(0, |st| st.art)) {
                     Some(parts) => {
                         // Un vrai modele se tient comme il se doit : l'outil dresse, l'objet pose dans la paume.
                         let pose = itemdefs::pose(id);
@@ -12074,7 +12046,7 @@ impl App {
                 let origin = eye + cam(offset);
                 let l = self.light_at(eye);
                 let (r2, f2) = ((right - dir * 0.45).normalize(), (dir + right * 0.45).normalize());
-                match items3d::forme(shapes, st.id) {
+                match items3d::forme_de(shapes, st.id, st.art) {
                     Some(parts) => {
                         let pose = itemdefs::pose(st.id);
                         let (hand, size, lift) = match pose {
@@ -12244,6 +12216,8 @@ pub enum Screen {
     Relectures,
     /// La carte du monde, pour choisir un lieu de la Terre (lot J4, voir `carte`).
     Carte,
+    /// La carte de ce que l'on a parcouru (touche M, voir `minimap`).
+    Plan,
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
@@ -12295,13 +12269,8 @@ pub struct Shell {
     pub status: Option<String>,
     /// Champ de saisie actif : 1 = adresse, 2 = pseudo.
     pub field: u8,
-    /// Curseur en cours de deplacement.
-    pub drag: Option<u8>,
-    /// Dans les parametres : la page des volumes est-elle affichee ?
-    pub sound_page: bool,
-    /// L'ecran des statistiques : l'onglet (general, objets, creatures) et la ligne du haut.
+    /// L'ecran des statistiques : l'onglet (general, objets, creatures).
     pub stats_tab: u8,
-    pub stats_scroll: usize,
     /// C18 : la galerie des captures ouverte ; la capture en tres haute definition demandee (F2), prise a l'image
     /// suivante, et l'etat de F1 a remettre apres une capture sans interface.
     pub galerie: Option<shashin::Galerie>,
@@ -12316,35 +12285,28 @@ pub struct Shell {
     pub emaki_tab: u8,
     pub emaki_pan: (f32, f32),
     pub emaki_drag: Option<(f32, f32)>,
-    pub perf_page: bool,
-    /// La page Accessibilite des parametres.
-    pub access_page: bool,
-    /// G21 : la suite de l'accessibilite (« Plus d'options »).
-    pub access_more: bool,
-    /// G21 : la page des options du chat.
-    pub chat_page: bool,
-    /// Page des controles, et l'action dont on attend la nouvelle touche.
-    pub keys_page: bool,
+    /// Les parametres : la rubrique ouverte, le mot cherche. La liste a l'ecran (des reglages ou autre chose) : ou elle en est, et la
+    /// glissiere que tient la souris ; celle des modes ou des rubriques, a gauche, a son propre defilement.
+    pub rubrique: parametres::Page,
+    pub reglage_cherche: String,
+    pub reglage_defile: parametres::Defile,
+    pub reglage_tenu: Option<String>,
+    pub defile_modes: parametres::Defile,
+    /// La derniere partie jouee (le rang de son mode, sa sauvegarde), cherchee une fois.
+    pub derniere: Option<Option<(usize, saves::Saved)>>,
+    /// L'action dont on attend la nouvelle touche.
     pub rebinding: Option<usize>,
-    /// Vague 6 : la recherche des Controles, le defilement, la touche d'extension attendue, le modificateur
-    /// enfonce seul pendant qu'on choisit (il compte s'il est lache sans autre touche).
-    pub keys_query: String,
-    pub keys_scroll: usize,
+    /// Vague 6 : la touche d'extension attendue, le modificateur enfonce seul pendant qu'on choisit (il compte s'il est lache sans
+    /// autre touche).
     pub rebinding_ext: Option<(String, String)>,
     pub rebind_mod: Option<KeyCode>,
-    /// La page « Manette » des controles, et l'action dont on attend le nouveau bouton.
-    pub pad_page: bool,
+    /// L'action dont on attend le nouveau bouton de la manette.
     pub pad_rebinding: Option<usize>,
     /// La page des mods, quand elle est ouverte.
     pub library: Option<library::Library>,
     /// Parametres -> Extensions, quand la page est ouverte.
     pub ext_page: Option<extensions::Page>,
-    /// Les pages des textures (resolution, relief, lumiere) et des packs de ressources.
-    pub tex_page: bool,
-    /// Parametres -> Donnees de la Terre : la premiere ligne montree, quand la page est ouverte.
-    pub terre_page: Option<usize>,
-    /// L'onglet de la page des textures : 0 les textures, 1 la lumiere et l'eau.
-    pub tex_tab: u8,
+    /// Les packs de ressources, quand la page est ouverte.
     pub packs_page: Option<packs::Page>,
     /// L'editeur de skin, quand il est ouvert.
     pub skin: Option<skin::Editor>,
@@ -12398,8 +12360,9 @@ pub struct Shell {
     /// Mode vitrine (EPICUBE_DEMO) : le jeu s'affiche comme en partie, sans capturer la souris
     /// ni se mettre en pause quand la fenetre perd le focus.
     showcase: bool,
-    /// G110 : l'angle du panorama du titre, en degres.
-    pano_spin: f32,
+    /// De combien la Terre du titre a tourne (degres), et si son image est dans la page des images.
+    tour: f32,
+    terre_posee: bool,
 }
 
 /// La partie que l'on s'apprete a heberger.
@@ -12640,6 +12603,9 @@ impl Shell {
         if let Some(b) = self.browser.as_mut() {
             b.mode = first.unwrap_or_default();
         }
+        // Qui a deja des parties les retrouve d'abord ; les autres voient celles que l'on peut rejoindre.
+        let mode = self.browser.as_ref().map(|b| b.mode.clone()).unwrap_or_default();
+        self.saves_open = self.modes.iter().find(|m| m.id == mode && m.keep_world).is_some_and(|m| !saves::list(&m.id, &m.name).is_empty());
     }
 
     /// Ouvre les reglages de la partie pour ce mode (la roue dentee de l'ecran Jouer).
@@ -12830,6 +12796,8 @@ impl Shell {
     fn leave(&mut self, gfx: &mut Gfx) {
         let replay = self.game.as_ref().is_some_and(|g| g.relecture.is_some());
         self.game = None;
+        // L'accueil relit la derniere partie jouee.
+        self.derniere = None;
         self.stop_local();
         gfx.clear_meshes();
         // Les blocs et les textures des mods de cette partie s'en vont avec elle.
@@ -12946,7 +12914,7 @@ impl Shell {
         // Le moteur graphique regle a nouveau le filtre de la couche chaque fois qu'il la reconfigure :
         // on le remet a chaque image (quelques appels, sans cout mesurable).
         crisp_scaling(window);
-        if self.settings != self.applied && self.drag.is_none() {
+        if self.settings != self.applied && self.reglage_tenu.is_none() {
             gfx.set_vsync(self.settings.vsync);
             gfx.set_msaa(self.settings.msaa);
             if self.settings.fullscreen != self.applied.fullscreen || (self.settings.fullscreen && self.settings.fs_mode != self.applied.fs_mode) {
@@ -12981,20 +12949,21 @@ impl Shell {
             }
             self.act(menu::Action::JoinAt(addr), gfx);
         }
-        let closing = self.friends.open && inp.pressed.contains(&KeyCode::Escape);
+        let ecrit = self.friends.ecrit(self.screen);
+        let closing = ecrit && inp.pressed.contains(&KeyCode::Escape);
         if closing {
-            self.friends.open = false;
+            self.friends.fermer();
         }
-        // Barre des amis ouverte : le clavier lui appartient, et les clics qui tombent dessus aussi.
+        // La barre des amis ouverte par-dessus un ecran, ou l'on y ecrit : le clavier lui appartient, et les clics qui tombent dessus aussi.
         let quiet;
-        let inp = if self.friends.open || closing {
+        let inp = if ecrit {
             let mut q = inp.clone();
             q.text.clear();
             q.backspace = 0;
             q.pressed.clear();
             q.typed.clear();
             q.keys.clear();
-            let width = menu::FRIENDS_W * self.settings.fit(gfx.size().0, gfx.size().1);
+            let width = theme::BARRE * self.settings.fit(gfx.size().0, gfx.size().1);
             if inp.mouse.0 >= gfx.size().0 - width {
                 (q.lmb, q.rmb, q.lmb_click, q.rmb_click, q.scroll) = (false, false, false, false, 0.0);
             }
@@ -13005,13 +12974,32 @@ impl Shell {
             inp
         };
         // Les touches telles que le joueur les a vraiment enfoncees, pour la barre des amis.
-        let raw = if self.friends.open || closing { &quiet.1 } else { inp };
+        let raw = if ecrit { &quiet.1 } else { inp };
         // Les touches apprennent la lettre qu'elles portent sur ce clavier.
         for (code, label) in &inp.typed {
             self.settings.controls.learn(*code, label);
         }
+        // Qui meurt voit l'ecran de sa mort : sa carte, son livre, son encyclopedie se ferment.
+        if matches!(self.screen, Screen::Plan | Screen::Carte | Screen::Emaki | Screen::Encyclopedie) {
+            if let Some(g) = self.game.as_mut().filter(|g| g.dead()) {
+                g.carto.get_mut().plan = None;
+                self.screen = Screen::Game;
+            }
+        }
         let active = self.screen == Screen::Game;
-        // Les gestes du script de demonstration vont a l'ecran ouvert ; en jeu, `Game::frame` les joue.
+        // Les gestes du script de demonstration vont a l'ecran ouvert ; en jeu, `Game::frame` les joue, sauf les touches qui ouvrent une page.
+        let pages = [controls::Act::Plan, controls::Act::Encyclopedie, controls::Act::Emaki].map(|a| self.settings.controls.key(a));
+        let mut page = None;
+        if let Some(g) = self.game.as_mut().filter(|_| active) {
+            g.demo_acts.retain(|a| match a.strip_prefix("touche ").and_then(demo_key).filter(|k| pages.contains(k)) {
+                Some(k) => {
+                    page = Some(Input { pressed: vec![k], ..raw.clone() });
+                    false
+                }
+                None => true,
+            });
+        }
+        let raw = page.as_ref().unwrap_or(raw);
         let joues = self.game.as_mut().filter(|g| !active && (!g.demo_acts.is_empty() || g.demo_mouse.is_some())).map(|g| g.demo_input(inp));
         let inp = joues.as_ref().unwrap_or(inp);
         if !active && inp.pressed.contains(&KeyCode::Escape) && self.rebinding.is_some() {
@@ -13026,12 +13014,36 @@ impl Shell {
         } else if !active && inp.pressed.contains(&KeyCode::Escape) {
             self.screen = match self.screen {
                 Screen::Pause => Screen::Game,
-                Screen::PauseSettings | Screen::Stats => Screen::Pause,
+                Screen::Stats => Screen::Pause,
+                Screen::Settings | Screen::PauseSettings => {
+                    // La recherche s'efface d'abord, puis les reglages d'une extension se ferment.
+                    if !self.reglage_cherche.is_empty() {
+                        self.reglage_cherche.clear();
+                    } else if let Some(p) = self.ext_page.as_mut().filter(|p| p.settings.is_some()) {
+                        p.settings = None;
+                    } else {
+                        parametres::quitter(self);
+                    }
+                    self.screen
+                }
                 Screen::Encyclopedie => {
                     encyclopedie::quitter(self);
                     self.screen
                 }
                 Screen::Emaki | Screen::Carte => Screen::Game,
+                // Echap finit d'abord le nom que l'on ecrit.
+                Screen::Plan => match self.game.as_mut() {
+                    Some(g) => {
+                        let c = g.carto.get_mut();
+                        if c.lacher() {
+                            Screen::Plan
+                        } else {
+                            c.plan = None;
+                            Screen::Game
+                        }
+                    }
+                    None => Screen::Game,
+                },
                 // C18 : Echap ferme d'abord la confirmation, puis l'image en grand, puis la galerie.
                 Screen::Captures => match self.galerie.as_mut() {
                     Some(g) if g.confirm => {
@@ -13045,7 +13057,7 @@ impl Shell {
                     Some(g) => g.back,
                     None => Screen::Title,
                 },
-                Screen::Settings | Screen::Multi => Screen::Title,
+                Screen::Multi => Screen::Title,
                 // Vague 6 : Echap oublie le nom qu'on tapait, sinon ramene au titre.
                 Screen::Relectures => match self.relectures.as_mut().filter(|l| l.renommer.is_some()) {
                     Some(l) => {
@@ -13067,20 +13079,7 @@ impl Shell {
             if self.screen == Screen::Title {
                 self.browser = None;
             }
-            self.library = None;
-            self.ext_page = None;
-            self.packs_page = None;
-            self.tex_page = false;
-            self.terre_page = None;
-            self.pad_page = false;
-            self.close_skin();
             self.field = 0;
-        }
-        if inp.pressed.contains(&KeyCode::Tab) {
-            match self.screen {
-                Screen::Multi => self.field = if self.field == 1 { 2 } else { 1 },
-                _ => {}
-            }
         }
 
         // Vague 6 : revenir en arriere dans une relecture : elle repart du debut, et rejoue vite jusque-la.
@@ -13126,11 +13125,12 @@ impl Shell {
             Screen::Settings | Screen::PauseSettings => "Paramètres",
             Screen::Pause => "Pause",
             Screen::Stats => "Statistiques",
-            Screen::Emaki => "Emaki des exploits",
+            Screen::Emaki => "Exploits",
             Screen::Reglages => "Réglages de la partie",
             Screen::Captures => "Captures",
             Screen::Relectures => "Relectures",
             Screen::Carte => "Carte du monde",
+            Screen::Plan => "Carte",
             Screen::Encyclopedie => "Encyclopédie",
             Screen::Game => "",
         });
@@ -13239,7 +13239,18 @@ impl Shell {
         if out.as_ref().is_some_and(|o| o.pause) && active {
             self.screen = Screen::Pause;
         }
-        let action = if self.screen != Screen::Game { menu::draw(self, &mut ui, inp, s) } else { Action::None };
+        // Hors partie, la Terre tourne derriere les menus ; ailleurs que sur le titre, un voile la recule.
+        if out.is_none() {
+            self.tour = (self.tour + dt * 2.0 * self.settings.panorama_speed) % 360.0;
+            let titre = self.screen == Screen::Title;
+            let place = w - theme::BARRE * s;
+            let r = (h * 0.40).min(place * 0.34);
+            accueil::terre(&mut ui, (place * 0.56, h * 0.44), r, self.tour, self.t, self.terre_posee);
+            if !titre {
+                ui.rect(0.0, 0.0, w, h, theme::voile(theme::NUIT, 0.72));
+            }
+        }
+        let mut action = if self.screen != Screen::Game { menu::draw(self, &mut ui, inp, s) } else { Action::None };
         // Sur un ecran tactile, en jeu : le manche et les boutons.
         if self.touch.on && !self.pad.on && self.playing() {
             self.touch.draw(&mut ui, s);
@@ -13281,6 +13292,25 @@ impl Shell {
                 self.screen = Screen::Game;
             }
         }
+        // M ouvre et ferme la carte ; B pose un repere la ou l'on est.
+        let (plan, repere) = (self.settings.controls.key(controls::Act::Plan), self.settings.controls.key(controls::Act::Repere));
+        if !closing && !raw.ctrl() && self.game.as_ref().is_some_and(|g| g.f3.is_none()) {
+            let libre = playing && self.game.as_ref().is_some_and(|g| g.free_for_screen());
+            if let Some(g) = self.game.as_mut() {
+                if raw.pressed.contains(&plan) {
+                    if libre {
+                        g.ouvrir_plan();
+                        self.screen = Screen::Plan;
+                    } else if self.screen == Screen::Plan && !g.carto.get_mut().ecrit() {
+                        g.carto.get_mut().plan = None;
+                        self.screen = Screen::Game;
+                    }
+                }
+                if libre && raw.pressed.contains(&repere) {
+                    g.poser_repere(None);
+                }
+            }
+        }
         // Celle de l'encyclopedie l'ouvre ; dans la page, les lettres vont a la recherche.
         if raw.pressed.contains(&self.settings.controls.key(controls::Act::Encyclopedie)) && !closing && playing && self.game.as_ref().is_some_and(|g| g.f3.is_none() && g.free_for_screen()) {
             encyclopedie::basculer(self);
@@ -13289,7 +13319,10 @@ impl Shell {
             self.friends.toggle();
         } else if self.friends.open || !self.game.as_ref().is_some_and(|g| self.screen == Screen::Game && (playing && g.hide_hud || g.bureau.ouvert)) {
             // F1 masque aussi le bouton des amis ; les fenetres d'un atelier prennent tout l'ecran.
-            menu::draw_friends(&mut self.friends, &mut ui, raw, s, self.t, !grabbed);
+            match accueil::barre(self, &mut ui, raw, s, !grabbed) {
+                Action::None => {}
+                a => action = a,
+            }
         }
         // Sans clavier : celui de l'ecran monte des qu'un champ attend du texte. Et le curseur de la manette.
         self.osk.frame(self.touch.on || self.pad.on);
@@ -13330,6 +13363,29 @@ impl Shell {
                 gfx.write_photo(u.x, u.y, u.w, u.h, &u.rgba);
             }
         }
+        // La Terre du titre emprunte la meme page, tant qu'aucune partie ni galerie ne la veut.
+        let voulue = out.is_none() && self.screen != Screen::Captures;
+        if voulue && !self.terre_posee {
+            if let Some((w, h, rgba)) = carte::image_du_monde() {
+                gfx.write_photo(0, 0, w, h, &rgba);
+            }
+        } else if !voulue && self.terre_posee && self.screen != Screen::Captures && self.screen != Screen::Carte {
+            gfx.drop_photos();
+        }
+        self.terre_posee = voulue;
+        // Les tuiles de la mini-carte vivent dans la meme page, quand rien d'autre ne la prend.
+        let prise = matches!(self.screen, Screen::Captures | Screen::Carte);
+        if let Some(g) = self.game.as_mut() {
+            let c = g.carto.get_mut();
+            if prise || c.cachee {
+                c.oublier();
+            }
+            c.cachee = prise;
+            for ([x, y, w, h], px) in c.envois() {
+                gfx.write_photo(x, y, w, h, &px);
+            }
+        }
+        gfx.ecrire_lettres();
         gfx.ui_photos = std::mem::take(&mut ui.photos);
         gfx.ui_vues = std::mem::take(&mut ui.vues);
         gfx.demandes = std::mem::take(&mut ui.demandes);
@@ -13345,20 +13401,14 @@ impl Shell {
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx, fxaa: self.settings.fxaa };
                 gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.ents.quads, &o.overlay, &o.masques, &o.glow, &o.through, &ui.v)
             }
-            // G110 : hors partie, le panorama du titre tourne derriere les menus ; hors de l'ecran titre, flou comme
-            // les autres ecrans de Minecraft (extractBlurredBackground).
+            // Hors partie, il n'y a que l'interface.
             None => {
-                self.pano_spin = panorama::turn(self.pano_spin, dt, self.settings.panorama_speed);
-                let (w, h) = gfx.size();
-                let u = panorama::uniforms(self.pano_spin, w, h, self.t);
-                let blur = if self.screen != Screen::Title { self.settings.menu_blur as f32 } else { 0.0 };
-                let post = Post { tan_half: (panorama::FOV.to_radians() / 2.0).tan(), ink: 0.0, filter: 0.0, blur, fx: Default::default(), fxaa: false };
-                // Le cube du panorama tient la place du ciel ; ni nuages ni pluie.
-                gfx.keep(gfx::Kept::Sky, PANO_SKY, &panorama::cube(), &[], 0.0);
-                gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
-                gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
+                let post = Post { tan_half: 1.0, ink: 0.0, filter: 0.0, blur: 0.0, fx: Default::default(), fxaa: false };
+                for k in [gfx::Kept::Sky, gfx::Kept::Clouds, gfx::Kept::Weather] {
+                    gfx.keep(k, 0, &[], &[], 0.0);
+                }
                 gfx.far_frame(None, [0, 0], [0.0; 3], Mat4::IDENTITY);
-                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &[], &[], &[], &ui.v);
+                gfx.render(&accueil::vide(gfx.size(), self.t), post, [0.012, 0.018, 0.040], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &[], &[], &[], &ui.v);
             }
         }
         demarrage::shown();
@@ -13772,7 +13822,6 @@ pub fn run() {
     }
     demarrage::step("moteur graphique");
     let mut gfx = Gfx::new(window.clone(), &img.0);
-    panorama::load(&mut gfx);
     crisp_scaling(&window);
     demarrage::step("synchronisation verticale");
     gfx.set_vsync(settings.vsync);
@@ -13796,10 +13845,7 @@ pub fn run() {
         error: None,
         status: None,
         field: 0,
-        drag: None,
-        sound_page: false,
         stats_tab: 0,
-        stats_scroll: 0,
         galerie: None,
         carte: None,
         encyclopedie: None,
@@ -13809,17 +13855,15 @@ pub fn run() {
         emaki_tab: 0,
         emaki_pan: (0.0, 0.0),
         emaki_drag: None,
-        perf_page: false,
-        access_page: false,
-        access_more: false,
-        chat_page: false,
-        keys_page: std::env::var_os("EPICUBE_CONTROLES").is_some(),
+        rubrique: parametres::Page::Commandes,
+        reglage_cherche: std::env::var("EPICUBE_CONTROLES").unwrap_or_default(),
+        reglage_defile: Default::default(),
+        reglage_tenu: None,
+        defile_modes: Default::default(),
+        derniere: None,
         rebinding: None,
-        keys_query: std::env::var("EPICUBE_CONTROLES").unwrap_or_default(),
-        keys_scroll: 0,
         rebinding_ext: None,
         rebind_mod: None,
-        pad_page: false,
         pad_rebinding: None,
         mic: None,
         mic_error: None,
@@ -13843,12 +13887,10 @@ pub fn run() {
         world: arg("--world").unwrap_or_else(|| "monde".to_string()),
         quit: false,
         showcase: false,
-        pano_spin: 0.0,
+        tour: 330.0,
+        terre_posee: false,
         library: None,
         ext_page: None,
-        tex_page: false,
-        terre_page: None,
-        tex_tab: 0,
         packs_page: None,
         skin: None,
         touch: touch::Touch::new(std::env::var_os("EPICUBE_TACTILE").is_some()),
@@ -13894,7 +13936,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "performances" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-reglages" | "captures" | "captures-image" | "captures-supprimer" | "relectures") && !d.starts_with("reglages") && !d.starts_with("relecture")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "image" | "rendu" | "performances" | "accessibilite" | "son" | "controles" | "manette" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-magasin" | "captures" | "captures-image" | "captures-supprimer" | "relectures") && !d.starts_with("reglages") && !d.starts_with("relecture")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -14013,55 +14055,36 @@ pub fn run() {
             shell.friends.open = true;
         }
         Some("pause-partie") => shell.screen = Screen::Pause,
-        Some("controles") => {
-            shell.screen = Screen::Settings;
-            shell.keys_page = true;
-        }
-        Some("manette") => {
-            shell.screen = Screen::Settings;
-            shell.keys_page = true;
-            shell.pad_page = true;
-        }
         Some("pause") => shell.screen = Screen::Pause,
-        Some("parametres") => shell.screen = Screen::Settings,
-        Some("performances") => {
-            shell.screen = Screen::Settings;
-            shell.perf_page = true;
-        }
-        Some("extensions") => {
-            shell.screen = Screen::Settings;
-            shell.ext_page = Some(extensions::Page::open());
-        }
-        Some("extensions-reglages") => {
-            shell.screen = Screen::Settings;
-            let mut pg = extensions::Page::open();
-            pg.settings = Some(extensions::MINIMAP.to_string());
-            shell.ext_page = Some(pg);
-        }
-        Some("son") => {
-            shell.screen = Screen::Settings;
-            shell.sound_page = true;
-        }
         Some("sons") => {
             shell.settings.subtitles = true;
             shell.settings.vol_master = 0.0;
         }
-        Some("accessibilite") => {
+        // Une rubrique des parametres.
+        Some(d @ ("parametres" | "image" | "rendu" | "performances" | "son" | "controles" | "manette" | "accessibilite" | "extensions" | "extensions-magasin" | "skin" | "skins")) => {
+            use parametres::Page as P;
             shell.screen = Screen::Settings;
-            shell.access_page = true;
-        }
-        Some("skin") => {
-            shell.screen = Screen::Settings;
-            shell.skin = Some(skin::Editor::open());
-        }
-        // L'onglet de la bibliotheque de skins.
-        Some("skins") => {
-            shell.screen = Screen::Settings;
-            let mut ed = skin::Editor::open();
-            ed.tab = 1;
-            shell.skin = Some(ed);
-            shell.shelf = Some(skinlib::Shelf::open(shell.account.as_ref().map(|a| a.token.clone())));
-            shell.field = 1;
+            let p = match d {
+                "image" => P::Image,
+                "rendu" => P::Rendu,
+                "performances" => P::Performances,
+                "son" => P::Son,
+                "controles" => P::Commandes,
+                "manette" => P::Manette,
+                "accessibilite" => P::Accessibilite,
+                "extensions" | "extensions-magasin" => P::Extensions,
+                "skin" | "skins" => P::Skin,
+                _ => P::Jeu,
+            };
+            parametres::aller(&mut shell, p);
+            if let Some(e) = shell.skin.as_mut().filter(|_| d == "skins") {
+                e.tab = 1;
+                shell.shelf = Some(skinlib::Shelf::open(shell.account.as_ref().map(|a| a.token.clone())));
+                shell.field = 1;
+            }
+            if let Some(e) = shell.ext_page.as_mut().filter(|_| d == "extensions-magasin") {
+                e.show_hub();
+            }
         }
         // La mini-planete se joue pour de vrai : la souris est capturee et le jeu se met en pause comme d'habitude.
         Some("planete") => {}
@@ -14313,7 +14336,7 @@ pub fn run() {
                             shell.touch.apply(&mut input, &keys, playing, s);
                             let (w, h) = gfx.size();
                             // La page « Manette » attend un bouton : il ne doit rien faire d'autre.
-                            shell.pad.set_capture(shell.pad_rebinding.is_some() && shell.pad_page && shell.keys_page);
+                            shell.pad.set_capture(shell.pad_rebinding.is_some());
                             shell.pad.strength = shell.settings.vibrations;
                             shell.pad.poll();
                             let binds = shell.settings.pad.clone();
@@ -14577,7 +14600,7 @@ mod tests {
     fn chrono_textures() {
         for _ in 0..2 {
             let t = Instant::now();
-            let mut lap = |what: &str, t: &mut Instant| {
+            let lap = |what: &str, t: &mut Instant| {
                 println!("{what} : {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
                 *t = Instant::now();
             };

@@ -138,11 +138,9 @@ mod tests {
         assert_eq!(comparator(Some(id(GO))), 15);
         assert_eq!(comparator(None), 0);
         assert_eq!((signal(HAS), signal(HAS | PLAYING)), (0, 15));
-        use crate::items::{self as it, Stack};
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let p = crate::blocks::PLANKS as Id;
-        assert_eq!(crate::craft::result(&grid([p, p, p, p, it::DIAMOND, p, p, p, p])).map(|s| s.id), Some(CHIKUONKI as Id));
-        assert_eq!(crate::craft::result(&grid([KAKERA; 9])).map(|s| s.id), Some(id(GO)));
+        use crate::items as it;
+        assert!(crate::modeles::de(CHIKUONKI as Id).is_some());
+        assert!(crate::modeles::de(id(GO)).is_some());
         assert_eq!(it::name(CHIKUONKI as Id), "Chikuonki");
     }
 }

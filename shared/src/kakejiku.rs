@@ -232,11 +232,9 @@ mod tests {
         assert!(candidates([0, 10, 0], face(s), |_| false).is_empty());
         let p = plate(s);
         assert!(p[2] == 0.0 && p[5] <= 0.07);
-        use crate::items::{self as it, Id, Stack};
+        use crate::items::{self as it, Id};
         assert_eq!(it::name(KAKEJIKU as Id), "Kakejiku");
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (st, w) = (it::STICK, crate::dyes::wool(crate::dyes::RED) as Id);
-        assert_eq!(crate::craft::result(&grid([st, st, st, st, w, st, st, st, st])).map(|s| s.id), Some(KAKEJIKU as Id));
+        assert!(crate::modeles::de(KAKEJIKU as Id).is_some());
         assert!(!crate::blocks::solid(KAKEJIKU, 0) && crate::items::needs_support(KAKEJIKU));
         assert_eq!(crate::items::support_dir(KAKEJIKU, s), [0, 0, -1]);
     }

@@ -149,7 +149,7 @@ pub fn name(id: Id) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::{self as it, Stack};
+    use crate::items as it;
 
     #[test]
     fn chaque_pays_a_son_sceau_et_son_voile() {
@@ -190,17 +190,9 @@ mod tests {
     }
 
     #[test]
-    fn leurs_recettes() {
-        let g = |c: [it::Id; 9]| crate::craft::result(&c.map(|id| (id != 0).then(|| Stack::new(id, 1)))).map(|s| (s.id, s.n));
-        let (p, a, r) = (crate::ishi::block(crate::ishi::LISSE) as Id, it::COPPER_INGOT, it::VOLT_DUST);
-        assert_eq!(g([a, p, a, p, r, p, a, p, a]), Some((PASSAGE as Id, 4)));
-        let (b, f) = (it::HOIBAN, it::FEATHER);
-        assert_eq!(g([f, a, f, a, b, a, f, a, f]), Some((SCEAU_USA, 1)));
-        assert_eq!(g([r, a, r, a, b, a, r, a, r]), Some((SCEAU_JAPON, 1)));
-        let s = it::STRING;
-        assert_eq!(g([s, a, s, a, b, a, s, a, s]), Some((SCEAU_SUISSE, 1)));
-        // Aucun portail ne mene a la Terre : son sceau ne se fabrique plus.
-        let t = crate::blocks::DIRT as Id;
-        assert_eq!(g([t, a, t, a, b, a, t, a, t]), None);
+    fn leurs_schemas() {
+        for id in [PASSAGE as Id, SCEAU_USA, SCEAU_JAPON, SCEAU_SUISSE] {
+            assert!(crate::modeles::de(id).is_some(), "{}", it::name(id));
+        }
     }
 }

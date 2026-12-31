@@ -129,7 +129,7 @@ mod tests {
                 assert!(q.n >= 1 && q.temps > 0.0 && e.iter().filter(|y| *y == x).count() == 1);
                 assert!(!items::name(q.sort).is_empty());
             }
-            assert!(crate::craft::recipes().iter().any(|r| r.out == m as Id), "{} ne se fabrique pas", neuf(m).unwrap().mot);
+            assert!(crate::modeles::de(m as Id).is_some(), "{} ne se fabrique pas", neuf(m).unwrap().mot);
         }
         assert!(sans_feu(DERRICK) && !sans_feu(FUMOIR) && !sans_feu(FRITEUSE));
     }

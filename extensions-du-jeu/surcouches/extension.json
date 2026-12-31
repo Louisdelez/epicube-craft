@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Dessine dans le monde ce qu'on ne voit pas : la lumière sur le dessus des blocs où une créature hostile peut naître (rouge : même le jour, jaune : la nuit), les bordures des chunks, et, si on le veut, une ligne avec la position, la lumière et la contrée. F7 montre et cache les niveaux de lumière.",
   "author": "Epicube",
-  "allumee": false,
   "reglages": [
     {"cle": "touche", "nom": "Montrer, cacher la lumière", "type": "touche", "defaut": "F7"},
     {"cle": "lumiere", "nom": "Niveaux de lumière au départ", "type": "interrupteur", "defaut": true},

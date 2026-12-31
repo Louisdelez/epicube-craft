@@ -14,6 +14,10 @@ taille ; avoir plusieurs machines selon la finesse et la grandeur, comme dans la
 ## 2. L'ouvrage
 
 - Un ouvrage est un volume de cubes, d'au plus 128 de côté, tous de la même taille : de 13 nanomètres à 8 mètres.
+- Une case n'est pas forcément un cube : trente-quatre formes (dalle, planche, escalier, pente, rondin, tube, arche, boule...), que l'on tourne
+  dans les vingt-quatre sens. Chacune pèse et coûte son vrai volume, et ne touche ses voisines que par ce qu'elle leur montre
+  (`science/src/taille.rs`).
+- Fini, l'ouvrage n'a plus de cubes apparents : sa peau est continue (voir [plan-fabrication.md](plan-fabrication.md)).
 - On le bâtit sur un sol de papier millimétré : un carreau par cube, un trait fort tous les cinq et tous les dix, les cotes sur les
   bords dans la bonne unité.
 - Deux façons de travailler : **Bâtir** (on vole, clic gauche casse, clic droit pose, la molette choisit la matière) et **Souris**
@@ -70,7 +74,8 @@ taille ; avoir plusieurs machines selon la finesse et la grandeur, comme dans la
   demandent un compte Epicube. Sans réseau, on retrouve les schémas du jeu et ceux que l'on a déjà vus (dossier `bibliotheque/`).
 - Contre les abus : une cadence par compte, des signalements qui cachent un schéma ou un message en attendant sa relecture, des modérateurs.
 - Un schéma s'exporte aussi dans un fichier.
-- Le jeu y met dix-sept schémas de départ (`shared/src/departs.rs`), de la pile de Volta à la puce de treize nanomètres.
+- Le jeu y met dix-sept schémas de départ (`shared/src/departs.rs`), de la pile de Volta à la puce de treize nanomètres, et ceux de ses
+  2 490 objets (`shared/data/schemas.bin`).
 
 ## 6. Ce qui est simplifié, et dit comme tel
 

@@ -238,7 +238,8 @@ impl Engin {
             l.clear();
         };
         for (i, (p, art, g)) in self.vu.pieces.iter().enumerate() {
-            let Some(v) = pieces::vue(*art) else { continue };
+            let suite = (0..6).filter(|f| { let n = crate::mesh::FACES[*f].0; self.vu.pieces.iter().any(|x| x.2 == *g && x.0 == std::array::from_fn(|k| p[k] + n[k])) }).fold(0, |a, f| a | 1 << f);
+            let Some(v) = pieces::vue_suivie(*art, suite) else { continue };
             let etat = etats.get(&shared::science::case_d_engin(self.vu.id, *p));
             let chaud = etat.map_or(&[][..], |e| &e.0.chaud);
             let glisses = pieces::glisses(etat.map(|e| &e.0), etat.map_or(0.0, |e| clock - e.1));
@@ -257,7 +258,7 @@ impl Engin {
                     let debut = self.carreaux.len();
                     ranger(&mut self.carreaux, &mut l, *g, i as u16, true);
                     let suite = self.carreaux.split_off(debut);
-                    self.carreaux.extend(suite.into_iter().filter(|x| x.n.dot(d) > 0.9));
+                    self.carreaux.extend(suite.into_iter().filter(|x| x.n.dot(d) >= x.n.abs().max_element() - 1e-4));
                 }
             }
             if let Some(e) = etat.filter(|e| !e.0.eaux.is_empty()) {

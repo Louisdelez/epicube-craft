@@ -9,16 +9,8 @@
 //!
 //! Le fabricant signe sa montre : elle porte son nom (`signee`). Le serveur fait le reste (`server::horlogerie`).
 use crate::apport::*;
-use crate::blocks::B;
-use crate::craft::{add, Recipe, ANY_PLANKS, ANY_STONE};
-use crate::items::{self, Id};
+use crate::items::Id;
 use crate::terre::{self, Terre};
-
-/// Ce qui ne se monte que sur l'etabli d'horloger : les pieces, le mouvement, les montres, l'horloge, l'automate.
-pub fn poste_requis(id: Id) -> Option<B> {
-    let piece = (RESSORT..=MONTRE_REPETITION).contains(&id);
-    (piece || id == HORLOGE_CLOCHER as Id || id == AUTOMATE_FIGURE as Id).then_some(ETABLI_HORLOGER)
-}
 
 /// Les montres : leur fabricant les signe.
 pub fn signee(id: Id) -> bool {
@@ -102,29 +94,6 @@ pub fn sonne_a(m: u8, h: u32, minute: u32) -> bool {
 
 // ------------------------------------------------------------------ les recettes
 
-/// Les recettes de l'horlogerie. L'etabli se fait partout ; le reste, sur l'etabli d'horloger.
-pub fn recettes(v: &mut Vec<Recipe>) {
-    // Les rouages sont de laiton, les boitiers d'un cuivre dore a la feuille ; l'or fin ne fait que la lune.
-    use items::{COPPER_NUGGET as O, IRON_NUGGET as N};
-    add(v, &["GN", "PP"], &[('G', crate::blocks::GLASS as Id), ('N', N), ('P', ANY_PLANKS)], ETABLI_HORLOGER as Id, 1);
-    // Les pieces.
-    add(v, &[" N ", "N N", " N "], &[('N', N)], RESSORT, 2);
-    add(v, &[" O ", "ONO", " O "], &[('O', O), ('N', N)], ROUAGE, 2);
-    add(v, &["R", "K"], &[('R', ROUAGE), ('K', CRISTAL_ROCHE)], ECHAPPEMENT, 1);
-    add(v, &["NBN"], &[('N', N), ('B', items::BONE)], CADRAN, 1);
-    add(v, &["O O", "OOO"], &[('O', O)], BOITIER, 1);
-    add(v, &["K"], &[('K', CRISTAL_ROCHE)], VERRE_CRISTAL, 2);
-    // Le mouvement : l'echappement sur le rouage, sur le ressort.
-    add(v, &["E", "R", "S"], &[('E', ECHAPPEMENT), ('R', ROUAGE), ('S', RESSORT)], MOUVEMENT, 1);
-    // Les montres : le verre et le cadran sur le mouvement et le boitier, et ce qui fait chacune.
-    add(v, &["VC", "MB"], &[('V', VERRE_CRISTAL), ('C', CADRAN), ('M', MOUVEMENT), ('B', BOITIER)], MONTRE_POCHE, 1);
-    add(v, &["VC", "MB", "RO"], &[('V', VERRE_CRISTAL), ('C', CADRAN), ('M', MOUVEMENT), ('B', BOITIER), ('R', ROUAGE), ('O', items::GOLD_NUGGET)], MONTRE_LUNE, 1);
-    add(v, &["VC", "MB", "SU"], &[('V', VERRE_CRISTAL), ('C', CADRAN), ('M', MOUVEMENT), ('B', BOITIER), ('S', RESSORT), ('U', items::GOLD_NUGGET)], MONTRE_REPETITION, 1);
-    // L'horloge de clocher et l'automate.
-    add(v, &["SCS", "SMS", "SSS"], &[('S', ANY_STONE), ('C', CADRAN), ('M', MOUVEMENT)], HORLOGE_CLOCHER as Id, 1);
-    add(v, &[" P ", "RMR", " P "], &[('P', ANY_PLANKS), ('R', ROUAGE), ('M', MOUVEMENT)], AUTOMATE_FIGURE as Id, 1);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,16 +130,11 @@ mod tests {
         assert!(sonne_a(m, 21, 0) && !sonne_a(m, 21, 10) && !sonne_a(m, 20, 0));
     }
 
-    /// Les pieces et les montres ne se font que sur l'etabli d'horloger ; l'etabli, partout.
+    /// Les pieces et les montres ont chacune leur schema.
     #[test]
     fn l_etabli_d_horloger() {
-        assert_eq!(poste_requis(MONTRE_POCHE), Some(ETABLI_HORLOGER));
-        assert_eq!(poste_requis(MOUVEMENT), Some(ETABLI_HORLOGER));
-        assert_eq!(poste_requis(ETABLI_HORLOGER as Id), None);
-        assert_eq!(poste_requis(PIOLET), None);
-        let r = crate::craft::recipes();
         for id in [RESSORT, ROUAGE, ECHAPPEMENT, CADRAN, BOITIER, VERRE_CRISTAL, MOUVEMENT, MONTRE_POCHE, MONTRE_LUNE, MONTRE_REPETITION, HORLOGE_CLOCHER as Id, AUTOMATE_FIGURE as Id, ETABLI_HORLOGER as Id] {
-            assert!(r.iter().any(|x| x.out == id), "{} : pas de recette", crate::items::name(id));
+            assert!(crate::modeles::de(id).is_some(), "{} : pas de schema", crate::items::name(id));
         }
         assert!(signee(MONTRE_LUNE) && !signee(MOUVEMENT));
         assert_eq!(signature(MONTRE_POCHE, "Anna"), "Montre de poche signée Anna");

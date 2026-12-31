@@ -6,12 +6,12 @@ Comme Minecraft, Epicube Craft se modifie par la communauté. Il existe quatre s
 |---|---|---|---|---|---|
 | **Mod** | sur le serveur **et** chez chaque joueur | le jeu lui-même : blocs, objets, recettes, minerais, créatures, règles, commandes, fenêtres, sons, modes de jeu | **Go**, ou **Rust** pour les cas très exigeants | `mods` | [Mods](mods.md) |
 | **Plugin** | sur le serveur **seulement** | l'administration d'un serveur : accueil, modération, commandes, annonces, économie | **Go**, ou **Rust** | `plugins` | [Plugins](plugins.md) |
-| **Extension** | chez le joueur **seulement** | ce que voit le joueur : mini-carte, boussole, compteurs, vision nocturne | **Go**, ou **Rust** | `extensions` | [Extensions](extensions.md) |
+| **Extension** | chez le joueur **seulement** | ce que voit le joueur : boussole, compteurs, vision nocturne, plans de construction | **Go**, ou **Rust** | `extensions` | [Extensions](extensions.md) |
 | **Pack de ressources** | chez le joueur | les textures, les modèles et les sons | aucun : des images et des sons | `packs` | [Ressources](ressources.md#packs-de-ressources) |
 
 - Un **mod** est l'équivalent d'un mod NeoForge ou Fabric. Un serveur envoie ses mods aux joueurs qui le rejoignent : ils n'ont rien à installer. En solo, on joue avec les mods installés chez soi.
 - Un **plugin** est l'équivalent d'un plugin Paper ou Spigot. Les joueurs n'en reçoivent rien et n'en savent rien : il ne peut ni ajouter de contenu ni dessiner à l'écran.
-- Une **extension** est l'équivalent d'un mod « côté client » (mini-carte, Sodium...). Elle marche sur tous les serveurs, et le serveur n'en sait rien. Elle ne peut que lire et dessiner, jamais agir sur le monde.
+- Une **extension** est l'équivalent d'un mod « côté client » (Sodium, un minuteur...). Elle marche sur tous les serveurs, et le serveur n'en sait rien. Elle ne peut que lire et dessiner, jamais agir sur le monde.
 - Un **pack de ressources** est l'équivalent d'un pack de ressources de Minecraft : une texture par fichier, des sons du même nom.
 
 ## Go, ou Rust pour les cas exigeants
@@ -48,7 +48,7 @@ D'autres exemples :
 - [`exemples/mods/rubis`](../exemples/mods/rubis) : un gros mod en Rust qui utilise tout ;
 - [`exemples/extensions/barre-de-vie`](../exemples/extensions/barre-de-vie) : une extension en Go ;
 - les 31 modes de jeu du dossier [`modes`](../modes) (UHC, Bed Wars, Sky Wars...), tous des mods en Go ;
-- les 5 extensions du jeu, dans [`extensions-du-jeu`](../extensions-du-jeu) (boussole, mini-carte...), en Go.
+- les extensions du jeu, dans [`extensions-du-jeu`](../extensions-du-jeu) (boussole, visée, plans de construction...), en Go.
 
 ## Construire
 

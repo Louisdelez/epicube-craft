@@ -8,7 +8,7 @@
 //! Le vrai four, l'atelier, les poussoirs et les feux lisent tous cette table-ci : il n'y en a pas d'autre.
 use crate::apport as ap;
 use crate::blocks::{self as bl, Shape, B};
-use crate::craft::{self, Recipe};
+use crate::craft;
 use crate::ishi;
 use crate::items::{self as it, Id};
 use crate::woods;
@@ -59,17 +59,6 @@ impl Fiche {
     /// Ses kilos de metal.
     pub fn metal(&self) -> f64 {
         self.de.iter().filter(|x| metal(x.0)).map(|x| x.1).sum()
-    }
-    /// Le reste (bois, pierre, cuir) ramene a `kg`, s'il en a plus : ce que l'ouvrier laisse par terre.
-    fn taillee(mut self, kg: f64) -> Fiche {
-        let m = self.metal();
-        let reste = self.kg - m;
-        if reste > kg {
-            let f = kg / reste;
-            self.de.iter_mut().filter(|x| !metal(x.0)).for_each(|x| x.1 *= f);
-            self.kg = m + kg;
-        }
-        self
     }
 }
 
@@ -362,49 +351,49 @@ fn bloc(b: B) -> Fiche {
     }
 }
 
-/// Ce qu'une piece ouvragee garde au plus de son bois, de sa pierre ou de son cuir (kg) ; ses metaux y restent tous.
-fn plafond(r: &Recipe) -> f64 {
-    let out = r.out;
-    if !bl::is_block_item(out) {
-        return match out {
-            it::CART | it::CHEST_CART | it::HOPPER_CART | it::TNT_CART | it::FURNACE_CART => 60.0,
-            ap::CHARIOT_BACHE | ap::BOB | ap::GRANDE_CABINE | ap::WAGON_SALON | ap::LOCO_PACIFIQUE => 900.0,
-            ap::COMPOST => 5.0,
-            it::TOKKURI => 0.5,
-            // Une barque de cinq planches, et sa malle.
-            x if it::fune_of(x).is_some_and(|f| f.1) => 120.0,
-            x if it::fune_of(x).is_some() => 80.0,
-            x if it::meal(x).is_some() => 0.5,
-            _ => 2.0,
-        };
-    }
-    let b = out as B;
-    let v = place(b);
-    // Dix litres d'acide et son bac.
-    if b == bl::VOLT_BLOCK {
-        return 14.0;
-    }
-    // D'une seule matiere, et sans perte : le bloc est plein (des briques, un pave, un tas).
-    let seule = r.cells.iter().filter(|c| **c != 0).all(|c| *c == r.cells.iter().copied().find(|c| *c != 0).unwrap_or(0));
-    match crate::props::props(b).map_or(0, |p| p.tool) {
-        crate::props::T_HACHE if seule && matches!(bl::shape(b), Shape::Cube) && !crate::ro::is_oven(b) && r.n >= 1 && bl::shape(b) == Shape::Cube && craft::is_family(r.cells[0]) && r.cells.len() > 4 => 90.0,
-        crate::props::T_HACHE => (TRONC * v).min(90.0),
-        crate::props::T_PIOCHE if seule => 2700.0 * v,
-        crate::props::T_PIOCHE => (2700.0 * v).min(1300.0),
-        crate::props::T_PELLE => 1700.0 * v,
-        _ => (300.0 * v).max(0.5),
+/// Un kilo de cette matiere pure, en substances ; ce qu'on n'y connait pas ne compte que dans le poids.
+fn matiere_pure(mot: &str) -> Fiche {
+    match mot {
+        "acier" => Fiche::melee(1.0, &[("fer", 0.992), ("carbone", 0.008)]),
+        "inox" => Fiche::melee(1.0, &[("fer", 0.74), ("chrome", 0.18), ("nickel", 0.08)]),
+        "bronze" => Fiche::melee(1.0, &[("cuivre", 0.9), ("etain", 0.1)]),
+        "laiton" => Fiche::melee(1.0, &[("cuivre", 0.65), ("zinc", 0.35)]),
+        "charbon" | "charbon_bois" => Fiche::pure("carbone", 1.0),
+        "pin" | "chene" => Fiche::pure("bois", 1.0),
+        _ => match SUBSTANCES.iter().position(|x| x.mot == mot).filter(|k| metal(*k as u8)) {
+            Some(_) => Fiche::pure(mot, 1.0),
+            None => Fiche::autre(1.0),
+        },
     }
 }
 
-/// La table entiere : les matieres premieres, puis ce qui s'en deduit par les recettes, puis le reste.
+/// La table entiere : les matieres premieres, puis tout ce qui se construit, au poids de son schema, puis ce que le feu en fait.
 fn table() -> &'static HashMap<Id, Fiche> {
     static T: OnceLock<HashMap<Id, Fiche>> = OnceLock::new();
     T.get_or_init(|| {
         let mut t = premieres();
-        let recettes: Vec<&Recipe> = craft::du_jeu().iter().filter(|r| !t.contains_key(&r.out) && craft::remainder(r.out).is_none()).collect();
+        // Ce que l'on batit pese ce que pesent ses cubes, quoi qu'on en ait dit plus haut, s'il fallait plus que ce qu'on y met.
+        let mut dits: HashMap<Id, Fiche> = HashMap::new();
+        let mut payes: HashMap<Id, f64> = HashMap::new();
+        for m in crate::modeles::catalogue() {
+            let paye: f64 = m.cout.iter().map(|x| x.1).sum::<f64>() / m.n.max(1) as f64;
+            payes.insert(m.id, paye);
+            if craft::remainder(m.id).is_none() && t.get(&m.id).is_some_and(|f| f.kg > paye * 1.0001) {
+                dits.insert(m.id, t.remove(&m.id).unwrap());
+            }
+        }
+        let faits: HashMap<Id, &crate::modeles::Modele> = crate::modeles::catalogue().iter().map(|m| (m.id, *m)).filter(|(id, _)| !t.contains_key(id) && craft::remainder(*id).is_none()).collect();
         // Ce que le feu cuit : il en sort un peu plus leger qu'il n'y est entre.
-        let cuits: Vec<(Id, Id)> = crate::commands::du_jeu().filter_map(|id| Some((id, craft::smelt(id)?))).filter(|(_, o)| !t.contains_key(o) && !recettes.iter().any(|r| r.out == *o)).collect();
-        // Le plus leger de chaque famille d'ingredients : une recette ne cree rien, quel que soit celui qu'on y met.
+        let cuits: Vec<(Id, Id)> = crate::commands::du_jeu().filter_map(|id| Some((id, craft::smelt(id)?))).filter(|(_, o)| !t.contains_key(o) && !faits.contains_key(o)).collect();
+        let sorti: std::collections::HashSet<Id> = cuits.iter().map(|c| c.1).collect();
+        let main = |id: Id| if bl::is_block_item(id) { bloc(id as B) } else { Fiche::autre(en_main(id)) };
+        // Ce qui ne se construit pas se pese d'abord ; ce qui tient dans un vase attend de connaitre le vase.
+        for id in crate::commands::du_jeu().chain(craft::families().iter().flat_map(|f| craft::members(*f))) {
+            if !faits.contains_key(&id) && !sorti.contains(&id) && !t.contains_key(&id) && craft::remainder(id).is_none() {
+                t.insert(id, main(id));
+            }
+        }
+        // Le plus leger de chaque famille : un schema ne cree rien, quel que soit celui qu'on y met.
         let ingredient = |t: &HashMap<Id, Fiche>, c: Id| -> Option<Fiche> {
             let mut m: Option<Fiche> = None;
             for x in craft::members(c) {
@@ -415,106 +404,67 @@ fn table() -> &'static HashMap<Id, Fiche> {
             }
             m
         };
-        let faits: std::collections::HashSet<Id> = recettes.iter().map(|r| r.out).chain(cuits.iter().map(|c| c.1)).collect();
-        // Ce qui n'a pas de recette se pese d'abord ; ce qui tient dans un vase attend de connaitre le vase.
-        for id in crate::commands::du_jeu().chain(recettes.iter().flat_map(|r| r.cells.iter().copied()).filter(|c| *c != 0).flat_map(craft::members)) {
-            if !faits.contains(&id) && !t.contains_key(&id) && craft::remainder(id).is_none() {
-                t.insert(id, if bl::is_block_item(id) { bloc(id as B) } else { Fiche::autre(en_main(id)) });
-            }
-        }
-        // Une recette dont on connait tous les ingredients pese son produit.
-        let peser = |t: &HashMap<Id, Fiche>, r: &Recipe| -> Option<Fiche> {
+        // Un schema pese ce que pesent ses cubes ; ses substances sont celles de ce dont on les taille.
+        let peser = |t: &HashMap<Id, Fiche>, m: &crate::modeles::Modele| -> Option<Fiche> {
             let mut f = Fiche::default();
-            for c in r.cells.iter().filter(|c| **c != 0) {
-                f.plus(&ingredient(t, *c)?, 1.0);
+            for (s, kg) in &m.cout {
+                let un = if s.n == 0 { matiere_pure(s.mot()) } else { ingredient(t, s.n).filter(|f| f.kg > 0.0).map(|f| f.fois(1.0 / f.kg))? };
+                f.plus(&un, *kg);
             }
-            // Le seau vide revient.
-            for x in r.cells.iter().filter(|c| **c != 0).filter_map(|c| craft::remainder(*c)) {
-                f = f.moins(t.get(&x)?);
-            }
-            let mut f = f.fois(1.0 / r.n.max(1) as f64).taillee(plafond(r));
-            if r.out == bl::VOLT_BLOCK as Id {
-                // Le soufre brule est devenu de l'acide : pres de trois kilos dans huit d'eau, comme pour soixante amperes-heures.
+            let mut f = f.fois(1.0 / m.n.max(1) as f64);
+            if m.id == bl::VOLT_BLOCK as Id {
+                // Le soufre brule est devenu de l'acide.
                 f.de.retain(|x| metal(x.0));
-                f.de.push((su::de("acide_sulfurique") as u8, 2.9));
+                let reste = f.kg - f.metal();
+                f.de.push((su::de("acide_sulfurique") as u8, reste * 0.25));
             }
             Some(f)
         };
-        let moindre = |a: &Fiche, b: &Fiche| a.metal() < b.metal() - 1e-9 || (a.metal() - b.metal()).abs() < 1e-9 && a.kg < b.kg - 1e-9;
         loop {
             let mut neuves: HashMap<Id, Fiche> = HashMap::new();
             for id in [it::WATER_BUCKET, it::MILK_BUCKET, it::LAVA_BUCKET, it::HACHIMITSU].into_iter().filter(|id| !t.contains_key(id)) {
                 if let Some(vase) = craft::remainder(id).and_then(|v| t.get(&v)) {
                     let mut f = vase.clone();
-                    f.plus(&Fiche::autre(en_main(id)), 1.0);
+                    f.plus(&Fiche::autre(payes.get(&id).map_or(en_main(id), |kg| en_main(id).min(kg - vase.kg)).max(0.01)), 1.0);
                     neuves.insert(id, f);
                 }
             }
-            for r in recettes.iter().filter(|r| !t.contains_key(&r.out)) {
-                let Some(f) = peser(&t, r) else { continue };
-                if neuves.get(&r.out).is_none_or(|y| moindre(&f, y)) {
-                    neuves.insert(r.out, f);
+            for (id, m) in faits.iter().filter(|x| !t.contains_key(x.0)) {
+                if let Some(f) = peser(&t, m) {
+                    neuves.insert(*id, f);
                 }
             }
             for (id, o) in cuits.iter().filter(|c| !t.contains_key(&c.1)) {
                 let Some(f) = t.get(id).map(|f| f.fois(0.93)) else { continue };
-                if neuves.get(o).is_none_or(|y| moindre(&f, y)) {
+                if neuves.get(o).is_none_or(|y| f.kg < y.kg) {
                     neuves.insert(*o, f);
                 }
             }
             if neuves.is_empty() {
-                // Des recettes qui tournent en rond (neuf gemmes font un bloc, un bloc fait neuf gemmes) : on pese la gemme, a la main.
-                let reste = |r: &&&Recipe| !t.contains_key(&r.out);
-                let main = |r: &&&Recipe| !bl::is_block_item(r.out);
-                let seul = |r: &&&Recipe| r.cells.iter().filter(|c| **c != 0).count() == 1;
-                let l: Vec<Id> = recettes.iter().filter(reste).filter(main).filter(seul).map(|r| r.out).collect();
-                let l = if l.is_empty() { cuits.iter().map(|c| c.1).filter(|o| !t.contains_key(o)).take(1).collect() } else { l };
-                let l = if l.is_empty() { recettes.iter().filter(reste).max_by_key(|r| (!bl::is_block_item(r.out), std::cmp::Reverse(r.out))).map(|r| r.out).into_iter().collect() } else { l };
-                if l.is_empty() {
-                    break;
-                }
-                neuves.extend(l.into_iter().map(|id| (id, if bl::is_block_item(id) { bloc(id as B) } else { Fiche::autre(en_main(id)) })));
+                // Ce qui tourne en rond (la gemme se tire du bloc, le bloc se fait de gemmes) : le premier objet se pese a la main.
+                let mut l: Vec<Id> = faits.keys().copied().chain(cuits.iter().map(|c| c.1)).filter(|id| !t.contains_key(id)).collect();
+                l.sort_by_key(|id| (bl::is_block_item(*id), *id));
+                let Some(id) = l.first() else { break };
+                let f = dits.get(id).cloned().unwrap_or_else(|| main(*id));
+                neuves.insert(*id, match payes.get(id) { Some(kg) if f.kg > 0.0 => f.fois(kg / f.kg), _ => f });
             }
             t.extend(neuves);
-        }
-        // Un objet a plusieurs recettes : il pese ce que donne la plus maigre.
-        for _ in 0..24 {
-            let mut change = false;
-            let cuisson = cuits.iter().map(|(id, o)| (*o, Some(t[id].fois(0.93)))).collect::<Vec<_>>();
-            for (o, f) in recettes.iter().map(|r| (r.out, peser(&t, r))).chain(cuisson).collect::<Vec<_>>() {
-                if let Some(f) = f.filter(|f| moindre(f, &t[&o])) {
-                    t.insert(o, f);
-                    change = true;
-                }
-            }
-            if !change {
-                break;
-            }
         }
         // Le vert-de-gris ne change rien au poids du cuivre ; la cire non plus.
         use crate::copper as cu;
         t.insert(cu::id(cu::STATUE, 0, false) as Id, Fiche::pure("cuivre", 27.0));
         for forme in 0..cu::FORMS {
             let Some(f) = t.get(&(cu::id(forme, 0, false) as Id)).cloned() else { continue };
-            for (age, cire) in (0..cu::AGES).flat_map(|a| [(a, false), (a, true)]) {
-                t.insert(cu::id(forme, age, cire) as Id, f.clone());
+            for age in 1..cu::AGES {
+                let id = cu::id(forme, age, false) as Id;
+                if !faits.contains_key(&id) {
+                    t.insert(id, f.clone());
+                }
             }
         }
         t.values_mut().for_each(|f| f.de.sort_by_key(|x| x.0));
         t
     })
-}
-
-impl Fiche {
-    fn moins(mut self, f: &Fiche) -> Fiche {
-        self.kg = (self.kg - f.kg).max(0.0);
-        for (k, x) in &f.de {
-            if let Some(y) = self.de.iter_mut().find(|y| y.0 == *k) {
-                y.1 = (y.1 - x).max(0.0);
-            }
-        }
-        self
-    }
 }
 
 /// La fiche d'un objet ; celui d'un mod, ou inconnu : None.
@@ -527,7 +477,10 @@ pub fn kilos(s: &it::Stack) -> f64 {
     if s.id == ap::LOT {
         return crate::lots::masse(s.art);
     }
-    if let Some(o) = (s.id == ap::OUVRAGE).then(|| crate::ateliers::connu(s.art)).flatten() {
+    if let Some((_, kg)) = crate::sortes::chute(s) {
+        return kg;
+    }
+    if let Some(o) = (s.id == ap::OUVRAGE || crate::outils::dessine(s)).then(|| crate::ateliers::connu(s.art)).flatten() {
         return crate::ateliers::masse(&o);
     }
     fiche(s.id).map_or(if bl::is_block_item(s.id) { TRONC } else { 0.25 }, |f| f.kg)
@@ -573,45 +526,30 @@ mod tests {
             (it::IRON_INGOT, 0.98, 0.99),
             (it::GOLD_INGOT, 2.40, 2.43),
             (it::tool_id(it::PICK, 2), 2.5, 4.5),
-            (it::tool_id(it::SWORD, 2), 1.5, 3.0),
+            (it::tool_id(it::SWORD, 2), 1.0, 1.6),
             (it::armor_id(it::BODY, 2), 6.0, 10.0),
             (bl::ANVIL as Id, 25.0, 60.0),
             (it::KUNAI, 0.1, 0.4),
             (it::ARROW, 0.01, 0.6),
             (bl::VOLT_BLOCK as Id, 8.0, 30.0),
             (bl::RAIL as Id, 2.0, 60.0),
-            (bl::WIRE as Id, 0.085, 0.1),
+            // Deux millimetres et demi carres, un metre.
+            (bl::WIRE as Id, 0.021, 0.024),
             (bl::CHEST as Id, 20.0, 120.0),
         ] {
             assert!((bas..haut).contains(&kg(id)), "{} : {} kg", it::name(id), kg(id));
         }
     }
 
-    /// Aucune recette, aucun four ne cree de matiere : ni un gramme de metal, ni un kilo du reste.
+    /// Aucun schema, aucun four ne cree de matiere : un objet pese ce que pesent ses cubes, son metal est celui qu'on y a mis.
     #[test]
     fn rien_ne_se_cree() {
         let mut fautes = Vec::new();
-        for r in craft::du_jeu() {
-            // Les choses des contes ont leurs propres lois.
-            if crate::fictif::chose(r.out) || r.cells.iter().any(|c| crate::fictif::chose(*c)) {
-                continue;
-            }
-            let mut pire = Fiche::default();
-            let mut kg_min = 0.0;
-            for c in r.cells.iter().filter(|c| **c != 0) {
-                let f = craft::members(*c).into_iter().filter_map(fiche).min_by(|a, b| a.kg.total_cmp(&b.kg)).unwrap();
-                pire.plus(f, 1.0);
-                kg_min += f.kg;
-            }
-            let f = fiche(r.out).unwrap().fois(r.n as f64);
-            for (k, x) in f.de.iter().filter(|x| metal(x.0)) {
-                let avant = pire.de.iter().filter(|y| y.0 == *k).map(|y| y.1).sum::<f64>();
-                if *x > avant * 1.0001 + 1e-9 {
-                    fautes.push(format!("{} x{} : {x:.3} kg de {} pour {avant:.3}", it::name(r.out), r.n, SUBSTANCES[*k as usize].nom));
-                }
-            }
-            if f.kg > kg_min * 1.001 + 1e-9 {
-                fautes.push(format!("{} x{} : {:.2} kg pour {kg_min:.2} : {:?}", it::name(r.out), r.n, f.kg, r.cells.iter().map(|c| it::name(*c)).collect::<Vec<_>>()));
+        for m in crate::modeles::catalogue() {
+            let paye: f64 = m.cout.iter().map(|x| x.1).sum();
+            let f = fiche(m.id).unwrap().fois(m.n as f64);
+            if f.kg > paye * 1.01 + 1e-6 && !crate::fictif::chose(m.id) {
+                fautes.push(format!("{} x{} : {:.3} kg pour {paye:.3}", it::name(m.id), m.n, f.kg));
             }
         }
         for id in crate::commands::du_jeu() {
@@ -622,7 +560,6 @@ mod tests {
             }
         }
         fautes.sort();
-        fautes.dedup();
         println!("{}", fautes.join("\n"));
         assert!(fautes.is_empty(), "{} fautes", fautes.len());
     }

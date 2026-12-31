@@ -136,6 +136,5 @@ mod tests {
         assert!(copy(&[Some(twice), blank]).is_none());
         assert!(copy(&[Some(orig)]).is_none());
         assert!(copy(&[Some(orig), Some(Stack::new(crate::items::BOOK, 1))]).is_none());
-        assert!(crate::craft::result(&grid).is_some_and(|s| s.n == 2) && crate::craft::kept(&grid) == Some(2));
     }
 }

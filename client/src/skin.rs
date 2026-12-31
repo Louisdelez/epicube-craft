@@ -612,6 +612,7 @@ pub fn model(slot: usize) -> Model {
 /// Le personnage pour Blockbench : ses pieces au repos (sans les expressions, que seul le jeu montre) et le skin, dans
 /// un .bbmodel de 128 pixels. On y repeint le skin sur le modele ; la texture enregistree en skin.png se lit dans
 /// l'editeur de skin (« Importer »). Les proportions, elles, restent ici : les armures et les plis en dependent.
+#[cfg(test)]
 pub fn bbmodel(skin: &[u8]) -> Result<String, String> {
     let (sx, sy, at) = (origin(DEFAULT).0 as f32, origin(DEFAULT).1 as f32, AT as f32);
     let mut m = model(DEFAULT);
@@ -830,11 +831,11 @@ fn palette() -> Vec<[u8; 3]> {
 fn button(ui: &mut Ui, mouse: (f32, f32), x: f32, y: f32, w: f32, h: f32, s: f32, text: &str, on: bool) -> bool {
     let hot = mouse.0 >= x && mouse.0 < x + w && mouse.1 >= y && mouse.1 < y + h;
     let fill = match (on, hot) {
-        (true, _) => [0.85, 0.65, 0.16, 1.0],
+        (true, _) => crate::theme::BLEU,
         (false, true) => [0.34, 0.34, 0.44, 1.0],
-        (false, false) => [0.17, 0.17, 0.23, 1.0],
+        (false, false) => crate::theme::BOUTON,
     };
-    ui.bevel(x, y, w, h, s, fill, [0.4, 0.4, 0.5, 1.0], [0.06, 0.06, 0.09, 1.0]);
+    ui.bevel(x, y, w, h, s, fill, crate::theme::FILET, crate::theme::CREUX);
     ui.text((x + (w - Ui::text_width(text, s)) / 2.0).floor(), (y + (h - 8.0 * s) / 2.0).floor(), s, text, [1.0; 4]);
     hot
 }
@@ -958,7 +959,7 @@ impl Editor {
 
         // ---- A gauche : le personnage, que l'on fait tourner en le saisissant.
         let (pw, ph) = (96.0 * s, h - 34.0 * s);
-        ui.bevel(x, y, pw, ph, s, [0.04, 0.05, 0.11, 1.0], [0.06, 0.06, 0.09, 1.0], [0.3, 0.3, 0.38, 1.0]);
+        ui.bevel(x, y, pw, ph, s, crate::theme::CREUX, crate::theme::CREUX, crate::theme::FILET);
         if click && hit(x, y, pw, ph) {
             self.held = true;
         }
@@ -1110,7 +1111,7 @@ impl Editor {
         if button(ui, mouse, at(4), by, bw, bh, s, "Retour", false) && click {
             ask = Ask::Close;
         }
-        ui.text(x, by + bh + 4.0 * s, s, &self.note, [0.6, 1.0, 0.6, 1.0]);
+        ui.text(x, by + bh + 4.0 * s, s, &self.note, crate::theme::VERT);
         ask
     }
 }

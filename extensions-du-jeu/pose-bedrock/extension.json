@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Un bloc en main, le clic droit dans le vide pose le bloc devant soi, au bord de ce sur quoi l'on marche, ou sous ses pieds en regardant en bas : on bâtit un pont en reculant, comme dans l'édition Bedrock. Un fantôme montre où il ira.",
   "author": "Epicube",
-  "allumee": false,
   "actions": true,
   "taille": false,
   "reglages": [

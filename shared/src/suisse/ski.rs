@@ -4,7 +4,7 @@
 //!
 //! Le joueur porte lui-meme son corps : ces regles se calculent chez lui, et la descente reste fluide quel que soit le
 //! retard du reseau.
-use crate::apport::{LUGE, RAQUETTES, SKIS, SKIS_LAQUES};
+use crate::apport::{RAQUETTES, SKIS, SKIS_LAQUES};
 use crate::blocks::{B, SNOW_BLOCK, SNOW_LAYER};
 use crate::items::{Id, Slot, FEET};
 
@@ -62,17 +62,6 @@ pub fn luge(sous: B) -> Option<f64> {
 /// Ce qui se porte aux pieds.
 pub fn habit(id: Id) -> Option<(u8, f64)> {
     matches!(id, RAQUETTES | SKIS | SKIS_LAQUES).then_some((FEET, 1.0))
-}
-
-pub fn recettes(v: &mut Vec<crate::craft::Recipe>) {
-    use crate::craft::add;
-    use crate::items::{IRON_INGOT as I, STICK as S, STRING as F};
-    use crate::woods as w;
-    // Le frene fait les skis et la luge ; les raquettes sont tressees de ficelle sur un cadre de bois.
-    let frene = w::planks(w::FRENE) as Id;
-    add(v, &["SFS", "FSF", "SFS"], &[('S', S), ('F', F)], RAQUETTES, 1);
-    add(v, &["P P", "P P", "P P"], &[('P', frene)], SKIS, 1);
-    add(v, &["P P", "PPP", "I I"], &[('P', frene), ('I', I)], LUGE, 1);
 }
 
 #[cfg(test)]

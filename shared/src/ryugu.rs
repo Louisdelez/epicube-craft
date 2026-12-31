@@ -35,21 +35,15 @@ mod tests {
         assert_eq!(it::name(ishi::block(RYUGU_SOMBRE) as Id), "Pierre de Ryūgū sombre");
         assert_eq!(it::name(TORO as Id), "Lanterne de Ryūgū");
         assert_eq!(crate::blocks::emit(TORO, 0), 15);
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let (k, t) = (it::RYUGU_KAKERA, it::RYUGU_TAMA);
-        assert_eq!(crate::craft::result(&grid([k, k, 0, k, k, 0, 0, 0, 0])).map(|s| s.id), Some(ishi::block(RYUGU) as Id));
-        assert_eq!(crate::craft::result(&grid([k; 9])).map(|s| s.id), Some(ishi::block(RYUGU_BRIQUES) as Id));
-        let ink = crate::dyes::dye(crate::dyes::BLACK);
-        assert_eq!(crate::craft::result(&grid([k, k, k, k, ink, k, k, k, k])).map(|s| s.id), Some(ishi::block(RYUGU_SOMBRE) as Id));
-        assert_eq!(crate::craft::result(&grid([k, t, k, t, t, t, k, t, k])).map(|s| s.id), Some(TORO as Id));
-        // La tailleuse : la pierre en demi-blocs, marches et muret ; les briques sans muret.
-        assert_eq!(crate::ishikiri::cuts(ishi::block(RYUGU) as Id).len(), 3);
-        assert_eq!(crate::ishikiri::cuts(ishi::block(RYUGU_BRIQUES) as Id).len(), 2);
+        assert!(crate::modeles::de(ishi::block(RYUGU) as Id).is_some());
+        assert!(crate::modeles::de(ishi::block(RYUGU_BRIQUES) as Id).is_some());
+        assert!(crate::modeles::de(ishi::block(RYUGU_SOMBRE) as Id).is_some());
+        assert!(crate::modeles::de(TORO as Id).is_some());
         // La lanterne : deux ou trois perles, cinq au plus a la Fortune, elle-meme au Toucher de soie.
         let mut rng = crate::util::Rng::new(3);
         for _ in 0..50 {
             let n = it::drops_by(TORO, 0, &mut rng, crate::ench::Ench::NONE, None);
-            assert!(n.len() == 1 && n[0].id == t && (2..=3).contains(&n[0].n));
+            assert!(n.len() == 1 && n[0].id == it::RYUGU_TAMA && (2..=3).contains(&n[0].n));
             assert!((1..=5).contains(&lantern_pearls(&mut rng, 3)));
         }
         let silk = crate::ench::Ench::NONE.with(crate::ench::SILK_TOUCH, 1);

@@ -3,14 +3,13 @@
 //! l'ordre ou on l'a bati : ses etapes, que suit celui qui le refait.
 use crate::geometrie::*;
 use crate::informatique::paquet;
-use crate::matieres::MATIERES;
 use crate::plan::*;
 use std::collections::BTreeMap;
 
 /// Le plus grand cote d'un ouvrage (cubes), ses modules pleins, ses corps et ses etapes, au plus.
 pub const COTE_MAX: usize = 128;
 pub const MODULES_MAX: usize = 256;
-pub const PALETTE_MAX: usize = 96;
+pub const PALETTE_MAX: usize = 240;
 pub const ETAPES_MAX: usize = 60;
 pub const NOTE_MAX: usize = 300;
 /// Ce qu'un ouvrage ecrit pese au plus (octets).
@@ -24,6 +23,15 @@ pub const COTES: [u32; 30] = [
 ];
 pub fn cotes() -> &'static [u32] {
     &COTES[..COTES.len() - 1]
+}
+/// Les cotes que prennent les schemas du jeu, en plus de ceux-la : la serie de Renard R10, dix pas par decade, celle des vraies cotes
+/// de fabrication (ISO 3), en millimetres.
+pub const RENARD: [u32; 23] = [
+    1_000_000, 1_250_000, 1_600_000, 2_000_000, 2_500_000, 3_150_000, 4_000_000, 5_000_000, 6_300_000, 8_000_000, 10_000_000, 12_500_000, 16_000_000, 20_000_000, 25_000_000, 31_500_000, 40_000_000,
+    50_000_000, 62_500_000, 80_000_000, 100_000_000, 125_000_000, 250_000_000,
+];
+pub fn pas_permis(pas: u32) -> bool {
+    cotes().contains(&pas) || RENARD.contains(&pas)
 }
 
 type M3 = [u8; 3];
@@ -246,6 +254,8 @@ impl Ouvrage {
         }
         let (a, b) = self.bornes().ok_or("Il n'y a rien à fabriquer.")?;
         let bloc = |x: usize| x * k / N;
+        // Une dalle, une pente agrandies : ce qu'en devient chaque petit cube.
+        let mut detail: std::collections::HashMap<(u8, u8), Vec<Option<(u8, u8)>>> = Default::default();
         let mut l: Vec<(P3, Plan)> = Vec::new();
         for y in bloc(a[1])..=((b[1] + 1) * k - 1) / N {
             for z in bloc(a[2])..=((b[2] + 1) * k - 1) / N {
@@ -257,6 +267,15 @@ impl Ouvrage {
                         let c = place(i);
                         let q: P3 = [0, 1, 2].map(|d| ((b[d] * N + c[d]) / k) as i32);
                         let Some(n) = self.dedans(q).map(|i| self.cases[i]).filter(|n| *n != 0) else { continue };
+                        let x = self.corps[n as usize - 1];
+                        if !x.entier() {
+                            let l = detail.entry(x.taille).or_insert_with(|| crate::taille::agrandie(x.taille, k));
+                            let s: [usize; 3] = std::array::from_fn(|d| (b[d] * N + c[d]) % k);
+                            if let Some(n) = l[s[0] + k * s[2] + k * k * s[1]].and_then(|t| p.numero(x.en(t))) {
+                                p.cases[i] = n;
+                            }
+                            continue;
+                        }
                         if vus[n as usize] == 0 {
                             if p.corps.len() >= CORPS_MAX {
                                 continue;
@@ -291,20 +310,39 @@ impl Ouvrage {
     /// Tout l'ouvrage reduit a une piece de seize cubes : de quoi en faire une icone, ou le tenir a la main.
     pub fn en_petit(&self) -> Plan {
         let mut p = Plan::nouveau(&self.nom);
-        let Some((a, b)) = self.bornes() else { return p };
+        self.reduire(N, &mut p.corps, &mut p.cases, CORPS_MAX);
+        p
+    }
+    /// Le meme, avec au plus `n` cubes de cote : on ne voit pas la difference de loin.
+    pub fn allege(&self, n: usize) -> Ouvrage {
+        match self.bornes() {
+            Some((a, b)) if (0..3).any(|k| b[k] - a[k] >= n) => {
+                let mut o = Ouvrage::neuf(&self.nom, self.pas, [n; 3]);
+                self.reduire(n, &mut o.corps, &mut o.cases, PALETTE_MAX);
+                o
+            }
+            _ => self.clone(),
+        }
+    }
+    fn reduire(&self, large: usize, corps: &mut Vec<Corps>, cases: &mut [u8], max: usize) {
+        let Some((a, b)) = self.bornes() else { return };
         let cote = (0..3).map(|k| b[k] - a[k] + 1).max().unwrap_or(1) as f64;
         // Assis au sol, au milieu.
         let marge: [f64; 3] = std::array::from_fn(|k| if k == 1 { 0.0 } else { (cote - (b[k] - a[k] + 1) as f64) / 2.0 });
-        let n = ((cote / N as f64).ceil() as usize).clamp(1, 5);
+        let taille = self.corps.iter().any(|c| !c.entier());
+        let exact = cote as usize == large;
+        let n = ((cote / large as f64).ceil() as usize).clamp(if taille && !exact { 3 } else { 1 }, 5);
         let mut vus = [0u8; 256];
-        for i in 0..CASES {
-            let c = place(i);
+        for i in 0..large * large * large {
+            let c = [i % large, i / (large * large), i / large % large];
             let mut voix: BTreeMap<u8, usize> = BTreeMap::new();
             for s in 0..n * n * n {
                 let e = [s % n, s / n % n, s / (n * n)];
-                let q: P3 = std::array::from_fn(|k| a[k] as i32 + (((c[k] as f64 + (e[k] as f64 + 0.5) / n as f64) * cote / N as f64) - marge[k]).floor() as i32);
+                let v: [f64; 3] = std::array::from_fn(|k| (c[k] as f64 + (e[k] as f64 + 0.5) / n as f64) * cote / large as f64 - marge[k]);
+                let q: P3 = std::array::from_fn(|k| a[k] as i32 + v[k].floor() as i32);
                 if (0..3).all(|k| q[k] >= a[k] as i32 && q[k] <= b[k] as i32) {
-                    if let Some(v) = self.dedans(q).map(|i| self.cases[i]).filter(|v| *v != 0) {
+                    let dans = |x: u8| exact || crate::taille::dedans(self.corps[x as usize - 1].taille, v.map(|x| x - x.floor()));
+                    if let Some(v) = self.dedans(q).map(|i| self.cases[i]).filter(|v| *v != 0 && dans(*v)) {
                         *voix.entry(v).or_default() += 1;
                     }
                 }
@@ -314,15 +352,16 @@ impl Ouvrage {
                 continue;
             }
             if vus[v as usize] == 0 {
-                if p.corps.len() >= CORPS_MAX {
-                    continue;
-                }
-                p.corps.push(self.corps[v as usize - 1]);
-                vus[v as usize] = p.corps.len() as u8;
+                let x = self.corps[v as usize - 1];
+                let x = if exact { x } else { x.en((0, 0)) };
+                vus[v as usize] = match corps.iter().position(|y| *y == x) {
+                    Some(k) => k as u8 + 1,
+                    None if corps.len() >= max => continue,
+                    None => { corps.push(x); corps.len() as u8 }
+                };
             }
-            p.cases[i] = vus[v as usize];
+            cases[i] = vus[v as usize];
         }
-        p
     }
 
     /// Une piece seule, en ouvrage.
@@ -346,13 +385,16 @@ impl Ouvrage {
             for i in 0..CASES {
                 let c = place(i);
                 let Some(mut x) = p.corps_de(crate::machine::vers_piece(&inv, c)).copied() else { continue };
-                if x.forme == Forme::Aimant || x.axe != 0 {
+                x.taille = crate::taille::apres(x.taille, |f| face_de(tourne_i(&t, FACES[f])));
+                if x.forme == Forme::Massif {
+                    // (Son axe tient sa nuance.)
+                } else if x.forme == Forme::Aimant || x.axe != 0 {
                     x.axe = face_de(tourne_i(&t, FACES[x.axe as usize])) as u8;
                     // Le long d'un axe, l'un ou l'autre bout se valent, sauf pour un aimant et une bobine.
                     if matches!(x.forme, Forme::Coulisse | Forme::Perce) {
                         x.axe &= !1;
                     }
-                } else if x.forme != Forme::Massif {
+                } else {
                     x.axe = face_de(tourne_i(&t, FACES[0])) as u8;
                 }
                 if let (Some(j), Some(n)) = (o.dedans(std::array::from_fn(|k| m[k] * N as i32 + c[k] as i32)), o.numero(x)) {
@@ -392,7 +434,8 @@ impl Ouvrage {
     // ---- En octets ----
 
     pub fn ecrire(&self) -> Vec<u8> {
-        let mut v = vec![1u8];
+        let taille = self.corps.iter().any(|c| !c.entier());
+        let mut v = vec![1 + taille as u8];
         let texte = |v: &mut Vec<u8>, t: &str, max: usize| {
             let t: String = t.chars().take(max).collect();
             v.extend((t.len() as u16).to_le_bytes());
@@ -406,6 +449,9 @@ impl Ouvrage {
             v.extend([c.matiere, FORMES.iter().position(|x| x.0 == c.forme).unwrap() as u8]);
             v.extend(c.mesure.to_le_bytes());
             v.push(c.axe);
+            if taille {
+                v.extend([c.taille.0, c.taille.1]);
+            }
         }
         v.push(self.etapes.len() as u8);
         for e in &self.etapes {
@@ -477,12 +523,10 @@ impl Ouvrage {
             }
         }
         let mut l = Lit(&v);
-        if l.u8()? != 1 {
-            return None;
-        }
+        let version = l.u8().filter(|v| (1..=2).contains(v))?;
         let nom = l.texte(NOM_MAX, false)?;
         let pas = u32::from_le_bytes(l.n(4)?.try_into().ok()?);
-        if !cotes().contains(&pas) {
+        if !pas_permis(pas) {
             return None;
         }
         let dims = [l.u8()?, l.u8()?, l.u8()?].map(|d| d as usize);
@@ -495,10 +539,8 @@ impl Ouvrage {
             let forme = FORMES.get(l.u8()? as usize)?.0;
             let mesure = l.u16()? as u16;
             let axe = l.u8()?;
-            if matiere == 0 || matiere as usize >= MATIERES.len() || axe > 5 {
-                return None;
-            }
-            o.corps.push(Corps { matiere, forme, mesure, axe });
+            let taille = if version == 2 { (l.u8()?, l.u8()?) } else { (0, 0) };
+            o.corps.push(Some(Corps { matiere, forme, mesure, axe, taille }).filter(Corps::permis)?);
         }
         let n = l.u8().filter(|n| (1..=ETAPES_MAX).contains(&(*n as usize)))?;
         o.etapes = (0..n).map(|_| Some(Etape { nom: l.texte(NOM_MAX, false)?, note: l.texte(NOTE_MAX, true)? })).collect::<Option<_>>()?;

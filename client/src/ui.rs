@@ -126,6 +126,17 @@ impl Ui {
         }
     }
 
+    /// Un quadrilatere de l'image des photos.
+    pub fn photo4(&mut self, p: [[f32; 2]; 4], uv: [[f32; 2]; 4], c: [[f32; 4]; 4]) {
+        let start = self.v.len() as u32;
+        self.quad4(p, uv, c);
+        let end = self.v.len() as u32;
+        match self.photos.last_mut() {
+            Some(r) if r.end == start => r.end = end,
+            _ => self.photos.push(start..end),
+        }
+    }
+
     /// Une vue en trois dimensions, sur ce rectangle. L'image des vues a la taille de l'ecran : chacune s'y dessine la ou elle se montre.
     pub fn vue(&mut self, x: f32, y: f32, w: f32, h: f32, mut d: crate::vues::Demande) {
         // (Le carre visible seulement : la camera a deja compte ce qui deborde.)
@@ -226,19 +237,13 @@ impl Ui {
         }
     }
 
-    /// Cadre en pixel art : contour a l'encre aux coins coupes, liseres clair en haut et sombre en bas.
-    /// `t` est la taille d'un pixel d'interface.
+    /// Un panneau plat aux coins ronds, au contour a peine plus clair (`light`). `t` : la taille d'un point d'interface.
     #[allow(clippy::too_many_arguments)]
-    pub fn bevel(&mut self, x: f32, y: f32, w: f32, h: f32, t: f32, fill: [f32; 4], light: [f32; 4], dark: [f32; 4]) {
-        let (x, y, w, h) = (x.floor(), y.floor(), w.floor(), h.floor());
-        let ink = [INK[0], INK[1], INK[2], fill[3]];
-        self.rect(x - t, y, w + 2.0 * t, h, ink);
-        self.rect(x, y - t, w, h + 2.0 * t, ink);
-        self.rect(x, y, w, h, fill);
-        self.rect(x, y, w, t, mixc(fill, light, 0.7));
-        self.rect(x, y + t, t, h - 2.0 * t, mixc(fill, light, 0.35));
-        self.rect(x, y + h - t, w, t, mixc(fill, dark, 0.7));
-        self.rect(x + w - t, y + t, t, h - 2.0 * t, mixc(fill, dark, 0.35));
+    pub fn bevel(&mut self, x: f32, y: f32, w: f32, h: f32, t: f32, fill: [f32; 4], light: [f32; 4], _dark: [f32; 4]) {
+        let r = (3.0 * t).min(h / 3.0);
+        self.rond(x, y, w, h, r, fill);
+        let c = mixc(fill, light, 0.35);
+        self.contour(x, y, w, h, r, (t * 0.5).round(), [c[0], c[1], c[2], fill[3] * 0.9]);
     }
 
     /// Tuile de l'atlas ; `frac` < 1 n'en dessine que la partie gauche.
@@ -406,7 +411,7 @@ impl Ui {
     pub fn item(&mut self, x: f32, y: f32, size: f32, st: &Stack) {
         match self.dials.and_then(|d| d.needle(st)) {
             Some(a) => self.dial(x, y, size, st.id, a),
-            None if st.id == shared::apport::PIECE as shared::items::Id || st.id == shared::apport::OUVRAGE => self.tile(x, y, size, crate::pieces::tuile(st.art), 1.0, [1.0; 4]),
+            None if st.id == shared::apport::PIECE as shared::items::Id || st.id == shared::apport::OUVRAGE || crate::pieces::dessine(st.id, st.art) => self.tile(x, y, size, crate::pieces::tuile(st.art), 1.0, [1.0; 4]),
             None if st.id == shared::apport::LOT => {
                 let c = shared::lots::compo(st.art);
                 let tint = c.as_ref().map_or([1.0; 4], |c| {
@@ -415,6 +420,12 @@ impl Ui {
                 });
                 let loupe = c.is_some_and(|c| shared::lots::de_metal(&c));
                 self.tile(x, y, size, if loupe { shared::apport::T_SCIENCE + shared::apport::S_LOUPE } else { shared::items::icon(st.id) }, 1.0, tint)
+            }
+            // Une chute : un eclat de la couleur de sa matiere.
+            None if st.id == shared::apport::CHUTE => {
+                let c = shared::sortes::chute(st).and_then(|(id, _)| shared::sortes::du_stack(&Stack::new(id, 1)));
+                let [r, g, b] = c.map_or([200, 200, 200], |c| crate::pieces::teinte(&c)).map(|v| (v as f32 / 255.0 * 1.1).min(1.0));
+                self.tile(x, y, size, shared::items::icon(st.id), 1.0, [r, g, b, 1.0])
             }
             // Le cuir teint : l'icone a sa couleur (`somekawa`), eclaircie pour que le cuir brun ne l'assombrisse pas.
             None => {
@@ -486,34 +497,65 @@ impl Ui {
         scale.round().max(1.0)
     }
 
-    pub fn text_width(s: &str, scale: f32) -> f32 {
-        // G21 : la largeur du texte tel qu'il s'ecrit dans la langue choisie.
-        let s = &*crate::langue::tr(s);
-        // G12 : les codes de couleur (`§`) ne prennent pas de place.
-        if s.contains('§') {
-            return Self::text_width(&shared::texte::strip(s), scale);
-        }
-        s.chars().map(|c| glyph(c).adv).sum::<f32>() * Self::font_k(scale)
+    /// Le corps des lettres pour cette echelle, en pixels.
+    pub fn corps(scale: f32) -> u16 {
+        (9.4 * scale).round().max(8.0) as u16
     }
 
-    fn glyphs(&mut self, x: f32, y: f32, k: f32, s: &str, color: [f32; 4]) {
+    pub fn text_width(s: &str, scale: f32) -> f32 {
+        Self::large(s, scale, 0)
+    }
+
+    /// La largeur d'un texte dans cette graisse (0 : le texte, 1 : gras, 2 : les grands titres).
+    pub fn large(s: &str, scale: f32, graisse: u8) -> f32 {
+        // G21 : la largeur du texte tel qu'il s'ecrit dans la langue choisie.
+        let s = &*crate::langue::tr(s);
+        let points = |c| glyph(c).adv * Self::font_k(scale);
+        // G12 : les codes de couleur (`§`) ne prennent pas de place.
+        if s.contains('§') {
+            return crate::lettres::largeur(&shared::texte::strip(s), Self::corps(scale), graisse, points);
+        }
+        crate::lettres::largeur(s, Self::corps(scale), graisse, points)
+    }
+
+    /// Une ligne de lettres lisses ; `y` est le haut de sa rangee, haute de huit unites.
+    fn ligne(&mut self, x: f32, y: f32, scale: f32, graisse: u8, s: &str, color: [f32; 4]) {
+        use crate::lettres::{composer, Signe, CAPITALE};
         // G12 : un texte riche se dessine morceau par morceau, chacun de sa teinte (l'ombre reste sombre).
         if s.contains('§') {
             let mut pen = x;
-            let shadow = color[0] < 0.3 && color[1] < 0.3 && color[2] < 0.3;
+            let shadow = color[0] < 0.05 && color[1] < 0.05 && color[2] < 0.05;
             for (tint, part) in shared::texte::segments(s) {
-                let c = match tint {
-                    Some(t) if shadow => [t[0] * 0.22, t[1] * 0.22, t[2] * 0.24, color[3]],
-                    Some(t) => [t[0], t[1], t[2], color[3]],
-                    None => color,
-                };
-                self.glyphs(pen, y, k, &part, c);
-                pen += part.chars().map(|ch| glyph(ch).adv).sum::<f32>() * k;
+                let c = tint.filter(|_| !shadow).map_or(color, |t| [t[0], t[1], t[2], color[3]]);
+                self.ligne(pen, y, scale, graisse, &part, c);
+                pen += crate::lettres::largeur(&part, Self::corps(scale), graisse, |c| glyph(c).adv * Self::font_k(scale));
             }
             return;
         }
+        let (corps, k) = (Self::corps(scale), Self::font_k(scale));
+        let base = (y + 4.0 * scale + corps as f32 * CAPITALE / 2.0).round();
+        let haut = (y + (8.0 * scale - FONT_PX * k) / 2.0).floor();
+        let mut a_poser = Vec::with_capacity(s.len());
+        composer(s, corps, graisse, x, |c| glyph(c).adv * k, |px, ch, d| {
+            a_poser.push(match d {
+                Signe::Lisse(c) => ([px + c.ox, base + c.oy, c.w, c.h], c.uv),
+                Signe::Points => {
+                    let g = glyph(ch);
+                    ([px + g.ox * k, haut + g.oy * k, g.w * k, g.h * k], g.uv)
+                }
+            })
+        });
+        for ([x, y, w, h], uv) in a_poser {
+            if w > 0.5 {
+                self.quad(x, y, w, h, uv, color);
+            }
+        }
+    }
+
+    /// Des lettres en police a points, sans ombre, `k` pixels par point : l'encre d'un panneau.
+    fn glyphs(&mut self, x: f32, y: f32, k: f32, s: &str, color: [f32; 4]) {
         let mut pen = x;
-        for ch in s.chars() {
+        for ch in shared::texte::strip(s).chars() {
             let g = glyph(ch);
             if g.w > 0.5 && ch != ' ' {
                 self.quad(pen + g.ox * k, y + g.oy * k, g.w * k, g.h * k, g.uv, color);
@@ -522,28 +564,106 @@ impl Ui {
         }
     }
 
-    /// Texte en police a points, avec son ombre portee : lisible sur tous les fonds, sans empater les lettres.
     /// Des lettres nues, sans ombre, a `k` pixels par point de police : l'encre d'un panneau.
     pub fn ink(&mut self, x: f32, y: f32, k: f32, s: &str, color: [f32; 4]) {
         self.glyphs(x.floor(), y.floor(), k, s, color);
     }
 
+    /// Un texte. Clair, il porte une ombre legere : il reste lisible devant le monde.
     pub fn text(&mut self, x: f32, y: f32, scale: f32, s: &str, color: [f32; 4]) {
-        self.text_shadowed(x, y, scale, s, color, Self::font_k(scale));
+        self.ecrire(x, y, scale, 0, s, color);
     }
-
-    /// Grand titre : memes lettres, mais une ombre fine (`shade` pixels), qui ne noie pas les lettres voisines.
-    pub fn title(&mut self, x: f32, y: f32, scale: f32, shade: f32, s: &str, color: [f32; 4]) {
-        self.text_shadowed(x, y, scale, s, color, shade.round().max(1.0));
+    /// Le meme en gras : un bouton, le titre d'une rubrique.
+    pub fn gras(&mut self, x: f32, y: f32, scale: f32, s: &str, color: [f32; 4]) {
+        self.ecrire(x, y, scale, 1, s, color);
     }
-
-    fn text_shadowed(&mut self, x: f32, y: f32, scale: f32, s: &str, color: [f32; 4], shade: f32) {
+    /// Le meme sans ombre, sur un fond uni.
+    pub fn plat(&mut self, x: f32, y: f32, scale: f32, graisse: u8, s: &str, color: [f32; 4]) {
         let s = &*crate::langue::tr(s);
-        let k = Self::font_k(scale);
-        // La ligne de 16 points est centree sur la hauteur prevue par les appelants (8 x echelle).
-        let (x, y) = (x.floor(), (y + (8.0 * scale - FONT_PX * k) / 2.0).floor());
-        // Ombre d'un point de police, en bas a droite, dans la couleur du texte assombrie.
-        self.glyphs(x + shade, y + shade, k, s, [color[0] * 0.22, color[1] * 0.22, color[2] * 0.24, color[3]]);
-        self.glyphs(x, y, k, s, color);
+        self.ligne(x.round(), y, scale, graisse, s, color);
+    }
+    /// La largeur d'un texte tel quel, sans le traduire.
+    pub fn brut(s: &str, scale: f32) -> f32 {
+        crate::lettres::largeur(s, Self::corps(scale), 0, |c| glyph(c).adv * Self::font_k(scale))
+    }
+    /// Un petit dessin de neuf points de cote.
+    pub fn dessin(&mut self, x: f32, y: f32, cote: f32, d: &[&'static str; 9], color: [f32; 4]) {
+        let n = cote.round().max(4.0) as u16;
+        if d.iter().any(|l| l.contains('o')) {
+            let c = [color[0] * 0.55, color[1] * 0.55, color[2] * 0.55, color[3]];
+            self.poser_case(x.round(), y.round(), crate::lettres::dessin(d, false, n), c);
+        }
+        self.poser_case(x.round(), y.round(), crate::lettres::dessin(d, true, n), color);
+    }
+    /// Un grand titre.
+    pub fn title(&mut self, x: f32, y: f32, scale: f32, s: &str, color: [f32; 4]) {
+        self.ecrire(x, y, scale, 2, s, color);
+    }
+    fn ecrire(&mut self, x: f32, y: f32, scale: f32, graisse: u8, s: &str, color: [f32; 4]) {
+        let s = &*crate::langue::tr(s);
+        let x = x.round();
+        if color[0].max(color[1]).max(color[2]) > 0.45 {
+            self.ligne(x, y + (scale * 0.45).round().max(1.0), scale, graisse, s, [0.0, 0.0, 0.0, 0.42 * color[3]]);
+        }
+        self.ligne(x, y, scale, graisse, s, color);
+    }
+
+    /// Un dessin de la page des lettres, a sa place.
+    fn poser_case(&mut self, x: f32, y: f32, c: crate::lettres::Case, color: [f32; 4]) {
+        self.quad(x, y, c.w, c.h, c.uv, color);
+    }
+    /// Les quatre coins d'un rectangle, chacun le meme quart de disque, retourne.
+    fn coins(&mut self, x: f32, y: f32, w: f32, h: f32, c: crate::lettres::Case, color: [f32; 4]) {
+        let [u0, v0, u1, v1] = c.uv;
+        for (x, y, uv) in [(x, y, [u0, v0, u1, v1]), (x + w - c.w, y, [u1, v0, u0, v1]), (x + w - c.w, y + h - c.h, [u1, v1, u0, v0]), (x, y + h - c.h, [u0, v1, u1, v0])] {
+            self.quad(x, y, c.w, c.h, uv, color);
+        }
+    }
+    /// Un rectangle aux coins ronds.
+    pub fn rond(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, color: [f32; 4]) {
+        let (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
+        let r = r.min(w / 2.0).min(h / 2.0).floor();
+        if r < 1.0 {
+            return self.rect(x, y, w, h, color);
+        }
+        self.coins(x, y, w, h, crate::lettres::coin(r as u16), color);
+        self.rect(x + r, y, w - 2.0 * r, r, color);
+        self.rect(x, y + r, w, h - 2.0 * r, color);
+        self.rect(x + r, y + h - r, w - 2.0 * r, r, color);
+    }
+    /// Son contour, epais de `t` pixels, en dedans.
+    pub fn contour(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, t: f32, color: [f32; 4]) {
+        let (x, y, w, h, t) = (x.round(), y.round(), w.round(), h.round(), t.round().max(1.0));
+        let r = r.min(w / 2.0).min(h / 2.0).floor();
+        if r >= 1.0 {
+            self.coins(x, y, w, h, crate::lettres::arc(r as u16, t), color);
+        }
+        let v = r.max(t);
+        self.rect(x + r, y, w - 2.0 * r, t, color);
+        self.rect(x + r, y + h - t, w - 2.0 * r, t, color);
+        self.rect(x, y + v, t, h - 2.0 * v, color);
+        self.rect(x + w - t, y + v, t, h - 2.0 * v, color);
+    }
+    /// L'ombre douce d'un panneau, qui deborde de `r` pixels.
+    pub fn ombre(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, a: f32) {
+        let r = r.floor().max(2.0);
+        let (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
+        let n = [0.0, 0.0, 0.0, a];
+        self.coins(x - r, y - r, w + 2.0 * r, h + 2.0 * r, crate::lettres::ombre(r as u16), n);
+        // Les bords s'effacent comme les coins : au carre, en quatre pas.
+        for k in 0..4 {
+            let (a0, a1) = (k as f32 / 4.0, (k + 1) as f32 / 4.0);
+            let (c0, c1) = ([0.0, 0.0, 0.0, a * (1.0 - a0) * (1.0 - a0)], [0.0, 0.0, 0.0, a * (1.0 - a1) * (1.0 - a1)]);
+            let (d0, d) = (r * a0, r / 4.0);
+            self.gradient(x, y - d0 - d, w, d, [c1, c1, c0, c0]);
+            self.gradient(x, y + h + d0, w, d, [c0, c0, c1, c1]);
+            self.gradient(x - d0 - d, y, d, h, [c1, c0, c0, c1]);
+            self.gradient(x + w + d0, y, d, h, [c0, c1, c1, c0]);
+        }
+    }
+    /// Une icone de l'interface, dans un carre de `cote` pixels.
+    pub fn icone(&mut self, x: f32, y: f32, cote: f32, quoi: crate::lettres::Icone, color: [f32; 4]) {
+        let c = crate::lettres::icone(quoi, cote.round().max(4.0) as u16);
+        self.poser_case(x.round(), y.round(), c, color);
     }
 }

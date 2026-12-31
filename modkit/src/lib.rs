@@ -2039,7 +2039,7 @@ pub mod client {
             pub variant: u32,
             pub count: u32,
         }
-        /// Une recette : « artisanat », « cuisson », « alambic », « tailleur » ou « forge ».
+        /// Une façon d'obtenir un objet : « atelier », « cuisson », « alambic » ou « forge ».
         #[derive(Clone, Debug, PartialEq, Default)]
         pub struct Recipe {
             pub kind: String,
@@ -2391,9 +2391,9 @@ pub mod client {
         pub fn trade(i: u8) {
             call(op::E_TRADE, &[(i as f64).into()]);
         }
-        /// Fabrique une recette depuis l'inventaire ; `fill` : la met dans la grille ouverte (`all` : autant que possible).
-        pub fn craft(recipe: u16, fill: bool, all: bool) {
-            call(op::E_CRAFT, &[(recipe as f64).into(), fill.into(), all.into()]);
+        /// Ouvre l'atelier sur le schéma de cet objet (son numéro) : le joueur le monte lui-même.
+        pub fn craft(item: u16) {
+            call(op::E_CRAFT, &[(item as f64).into()]);
         }
         /// Verrouille une case pour cette image.
         pub fn lock(slot: &str) {

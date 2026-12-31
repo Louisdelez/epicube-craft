@@ -106,9 +106,7 @@ fn seul() {
 
     // Ce qui se demande pendant l'image tient dans l'image (16 ms a soixante images par seconde).
     let k = 77_777;
-    let mut grille = vec![None; 9];
-    (grille[4], grille[5]) = (Some(objet(k)), Some(objet((k * 7 + 1) % OBJETS)));
-    assert_eq!(shared::craft::result(&grille).map(|s| s.id), Some(PAYS + k));
+    assert!(shared::modeles::de(PAYS + k).is_some());
     assert_eq!(shared::commands::item_from("objet_geant_77777"), Some(BLOCS_END + k));
     // Les longues listes se cherchent hors de l'image (`client/src/fond.rs`) : la reponse doit seulement venir vite, la
     // premiere (qui range le catalogue) comme la pire (tout repond).
@@ -123,9 +121,8 @@ fn seul() {
     println!("mots proposes au chat en {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
     assert!(t.elapsed().as_secs() < 5);
     let mesures = [
-        ("recette de la grille", temps(|| { std::hint::black_box(shared::craft::result(&grille)); })),
+        ("schema d'un objet", temps(|| { std::hint::black_box(shared::modeles::de(PAYS + k)); })),
         ("objet par son mot", temps(|| { std::hint::black_box(shared::commands::item_from("objet_geant_77777")); })),
-        ("recettes qu'un objet apprend", temps(|| { std::hint::black_box(shared::craft::avec(BLOCS_END + k)); })),
     ];
     for (quoi, ms) in mesures {
         println!("{quoi} : {ms:.3} ms");

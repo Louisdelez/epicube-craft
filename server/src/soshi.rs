@@ -137,16 +137,16 @@ mod tests {
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::OpenBook { written: true, generation: 0, .. })));
         srv.on_msg(1, ClientMsg::BookEdit { pages: vec!["autre".into()], title: None });
         assert_eq!(srv.clients[&1].inv[0], Some(signed));
-        // A l'etabli, avec deux cahiers : deux copies de l'original, et l'original reste dans la grille.
-        let c = srv.clients.get_mut(&1).unwrap();
-        c.window = Win::Table;
-        c.craft[0] = c.inv[0].take();
-        c.craft[1] = Some(Stack::new(WRITABLE_BOOK, 1));
-        c.craft[2] = Some(Stack::new(WRITABLE_BOOK, 1));
-        srv.on_msg(1, ClientMsg::Click { slot: SlotRef::CraftOut, right: false, shift: false });
+        // Avec deux cahiers : deux copies de l'original, et l'original reste.
+        srv.clients.get_mut(&1).unwrap().inv[1] = Some(Stack::new(WRITABLE_BOOK, 1));
+        srv.clients.get_mut(&1).unwrap().inv[2] = Some(Stack::new(WRITABLE_BOOK, 1));
+        for _ in 0..2 {
+            let copie = crate::ateliers::essais::finir(&mut srv, 1, WRITTEN_BOOK).expect("une copie");
+            assert_eq!(soshi::generation(copie.art), 1);
+        }
         let c = &srv.clients[&1];
-        assert_eq!(c.cursor.map(|s| (s.id, s.n, soshi::generation(s.art))), Some((WRITTEN_BOOK, 2, 1)));
-        assert_eq!((c.craft[0], c.craft[1], c.craft[2]), (Some(signed), None, None));
+        assert_eq!(c.inv.iter().flatten().filter(|s| s.id == WRITTEN_BOOK).map(|s| s.n).sum::<u8>(), 3);
+        assert!(c.inv.contains(&Some(signed)) && !c.inv.iter().flatten().any(|s| s.id == WRITABLE_BOOK));
         // Sauve puis relu.
         srv.save_books();
         assert_eq!(load(&Some(dir.clone()))[&soshi::content(signed.art)], book);

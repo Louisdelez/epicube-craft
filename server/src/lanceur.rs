@@ -456,17 +456,21 @@ impl Server {
     }
 }
 
-/// L'artisan karakuri accepte-t-il cet objet dans la case `k` (CrafterBlockEntity.canPlaceItem) ? Pas dans une
-/// case condamnee ni pleine ; une case vide, toujours ; une case du meme objet, s'il n'y a pas plus loin une case
-/// libre ou moins remplie du meme objet.
+/// La case du milieu de l'artisan karakuri tient son modele : l'objet qu'il refait. Les autres tiennent la matiere.
+pub(crate) const MODELE: usize = 4;
+/// L'artisan karakuri accepte-t-il cet objet dans la case `k` ? Pas dans celle du modele, ni dans une case condamnee ou pleine ; une case
+/// vide, toujours ; une case du meme objet, s'il n'y a pas plus loin une case libre ou moins remplie du meme objet.
 pub(crate) fn artisan_accepts(slots: &[Slot], k: usize, st: &Stack) -> bool {
+    if k == MODELE {
+        return false;
+    }
     match slots[k] {
         Some(x) if x.id == items::LOCKED_SLOT => false,
         None => true,
         Some(x) if !items::same(&x, st) || x.n >= items::max_stack(x.id) => false,
-        Some(x) => !slots[k + 1..].iter().any(|o| match o {
+        Some(x) => !slots.iter().enumerate().skip(k + 1).any(|(j, o)| j != MODELE && match o {
             None => true,
-            Some(o) => o.id != items::LOCKED_SLOT && items::same(o, &x) && o.n < x.n,
+            Some(y) => items::same(y, st) && y.n < x.n,
         }),
     }
 }
@@ -486,15 +490,23 @@ pub(crate) fn artisan_insert(slots: &mut [Slot], st: Stack) -> bool {
 }
 
 impl Server {
-    /// L'artisan karakuri fabrique : la recette de sa grille (cases condamnees comptees vides), un de chaque
-    /// ingredient consomme, le resultat ejecte par l'avant (dans un conteneur, sinon au sol).
+    /// L'artisan karakuri refait l'objet de sa case du milieu, d'apres son schema, avec la matiere des autres cases ; il l'ejecte par
+    /// l'avant (dans un conteneur, sinon au sol), et garde les chutes. Il sait ce que savent les mains, l'etabli, la meule et le metier ; il
+    /// bat le fer si un four assez chaud est a cote.
     pub(crate) fn artisan_craft(&mut self, pos: [i32; 3], m: u8) {
+        use shared::ateliers as at;
         self.fit_container(pos, ARTISAN);
-        let grid: Vec<Slot> = self.world.chests[&pos].iter().map(|s| s.filter(|x| x.id != items::LOCKED_SLOT)).collect();
-        let Some(out) = shared::craft::result_at(&grid, self.world.graine().deep(), None) else {
+        let modele = self.world.chests[&pos][MODELE].and_then(|s| shared::modeles::de(s.id));
+        let sait = modele.is_some_and(|x| match at::MACHINES[x.machine as usize].bloc {
+            shared::blocks::KAJIBA => self.feu_pres(pos) >= at::FORGEABLE,
+            b => at::machine(b).is_none_or(|m| m.simple()) || b == shared::apport::ATELIER,
+        });
+        let mut sac: Vec<Slot> = self.world.chests[&pos].iter().enumerate().map(|(k, s)| s.filter(|x| k != MODELE && x.id != items::LOCKED_SLOT)).collect();
+        let Some((x, rendus)) = modele.filter(|_| sait).and_then(|x| Some((x, shared::sortes::payer(&mut sac, x.cout.clone()).ok()?))) else {
             self.sound(pos, shared::proto::sound::BUTTON, 0);
             return;
         };
+        let out = Stack::new(x.id, x.n);
         // Un artisan qui fait un artisan, sous les yeux des joueurs du cube de 17 blocs autour (CrafterBlock.dispenseFrom).
         if out.id == ARTISAN as shared::items::Id {
             let c = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5);
@@ -503,25 +515,36 @@ impl Server {
                 self.emaki_event(id, shared::emaki::ev::CRAFTER_CRAFTER);
             }
         }
-        // Ce que laissent les ingredients (les seaux vides) sort avec l'objet (CrafterBlock.dispenseFrom).
-        // Et la chute du lot qu'on forge.
-        let mut rests: Vec<Stack> = shared::craft::chute(&grid).into_iter().collect();
-        if let Some(slots) = self.world.chests.get_mut(&pos) {
-            for s in slots.iter_mut() {
-                if let Some(x) = s.filter(|x| x.id != items::LOCKED_SLOT) {
-                    *s = (x.n > 1).then_some(Stack { n: x.n - 1, ..x });
-                    rests.extend(shared::craft::remainder(x.id).map(|r| Stack::new(r, 1)));
+        // Les chutes restent dans l'artisan, reunies ; ce qui n'y tient pas sort avec l'objet.
+        let mut rests: Vec<Stack> = Vec::new();
+        for mut st in rendus {
+            for s in sac.iter_mut() {
+                if let Some((reste, entiers)) = s.as_ref().and_then(|a| shared::sortes::reunir(a, &st)) {
+                    *s = reste.or(entiers);
+                    match reste.and(entiers) {
+                        Some(e) => st = e,
+                        None => st.n = 0,
+                    }
+                    break;
                 }
+            }
+            if st.n > 0 {
+                match (0..sac.len()).find(|k| artisan_accepts(&sac, *k, &st) && self.world.chests[&pos][*k].is_none_or(|x| x.id != items::LOCKED_SLOT)) {
+                    Some(k) => sac[k] = Some(Stack { n: st.n + sac[k].map_or(0, |s| s.n), ..st }),
+                    None => rests.push(st),
+                }
+            }
+        }
+        if let Some(slots) = self.world.chests.get_mut(&pos) {
+            for (k, s) in slots.iter_mut().enumerate().filter(|(k, s)| *k != MODELE && s.is_none_or(|x| x.id != items::LOCKED_SLOT)) {
+                *s = sac[k];
             }
         }
         let d = sg::facing6(m);
         let to = add(pos, d);
         let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
         let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
-        // Ce que la recette laisse dans la grille sort aussi (CrafterBlock.dispenseFrom) : la banniere a motifs que
-        // l'on vient de copier.
-        let spare = shared::craft::kept(&grid).and_then(|k| grid[k]).map(|st| Stack { n: 1, ..st });
-        for out in std::iter::once(out).chain(spare).chain(rests) {
+        for out in std::iter::once(out).chain(rests) {
             let mut left = Some(out);
             if self.world.get(to).is_some_and(|x| blocks::is_store(x.0)) {
                 for q in crate::rangement::chest_parts(&self.world, to) {
@@ -804,16 +827,21 @@ mod artisan_tests {
         srv.world.set([9, 301, 8], CHEST, 0);
         let planks = Stack::new(PLANKS as shared::items::Id, 4);
         let lock = Stack::new(items::LOCKED_SLOT, 1);
-        // Quatre planches en carre en haut a gauche ; le reste condamne.
-        srv.world.chests.insert(p, vec![Some(planks), Some(planks), Some(lock), Some(planks), Some(planks), Some(lock), Some(lock), Some(lock), Some(lock)]);
+        // Le modele au milieu, ses planches autour, le reste condamne.
+        let modele = Stack::new(CRAFT as shared::items::Id, 1);
+        srv.world.chests.insert(p, vec![Some(planks), Some(planks), Some(lock), Some(planks), Some(modele), Some(planks), Some(lock), Some(lock), Some(lock)]);
         srv.artisan_craft(p, 0);
         let chest = &srv.world.chests[&[9, 301, 8]];
         assert_eq!(chest.iter().flatten().find(|s| s.id == CRAFT as shared::items::Id).map(|s| s.n), Some(1), "un etabli dans le coffre");
-        assert!(srv.world.chests[&p].iter().flatten().filter(|s| s.id == PLANKS as shared::items::Id).all(|s| s.n == 3));
+        assert_eq!(srv.world.chests[&p][MODELE], Some(modele), "le modele reste");
+        let reste: u32 = srv.world.chests[&p].iter().flatten().filter(|s| s.id == PLANKS as shared::items::Id).map(|s| s.n as u32).sum();
+        assert!((4..16).contains(&reste), "{reste} planches");
         // Une tremie y range comme dans Minecraft : jamais dans un verrou, d'abord la case libre ou la moins
         // remplie du meme objet.
         let slots = srv.world.chests.get_mut(&p).unwrap();
-        slots[0] = Some(Stack::new(PLANKS as shared::items::Id, 5));
+        for (k, n) in [(0, 5), (1, 3), (3, 5), (5, 5)] {
+            slots[k] = Some(Stack::new(PLANKS as shared::items::Id, n));
+        }
         assert!(artisan_insert(slots, Stack::new(PLANKS as shared::items::Id, 1)));
         assert_eq!(slots[1].map(|s| s.n), Some(4), "la case de 3 passe avant celle de 5");
         let mut full: Vec<Slot> = vec![Some(lock); 9];
@@ -827,18 +855,12 @@ mod artisan_tests {
         srv2.world.chests.insert(p, vec![Some(Stack::new(DIRT as shared::items::Id, 1)), None, None, None, None, None, None, None, None]);
         srv2.artisan_craft(p, 0);
         assert_eq!(srv2.world.chests[&p][0].map(|s| s.n), Some(1));
-        // Une banniere a motifs et une banniere nue : la copie sort, et la banniere a motifs avec elle
-        // (CrafterBlock.dispenseFrom rend aussi ce que la recette laisse) ; les deux cases perdent une banniere.
         let white = shared::dyes::banner(shared::dyes::WHITE) as shared::items::Id;
         let art = shared::nobori::pack(&[(shared::nobori::CIRCLE, shared::dyes::RED)]);
-        srv2.world.chests.insert([9, 301, 8], vec![None; 27]);
-        srv2.world.chests.insert(p, vec![Some(Stack { art, ..Stack::new(white, 1) }), Some(Stack::new(white, 2)), None, None, None, None, None, None, None]);
-        srv2.artisan_craft(p, 0);
-        assert_eq!(srv2.world.chests[&[9, 301, 8]].iter().flatten().map(|s| (s.id, s.n, s.art)).collect::<Vec<_>>(), vec![(white, 2, art)]);
-        assert_eq!(srv2.world.chests[&p].iter().flatten().map(|s| (s.n, s.art)).collect::<Vec<_>>(), vec![(1, 0)]);
+        srv2.world.chests.insert(p, vec![Some(Stack::new(white, 1)), None, None, None, None, None, None, None, None]);
         // Une tremie ne mele pas les bannieres a motifs aux bannieres nues.
         let slots = srv2.world.chests.get_mut(&p).unwrap();
         assert!(artisan_insert(slots, Stack { art, ..Stack::new(white, 1) }));
-        assert_eq!(slots.iter().flatten().map(|s| (s.n, s.art)).collect::<Vec<_>>(), vec![(1, art), (1, 0)]);
+        assert_eq!(slots.iter().flatten().map(|s| (s.n, s.art)).collect::<Vec<_>>(), vec![(1, 0), (1, art)]);
     }
 }

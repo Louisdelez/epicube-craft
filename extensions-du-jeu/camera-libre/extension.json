@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "F8 détache la caméra du joueur, qui s'arrête : elle vole où l'on veut et passe à travers les blocs (ZQSD ou WASD, Espace, Maj, Ctrl pour aller vite). F8 la ramène.",
   "author": "Epicube",
-  "allumee": false,
   "triche": true,
   "reglages": [
     {"cle": "touche", "nom": "Allumer, éteindre la caméra libre", "type": "touche", "defaut": "F8"},

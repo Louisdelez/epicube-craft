@@ -148,7 +148,7 @@ Le reste :
 | `Command(nom, aide, f)` | ajoute `/nom` ; `f` reçoit le joueur et le reste de la ligne, et ce qu'elle rend lui est affiché. Pas de tiret dans le nom, ni le nom d'une commande du jeu. |
 | `RegisterBlock(Block{...})` | ajoute un bloc ; rend son nom complet, `mod:bloc` |
 | `RegisterItem(Item{...})` | ajoute un objet ; rend son nom complet, `mod:objet` |
-| `Shaped(sortie, nombre, motif, clé)`, `Smelt(entrée, sortie)` | une recette d'artisanat, une cuisson au four |
+| `Shaped(sortie, nombre, motif, clé)`, `Smelt(entrée, sortie)` | le motif d'un objet, dont le jeu tire un schéma à bâtir cube par cube ; une cuisson au four |
 | `AddOre(Ore{...})` | sème un minerai dans la roche du monde |
 | `RegisterMob(Mob{...})` | ajoute une créature ; rend son nom complet, `mod:creature` |
 | `Say(texte)`, `Announce(texte)` | écrit dans le chat de tous ; affiche un message au centre de l'écran de tous |

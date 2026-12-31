@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "En vol plané, l'image penche dans les virages comme un avion. En pilotage façon avion, la souris fait rouler et cabrer : on tourne en penchant les ailes.",
   "author": "Epicube",
-  "allumee": false,
   "actions": true,
   "taille": false,
   "reglages": [

@@ -3,10 +3,7 @@
 //! Chacun est une liste de petites boites en seiziemes de bloc, face a +z, comme ceux des USA (`usa::meubles`).
 use crate::apport::*;
 use crate::blocks::{self, B};
-use crate::craft::{add, add_any, Recipe, ANY_PLANKS, ANY_WOOD_SLAB};
-use crate::dyes;
 use crate::ishi;
-use crate::items::{self, Id, STICK};
 use crate::usa::meubles::Mat::{self, *};
 use crate::woods as w;
 
@@ -178,54 +175,3 @@ pub fn etat(b: B, m: u8) -> Option<u8> {
 /// Jusqu'ou un poele allume chauffe la piece.
 pub const CHAUFFE: i32 = 7;
 
-/// Les recettes des meubles : chacun dans son bois.
-pub fn recettes(v: &mut Vec<Recipe>) {
-    let p = |e| w::planks(e) as Id;
-    let pi = |f: usize| ishi::block(f) as Id;
-    let laine = |c: u8| dyes::wool(c) as Id;
-    let (fer, cuivre, pepite) = (items::IRON_INGOT, items::COPPER_INGOT, items::IRON_NUGGET);
-    // Les catelles : de la terre cuite, un email vert.
-    add(v, &["BBB", "BDB", "BBB"], &[('B', blocks::BRICK as Id), ('D', dyes::dye(13))], CATELLES as Id, 8);
-    add(v, &["CCC", "CFC", "GGG"], &[('C', CATELLES as Id), ('F', blocks::FURNACE as Id), ('G', pi(ishi::GNEISS))], POELE as Id, 1);
-    add(v, &["P  ", "PLL", "PPP"], &[('P', p(w::AROLE)), ('L', laine(14))], BANC_COIN as Id, 2);
-    add(v, &["P P", "PLP", "S S"], &[('P', p(w::AROLE)), ('L', laine(0)), ('S', STICK)], BERCEAU as Id, 1);
-    add(v, &["PR", "PW", "PR"], &[('P', ANY_WOOD_SLAB), ('R', dyes::dye(14)), ('W', dyes::dye(0))], VOLET as Id, 4);
-    add_any(v, &[ANY_WOOD_SLAB, blocks::DIRT as Id, crate::flowers::NADESHIKO as Id], GERANIUMS as Id, 2);
-    add(v, &["L L", "LLL"], &[('L', w::log(w::MELEZE) as Id)], BASSIN_TRONC as Id, 1);
-    add(v, &["GGG", " L "], &[('G', pi(ishi::GNEISS)), ('L', w::log(w::MELEZE) as Id)], DISQUE_PIERRE as Id, 2);
-    add(v, &["PSP", "PSP", "PPP"], &[('P', p(w::NOYER)), ('S', blocks::SUYAKI as Id)], VAISSELIER as Id, 1);
-    add(v, &[" I ", "I I", "III"], &[('I', fer)], BOILLE as Id, 1);
-    add(v, &[" O ", "CTC", " C "], &[('O', cuivre), ('C', CRISTAL_ROCHE), ('T', blocks::TORCH as Id)], LUSTRE as Id, 1);
-    add(v, &["III", "N N"], &[('I', fer), ('N', pepite)], BALCON_FER as Id, 1);
-    add(v, &["GNG", "NCN", "GNG"], &[('G', blocks::GLASS as Id), ('N', pepite), ('C', CRISTAL_ROCHE)], VITRAIL_ALPESTRE as Id, 8);
-    add(v, &["III", " I ", "III"], &[('I', fer)], BITTE as Id, 2);
-    add(v, &["I I", "IGI"], &[('I', fer), ('G', blocks::GRAVEL as Id)], VOIE_TRAM as Id, 2);
-    add(v, &["IC", "I ", "I "], &[('I', fer), ('C', items::COPPER_INGOT)], MAT_TRAM as Id, 1);
-    add(v, &["OGO", "OGO", "OGO"], &[('O', items::GOLD_NUGGET), ('G', blocks::GLASS as Id)], MIROIR as Id, 1);
-    add(v, &["R R", "RRR", "P P"], &[('R', laine(14)), ('P', p(w::NOYER))], FAUTEUIL_VELOURS as Id, 1);
-    add(v, &["MMM", " I "], &[('M', pi(ishi::MARBRE_POLI)), ('I', fer)], GUERIDON as Id, 2);
-    add(v, &["LOL", " I "], &[('L', LENTILLE), ('O', cuivre), ('I', fer)], TELESCOPE as Id, 1);
-    add(v, &["LLL", "LCL"], &[('L', items::LEATHER), ('C', blocks::CHEST as Id)], BAGAGES as Id, 2);
-    add(v, &["III", "IFI", "BBB"], &[('I', fer), ('F', blocks::FURNACE as Id), ('B', pi(ishi::BRIQUE_ROUGE))], TORREFACTEUR as Id, 1);
-    add(v, &["GIG", "PPP"], &[('G', blocks::STONE as Id), ('I', fer), ('P', p(w::NOYER))], BROYEUR as Id, 1);
-    add(v, &["B B", "BBB", " I "], &[('B', blocks::BRICK as Id), ('I', fer)], CAQUELON as Id, 1);
-    add_any(v, &[RACLER_MI_VIEUX, RACLER_MI_VIEUX, ANY_WOOD_SLAB], DEMI_MEULE as Id, 1);
-    add(v, &["IRI", " I "], &[('I', fer), ('R', ROUAGE)], PYLONE as Id, 1);
-    // Le papier d'ici se fait de chiffons de lin ; celui du Japon va aussi.
-    add(v, &["FFF"], &[('F', FIBRE_LIN)], PAPIER_CHIFFON, 3);
-    for papier in [items::WASHI, PAPIER_CHIFFON] {
-        add(v, &["PPP", "PWP", "PPP"], &[('P', p(w::NOYER)), ('W', papier)], TABLEAU_HEURES as Id, 1);
-        add_any(v, &[TABLE_FERME as Id, laine(13), papier], TABLE_JASS as Id, 1);
-        add(v, &["WWW", "WTW", "WWW"], &[('W', papier), ('T', blocks::TORCH as Id)], LAMPION as Id, 4);
-    }
-    add(v, &["A", "S", "S"], &[('A', items::APPLE), ('S', ANY_PLANKS)], POTEAU_POMME as Id, 1);
-    add(v, &["I I", "PPP"], &[('I', fer), ('P', ANY_PLANKS)], RAMPE_HORNUSS as Id, 1);
-    // Les cables, les transports, les jeux et le carnet.
-    add(v, &["NNN", "SSS", "NNN"], &[('N', pepite), ('S', items::STRING)], CABLE, 4);
-    add(v, &["OO ", "O O", "LOO"], &[('O', items::COPPER_NUGGET), ('L', laine(14))], COR_POSTILLON, 1);
-    add(v, &["CC", "CC"], &[('C', items::COAL)], PALET, 4);
-    add(v, &["PSP", "PPP", " S "], &[('P', ANY_PLANKS), ('S', STICK)], PLANCHETTE, 1);
-    add(v, &[" G ", "GGG"], &[('G', pi(ishi::GNEISS))], PIERRE_BERGER, 1);
-    add(v, &["I", "G"], &[('I', fer), ('G', pi(ishi::GNEISS))], PIERRE_CURLING, 2);
-    add_any(v, &[items::BOOK, CRISTAL_ROCHE], CARNET_SUISSE, 1);
-}

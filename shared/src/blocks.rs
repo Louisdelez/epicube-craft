@@ -352,7 +352,7 @@ pub const KABOCHA: B = 70;
 pub const BAMBOO: B = 71;
 /// Bac a compost : niveau 0 a 7, 8 = engrais pret.
 pub const COMPOSTER: B = 72;
-/// Gril shichirin : cuit les aliments deux fois plus vite que le fourneau.
+/// Gril shichirin : pose, il devient un vrai four de pieces (voir `ro`).
 pub const SMOKER: B = 73;
 /// Foyer irori : cuit quatre aliments a la fois, sans combustible.
 pub const IRORI: B = 74;

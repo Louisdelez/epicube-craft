@@ -73,11 +73,9 @@ mod tests {
         assert!(can_hold(WATER, 0) && can_hold(WATER, UP) && !can_hold(WATER, 3) && !can_hold(crate::blocks::AIR, 0));
         assert!(crate::blocks::fluid_source(WATER, UP) && crate::blocks::fluid_source(WATER, DOWN));
         assert!(push(true, true) > push(true, false) && push(false, false) < 0.0);
-        use crate::items::{self as it, Id, Stack};
+        use crate::items::{self as it, Id};
         assert_eq!(it::name(ARDENT as Id), "Roche ardente");
         assert_eq!(crate::blocks::emit(ARDENT, 0), 3);
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let c = it::EMBER_CREAM;
-        assert_eq!(crate::craft::result(&grid([c, c, 0, c, c, 0, 0, 0, 0])).map(|s| s.id), Some(ARDENT as Id));
+        assert!(crate::modeles::de(ARDENT as Id).is_some());
     }
 }

@@ -34,13 +34,11 @@ const MAX_SIZE: usize = 8 << 20;
 /// Temps accorde au script d'une extension par evenement, en millisecondes.
 const EVENT_MS: u64 = 10;
 
-pub const MINIMAP: &str = "mini-carte";
 pub const NIGHT: &str = "vision-nocturne";
 
-/// Une extension est-elle allumee ? (Allumee tant qu'on ne l'a pas eteinte, sauf si son extension.json dit
-/// `"allumee": false`.)
+/// Une extension est-elle allumee ? Toutes sont eteintes tant que le joueur ne les a pas allumees au magasin.
 pub fn on(st: &Settings, id: &str) -> bool {
-    forced().iter().any(|f| f == id) || st.extensions.get(id).copied().unwrap_or_else(|| default_on(id))
+    forced().iter().any(|f| f == id) || st.extensions.get(id) == Some(&true)
 }
 
 /// Aide au developpement : `EPICUBE_EXTENSIONS=visee,effets` allume ces extensions pour la session, sans rien
@@ -50,16 +48,12 @@ fn forced() -> &'static [String] {
     FORCED.get_or_init(|| std::env::var("EPICUBE_EXTENSIONS").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
 }
 
-fn default_on(id: &str) -> bool {
-    with_catalog(|c| c.iter().find(|i| i.id == id).is_none_or(|i| i.on))
-}
-
 /// Allume ou eteint une extension ; un choix egal a l'etat d'origine s'efface du fichier.
 pub fn set(st: &mut Settings, id: &str, value: bool) {
-    if value == default_on(id) {
-        st.extensions.remove(id);
+    if value {
+        st.extensions.insert(id.to_string(), true);
     } else {
-        st.extensions.insert(id.to_string(), value);
+        st.extensions.remove(id);
     }
 }
 
@@ -179,8 +173,6 @@ pub struct Installed {
     pub path: PathBuf,
     /// Livree avec le jeu.
     pub builtin: bool,
-    /// Allumee tant que le joueur n'a rien choisi.
-    pub on: bool,
     pub params: Vec<Param>,
     /// Vague 5 : elle agit comme le joueur (`"actions": true`), elle triche (`"triche": true`).
     pub actions: bool,
@@ -195,7 +187,6 @@ struct Manifest {
     description: String,
     author: String,
     version: String,
-    on: bool,
     params: Vec<Param>,
     actions: bool,
     cheat: bool,
@@ -246,7 +237,6 @@ fn manifest(text: &str) -> Result<Manifest, String> {
         description: field("description", 200),
         author: field("author", 48),
         version: field("version", 16),
-        on: v["allumee"].as_bool().unwrap_or(true),
         params,
         actions: v["actions"].as_bool().unwrap_or(false),
         cheat: v["triche"].as_bool().unwrap_or(false),
@@ -299,7 +289,6 @@ fn scan_dir(dir: &Path, builtin: bool) -> Vec<Installed> {
                 file,
                 path,
                 builtin,
-                on: m.on,
                 params: m.params,
                 actions: m.actions,
                 cheat: m.cheat,
@@ -322,13 +311,13 @@ thread_local! {
     static BUILTINS: Vec<Installed> = {
         // Les extensions du jeu, dans l'ordre ou le joueur les connait.
         // Les suivantes lisent la place que prennent les premieres (`Taken`) : elles passent apres.
-        let order = ["boussole", MINIMAP, "images-ping", NIGHT, "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos",
+        let order = ["boussole", "images-ping", NIGHT, "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos",
             // Vague 2 : les info-bulles dans cet ordre (une ligne de chacune, de la plus courte a la plus longue), puis les fenetres.
             "faim-detaillee", "barre-armure-detaillee", "objet-tenu", "objets-nouveaux", "usure-chiffres", "enchantements-expliques", "fiche-outil", "comparer-equipement", "contenu-boites", "recettes", "exploits", "statistiques",
             // Vagues 3 et 4 : la memoire, les touches, le monde, la camera.
-            "carte-du-monde", "barres-de-vie", "etat-creatures", "monstres-du-sommeil", "objets-disparaissent", "plans", "surcouches", "compteur-totems", "zoom", "troisieme-personne", "camera-libre",
+            "barres-de-vie", "etat-creatures", "monstres-du-sommeil", "objets-disparaissent", "plans", "surcouches", "compteur-totems", "zoom", "troisieme-personne", "camera-libre",
             // Vague 5 : celles qui agissent, le chat, puis les triches.
-            "souris-inventaire", "tri-inventaire", "artisanat-rapide", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"];
+            "souris-inventaire", "tri-inventaire", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"];
         let mut v = scan_dir(Path::new(GAME_DIR), true);
         v.sort_by_key(|i| order.iter().position(|o| *o == i.id).unwrap_or(order.len()));
         v
@@ -342,7 +331,7 @@ thread_local! {
 pub fn key_rows(st: &Settings) -> Vec<(String, String, String)> {
     with_catalog(|c| {
         c.iter()
-            .filter(|i| forced().contains(&i.id) || st.extensions.get(&i.id).copied().unwrap_or(i.on))
+            .filter(|i| on(st, &i.id))
             .flat_map(|i| i.params.iter().filter(|p| matches!(p.kind, Knob::Key { .. })).map(|p| (i.id.clone(), p.key.clone(), format!("{} : {}", i.name, p.name))).collect::<Vec<_>>())
             .collect()
     })
@@ -363,10 +352,10 @@ pub fn set_ext_key(st: &mut Settings, id: &str, key: &str, k: Option<winit::keyb
 pub fn tags(i: &Installed) -> String {
     let mut t = String::new();
     if i.actions {
-        t.push_str("  [agit]");
+        t.push_str(" · agit à votre place");
     }
     if i.cheat {
-        t.push_str("  [triche]");
+        t.push_str(" · triche");
     }
     t
 }
@@ -1401,7 +1390,7 @@ impl Runtime {
         // catalogue serait emprunte deux fois et le jeu s'arreterait).
         // Vague 5 : sur un serveur qui refuse les extensions qui agissent, celles qui trichent ne tournent pas.
         let blocked = self.io.blocked.get();
-        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| !(blocked && i.cheat)).filter(|i| forced().contains(&i.id) || st.extensions.get(&i.id).copied().unwrap_or(i.on)).map(|i| i.id.clone()).collect());
+        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| !(blocked && i.cheat)).filter(|i| on(st, &i.id)).map(|i| i.id.clone()).collect());
         if self.loaded.as_ref().is_some_and(|(g, ids)| *g == generation && *ids == wanted) {
             return;
         }
@@ -1833,7 +1822,7 @@ impl App {
     }
 
     /// La couleur et la hauteur d'une colonne vue d'en haut (ou du plafond `cave`, sous terre). None : pas chargee.
-    fn map_column(&self, x: i32, z: i32, cave: Option<i32>, tints: &mut HashMap<(i32, i32), [[f32; 3]; 3]>) -> Option<([u8; 3], i32)> {
+    pub(crate) fn map_column(&self, x: i32, z: i32, cave: Option<i32>, tints: &mut HashMap<(i32, i32), [[f32; 3]; 3]>) -> Option<([u8; 3], i32)> {
         if !self.world.chunks.contains_key(&(x >> 4, z >> 4)) {
             return None;
         }
@@ -1879,7 +1868,7 @@ impl App {
     }
 
     /// Sous terre ? Du solide au-dessus de la tete (pas un feuillage ni de l'eau), ou un monde a plafond.
-    fn map_cave(&self) -> Option<i32> {
+    pub(crate) fn map_cave(&self) -> Option<i32> {
         let (x, y, z) = (self.pos.x.floor() as i32, self.pos.y.floor() as i32, self.pos.z.floor() as i32);
         if shared::terre::plafond(self.dim) {
             return Some(y + 2);
@@ -1977,7 +1966,9 @@ impl App {
         }
         rt.sync(&self.opts);
         let _lent = Lend::new(self);
-        *rt.next.borrow_mut() = Layout::default();
+        // La mini-carte du jeu tient deja le coin en haut a droite.
+        let (droite, bas) = self.mini_place.get();
+        *rt.next.borrow_mut() = Layout { right: droite, toasts: (bas > 0.0).then_some(bas), ..Default::default() };
         rt.io.world.borrow_mut().clear();
         let here = self.abs(self.pos);
         for r in &rt.running {
@@ -2244,29 +2235,24 @@ pub(crate) mod tests {
         assert_eq!(
             ids,
             [
-                "boussole", "mini-carte", "images-ping", "vision-nocturne", "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos",
+                "boussole", "images-ping", "vision-nocturne", "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos",
                 "faim-detaillee", "barre-armure-detaillee", "objet-tenu", "objets-nouveaux", "usure-chiffres", "enchantements-expliques", "fiche-outil", "comparer-equipement", "contenu-boites", "recettes", "exploits", "statistiques",
-                "carte-du-monde", "barres-de-vie", "etat-creatures", "monstres-du-sommeil", "objets-disparaissent", "plans", "surcouches", "compteur-totems", "zoom", "troisieme-personne", "camera-libre",
-                "souris-inventaire", "tri-inventaire", "artisanat-rapide", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"
+                "barres-de-vie", "etat-creatures", "monstres-du-sommeil", "objets-disparaissent", "plans", "surcouches", "compteur-totems", "zoom", "troisieme-personne", "camera-libre",
+                "souris-inventaire", "tri-inventaire", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"
             ]
         );
         let st = Settings::default();
-        // Les cinq premieres et la visee sont allumees, sauf la vision nocturne ; les autres de la vague 1 attendent
-        // qu'on les allume. Toutes ont des reglages.
-        assert!(on(&st, "boussole") && on(&st, "visee") && !on(&st, NIGHT) && !on(&st, "ecran-infos") && on(&st, "une-extension-installee"));
+        // Toutes attendent qu'on les allume, celles du jeu comme celles que l'on installe.
+        assert!(builtins().iter().all(|b| !on(&st, &b.id)) && !on(&st, "une-extension-installee"));
         // Toutes ont des reglages (la taille au moins), sauf la vision nocturne ; celles de la vague 2 sont eteintes.
         let bare = [NIGHT, "comparer-equipement", "statistiques", "frapper-a-travers", "tetes-chat"];
         assert!(builtins().iter().all(|b| b.params.len() >= 2 || bare.contains(&b.id.as_str())));
-        assert!(["recettes", "exploits", "faim-detaillee"].iter().all(|id| !on(&st, id)));
-        // Celles des vagues suivantes attendent aussi qu'on les allume ; la camera libre triche.
-        assert!(["carte-du-monde", "barres-de-vie", "etat-creatures", "monstres-du-sommeil", "objets-disparaissent", "plans", "surcouches", "compteur-totems", "zoom", "troisieme-personne", "camera-libre"].iter().all(|id| !on(&st, id)));
-        assert!(["souris-inventaire", "tri-inventaire", "artisanat-rapide", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"].iter().all(|id| !on(&st, id)));
         let cheats = ["camera-libre", "plans-imprimante", "peche-automatique", "cristaux-instantanes"];
         assert!(builtins().iter().all(|b| b.cheat == cheats.contains(&b.id.as_str())));
         // Vague 5 : celles qui agissent le disent, les triches aussi ; les autres n'agissent pas.
         let readers = ["tetes-chat", "chat-ameliore", "outils-chat"];
         for b in builtins() {
-            let wave5 = ["souris-inventaire", "tri-inventaire", "artisanat-rapide", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"].contains(&b.id.as_str());
+            let wave5 = ["souris-inventaire", "tri-inventaire", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"].contains(&b.id.as_str());
             assert_eq!(b.actions, wave5 && !readers.contains(&b.id.as_str()), "{} : \"actions\"", b.id);
         }
         // Chacune se charge, passe une image et recoit chaque evenement sans partie (rien a lire du jeu) sans erreur.
@@ -2358,22 +2344,22 @@ pub(crate) mod tests {
         at_root();
         let mut st = Settings::default();
         // Les valeurs d'origine, sans rien dans le fichier.
-        assert_eq!(param(&st, MINIMAP, "taille"), 1.0);
-        assert_eq!(param(&st, MINIMAP, "portee"), 64.0);
-        assert!(flag(&st, MINIMAP, "coordonnees"));
+        assert_eq!(param(&st, "visee", "taille"), 1.0);
+        assert_eq!(param(&st, "visee", "decalage"), 4.0);
+        assert!(flag(&st, "visee", "outil"));
         assert!(st.text().lines().all(|l| !l.starts_with("reglage_")));
         // Un reglage change s'ecrit ; hors bornes, il est ramene dedans ; remis a l'origine, il s'efface.
-        set_param(&mut st, MINIMAP, "portee", 96.0);
+        set_param(&mut st, "visee", "decalage", 96.0);
         set_param(&mut st, "boussole", "degres", 0.0);
         set_param(&mut st, "une-extension", "taille", 9.0);
-        assert!(st.text().contains("reglage_mini-carte.portee=96\n"));
+        assert!(st.text().contains("reglage_visee.decalage=96\n"));
         assert!(!flag(&st, "boussole", "degres"));
         assert_eq!(param(&st, "une-extension", "taille"), 2.0);
-        set_param(&mut st, MINIMAP, "portee", 64.0);
-        assert!(!st.text().contains("reglage_mini-carte"));
+        set_param(&mut st, "visee", "decalage", 4.0);
+        assert!(!st.text().contains("reglage_visee"));
         reset_params(&mut st, "boussole");
         assert!(flag(&st, "boussole", "degres"));
-        set_param(&mut st, MINIMAP, "inconnu", 3.0);
+        set_param(&mut st, "visee", "inconnu", 3.0);
         assert!(!st.text().contains("inconnu"));
     }
 
@@ -2383,7 +2369,8 @@ pub(crate) mod tests {
         let mut st = Settings::default();
         set(&mut st, NIGHT, true);
         set(&mut st, "boussole", true);
-        assert!(on(&st, NIGHT) && st.extensions.len() == 1);
+        set(&mut st, "boussole", false);
+        assert!(on(&st, NIGHT) && !on(&st, "boussole") && st.extensions.len() == 1);
     }
 
     #[test]

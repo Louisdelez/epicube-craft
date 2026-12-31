@@ -3,8 +3,7 @@
 //! cloutes** : on ne glisse pas dans les pentes et l'on y tombe de moins haut ; - le **bonnet de nez-noir** : l'altitude
 //! fatigue moins ; - les **gants de guide**, dans le sac : la corde ne glisse pas.
 use crate::apport::*;
-use crate::craft::{add, Recipe};
-use crate::items::{Id, Slot, BODY, FEET, HEAD, IRON_NUGGET, LEATHER, STRING};
+use crate::items::{Id, Slot, BODY, FEET, HEAD, LEATHER};
 
 pub fn habit(id: Id) -> Option<(u8, f64)> {
     Some(match id {
@@ -54,15 +53,6 @@ pub fn appel(tenue: &[Slot]) -> f64 {
 /// Les gants de guide, dans le sac : la corde se tend de plus pres et retient plus tot.
 pub fn gants(sac: &[Slot]) -> bool {
     porte(sac, GANTS_GUIDE)
-}
-
-pub fn recettes(v: &mut Vec<Recipe>) {
-    let laine = |c: u8| crate::dyes::wool(c) as Id;
-    add(v, &["L L", "LLL", "LLL"], &[('L', laine(13))], PELERINE_LODEN, 1);
-    add(v, &["B B", "BEB", "BBB"], &[('B', laine(11)), ('E', EDELWEISS as Id)], BREDZON, 1);
-    add(v, &["C C", "CNC", "NNN"], &[('C', LEATHER), ('N', IRON_NUGGET)], SOULIERS_CLOUTES, 1);
-    add(v, &["LLL", "L L"], &[('L', LAINE_NEZ_NOIR)], BONNET_NEZ_NOIR, 1);
-    add(v, &["CC", "CS"], &[('C', LEATHER), ('S', STRING)], GANTS_GUIDE, 1);
 }
 
 #[cfg(test)]

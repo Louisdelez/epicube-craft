@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Triche. Pose seule les blocs qui manquent au plan posé par Plans, à portée de main, les plus proches d'abord, en prenant le bon bloc dans la barre rapide. Sa touche la met en marche.",
   "author": "Epicube",
-  "allumee": false,
   "actions": true,
   "triche": true,
   "lit": ["plans"],

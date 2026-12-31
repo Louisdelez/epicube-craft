@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "description": "Dans les écrans du jeu, la molette sur une pile en pousse un objet de l'autre côté (vers le bas) ou en tire un (vers le haut) ; avec Ctrl, toute la pile. Maj tenue, glisser le bouton gauche sur des cases les déplace toutes. L'extension clique pour toi : il faut la laisser agir.",
   "author": "Epicube",
-  "allumee": false,
   "actions": true,
   "lit": ["objets-verrouilles"],
   "taille": false,

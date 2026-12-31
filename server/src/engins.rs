@@ -780,7 +780,7 @@ impl Server {
                 return;
             }
             Some(s) if crate::science::instrument(s) => return,
-            Some(s) if s == items::HIDAMA || s == items::FLINT || s == blocks::TORCH as items::Id || s == items::WATER_BUCKET || shared::lots::au_four(s, accroupi) || s == ap::LOT => {
+            Some(s) if super::science::donne_du_feu(s) || s == items::WATER_BUCKET || shared::lots::au_four(s, accroupi) || s == ap::LOT => {
                 self.piece_use(id, case_, face);
                 return;
             }

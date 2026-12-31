@@ -18,7 +18,6 @@
 //! | vieille | 45 | 180 | 420 | la meilleure pour les echanges |
 use crate::apport::*;
 use crate::blocks::{self, B};
-use crate::craft::{add, add_any, Recipe, ANY_PLANKS, ANY_WOOD_SLAB};
 use crate::items::{self, Id, Stack};
 use crate::temps::HEURE;
 use crate::usa::machines::Recette;
@@ -178,19 +177,6 @@ pub fn boites(b: B, etat: u8) -> Option<Vec<([f32; 6], Mat)>> {
 
 // ---------------------------------------------------------------- l'etabli et le four
 
-/// Les recettes du fromage et des champs.
-pub fn recettes(v: &mut Vec<Recipe>) {
-    // La presure : une caillette salee (de la viande et du sel), comme on la faisait.
-    add_any(v, &[items::RAW_MEAT, SEL], PRESURE, 4);
-    add_any(v, &[BOEUF_CRU, SEL], PRESURE, 4);
-    for (lait, empresure) in [(LAIT_PLAINE, EMPRESURE_PLAINE), (LAIT_MONTAGNE, EMPRESURE_MONTAGNE), (LAIT_ALPAGE, EMPRESURE_ALPAGE), (items::MILK_BUCKET, EMPRESURE_PLAINE)] {
-        add_any(v, &[lait, PRESURE], empresure, 1);
-    }
-    add(v, &["C C", "CCC", "I I"], &[('C', items::COPPER_INGOT), ('I', items::IRON_INGOT)], CHAUDRON_CUIVRE as Id, 1);
-    add(v, &["SIS", "P P", "PPP"], &[('S', ANY_WOOD_SLAB), ('I', items::IRON_INGOT), ('P', ANY_PLANKS)], PRESSE_FROMAGE as Id, 1);
-    add(v, &["SPS", "S S", "SPS"], &[('S', items::STICK), ('P', ANY_WOOD_SLAB)], ETAGERE_CAVE as Id, 1);
-}
-
 /// Ce que le four fait des matieres de la Suisse.
 pub fn cuit(id: Id) -> Option<Id> {
     (id == POMME_DE_TERRE).then_some(POMME_DE_TERRE_CUITE)
@@ -204,7 +190,7 @@ mod tests {
     #[test]
     fn rien_de_la_ferme_n_est_introuvable() {
         let mut rng = crate::util::Rng::new(3);
-        let mut trouve: std::collections::HashSet<Id> = crate::craft::recipes().iter().map(|r| r.out).collect();
+        let mut trouve: std::collections::HashSet<Id> = crate::modeles::catalogue().iter().map(|m| m.id).collect();
         trouve.extend(RECETTES.iter().map(|r| r.sort));
         trouve.extend(crate::apport::objets().filter_map(|id| (crate::suisse::NATION.cuit)(id)));
         trouve.extend(crate::suisse::cuisine::RECETTES.iter().map(|r| r.sort));
@@ -234,9 +220,10 @@ mod tests {
     /// M5 : du lait a la meule, et chaque lait a la sienne ; seul l'alpage donne la meule d'alpage.
     #[test]
     fn du_lait_a_la_meule() {
-        let r = crate::craft::recipes();
         for (lait, meule) in [(LAIT_PLAINE, MEULE_PLAINE), (LAIT_MONTAGNE, MEULE_MONTAGNE), (LAIT_ALPAGE, MEULE_ALPAGE)] {
-            let e = r.iter().find(|x| crate::craft::ingredients(x).iter().any(|i| i.0 == lait)).expect("la presure").out;
+            let e = crate::modeles::catalogue().iter().map(|m| m.id).find(|e| crate::ro::donne(CHAUDRON_CUIVRE, *e).and_then(|c| crate::ro::donne(PRESSE_FROMAGE, c.0)).is_some_and(|p| p.0 == meule as Id)).expect("la presure");
+            let du_lait = crate::modeles::de(e).unwrap().cout.iter().any(|(s, _)| crate::sortes::vaut(*s, &crate::items::Stack::new(lait, 1)).is_some());
+            assert!(du_lait, "{}", crate::items::name(e));
             let caille = crate::ro::donne(CHAUDRON_CUIVRE, e).unwrap();
             assert_eq!(crate::usa::machines::rendu(e), Some(items::BUCKET));
             let presse = crate::ro::donne(PRESSE_FROMAGE, caille.0).unwrap();

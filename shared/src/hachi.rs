@@ -79,9 +79,7 @@ mod tests {
         assert!(parts(meta_of(FLOWER).unwrap())[1].2);
         use crate::items::{self as it, Id, Stack};
         assert_eq!(it::name(HACHI as Id), "Hachi");
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        let k = it::KAWARA_HEN;
-        assert_eq!(crate::craft::result(&grid([k, 0, k, 0, k, 0, 0, 0, 0])).map(|s| s.id), Some(HACHI as Id));
+        assert!(crate::modeles::de(HACHI as Id).is_some());
         let mut rng = crate::util::Rng::new(2);
         let m = meta_of(SHIITAKE).unwrap();
         assert_eq!(it::drops_by(HACHI, m, &mut rng, crate::ench::Ench::NONE, None), vec![Stack::new(HACHI as Id, 1), Stack::new(SHIITAKE as Id, 1)]);

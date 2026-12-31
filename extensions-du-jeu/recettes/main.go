@@ -258,7 +258,7 @@ func openAt(t *target) {
 
 // ------------------------------------------------------------------------------------------------ dessin
 
-var kinds = map[string]string{"artisanat": "Artisanat", "cuisson": "Cuisson", "alambic": "Alambic", "tailleur": "Tailleur de pierre", "forge": "Forge"}
+var kinds = map[string]string{"atelier": "Atelier", "cuisson": "Cuisson", "alambic": "Alambic", "forge": "Forge"}
 
 // Une icône cliquable : clic gauche ses recettes, clic droit ses usages.
 func slot(x, y float64, s client.Stack, tip *[]string) {

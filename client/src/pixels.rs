@@ -227,36 +227,6 @@ impl Canvas {
         self
     }
 
-    /// Le dessin couche : ses lignes deviennent ses colonnes (l'ecorce d'une buche couchee).
-    fn turned(&self) -> Canvas {
-        let mut px = vec![0u32; N * N];
-        for y in 0..N {
-            for x in 0..N {
-                px[y * N + x] = self.px[x * N + y];
-            }
-        }
-        Canvas { px, wrap: self.wrap, locked: Vec::new() }
-    }
-
-    /// Copie le dessin dans une tuile de l'atlas.
-    /// G79 : ne pose que les pixels peints ; les autres gardent ce qui est dessous.
-    fn blit_over(&self, img: &mut Img, tile: shared::blocks::Tile, alpha: u8) {
-        let k = TILE / N;
-        let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
-        for y in 0..N {
-            for x in 0..N {
-                let c = self.px[y * N + x];
-                if c != 0 {
-                    for dy in 0..k {
-                        for dx in 0..k {
-                            img.set_px(ox + x * k + dx, oy + y * k + dy, [(c >> 16) as u8, (c >> 8) as u8, c as u8, alpha]);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     fn blit(&self, img: &mut Img, tile: shared::blocks::Tile, alpha: u8) {
         let k = TILE / N;
         let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);

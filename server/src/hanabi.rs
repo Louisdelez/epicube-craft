@@ -260,7 +260,7 @@ impl Server {
                 true
             }
             // Le hidama : une bougie, un explosif, un torii d'obsidienne, sinon un feu (FireChargeItem.useOn).
-            (items::HIDAMA, Some((at, place))) if self.in_reach(id, at) => {
+            (items::HIDAMA, Some((at, place))) if self.in_reach(id, at) && self.world.bloc_de(at) != shared::apport::PIECE => {
                 let Some((b, m)) = self.world.get(at) else { return false };
                 let lit = if self.light_candle(at) {
                     true

@@ -263,8 +263,6 @@ mod tests {
         let found: std::collections::HashSet<usize> = [KOFUN, WELL, RUIN_COLD, RUIN_WARM, TRAIL_RARE].iter().flat_map(|tb| entries(*tb)).filter_map(|e| motif(e.0)).collect();
         assert_eq!(found.len(), 20);
         assert!(![FLOW, GUSTER, SCRAPE].iter().any(|k| found.contains(k)));
-        // Le hake : une plume, un lingot d'akagane, un baton.
-        let grid = |cells: [Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
-        assert_eq!(crate::craft::result(&grid([0, it::FEATHER, 0, 0, it::COPPER_INGOT, 0, 0, it::STICK, 0])).map(|s| s.id), Some(HAKE));
+        assert!(crate::modeles::de(HAKE).is_some());
     }
 }
