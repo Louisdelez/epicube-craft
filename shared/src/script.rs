@@ -149,9 +149,16 @@ fn engine() -> &'static Engine {
         config.epoch_interruption(true);
         let engine = Engine::new(&config).expect("moteur WebAssembly");
         let clock = engine.clone();
-        let _ = std::thread::Builder::new().name("horloge des scripts".into()).spawn(move || loop {
-            std::thread::sleep(Duration::from_millis(EPOCH_MS));
-            clock.increment_epoch();
+        // Elle suit l'heure : reveillee en retard (une machine chargee), elle rattrape les graduations manquees. Sans cela, un
+        // script sans fin gardait la main bien plus longtemps que son temps.
+        let _ = std::thread::Builder::new().name("horloge des scripts".into()).spawn(move || {
+            let (depart, mut faites) = (Instant::now(), 0);
+            loop {
+                std::thread::sleep(Duration::from_millis(EPOCH_MS));
+                let passees = depart.elapsed().as_millis() as u64 / EPOCH_MS;
+                (faites..passees).for_each(|_| clock.increment_epoch());
+                faites = passees;
+            }
         });
         engine
     })
@@ -192,7 +199,8 @@ fn thread_cpu() -> Option<Duration> {
 }
 
 /// Windows ne compte le temps des fils qu'a la graduation du systeme (15,6 ms) : on compte ses cycles, convertis
-/// d'apres une mesure faite une fois.
+/// d'apres une mesure faite une fois : dix fois une milliseconde, et la plus courte. Un fil mis de cote pendant qu'on le
+/// mesure donnerait des cycles trop longs, et tous les scripts de la partie paraitraient trop lents.
 #[cfg(windows)]
 fn thread_cpu() -> Option<Duration> {
     #[link(name = "kernel32")]
@@ -205,14 +213,15 @@ fn thread_cpu() -> Option<Duration> {
         (unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut n) } != 0).then_some(n)
     }
     static NS_PER_CYCLE: OnceLock<Option<f64>> = OnceLock::new();
-    let k = (*NS_PER_CYCLE.get_or_init(|| {
+    let mesure = || {
         let (c0, t0) = (cycles()?, Instant::now());
-        while t0.elapsed() < Duration::from_millis(10) {
+        while t0.elapsed() < Duration::from_millis(1) {
             std::hint::spin_loop();
         }
         let n = cycles()?.checked_sub(c0).filter(|n| *n > 0)?;
         Some(t0.elapsed().as_nanos() as f64 / n as f64)
-    }))?;
+    };
+    let k = (*NS_PER_CYCLE.get_or_init(|| (0..10).filter_map(|_| mesure()).reduce(f64::min)))?;
     Some(Duration::from_nanos((cycles()? as f64 * k) as u64))
 }
 
