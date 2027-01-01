@@ -51,6 +51,8 @@ impl Server {
             ICE => false,
             SOUL_SAND => true,
             SNOW_LAYER => m & 7 == 7,
+            // (Un champ, l'hiver, est blanc.)
+            FARMLAND => shared::terre::globe(self.dim),
             _ => shape(b) == Shape::Cube && blocks::solid(b, m) || blocks::foliage(b),
         }
     }
@@ -107,11 +109,9 @@ impl Server {
             Some((AIR, _)) => {
                 self.world.set(air, SNOW_LAYER, 0);
             }
-            // Une petite plante du pays se couche dessous ; elle reparaitra.
+            // Une petite plante se couche dessous ; elle reparaitra.
             Some((b, m)) => {
-                if self.world.plante_sauvage(air, b, m) {
-                    self.world.set(air, SNOW_LAYER, crate::hiver::SAISON | crate::hiver::PLANTE);
-                }
+                self.world.coucher(air, b, m);
             }
         }
     }

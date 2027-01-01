@@ -206,7 +206,8 @@ le disent, donc tout le monde voit la même chose. L'année avance par pas de ci
   avril et au premier août.
 - **Elle s'accroche ou non** : une pente raide la laisse glisser ; un toit la porte et abrite ce qu'il couvre ; un sapin en garde la moitié sur ses branches ; un hêtre nu la laisse
   passer. La mer, les lacs et la glace n'en gardent pas.
-- **Elle couche les herbes, les fleurs et les buissons**, même hauts, qui reparaissent quand elle fond.
+- **Elle couche les herbes, les fleurs et les buissons**, même hauts, qui reparaissent quand elle fond. Un jardin et un champ semé passent l'hiver dessous, comme ils étaient ;
+  on dégage la neige à la main, la plante est là.
 - Ce qu'on en dégage reste dégagé tant qu'on est là. Ce qui tombe sous les yeux du joueur s'y ajoute, et se sauve, lui.
 - **C'est une nappe souple** : arrondie là où elle finit, tassée contre ce qui la dépasse ; épaisse, elle comble les marches du terrain.
 - **Au loin aussi**, jusqu'à l'espace : la limite des neiges monte et descend avec l'année.

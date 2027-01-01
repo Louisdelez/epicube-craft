@@ -1581,7 +1581,12 @@ impl World {
             c.modified = true;
         }
         if self.cubique {
-            self.cubes.change([p[0] >> 4, p[1].div_euclid(16), p[2] >> 4]);
+            let k = [p[0] >> 4, p[1].div_euclid(16), p[2] >> 4];
+            if self.hiver.pose {
+                self.cubes.emballes.remove(&k);
+            } else {
+                self.cubes.change(k);
+            }
         }
     }
 

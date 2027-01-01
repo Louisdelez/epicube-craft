@@ -5,7 +5,7 @@
 use crate::cubes::Cle;
 use crate::world::World;
 use crate::Server;
-use shared::blocks::{self, Shape, AIR, B, ICE, SNOW_LAYER};
+use shared::blocks::{self, Shape, AIR, B, DOOR_UPPER, FARMLAND, ICE, SNOW_LAYER};
 use shared::cube::{ci, Cube};
 use shared::planete::{feuillage, globe, neige, source::Source};
 use shared::util::hash;
@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 pub const SAISON: u8 = 8;
 /// Et elle couvre une petite plante, qui revient quand elle fond.
 pub const PLANTE: u8 = 16;
+/// Cette plante, un joueur l'a mise la : la Terre ne saurait pas la refaire. La parure de la case la garde (voir `ranger`).
+const SEMEE: u8 = 32;
 /// Ce que la saison prend de chaque tick pour rejoindre les colonnes deja chargees.
 const PAR_TICK: Duration = Duration::from_micros(1500);
 /// Jusqu'ou l'on cherche le sol sous un arbre.
@@ -45,7 +47,7 @@ pub fn de_saison(b: B, m: u8) -> bool {
 
 /// Ce sur quoi la neige tient.
 fn porte(b: B, m: u8) -> bool {
-    b != ICE && (blocks::shape(b) == Shape::Cube && blocks::solid(b, m) || blocks::foliage(b))
+    b != ICE && (b == FARMLAND || blocks::shape(b) == Shape::Cube && blocks::solid(b, m) || blocks::foliage(b))
 }
 /// Une petite plante, que la neige couche et recouvre : une herbe, une fleur, un semis.
 pub(crate) fn plante(b: B, m: u8) -> bool {
@@ -55,13 +57,24 @@ pub(crate) fn plante(b: B, m: u8) -> bool {
 fn haute(b: B) -> bool {
     shared::kusa::double(b)
 }
+/// Ce qui pousse dans un jardin. (Un levier, une lampe, une toile ou un corail ont la forme d'une plante : ils restent a l'air.)
+fn vegetal(b: B, m: u8) -> bool {
+    !matches!(b, blocks::LEVER | blocks::SIGTORCH | blocks::COBWEB) && !shared::sango::is(b) && !blocks::is_kelp(b, m) && !blocks::is_amamo(b, m)
+}
+/// La plante d'un joueur, dans la parure de la neige qui la couvre : le bloc, sa meta, et si elle tient deux cases.
+fn ranger(b: B, m: u8, deux: bool) -> u64 {
+    (deux as u64) << 40 | (b as u64) << 8 | m as u64
+}
+fn rendre(art: u64) -> (B, u8, bool) {
+    ((art >> 8) as u32, art as u8, art >> 40 & 1 != 0)
+}
 /// La meme plante : un buisson a grandi, ou l'on y a cueilli, depuis que la Terre l'a fait pousser.
 fn la_meme(a: (B, u8), b: (B, u8)) -> bool {
     a == b || a.0 == b.0 && (shared::apport::agee(a.0) || a.0 == blocks::KOKEMOMO)
 }
 /// Son pied : la neige la couche tout entiere. (A cheval sur deux cubes, elle reste debout : chacun se sauve sans voir l'autre.)
 fn pied(b: B, m: u8, y: i32) -> bool {
-    haute(b) && m & blocks::DOOR_UPPER == 0 && y & 15 != 15
+    haute(b) && m & DOOR_UPPER == 0 && y & 15 != 15
 }
 /// Ce qui ne fait pas un toit : un arbre.
 fn arbre(b: B) -> bool {
@@ -220,7 +233,8 @@ impl Manteau {
     }
 }
 
-/// Ce que devient une case (a l'altitude `y`) ou la saison veut `n` couches ; None : rien n'y change. `genere` : ce que la Terre y a fait pousser.
+/// Ce que devient une case (a l'altitude `y`) ou la saison veut `n` couches ; None : rien n'y change. `genere` : ce que la Terre y a fait pousser,
+/// ou, sous une neige qui couvre un jardin, la plante du joueur.
 fn case(b: B, m: u8, n: u8, y: i32, genere: &mut dyn FnMut() -> (B, u8)) -> Option<(B, u8)> {
     let neuf = match b {
         AIR if n > 0 => (SNOW_LAYER, SAISON | (n - 1)),
@@ -229,8 +243,12 @@ fn case(b: B, m: u8, n: u8, y: i32, genere: &mut dyn FnMut() -> (B, u8)) -> Opti
         SNOW_LAYER if m & SAISON != 0 => (AIR, 0),
         // Ce qui est tombe sous les yeux du joueur : la saison ne fait qu'y ajouter.
         SNOW_LAYER if n > (m & 7) + 1 => (SNOW_LAYER, SAISON | (n - 1)),
-        // Une plante de la Terre se couche dessous ; celle qu'un joueur a semee reste.
-        _ if n > 0 && b != SNOW_LAYER && (plante(b, m) || pied(b, m, y)) && la_meme(genere(), (b, m)) => (SNOW_LAYER, SAISON | PLANTE | (n - 1)),
+        // Une plante se couche dessous : celle de la Terre, ou celle d'un jardin.
+        _ if n > 0 && b != SNOW_LAYER && (plante(b, m) || pied(b, m, y)) => match la_meme(genere(), (b, m)) {
+            true => (SNOW_LAYER, SAISON | PLANTE | (n - 1)),
+            false if vegetal(b, m) => (SNOW_LAYER, SAISON | PLANTE | SEMEE | (n - 1)),
+            false => return None,
+        },
         _ => return None,
     };
     (neuf != (b, m)).then_some(neuf)
@@ -274,16 +292,23 @@ pub fn sans_neige(genere: impl FnOnce() -> Cube, ici: &Cube) -> Option<Cube> {
     if neiges.is_empty() {
         return None;
     }
-    let genere = neiges.iter().any(|i| p.m[*i] & PLANTE != 0).then(genere);
+    let genere = neiges.iter().any(|i| p.m[*i] & (PLANTE | SEMEE) == PLANTE).then(genere);
     let mut p = p.clone();
     for i in neiges {
-        let dessous = genere.as_ref().filter(|_| p.m[i] & PLANTE != 0).map_or((AIR, 0), |g| g.get(i % 16, i / 256, i / 16 % 16));
+        let semee = (p.m[i] & SEMEE != 0).then(|| rendre(p.art.remove(&(i as u16)).unwrap_or(0)));
+        let dessous = match semee {
+            Some((b, m, _)) => (b, m),
+            None => genere.as_ref().filter(|_| p.m[i] & PLANTE != 0).map_or((AIR, 0), |g| g.get(i % 16, i / 256, i / 16 % 16)),
+        };
         // (Une plante de deux cases se releve entiere, ou pas du tout si l'on a bati au-dessus.)
-        let haut = haute(dessous.0).then_some(i + 256).filter(|j| *j < 4096);
+        let haut = semee.map_or(haute(dessous.0), |s| s.2).then_some(i + 256).filter(|j| *j < 4096);
         let libre = haut.is_none_or(|j| p.b[j] == AIR);
         (p.b[i], p.m[i]) = if libre { dessous } else { (AIR, 0) };
-        if let (Some(j), Some(g), true) = (haut, &genere, libre) {
-            (p.b[j], p.m[j]) = g.get(j % 16, j / 256, j / 16 % 16);
+        if let (Some(j), true) = (haut, libre) {
+            (p.b[j], p.m[j]) = match (semee, &genere) {
+                (None, Some(g)) => g.get(j % 16, j / 256, j / 16 % 16),
+                _ => (dessous.0, dessous.1 | DOOR_UPPER),
+            };
         }
     }
     p.b.compact();
@@ -352,9 +377,13 @@ impl World {
         for (k, y, n) in places {
             let p = en(k, y);
             let Some((b, v)) = self.get(p) else { continue };
-            let neuf = case(b, v, n, y, &mut || cubes.entry(y >> 4).or_insert_with(|| self.cube_genere([cx, y >> 4, cz])).get(k % 16, (y & 15) as usize, k / 16));
-            if let Some((b, v)) = neuf {
-                self.poser_la_neige(p, b, v);
+            let semee = self.semee(p);
+            let neuf = case(b, v, n, y, &mut || match semee {
+                Some((b, m, _)) => (b, m),
+                None => cubes.entry(y >> 4).or_insert_with(|| self.cube_genere([cx, y >> 4, cz])).get(k % 16, (y & 15) as usize, k / 16),
+            });
+            if let Some((b2, v2)) = neuf.filter(|n| n.1 & SEMEE == 0 || n.0 != SNOW_LAYER || semee.is_some() || self.se_couche(p, b)) {
+                self.poser_la_neige(p, b2, v2);
             }
         }
     }
@@ -363,21 +392,43 @@ impl World {
     pub(crate) fn poser_la_neige(&mut self, p: [i32; 3], b: B, m: u8) {
         self.hiver.pose = true;
         let dessus = [p[0], p[1] + 1, p[2]];
-        let couche = b == SNOW_LAYER && self.get(p).is_some_and(|(b, _)| haute(b));
+        let avant = self.get(p).filter(|a| b == SNOW_LAYER && !matches!(a.0, SNOW_LAYER | AIR));
+        let deux = avant.is_some_and(|(b, v)| haute(b) || m & SEMEE != 0 && self.en_haut(p, b, v));
         self.relever(p, b, m);
-        if couche {
+        if deux {
             self.set(dessus, AIR, 0);
         }
+        if let Some((b, v)) = avant.filter(|_| m & SEMEE != 0) {
+            self.set_art(p, ranger(b, v, deux));
+        }
         self.hiver.pose = false;
+    }
+
+    /// La plante semee que couvre la neige de la case `p`, s'il y en a une.
+    fn semee(&self, p: [i32; 3]) -> Option<(B, u8, bool)> {
+        self.get(p).filter(|(b, m)| de_saison(*b, *m) && m & SEMEE != 0).map(|_| rendre(self.art(p)))
+    }
+
+    /// Le haut de cette plante est dans la case du dessus (le mais, quand il a monte).
+    fn en_haut(&self, p: [i32; 3], b: B, m: u8) -> bool {
+        shared::usa::cultures::double_des(b).is_some() && m & DOOR_UPPER == 0 && self.get([p[0], p[1] + 1, p[2]]) == Some((b, m | DOOR_UPPER))
+    }
+
+    /// La neige peut coucher cette plante d'un jardin : elle n'a pas de parure a elle, et ne monte pas plus haut que deux cases (une canne a
+    /// sucre, une liane restent debout).
+    fn se_couche(&self, p: [i32; 3], b: B) -> bool {
+        let m = self.get(p).map_or(0, |x| x.1);
+        self.art(p) == 0 && (haute(b) || p[1] & 15 != 15 && self.en_haut(p, b, m) || self.get([p[0], p[1] + 1, p[2]]).is_some_and(|x| x.0 != b))
     }
 
     /// Met `b` a la place d'une neige ; d'une plante de deux cases, le haut aussi, ou rien si l'on a bati au-dessus.
     fn relever(&mut self, p: [i32; 3], b: B, m: u8) {
         let dessus = [p[0], p[1] + 1, p[2]];
-        if !haute(b) {
+        let semee = self.semee(p).filter(|_| b != SNOW_LAYER);
+        if !semee.map_or(haute(b), |s| s.2) {
             self.set(p, b, m);
         } else if self.get(dessus).is_some_and(|c| c.0 == AIR) {
-            let (h, hm) = self.genere_en(dessus);
+            let (h, hm) = if semee.is_some() { (b, m | DOOR_UPPER) } else { self.genere_en(dessus) };
             self.set(p, b, m);
             self.set(dessus, h, hm);
         } else {
@@ -391,9 +442,19 @@ impl World {
         self.relever(p, b, m);
     }
 
-    /// Une petite plante que la Terre a fait pousser la : la neige la couvre.
-    pub(crate) fn plante_sauvage(&self, p: [i32; 3], b: B, m: u8) -> bool {
-        plante(b, m) && self.terre.is_some() && la_meme(self.genere_en(p), (b, m))
+    /// La neige qui tombe couche la petite plante de la case `p` : celle que la Terre y a fait pousser, ou celle d'un jardin.
+    pub(crate) fn coucher(&mut self, p: [i32; 3], b: B, m: u8) {
+        if self.terre.is_none() || !plante(b, m) {
+            return;
+        }
+        let semee = !la_meme(self.genere_en(p), (b, m));
+        if semee && (!vegetal(b, m) || !self.se_couche(p, b) || self.en_haut(p, b, m)) {
+            return;
+        }
+        self.set(p, SNOW_LAYER, SAISON | PLANTE | if semee { SEMEE } else { 0 });
+        if semee {
+            self.set_art(p, ranger(b, m, false));
+        }
     }
 
     fn genere_en(&self, p: [i32; 3]) -> (B, u8) {
@@ -404,6 +465,10 @@ impl World {
     fn sous_la_neige(&self, p: [i32; 3], m: u8) -> (B, u8) {
         if m & (SAISON | PLANTE) != SAISON | PLANTE {
             return (AIR, 0);
+        }
+        // (Celle d'un jardin revient toujours ; sans son sol, elle tombe d'elle-meme, et se ramasse.)
+        if let Some((b, m, _)) = self.semee(p) {
+            return (b, m);
         }
         let sol = self.get([p[0], p[1] - 1, p[2]]).map_or(AIR, |x| x.0);
         Some(self.genere_en(p)).filter(|(b, _)| *b != AIR && shared::items::support_ok(*b, sol)).unwrap_or((AIR, 0))
@@ -517,9 +582,14 @@ mod tests {
         assert_eq!(va((SNOW_LAYER, SAISON | PLANTE | 2), 0), Some(herbe), "la plante revient au printemps");
         assert_eq!(va((SNOW_LAYER, SAISON | 2), 0), Some((AIR, 0)));
         assert_eq!(va((SNOW_LAYER, SAISON | 2), 3), None);
-        // Ce qui est tombe sous les yeux du joueur ne s'en va pas d'un coup, et ce qu'il a bati ou plante reste.
+        // Ce qui est tombe sous les yeux du joueur ne s'en va pas d'un coup, et ce qu'il a bati reste.
         assert_eq!((va((SNOW_LAYER, 4), 2), va((SNOW_LAYER, 4), 7)), (None, Some((SNOW_LAYER, SAISON | 6))));
-        assert_eq!((va((STONE, 0), 3), va((blocks::WHEAT, 7), 3)), (None, None));
+        assert_eq!((va((STONE, 0), 3), va((blocks::LEVER, 0), 3), va((blocks::COBWEB, 0), 3)), (None, None, None));
+        // Son ble, lui, passe l'hiver sous la neige.
+        assert_eq!(va((blocks::WHEAT, 7), 3), Some((SNOW_LAYER, SAISON | PLANTE | SEMEE | 2)));
+        for (b, m, deux) in [(blocks::WHEAT, 7, false), (shared::apport::MAIS, 5, true), (shared::flowers::HIMAWARI, 0, true)] {
+            assert_eq!(rendre(ranger(b, m, deux)), (b, m, deux));
+        }
         // Un buisson a mûri depuis : elle le couvre aussi.
         let baies = |ne: u8, la: u8| case(shared::apport::MYRTILLIER, la, 3, 3, &mut || (shared::apport::MYRTILLIER, ne));
         assert_eq!((baies(2, 3), baies(3, 3), baies(3, 1)), (Some((SNOW_LAYER, SAISON | PLANTE | 2)), Some((SNOW_LAYER, SAISON | PLANTE | 2)), Some((SNOW_LAYER, SAISON | PLANTE | 2))));
@@ -568,25 +638,35 @@ mod tests {
         }
     }
 
-    /// Il est la avant nous : le pre est blanc en janvier, vert en juillet, et rien de tout cela ne se sauve.
-    #[test]
-    fn l_hiver_est_la_avant_nous() {
-        let d = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../target/essais/hiver-{}", std::process::id()));
+    /// Le 20 janvier et le 20 juillet 2027 (jours juliens).
+    const JANVIER: f64 = 2_461_425.5;
+    const JUILLET: f64 = 2_461_606.5;
+    fn suivre(w: &mut World, jd: f64) {
+        (0..100).for_each(|_| w.suivre_l_hiver(jd));
+    }
+    /// Un dossier pour un monde, et le cube du sol a Davos.
+    fn dossier(nom: &str) -> (std::path::PathBuf, Cle) {
+        let d = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../target/essais/{nom}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let (x, z) = globe::colonne_de(46.81, 9.84);
-        let k = [x.floor() as i32 >> 4, SOL >> 4, z.floor() as i32 >> 4];
-        // Le 20 janvier et le 20 juillet 2027 (jours juliens).
-        let (janvier, juillet) = (2_461_425.5, 2_461_606.5);
-        let suivre = |w: &mut World, jd: f64| (0..100).for_each(|_| w.suivre_l_hiver(jd));
-        let ouvrir = |jd: f64| {
-            let mut w = World::open(7, Some(d.clone()), shared::terre::GLOBE);
-            w.terre = Some(Arc::new(Pre));
-            suivre(&mut w, jd);
-            w.charger_cube(k);
-            suivre(&mut w, jd);
-            w
-        };
+        (d, [x.floor() as i32 >> 4, SOL >> 4, z.floor() as i32 >> 4])
+    }
+    fn ouvrir(d: &std::path::Path, k: Cle, jd: f64) -> World {
+        let mut w = World::open(7, Some(d.to_path_buf()), shared::terre::GLOBE);
+        w.terre = Some(Arc::new(Pre));
+        suivre(&mut w, jd);
+        w.charger_cube(k);
+        suivre(&mut w, jd);
+        w
+    }
+
+    /// Il est la avant nous : le pre est blanc en janvier, vert en juillet, et rien de tout cela ne se sauve.
+    #[test]
+    fn l_hiver_est_la_avant_nous() {
+        let (d, k) = dossier("hiver");
+        let (janvier, juillet) = (JANVIER, JUILLET);
+        let ouvrir = |jd: f64| ouvrir(&d, k, jd);
         let en = |i: i32, y: i32, j: i32| [k[0] * 16 + i, y, k[2] * 16 + j];
         let neige = |w: &World| (0..256).filter(|n| w.get(en(n % 16, SOL, n / 16)).is_some_and(|(b, m)| de_saison(b, m))).count();
 
@@ -617,6 +697,59 @@ mod tests {
         suivre(&mut w, juillet);
         assert_eq!((neige(&w), w.get(en(5, SOL + 5, 5))), (0, Some((AIR, 0))));
         drop(w);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Un jardin passe l'hiver sous la neige : tout y est encore au printemps, meme si l'on a quitte le monde entre-temps.
+    #[test]
+    fn un_jardin_passe_l_hiver_sous_la_neige() {
+        use shared::{apport::{COQUELICOT, MAIS}, blocks::{crop_meta, LEVER, SATOKIBI, WHEAT}, flowers::HIMAWARI};
+        let (d, k) = dossier("jardin");
+        let en = |i: i32, y: i32| [k[0] * 16 + i, SOL + y, k[2] * 16 + 7];
+        let couchees = [(1, 0, COQUELICOT, 0), (2, 0, WHEAT, crop_meta(5)), (3, 0, MAIS, crop_meta(6)), (3, 1, MAIS, crop_meta(6) | DOOR_UPPER), (4, 0, HIMAWARI, 0), (4, 1, HIMAWARI, DOOR_UPPER)];
+        let debout = [(6, 0, LEVER, 0), (7, 0, SATOKIBI, 0), (7, 1, SATOKIBI, 8), (7, 2, SATOKIBI, 3)];
+        let sol = [(2, -1, FARMLAND, 7), (3, -1, FARMLAND, 7), (5, -1, FARMLAND, 0)];
+        let au_complet = |w: &World, quand: &str| {
+            for (i, y, b, m) in couchees.into_iter().chain(debout).chain(sol) {
+                assert_eq!(w.get(en(i, y)), Some((b, m)), "{quand}, en {i} {y}");
+                assert_eq!(w.art(en(i, y)), 0, "{quand}, en {i} {y}");
+            }
+            assert_eq!(w.get(en(5, 0)), Some((AIR, 0)), "{quand}");
+        };
+        let sous_la_neige = |w: &World, quand: &str| {
+            assert!((1..6).all(|i| w.get(en(i, 0)).is_some_and(|(b, m)| de_saison(b, m))), "{quand}");
+            assert!([3, 4].iter().all(|i| w.get(en(*i, 1)) == Some((AIR, 0))), "{quand} : les grandes sont couchees");
+            assert!(debout.iter().all(|(i, y, b, m)| w.get(en(*i, *y)) == Some((*b, *m))), "{quand} : un levier et une canne a sucre restent debout");
+        };
+        let mut w = ouvrir(&d, k, JUILLET);
+        for (i, y) in (1..8).flat_map(|i| (0..3).map(move |y| (i, y))) {
+            w.set(en(i, y), AIR, 0);
+        }
+        for (i, y, b, m) in sol.into_iter().chain(couchees).chain(debout) {
+            assert!(w.set(en(i, y), b, m));
+        }
+        au_complet(&w, "en juillet");
+        w.sauver_cubes();
+        w.updates.clear();
+        suivre(&mut w, JANVIER);
+        sous_la_neige(&w, "en janvier");
+        assert!(w.cubes.changes.is_empty() && w.updates.is_empty(), "elle ne marque rien et ne reveille rien");
+        // On en degage un peu : la plante est la. Un autre pas de l'annee la recouvre.
+        let (b, m) = w.get(en(2, 0)).unwrap();
+        assert_eq!(b, SNOW_LAYER);
+        w.decouvrir(en(2, 0), m);
+        assert_eq!((w.get(en(2, 0)), w.art(en(2, 0))), (Some((WHEAT, crop_meta(5))), 0));
+        suivre(&mut w, JANVIER + 12.0);
+        sous_la_neige(&w, "fin janvier");
+        w.sauver_cubes();
+        drop(w);
+        // On revient en hiver, puis en ete.
+        let mut w = ouvrir(&d, k, JANVIER);
+        sous_la_neige(&w, "de retour en janvier");
+        suivre(&mut w, JUILLET);
+        au_complet(&w, "l'ete d'apres");
+        drop(w);
+        au_complet(&ouvrir(&d, k, JUILLET), "de retour en juillet");
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -43,6 +43,10 @@ impl Server {
 
     /// Une terre labouree au tick aleatoire.
     pub(crate) fn tick_farmland(&mut self, p: [i32; 3], m: u8) {
+        // Sous la neige, elle ne seche pas.
+        if self.block_at(up(p, 1)).0 == SNOW_LAYER {
+            return;
+        }
         let wet = self.farm_water_near(p) || self.precip_at(up(p, 1)) == crate::meteo::Precip::Rain;
         if wet {
             if m < 7 {
