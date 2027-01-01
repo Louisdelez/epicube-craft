@@ -67,6 +67,7 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 | [Parité avec Minecraft](docs/parite-minecraft.md) | inventaire complet face à Minecraft 26.3, et l'ordre des chantiers |
 | [Plan du monde des USA](docs/plan-usa.md) | un monde par pays relié par des portails, aucune limite de contenu, les USA en détail ; rien n'est encore programmé |
 | [Plan du monde Astral et du réalisme](docs/plan-realisme-astral.md) | où en est le jeu et ce qui reste à faire : le monde Astral (vasque, retour par l'eau, mort), puis le jeu réaliste âge par âge ; 155 lots et les décisions à prendre |
+| [Plan des mods Minecraft](docs/plan-mods.md) | Create et toute sa suite, SpaceCraft et les autres mods réalistes, étudiés puis refaits avec nos ateliers et nos lois ; 94 lots et 560 schémas ; rien n'est encore programmé |
 
 ![Les objets du jeu](docs/images/objets.png)
 
