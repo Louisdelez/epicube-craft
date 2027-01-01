@@ -72,7 +72,7 @@ func serveur() {
 				if !ok {
 					by = 100
 				}
-				by++
+				by = dry(bx, bz, 5, by) + 1
 				server.Fill(bx-5, by, bz-5, bx+5, by, bz+5, "pierre_de_muraille")
 				server.Fill(bx-5, by+1, bz-5, bx+5, by+5, bz+5, "air")
 				server.SetBlock(bx, by+1, bz, core)
@@ -186,6 +186,21 @@ func serveur() {
 func top(x, z int) (int, bool) {
 	v := epicube.At(epicube.Call(epicube.OpTop, x, z), 0)
 	return v.Int(), v.Kind == epicube.Num
+}
+
+// dry remonte un sol carré (de demi-côté r, voulu à la hauteur y) au niveau de l'eau qui le touche : creusé plus bas qu'un
+// lac voisin, il finirait au fond.
+func dry(cx, cz, r, y int) int {
+	r++
+	for d := -r; d <= r; d++ {
+		for _, c := range [][2]int{{cx + d, cz - r}, {cx + d, cz + r}, {cx - r, cz + d}, {cx + r, cz + d}} {
+			h, ok := top(c[0], c[1])
+			for h = max(h, y); ok && server.BlockAt(c[0], h+1, c[1]) == "eau"; h++ {
+				y = h + 1
+			}
+		}
+	}
+	return y
 }
 
 // countdown lit le compte à rebours choisi par l'hôte. Zéro (partir aussitôt) devient une seconde : la base des

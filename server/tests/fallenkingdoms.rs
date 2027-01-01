@@ -242,6 +242,7 @@ fn une_partie_de_fallen_kingdoms() {
     b.moved("Bravo : /tp pres du coeur d'Alpha", 10);
     b.at(near);
     b.idle(500);
+    assert_ne!(b.block([heart[0], ground + 1, heart[2] + 1]), Some(shared::blocks::WATER as u16), "la base d'Alpha est au fond de l'eau");
     assert!(!b.dig(heart, 15), "le coeur tient avant les assauts");
     b.hear("Les assauts ne sont pas encore ouverts", 5);
 

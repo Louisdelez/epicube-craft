@@ -200,16 +200,19 @@ pub(crate) struct Host {
 }
 
 /// Mot qui designe un bloc dans un script : celui de `/donner`, ou « mod:bloc ».
+/// Ce qui n'est pas un objet n'a pas de nom affiche : voici son mot, le meme que pour les extensions du joueur.
+const SANS_OBJET: [(B, &str); 3] = [(AIR, "air"), (blocks::WATER, "eau"), (blocks::LAVA, "lave")];
+
 pub(crate) fn block_word(b: B) -> String {
-    if b == AIR {
-        return "air".into();
+    if let Some((_, mot)) = SANS_OBJET.iter().find(|x| x.0 == b) {
+        return mot.to_string();
     }
     sm::with(b, |d| d.key.clone()).unwrap_or_else(|| cmd::item_word(b))
 }
 
 fn block_from(word: &str) -> Option<B> {
-    if word == "air" {
-        return Some(AIR);
+    if let Some((b, _)) = SANS_OBJET.iter().find(|x| x.1 == word) {
+        return Some(*b);
     }
     if let Some(b) = sm::block_by_key(word) {
         return Some(b);
@@ -2074,6 +2077,56 @@ mod tests {
             let status = rx.try_iter().filter_map(|m| if let ServerMsg::ModMsg { name: n, data, .. } = m { (n == "etat").then_some(data) } else { None }).last();
             assert!(status.is_some_and(|t| !t.contains("attente")), "{name} : la partie n'a pas commence");
             assert!(moved || srv.clients[&1].pos != [8.5, 200.0, 8.5], "{name} : les joueurs n'ont pas ete places");
+            sm::clear_content();
+        }
+    }
+
+    /// Un mod lit l'eau et la lave par leur nom, et les pose par le meme : sans cela, il batit au fond de la mer en se croyant au sec.
+    #[test]
+    fn water_has_a_name() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        for (b, mot) in [(blocks::AIR, "air"), (blocks::WATER, "eau"), (blocks::LAVA, "lave"), (blocks::STONE, "pierre")] {
+            assert_eq!((block_word(b).as_str(), block_from(mot)), (mot, Some(b)));
+        }
+    }
+
+    /// Un lac plus haut que le terrain touche l'esplanade qu'un mode va batir : elle monte a sa hauteur, et l'eau n'y entre pas.
+    #[test]
+    fn a_mode_never_builds_below_a_lake() {
+        use shared::blocks::{AIR, STONE, WATER};
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let wall = block_from("pierre_de_muraille").unwrap();
+        // Le centre de l'esplanade et son demi-cote.
+        for (name, [cx, cz], r) in [("ageofempire", [68, 8], 5), ("hungergames", [8, 8], 14)] {
+            let (mut srv, _rx) = server(vec![mode(name)]);
+            let _rx2 = second(&mut srv, "Ren");
+            // Le terrain a 220, le lac a 226 : seule une digue le retient, sous le bord de l'esplanade.
+            let (digue, loin, cote) = (cx + r, cx + r + 30, r + 15);
+            for x in cx - r - 4..=loin {
+                for z in cz - cote..=cz + cote {
+                    srv.world.ensure((x >> 4, z >> 4));
+                    for y in 219..=234 {
+                        let b = match y {
+                            ..=220 => STONE,
+                            _ if x < digue || y > 226 => AIR,
+                            _ if x == digue || x == loin || (z - cz).abs() == cote => STONE,
+                            _ => WATER,
+                        };
+                        srv.world.set([x, y, z], b, 0);
+                    }
+                }
+            }
+            srv.mod_event("join", Some(1), &[]);
+            srv.mod_event("join", Some(2), &[]);
+            srv.chat(1, format!("/{name} demarrer"));
+            for _ in 0..20 * 20 {
+                srv.mod_event("tick", None, &[]);
+                srv.tick += 1;
+                srv.tick_eaux();
+            }
+            let sol = (215..240).rev().find(|&y| srv.world.get([cx - r + 1, y, cz]).is_some_and(|x| x.0 == wall)).unwrap_or_else(|| panic!("{name} : pas d'esplanade"));
+            let noyees = (cx - r..=cx + r).flat_map(|x| (cz - r..=cz + r).map(move |z| [x, sol + 1, z])).filter(|p| srv.world.water(*p)).count();
+            assert_eq!(noyees, 0, "{name} : le lac est entre sur l'esplanade, batie a {sol}");
             sm::clear_content();
         }
     }

@@ -303,6 +303,21 @@ func ground(x, z int) (y int, wet bool) {
 	return y, wet
 }
 
+// dry remonte un sol carré (de demi-côté r, voulu à la hauteur y) au niveau de l'eau qui le touche : creusé plus bas qu'un
+// lac voisin, il finirait au fond.
+func dry(cx, cz, r, y int) int {
+	r++
+	for d := -r; d <= r; d++ {
+		for _, c := range [][2]int{{cx + d, cz - r}, {cx + d, cz + r}, {cx - r, cz + d}, {cx + r, cz + d}} {
+			h, ok := top(c[0], c[1])
+			for h = max(h, y); ok && server.BlockAt(c[0], h+1, c[1]) == "eau"; h++ {
+				y = h + 1
+			}
+		}
+	}
+	return y
+}
+
 // site choisit le centre de la carte de la partie numéro round : loin des cartes déjà jouées et, sur le relief,
 // là où il y a le moins d'eau. L'archipel n'est jamais sous la salle d'attente.
 func site(round int) (int, int) {
@@ -516,7 +531,7 @@ func build(g *minijeu.Game) {
 // flatten aplanit le terrain d'une base sur le relief ; rend la hauteur de son sol.
 func flatten(bx, bz int) int {
 	R := radius
-	// Le sol : la hauteur médiane du terrain sous la base.
+	// Le sol : la hauteur médiane du terrain sous la base, au sec.
 	var hs []int
 	for dx := -R; dx <= R; dx += R {
 		for dz := -R; dz <= R; dz += R {
@@ -525,7 +540,7 @@ func flatten(bx, bz int) int {
 		}
 	}
 	sort.Ints(hs)
-	by := min(max(hs[len(hs)/2], 20), 180)
+	by := dry(bx, bz, R, min(max(hs[len(hs)/2], 20), 180))
 	server.Fill(bx-R, by+1, bz-R, bx+R, by+28, bz+R, "air")
 	server.Fill(bx-R, by-2, bz-R, bx+R, by-1, bz+R, "terre")
 	server.Fill(bx-R, by, bz-R, bx+R, by, bz+R, "herbe")
@@ -643,6 +658,7 @@ func treasure(cx, cz int) {
 		island(cx, cz, 12, 12, 3)
 	} else {
 		gy, _ = ground(cx, cz)
+		gy = dry(cx, cz, 3, gy)
 		server.Fill(cx-3, gy+1, cz-3, cx+3, gy+8, cz+3, "air")
 		server.Fill(cx-3, gy-8, cz-3, cx+3, gy-1, cz+3, "pierre")
 	}

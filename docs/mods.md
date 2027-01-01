@@ -156,7 +156,7 @@ Le reste :
 | `Players()`, `Find(pseudo)` | les joueurs connectés ; un joueur par son pseudo |
 | `BlockAt(x, y, z)`, `SetBlock(x, y, z, bloc)` | lit et pose un bloc |
 | `Fill(x1, y1, z1, x2, y2, z2, bloc)` | remplit un pavé (200 000 blocs au plus) |
-| `Top(x, z)` | hauteur du bloc le plus haut de la colonne |
+| `Top(x, z)` | hauteur du bloc plein le plus haut de la colonne ; sous l'eau, celle du fond |
 | `Time()`, `SetTime(heure)` | heure du jour, de 0 à 24 |
 | `Spawn(créature, x, y, z)` | fait naître une créature du jeu (`cerf`, `oni`...) ou d'un mod |
 | `DropItem(objet, nombre, x, y, z)`, `Explode(x, y, z, puissance)` | laisse tomber des objets ; une explosion |
@@ -174,7 +174,7 @@ Un joueur (`server.Player`) : `p.Name`, `p.ID`, `Tell(texte)`, `Info(texte)` (au
 
 Le monde se charge de lui-même là où un programme lit ou écrit : un mod peut bâtir une arène loin de tout joueur.
 
-Un bloc ou un objet se désigne par son mot dans la commande `/donner` (`pierre`, `planches`, `diamant`, `baton`...), ou par `mod:nom` pour ce qu'un mod ajoute (le nom seul suffit à l'intérieur du même mod). `air` retire un bloc. Un son se désigne par son nom dans le dossier `audio/sfx` du jeu, ou par `mod:fichier` pour un son du dossier `sons` d'un mod.
+Un bloc ou un objet se désigne par son mot dans la commande `/donner` (`pierre`, `planches`, `diamant`, `baton`...), ou par `mod:nom` pour ce qu'un mod ajoute (le nom seul suffit à l'intérieur du même mod). `air` retire un bloc ; l'eau et la lave s'appellent `eau` et `lave`. L'eau suit ses vraies lois : un trou creusé plus bas qu'un lac ou que la mer, et qui les touche, se remplit. Un son se désigne par son nom dans le dossier `audio/sfx` du jeu, ou par `mod:fichier` pour un son du dossier `sons` d'un mod.
 
 Un bloc (`server.Block`) :
 

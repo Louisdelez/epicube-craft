@@ -558,7 +558,7 @@ func Fill(x1, y1, z1, x2, y2, z2 int, block string) int {
 	return first(call(epicube.OpFill, x1, y1, z1, x2, y2, z2, block)).Int()
 }
 
-// Top rend la hauteur du bloc le plus haut de la colonne.
+// Top rend la hauteur du bloc plein le plus haut de la colonne : sous l'eau, celle du fond.
 func Top(x, z int) int { return first(call(epicube.OpTop, x, z)).Int() }
 
 // Time rend l'heure du jour, de 0 à 24.

@@ -96,6 +96,21 @@ func top(x, z int) (int, bool) {
 	return v.Int(), !v.IsNil()
 }
 
+// dry remonte un sol carré (de demi-côté r, voulu à la hauteur y) au niveau de l'eau qui le touche : creusé plus bas qu'un
+// lac voisin, il finirait au fond.
+func dry(cx, cz, r, y int) int {
+	r++
+	for d := -r; d <= r; d++ {
+		for _, c := range [][2]int{{cx + d, cz - r}, {cx + d, cz + r}, {cx - r, cz + d}, {cx + r, cz + d}} {
+			h, ok := top(c[0], c[1])
+			for h = max(h, y); ok && server.BlockAt(c[0], h+1, c[1]) == "eau"; h++ {
+				y = h + 1
+			}
+		}
+	}
+	return y
+}
+
 // Une carte ne doit pas tomber en panne pour un butin mal nommé.
 func put(c chest, item string, n int) (ok bool) {
 	defer func() {
@@ -174,6 +189,7 @@ func plan(x, z float64) {
 	} else {
 		oy = 150
 	}
+	oy = dry(ox, oz, 14, oy)
 	// Le reste positif, comme le % de Lua, même au sud ou à l'ouest du monde.
 	seed = (int64(ox)*7919 + int64(oz)*104729 + int64(ticks)) % 2147483648
 	if seed < 0 {
