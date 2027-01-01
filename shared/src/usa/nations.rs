@@ -188,7 +188,9 @@ fn cercle(c: &mut Chantier, place: Rc<Maquette>, maisons: Vec<Rc<Maquette>>, ray
             let mut pose = false;
             while k < n && !pose {
                 let a = (k as f32 + (r % 2) as f32 * 0.5) / n as f32 * std::f32::consts::TAU;
-                let (u, v) = ((a.cos() * r as f32) as i32, (a.sin() * r as f32) as i32);
+                // En double precision, puis arrondi : en simple, les derniers chiffres changent sous Windows, et une maison au ras
+                // d'un bloc s'y posait un bloc a cote.
+                let (u, v) = (((a as f64).cos() as f32 * r as f32) as i32, ((a as f64).sin() as f32 * r as f32) as i32);
                 // La facade regarde le feu.
                 let tour = if v.abs() >= u.abs() { if v > 0 { 0 } else { 2 } } else if u > 0 { 3 } else { 1 };
                 let (l, p) = if tour % 2 == 0 { (q.dim[0], q.dim[2]) } else { (q.dim[2], q.dim[0]) };

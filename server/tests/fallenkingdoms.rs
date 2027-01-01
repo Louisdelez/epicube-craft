@@ -1,16 +1,23 @@
 //! Une partie entière de Fallen Kingdoms contre le vrai serveur et le vrai mode (modes/fallenkingdoms), avec deux
 //! joueurs : la salle d'attente et le choix du royaume, les bases, les règles avant les assauts, le cœur frappé
 //! puis détruit, la déconnexion d'un joueur qui garde sa place, la victoire, et le retour en salle d'attente.
+use commun::Ligne;
 use shared::chunk::{idx, Chunk};
 use shared::mods::Pack;
-use shared::proto::{read_msg, write_msg, ClientMsg, ServerMsg, PROTOCOL_VERSION};
+use shared::proto::{ClientMsg, ServerMsg, PROTOCOL_VERSION};
 use std::collections::HashMap;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+mod commun;
+
+/// Les attentes sont écrites pour un serveur qui tient ses vingt tours par seconde. Sur les Mac de GitHub, le temps du jeu
+/// passe deux à trois fois moins vite (leurs programmes se réveillent en retard) : chacune dure jusqu'à six fois plus.
+const PATIENCE: u64 = 6;
+
 struct Bot {
-    stream: TcpStream,
+    ligne: Ligne,
     name: &'static str,
     /// Tout ce que le joueur a lu dans son chat et au centre de son écran.
     said: Vec<String>,
@@ -24,9 +31,7 @@ struct Bot {
 
 impl Bot {
     fn join(port: u16, name: &'static str) -> Bot {
-        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        stream.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
-        let mut bot = Bot { stream, name, said: Vec::new(), pos: [0.0; 3], jumps: Vec::new(), changes: HashMap::new(), chunks: HashMap::new() };
+        let mut bot = Bot { ligne: Ligne::ouvrir(port), name, said: Vec::new(), pos: [0.0; 3], jumps: Vec::new(), changes: HashMap::new(), chunks: HashMap::new() };
         bot.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.into(), view: 2, account: None, platform: 0 });
         bot.wait(&format!("{name} : liste des mods"), 30, |m| matches!(m, ServerMsg::Mods { .. }).then_some(()));
         bot.send(ClientMsg::ModsReady);
@@ -67,18 +72,18 @@ impl Bot {
     }
 
     fn send(&mut self, msg: ClientMsg) {
-        write_msg(&mut self.stream, &msg).unwrap();
+        self.ligne.dire(&msg);
     }
 
     fn say(&mut self, text: &str) {
         self.send(ClientMsg::Chat { text: text.into() });
     }
 
-    /// Lit les messages jusqu'à ce que `pick` rende quelque chose (`secs` secondes au plus).
+    /// Lit les messages jusqu'à ce que `pick` rende quelque chose (`secs` secondes du jeu au plus).
     fn wait<T>(&mut self, what: &str, secs: u64, mut pick: impl FnMut(&ServerMsg) -> Option<T>) -> T {
-        let end = Instant::now() + Duration::from_secs(secs);
+        let end = Instant::now() + Duration::from_secs(secs * PATIENCE);
         while Instant::now() < end {
-            let Ok(msg) = read_msg::<_, ServerMsg>(&mut self.stream) else { continue };
+            let Some(msg) = self.ligne.lire() else { continue };
             self.note(&msg);
             if let Some(v) = pick(&msg) {
                 return v;
@@ -104,7 +109,7 @@ impl Bot {
 
     /// Attend la prochaine téléportation (celles déjà reçues d'abord).
     fn moved(&mut self, what: &str, secs: u64) -> [f64; 3] {
-        let end = Instant::now() + Duration::from_secs(secs);
+        let end = Instant::now() + Duration::from_secs(secs * PATIENCE);
         while Instant::now() < end {
             if !self.jumps.is_empty() {
                 return self.jumps.remove(0);
@@ -118,7 +123,7 @@ impl Bot {
     fn idle(&mut self, ms: u64) {
         let end = Instant::now() + Duration::from_millis(ms);
         while Instant::now() < end {
-            if let Ok(msg) = read_msg::<_, ServerMsg>(&mut self.stream) {
+            if let Some(msg) = self.ligne.lire() {
                 self.note(&msg);
             }
         }
@@ -133,7 +138,7 @@ impl Bot {
     fn dig(&mut self, pos: [i32; 3], secs: u64) -> bool {
         self.changes.remove(&pos);
         self.send(ClientMsg::Dig { pos });
-        let end = Instant::now() + Duration::from_secs(secs);
+        let end = Instant::now() + Duration::from_secs(secs * PATIENCE);
         while Instant::now() < end {
             self.idle(400);
             if let Some(b) = self.changes.remove(&pos) {
@@ -207,17 +212,21 @@ fn une_partie_de_fallen_kingdoms() {
     assert!(gap > 60.0, "les deux bases sont loin l'une de l'autre : {gap}");
     a.at(home_a);
     b.at(home_b);
-    b.idle(1500);
 
-    // La base d'Alpha est bâtie : son cœur est à trois blocs de son point d'apparition, un bloc au-dessus du sol.
-    a.idle(1500);
+    // La base d'Alpha est bâtie : son cœur est à trois blocs de son point d'apparition, un bloc au-dessus du sol. (Le
+    // terrain arrive quand il peut.)
     let ground = home_a[1].floor() as i32;
     let (ax, az) = (home_a[0].floor() as i32, home_a[2].floor() as i32);
-    let heart = [[3, 0], [-3, 0], [0, 3], [0, -3]]
-        .iter()
-        .map(|d| [ax + d[0], ground, az + d[1]])
-        .find(|p| a.block(*p) == Some(heart_id()))
-        .unwrap_or_else(|| panic!("pas de coeur autour de {home_a:?}"));
+    let end = Instant::now() + Duration::from_secs(10 * PATIENCE);
+    let heart = loop {
+        a.idle(500);
+        b.idle(500);
+        let vu = [[3, 0], [-3, 0], [0, 3], [0, -3]].map(|d| [ax + d[0], ground, az + d[1]]).into_iter().find(|p| a.block(*p) == Some(heart_id()));
+        if let Some(p) = vu {
+            break p;
+        }
+        assert!(Instant::now() < end, "pas de coeur autour de {home_a:?}");
+    };
     assert_ne!(a.block([heart[0], ground - 1, heart[2]]), Some(0), "le coeur repose sur le sol");
 
     // Le chat va au royaume ; « ! » le donne à tous.
@@ -244,8 +253,7 @@ fn une_partie_de_fallen_kingdoms() {
     a.idle(300);
 
     // Les assauts : deux coups, et le cœur d'Alpha tombe.
-    // Vingt-cinq secondes de jeu : le serveur d'essai tourne un peu moins vite que vingt ticks par seconde.
-    b.hear("Les assauts sont ouverts", 45);
+    b.hear("Les assauts sont ouverts", 30);
     b.at(near);
     let first = b.dig(heart, 15);
     assert!(!first, "un premier coup ne suffit pas");

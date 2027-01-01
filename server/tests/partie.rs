@@ -1,15 +1,18 @@
 //! Joue une vraie partie contre le serveur via TCP : miner, ramasser, ranger, poser,
 //! puis verifie que le monde et le joueur survivent a un redemarrage.
+use commun::Ligne;
 use shared::chunk::{idx, Chunk};
 use shared::items::Stack;
 use shared::portage as pt;
-use shared::proto::{read_msg, write_msg, ClientMsg, ServerMsg, SlotRef, WindowKind, PROTOCOL_VERSION};
+use shared::proto::{ClientMsg, ServerMsg, SlotRef, WindowKind, PROTOCOL_VERSION};
 use std::collections::HashMap;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
+mod commun;
+
 struct Bot {
-    stream: TcpStream,
+    ligne: Ligne,
     chunks: HashMap<(i32, i32), Chunk>,
     /// Les tas annonces par le serveur : de quoi, et combien de kilos.
     tas: HashMap<[i32; 3], (Stack, f32)>,
@@ -18,9 +21,7 @@ struct Bot {
 
 impl Bot {
     fn connect(port: u16, name: &str) -> (Bot, [f64; 3]) {
-        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
-        let mut bot = Bot { stream, chunks: HashMap::new(), tas: HashMap::new(), id: 0 };
+        let mut bot = Bot { ligne: Ligne::ouvrir(port), chunks: HashMap::new(), tas: HashMap::new(), id: 0 };
         bot.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.into(), view: 2, account: None, platform: 0 });
         let (id, spawn) = bot.wait("Welcome", |m| match m {
             ServerMsg::Welcome { id, spawn, .. } => Some((*id, *spawn)),
@@ -31,7 +32,7 @@ impl Bot {
     }
 
     fn send(&mut self, msg: ClientMsg) {
-        write_msg(&mut self.stream, &msg).unwrap();
+        self.ligne.dire(&msg);
     }
 
     /// Lit les messages jusqu'a ce que `pick` renvoie quelque chose (30 s au plus : une machine chargee met parfois
@@ -39,7 +40,7 @@ impl Bot {
     fn wait<T>(&mut self, what: &str, mut pick: impl FnMut(&ServerMsg) -> Option<T>) -> T {
         let end = Instant::now() + Duration::from_secs(30);
         while Instant::now() < end {
-            let Ok(msg) = read_msg::<_, ServerMsg>(&mut self.stream) else { continue };
+            let Some(msg) = self.ligne.lire() else { continue };
             if let ServerMsg::Chunk { cx, cz, data } = &msg {
                 self.chunks.insert((*cx, *cz), Chunk::decode(data).expect("chunk valide"));
             }
@@ -264,9 +265,7 @@ mod comptes {
     }
 
     fn open(port: u16) -> Bot {
-        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
-        Bot { stream, chunks: HashMap::new(), tas: HashMap::new(), id: 0 }
+        Bot { ligne: Ligne::ouvrir(port), chunks: HashMap::new(), tas: HashMap::new(), id: 0 }
     }
 
     /// Se presente, releve le defi s'il y en a un, et renvoie le verdict : identifiant de joueur, ou motif du refus.

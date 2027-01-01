@@ -661,14 +661,18 @@ impl Circuit {
             ((q1 - q0) / (t - p.t) - ((s1 - s0) / (t - p.t)).powi(2)).max(0.0).sqrt()
         });
         let tinte = self.coups == 0 && efficace < TINTE.max(0.02 * self.ampli(self.guide));
+        let derniers = |k: usize| self.passages.iter().rev().step_by(k + 1).take(3).map(move |p| p.ecarts[k]);
         let tours = (0..TOURS).filter(|_| !tinte && !self.meurt(t, sommes[self.guide])).find(|k| {
-            let l: Vec<f64> = self.passages.iter().rev().step_by(k + 1).take(3).map(|p| p.ecarts[*k]).collect();
+            let l: Vec<f64> = derniers(*k).collect();
             if ecarts[*k] > 3e-3 || l.len() < 3 || l.iter().any(|e| *e > 1e-2) {
                 return false;
             }
             let r = (ecarts[*k] / l[2].max(1e-12)).cbrt();
             l.iter().all(|e| *e < 3e-4) || r < 0.995 && ecarts[*k] * r / (1.0 - r) < 0.02
         });
+        // Le grain des pas fait trembler un tour d'un ou deux pour cent, et s'efface sur plusieurs : deux tours se ressemblent parfois
+        // mieux qu'un seul. Le vrai tour est le plus court qui se repete, a quatre pour cent pres.
+        let tours = tours.map(|k| (0..k).find(|d| (k + 1) % (d + 1) == 0 && ecarts[*d] < 0.04 && derniers(*d).all(|e| e < 0.04)).unwrap_or(k));
         self.tours += 1;
         self.passages.push(Passage { t, sommes, ecarts });
         if self.passages.len() > (2 * TOURS).max(DERIVE + REMOUS) {

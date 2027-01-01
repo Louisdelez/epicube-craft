@@ -756,12 +756,12 @@ mod tests {
         std::thread::sleep(Duration::from_millis(30));
         let b = thread_cpu().unwrap();
         assert!(b - a < Duration::from_millis(5), "endormi : {:?}", b - a);
+        // (Une machine chargee le met de cote : il lui faut alors plus de dix millisecondes pour en calculer dix.)
         let t = Instant::now();
-        while t.elapsed() < Duration::from_millis(20) {
+        while thread_cpu().unwrap() - b < Duration::from_millis(10) {
+            assert!(t.elapsed() < Duration::from_secs(10), "en calcul : {:?}", thread_cpu().unwrap() - b);
             std::hint::spin_loop();
         }
-        let c = thread_cpu().unwrap();
-        assert!(c - b > Duration::from_millis(10), "en calcul : {:?}", c - b);
     }
 
     /// Un script qui depasse son temps de loin en loin (un ramasse-miettes, une carte a relire) puise dans ce qu'il a
@@ -775,10 +775,16 @@ mod tests {
         });
         let mut script = Script::wasm(&bytes, api, Side::Server).unwrap();
         let tick = [Val::Str("tick".into()), Val::Nil, Val::Nil];
-        // Le calcul d'un tick, en temps du fil : le temps accorde en sera les deux tiers.
-        let Some(c0) = thread_cpu() else { return };
-        script.handle(kind::EVENT, &tick, 5000).unwrap();
-        let work = thread_cpu().unwrap() - c0;
+        // Le calcul d'un tick, en temps du fil : le temps accorde en sera les deux tiers. Le plus court de cinq : un premier tick
+        // ralenti par le reste de la machine donnerait trop de temps a tous les autres.
+        if thread_cpu().is_none() {
+            return;
+        }
+        let work = (0..5).map(|_| {
+            let c0 = thread_cpu().unwrap();
+            script.handle(kind::EVENT, &tick, 5000).unwrap();
+            thread_cpu().unwrap() - c0
+        }).min().unwrap();
         let ms = (work.as_millis() as u64 * 2 / 3).max(1);
         // Une fois et demie son temps : la reserve (quatre fois son temps au plus) paie la difference.
         script.handle(kind::EVENT, &tick, ms).unwrap();

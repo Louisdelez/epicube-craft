@@ -182,7 +182,7 @@ fn une_machine_a_vapeur_de_table() {
     m.rotors[0].angle = 0.2;
     let c = m.pieces[&[1, 1, 1]].analyse.morceaux[0].capacite;
     println!("chaudiere : {c:.0} J/K ; volant {:.2e} kg m2", m.rotors[0].inertie);
-    let (mut lancee, mut max) = (false, 0.0f64);
+    let mut lancee = false;
     let depart = std::time::Instant::now();
     for n in 0..4000 {
         let p = m.fluides.volumes_de([1, 1, 1]).iter().max_by(|a, b| a.eau.total_cmp(&b.eau)).unwrap().etat.p;
@@ -195,13 +195,14 @@ fn une_machine_a_vapeur_de_table() {
             m.pieces.get_mut(&[1, 1, 1]).unwrap().temperature[0] += 3e3 * 0.02 / c;
         }
         m.avancer(0.02, &sol);
-        max = max.max(m.rotors[0].vitesse.abs());
         if n % 500 == 499 {
             println!("{:.0} s : {:.2} bar, {:.0} tr/min ; {:?}", n as f64 * 0.02, p / 1e5, m.rotors[0].vitesse * 9.549, m.evenements);
         }
     }
     println!("quatre-vingts secondes en {:.2} s ; pire {:.1e}", depart.elapsed().as_secs_f64(), m.fluides.pire);
-    assert!(lancee && m.rotors[0].vitesse.abs() > 5.0, "elle tourne encore : {}", m.rotors[0].vitesse);
+    // Lancee a la main, ou partie toute seule avant : au ras du point mort, les derniers chiffres du calcul en decident, et ils
+    // changent d'un systeme a l'autre.
+    assert!(m.rotors[0].vitesse.abs() > 5.0, "elle tourne encore : {}, lancee a la main : {lancee}", m.rotors[0].vitesse);
 }
 
 /// Un transistor a grille de silicium de quelques microns, dessine case par case.

@@ -129,22 +129,40 @@ fn un_transistor_amplifie_et_sature() {
     assert!(vc < 0.2);
 }
 
-/// Deux transistors qui se renvoient la balle : la periode est 1,386 R C.
-#[test]
-fn un_multivibrateur_bat_a_sa_frequence() {
+/// Deux transistors qui se renvoient la balle, sous cette tension : la periode est 1,386 R C.
+fn multivibrateur(volts: f64, rb: f64, c: f64) -> Circuit {
     let mut n = Nu::de(6, 0);
-    let (rb, c) = (47e3, 10e-9);
-    n.pile(1, 0, 5.0, 0.1);
+    n.pile(1, 0, volts, 0.1);
     for (col, base, autre) in [(2, 3, 4), (4, 5, 2)] {
         n.r(1, col, 1e3).r(1, base, rb).c(autre, base, c);
         n.pose(npn(1e-6, 1e-5), &[col, base, 0]).pose(flanc(1e-6), &[base, 0]).pose(flanc(1e-6), &[base, col]);
     }
-    let mut c_ = n.vivre(&[0.0, 0.0, 0.0, 0.0, 5.0, 0.0]);
+    n.vivre(&[0.0, 0.0, 0.0, 0.0, volts, 0.0])
+}
+
+#[test]
+fn un_multivibrateur_bat_a_sa_frequence() {
+    let (rb, c) = (47e3, 10e-9);
+    let mut c_ = multivibrateur(5.0, rb, c);
     let depart = std::time::Instant::now();
     let b = figer(&mut c_, 0.1);
     let t = c_.regime.as_ref().unwrap().periode;
     println!("periode {:.1} us (1,386 R C : {:.1}), {} pas en {:?}, collecteur {:.2} V en moyenne", t * 1e6, 1.386 * rb * c * 1e6, c_.pas, depart.elapsed(), b.moyenne(2));
     assert!(pres(t, 1.386 * rb * c, 0.12));
+}
+
+/// Son tour est le plus court qui se repete, jamais deux tours pour un. Les derniers chiffres d'un calcul changent d'un systeme a
+/// l'autre : une tension changee d'un rien en tient lieu ici.
+#[test]
+fn un_tour_ne_compte_jamais_double() {
+    let (rb, c) = (47e3, 10e-9);
+    let tours: Vec<f64> = (0..60).map(|k| {
+        let mut m = multivibrateur(5.0 * (1.0 + k as f64 * 1e-13), rb, c);
+        figer(&mut m, 0.1);
+        m.regime.as_ref().unwrap().periode / (1.386 * rb * c)
+    }).collect();
+    let faux: Vec<&f64> = tours.iter().filter(|t| !pres(**t, 1.0, 0.12)).collect();
+    assert!(faux.is_empty(), "{} tours sur {} comptent pour plusieurs : {faux:.2?}", faux.len(), tours.len());
 }
 
 /// Un oscillateur de Colpitts : la frequence de sa bobine avec ses deux condensateurs en serie.
@@ -653,7 +671,7 @@ fn une_mise_en_route_se_fait_a_part() {
     m.0.a_part = true;
     let depart = std::time::Instant::now();
     let (mut long, mut n) = (0.0f64, 0);
-    while !matches!(m.0.courbe([8, 1, 0], None), Some(c) if c.periode > 0.0 && m.0.calme) && depart.elapsed().as_secs() < 60 {
+    while !matches!(m.0.courbe([8, 1, 0], None), Some(c) if c.periode > 0.0 && m.0.calme) && depart.elapsed().as_secs() < 180 {
         let d = std::time::Instant::now();
         m.0.avancer(0.1, &Pre);
         long = long.max(d.elapsed().as_secs_f64());
@@ -663,6 +681,7 @@ fn une_mise_en_route_se_fait_a_part() {
     let sons = m.0.entendre(&[], &|_| 0.0);
     println!("a part : {sons:?} apres {:.0?} et {n} appels, dont le plus long dure {:.0} ms", depart.elapsed(), long * 1e3);
     assert!(matches!(&sons[..], [Son { quoi: Quoi::Ton(f), db, .. }] if (300.0..700.0).contains(f) && *db > 35.0));
-    // Le calcul dure dix a trente secondes ; une machine chargee peut faire attendre un appel, jamais aussi longtemps.
+    // Tout dure dix a trente secondes, quarante sur les Mac de GitHub, ou chaque somme s'allonge ; une machine chargee peut faire
+    // attendre un appel, jamais aussi longtemps.
     assert!(long < 1.0, "{long} s");
 }

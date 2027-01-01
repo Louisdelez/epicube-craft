@@ -237,17 +237,20 @@ mod tests {
         (cubes, oublis)
     }
 
-    /// Fait tourner le serveur jusqu'a ce que `fini` (30 s au plus).
+    /// Fait tourner le serveur jusqu'a ce que `fini` (trois minutes au plus : sur trois coeurs, la reserve n'a qu'un fil, que les
+    /// essais voisins occupent aussi, et une mini-planete y prend une demi-minute).
     fn tourner(srv: &mut Server, rx: &std::sync::mpsc::Receiver<ServerMsg>, toits: &mut Vec<(i32, i32)>, mut fini: impl FnMut(&Server, &[[i32; 3]], &[(i32, i32, i32)]) -> bool) -> (Vec<[i32; 3]>, Vec<(i32, i32, i32)>) {
         let (mut cubes, mut oublis) = (Vec::new(), Vec::new());
         let t = std::time::Instant::now();
-        while !fini(srv, &cubes, &oublis) && t.elapsed().as_secs() < 30 {
+        while !fini(srv, &cubes, &oublis) && t.elapsed().as_secs() < 180 {
             srv.tick_presence();
             srv.clients.get_mut(&1).unwrap().batches_out = 0;
             let (c, o) = recu(rx, toits);
+            if c.is_empty() && o.is_empty() {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
             cubes.extend(c);
             oublis.extend(o);
-            std::thread::sleep(std::time::Duration::from_millis(2));
         }
         (cubes, oublis)
     }
@@ -295,15 +298,16 @@ mod tests {
         for (cx, cz) in shared::planete::mini::chunks() {
             hauts.insert((cx, cz), srv.world.toit(cx, cz).iter().copied().max().unwrap());
         }
-        let envoyes: usize = hauts.values().map(|&h| (0..CUBES_PAYS).filter(|cy| cy * 16 <= h).count()).sum();
+        let mut attendus: std::collections::HashSet<[i32; 3]> = hauts.iter().flat_map(|(&(cx, cz), &h)| (0..CUBES_PAYS).filter(move |cy| cy * 16 <= h).map(move |cy| [cx, cy, cz])).collect();
+        let envoyes = attendus.len();
         assert!(envoyes < tous * 3 / 4, "{envoyes} cubes sur {tous} : le ciel ne part pas");
         let mut toits = Vec::new();
         let (cubes, _) = tourner(&mut srv, &rx, &mut toits, |_, c, _| c.len() >= envoyes);
         assert_eq!(cubes[0], [1080 >> 4, 165 / 16, 120 >> 4]);
-        assert_eq!(cubes.len(), envoyes);
-        assert!(cubes.iter().all(|k| k[1] * 16 <= hauts[&(k[0], k[2])]));
+        assert!(cubes.iter().all(|k| attendus.remove(k)), "chacun une fois, et jamais le ciel");
+        assert!(attendus.is_empty(), "jamais venus : {:?}", attendus.iter().map(|k| (*k, srv.world.cubes.demandes.contains(k), srv.world.cube_a_portee(*k))).collect::<Vec<_>>());
         let t = std::time::Instant::now();
-        while srv.clients[&1].cubes.len() < tous && t.elapsed().as_secs() < 30 {
+        while srv.clients[&1].cubes.len() < tous && t.elapsed().as_secs() < 180 {
             srv.tick_presence();
             srv.clients.get_mut(&1).unwrap().batches_out = 0;
             assert!(recu(&rx, &mut toits).0.is_empty(), "rien de plus ne part");
