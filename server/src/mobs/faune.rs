@@ -717,7 +717,7 @@ impl crate::tour::Tour<'_> {
         let o = cell(m.pos);
         for _ in 0..12 {
             let q = [o[0] + self.rng.range(-8, 9), (sol as i32) + self.rng.range(-3, 5), o[2] + self.rng.range(-8, 9)];
-            if self.srv.world.get(q).is_some_and(|(b, _)| shared::flowers::bee_food(b)) {
+            if self.srv.fleur_ouverte(q) {
                 let a = self.rng.d() * std::f64::consts::TAU;
                 m.am.faune.but = Some((Vec3::new(q[0] as f64 + 0.5 + a.sin() * 0.45, q[1] as f64 + 0.75, q[2] as f64 + 0.5 + a.cos() * 0.45), 140));
                 return Vec3::ZERO;

@@ -3,7 +3,7 @@
 use super::*;
 use shared::apport::{self, *};
 use shared::blocks::*;
-use shared::planete::{feuillage::Arbres, globe, neige};
+use shared::planete::{feuillage::{self, Arbres, Port}, globe, neige};
 use shared::signal::{self, add, P3};
 use shared::temps as vrai;
 use shared::usa::{arbres, plantes};
@@ -36,6 +36,23 @@ impl Server {
             return m;
         }
         self.arbres_en(p).map_or(m, |a| a.fruit(b, m).unwrap_or(0))
+    }
+
+    /// Ce que l'on prend en cueillant `b` : une fleur si elle est ouverte ; sinon une touffe d'herbe, ou rien. (Sous un toit, elle a garde
+    /// ses fleurs.)
+    pub(crate) fn cueilli(&self, p: P3, b: B, m: u8) -> Option<(B, u8)> {
+        let arbres = if feuillage::a_sa_saison(b) && self.sky_straight(p) >= 10 { self.arbres_en(p) } else { None };
+        match arbres.map_or(Port::Fleurie, |a| a.port(b, m, p)) {
+            Port::Fleurie | Port::Buisson => Some((b, m)),
+            Port::Touffe | Port::Seche => Some(if shared::kusa::double(b) { (KAYA, m) } else { (TALLGRASS, 0) }),
+            Port::Rien => None,
+        }
+    }
+
+    /// Y a-t-il en `p` une fleur ou boire, ouverte ces jours-ci ?
+    pub(crate) fn fleur_ouverte(&self, p: P3) -> bool {
+        let Some((b, m)) = self.world.get(p).filter(|x| shared::flowers::bee_food(x.0)) else { return false };
+        self.arbres_en(p).is_none_or(|a| a.butine(b, m, p))
     }
 
     /// Le clic droit sur une de ces plantes, ou avec ce qui s'y rapporte. Vrai s'il a servi.
@@ -398,6 +415,34 @@ mod tests {
         };
         assert_eq!(au(&mut srv, 9), (plantes::MUR, 7));
         assert_eq!(au(&mut srv, 1), (0, 7));
+    }
+
+    /// Un coquelicot se cueille en juin ; en janvier, il n'y a la qu'une touffe d'herbe, et les abeilles restent chez elles.
+    #[test]
+    fn les_fleurs_ne_se_cueillent_qu_ouvertes() {
+        let (mut srv, _) = crate::champs::essai::champ(USA, c::CORNOUILLERS);
+        assert_eq!(srv.cueilli([0, 300, 0], COQUELICOT, 0), Some((COQUELICOT, 0)), "ailleurs, toujours");
+        srv.dim = shared::terre::GLOBE;
+        let (x, z) = globe::colonne_de(47.37, 8.54);
+        let p = [x as i32, 305, z as i32];
+        // (Un chunk de la prairie, porte la-bas : il faut voir le ciel.)
+        let la = *srv.world.chunks.keys().next().unwrap();
+        let chunk = srv.world.chunks.remove(&la).unwrap();
+        srv.world.chunks.insert((p[0].div_euclid(16), p[2].div_euclid(16)), chunk);
+        let au = |srv: &mut Server, mois: u32| {
+            srv.day = (shared::planete::astres::julien(2027, mois, 12, 12.0) - shared::planete::astres::EPOQUE) as u64;
+            srv.world.set(p, COQUELICOT, 0);
+            (srv.cueilli(p, COQUELICOT, 0), srv.cueilli(p, shared::flowers::NOBANA, 1), srv.cueilli(p, STONE, 0), srv.fleur_ouverte(p), srv.trop_froid_pour_voler(p))
+        };
+        assert_eq!(au(&mut srv, 6), (Some((COQUELICOT, 0)), Some((shared::flowers::NOBANA, 1)), Some((STONE, 0)), true, false));
+        assert_eq!(au(&mut srv, 1), (Some((TALLGRASS, 0)), None, Some((STONE, 0)), false, true));
+        // Et l'hiver cache des betes : le papillon, la grenouille, l'hirondelle et l'herisson, pas le rouge-gorge.
+        let vues = |srv: &Server| {
+            ["papilio_machaon", "rana_temporaria", "hirundo_rustica", "erinaceus_europaeus", "erithacus_rubecula"].map(|n| !srv.se_cache(shared::planete::especes::du_nom(n).unwrap(), p))
+        };
+        assert_eq!(vues(&srv), [false, false, false, false, true]);
+        au(&mut srv, 7);
+        assert_eq!(vues(&srv), [true; 5]);
     }
 
     /// V6 : le manoomin se recolte assis dans une barque, jamais a pied, et ne pousse pas au Japon.

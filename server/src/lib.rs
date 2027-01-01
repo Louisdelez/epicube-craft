@@ -5051,7 +5051,7 @@ impl Server {
         }
         if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
             let m = self.fruit_de_saison(pos, b, m);
-            let mut won = items::drops_by(b, m, &mut self.rng, self.dig_ench, self.dig_tool);
+            let mut won = self.cueilli(pos, b, m).map_or_else(Vec::new, |(b, m)| items::drops_by(b, m, &mut self.rng, self.dig_ench, self.dig_tool));
             for st in won.iter_mut().filter(|st| blocks::is_banner(b) && shared::nobori::banner(st.id).is_some()) {
                 st.art = art;
             }

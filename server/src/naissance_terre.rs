@@ -11,7 +11,7 @@ use shared::blocks::*;
 use shared::mobs as mk;
 use shared::planete::especes::{self, Vie};
 use shared::planete::faune::{self, Naissance};
-use shared::planete::{globe, milieu as m, source};
+use shared::planete::{globe, milieu as m, neige, source};
 
 /// Une fois par seconde pour chaque joueur, pas tous au meme tick.
 const TOUR: u64 = 20;
@@ -75,15 +75,27 @@ impl Server {
         }
     }
 
-    /// Celles que personne n'a gardees s'en vont, loin de tous.
+    /// Le froid ou la saison cachent-ils cette bete en `p` ? Elle est engourdie, elle dort, ou elle est partie au midi.
+    pub(crate) fn se_cache(&self, e: shared::mobs::Espece, p: [i32; 3]) -> bool {
+        faune::s_engourdit(e).is_some_and(|t| self.temps_terre(p).degres < t)
+            || faune::fuit_l_hiver(e).is_some_and(|t| {
+                let (lat, lon) = globe::latlon_de(p[0] as f64 + 0.5, p[2] as f64 + 0.5);
+                neige::Annee::en(lat, lon).degres(p[1] as f64, neige::pas(self.ciel_terre().jd)) < t as f64
+            })
+    }
+
+    /// Celles que personne n'a gardees s'en vont, loin de tous ; et quand le froid vient, celles qu'il cache, a l'ecart des joueurs.
     pub(crate) fn departs(&mut self, joueurs: &[Vec3]) {
+        let tour = self.tick / TOUR;
+        let cachees: Vec<u32> = self.mobs.iter().filter(|b| b.am.passage && (tour + b.id as u64) % 16 == 0 && self.se_cache(b.espece(), b.pos.to_array().map(|v| v.floor() as i32))).map(|b| b.id).collect();
         for b in self.mobs.iter_mut().filter(|b| b.am.passage) {
             if b.pet.kept || b.name.is_some() || b.leash.to.is_some() || b.seat.is_some() || b.love > 0.0 || !b.ride.seats.is_empty() {
                 b.am.passage = false;
                 continue;
             }
             let w = globe::monde(b.pos);
-            if joueurs.iter().all(|j| j.distance(w) > PARTIE) {
+            let loin = if cachees.contains(&b.id) { PRES } else { PARTIE };
+            if joueurs.iter().all(|j| j.distance(w) > loin) {
                 b.dead = true;
             }
         }
@@ -160,8 +172,8 @@ impl Server {
             }
         };
         let Some((e, _, min, max)) = self.tire(&liste) else { return 0 };
-        // La chasse a pu vider la region (voir `gibier`).
-        if !self.gibier_nait(e, x as f64, z as f64) {
+        // La chasse a pu vider la region (voir `gibier`) ; l'hiver en cache.
+        if !self.gibier_nait(e, x as f64, z as f64) || self.se_cache(e, [x, haut, z]) {
             return 0;
         }
         let n = (min + self.rng.range(0, (max - min + 1) as i32) as u32).min(reste.max(min as usize) as u32);
@@ -260,7 +272,7 @@ impl Server {
             }
         }
         for (e, part, groupe, monte) in volantes {
-            if !self.rng.chance(part) {
+            if !self.rng.chance(part) || self.se_cache(e, [x, haut, z]) {
                 continue;
             }
             for _ in 0..(1 + self.rng.range(0, groupe)).min(reste as i32) {

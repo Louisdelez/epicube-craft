@@ -44,6 +44,8 @@ pub struct Bee {
     pub goal: Option<Vec3>,
     /// Secondes avant de chercher de nouveau une ruche ou une fleur.
     pub search: f64,
+    /// Il fait trop froid pour voler : elle rentre.
+    pub froid: bool,
 }
 crate::coutures::suit!(Bee: hive, flower, goal);
 
@@ -79,7 +81,9 @@ impl Server {
                 self.world.hives.remove(&p);
                 continue;
             }
-            let open = day && !self.weather.rain;
+            // (Le froid se relit toutes les deux secondes.)
+            let froid = shared::terre::globe(self.dim) && (self.world.hives.get(&p).is_none_or(|occ| occ.iter().all(|o| o.ticks % 40 != 0)) || self.trop_froid_pour_voler(p));
+            let open = day && !self.weather.rain && !froid;
             let mut out = Vec::new();
             if let Some(occ) = self.world.hives.get_mut(&p) {
                 for o in occ.iter_mut() {
@@ -103,6 +107,11 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// Sous dix degres, une abeille ne vole pas.
+    pub(crate) fn trop_froid_pour_voler(&self, p: [i32; 3]) -> bool {
+        shared::terre::globe(self.dim) && self.temps_terre(p).degres < 10.0
     }
 
     /// Fait sortir une abeille devant la ruche ; avec du nectar, elle y laisse un miel (deux une fois sur 100).
@@ -286,7 +295,7 @@ impl crate::tour::Tour<'_> {
                 m.bee.anger = 0.0;
                 m.target = None;
             }
-        } else if let Some(hv) = m.bee.hive.filter(|_| m.bee.out <= 0.0 && !m.bee.stung && (m.bee.nectar || !day || rain)) {
+        } else if let Some(hv) = m.bee.hive.filter(|_| m.bee.out <= 0.0 && !m.bee.stung && (m.bee.nectar || !day || rain || m.bee.froid)) {
             // Rentrer : jusqu'a l'entree, puis dedans s'il y a de la place.
             let hm = self.srv.world.get(hv).map_or(0, |x| x.1);
             let door = front(hv, hm);
@@ -335,6 +344,7 @@ impl crate::tour::Tour<'_> {
         } else {
             if !m.bee.nectar && m.bee.search <= 0.0 {
                 m.bee.search = 3.0;
+                m.bee.froid = self.srv.trop_froid_pour_voler(cell(m.pos));
                 m.bee.flower = self.find_flower(m.pos);
             }
             // Chargee de nectar, elle aide les cultures qu'elle survole.
@@ -393,15 +403,16 @@ impl crate::tour::Tour<'_> {
         }
     }
 
-    /// Une fleur a 5 blocs au plus, au hasard parmi les plus proches.
+    /// Une fleur ouverte a 5 blocs au plus, au hasard parmi les plus proches.
     fn find_flower(&mut self, pos: Vec3) -> Option<[i32; 3]> {
         let c = cell(pos);
+        let arbres = self.srv.arbres_en(c);
         let mut found = Vec::new();
         for dy in -5..=5 {
             for dz in -5..=5 {
                 for dx in -5..=5 {
                     let q = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    if self.srv.world.get(q).is_some_and(|(b, _)| shared::flowers::bee_food(b)) && Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5).distance(pos) <= 5.0 {
+                    if self.srv.world.get(q).is_some_and(|(b, m)| shared::flowers::bee_food(b) && arbres.is_none_or(|a| a.butine(b, m, q))) && Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5).distance(pos) <= 5.0 {
                         found.push(q);
                     }
                 }

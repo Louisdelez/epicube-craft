@@ -509,6 +509,60 @@ pub fn volantes_de(milieu: Milieu, lat: f64, lon: f64, jour: bool) -> Vec<(Espec
     l.into_iter().map(|(l, n)| (l.e, 0.16 * n as f64 / total, l.groupe.1 as i32, vol(l.e))).collect()
 }
 
+/// Sous combien de degres dehors une bete ne se montre plus : celle a sang froid s'engourdit, la chauve-souris n'a plus rien a chasser.
+/// Rien : le froid ne la cache pas. (Dans la mer et les lacs, l'eau ne gele pas.)
+pub fn s_engourdit(e: Espece) -> Option<f32> {
+    use super::especes::{self, Forme::*, Vie};
+    let corps = especes::corps(e);
+    if let Some(s) = especes::de(corps) {
+        return match s.famille.forme {
+            _ if matches!(s.famille.vie, Vie::Eau | Vie::Poisson) => None,
+            Papillon | Libellule | Coleoptere | Mouche | Fourmi | Criquet | Scorpion | Lezard | Serpent | Tortue => Some(12.0),
+            ChauveSouris => Some(8.0),
+            Grenouille | Salamandre | Escargot | Limace | Ver | MillePattes | Araignee => Some(6.0),
+            _ => None,
+        };
+    }
+    match corps {
+        us::LUCIOLE => Some(15.0),
+        us::CROTALE | us::TORTUE_DU_DESERT | us::MONARQUE | MORPHO | MAMBA | COBRA | CAMELEON | MONSTRE_DE_GILA | DRAGON_DE_KOMODO | MOLOCH | IGUANE_VERT | TORTUE_GEANTE => Some(12.0),
+        us::ALLIGATOR | us::TORTUE_HAPPEUSE | CROCODILE | GAVIAL | ANACONDA | DENDROBATE => Some(10.0),
+        mk::KOMORI => Some(8.0),
+        TUATARA | mk::GAMA => Some(6.0),
+        _ => match crate::betes::fiche(corps)?.mot {
+            "vipere_aspic" | "apollon" => Some(12.0),
+            "salamandre_tachetee" => Some(6.0),
+            _ => None,
+        },
+    }
+}
+
+/// Sous combien de degres, un jour ordinaire de la saison, elle dort dans son trou, ou elle est partie au midi. Rien : elle passe l'hiver
+/// dehors.
+pub fn fuit_l_hiver(e: Espece) -> Option<f32> {
+    use super::especes;
+    let corps = especes::corps(e);
+    if let Some(s) = especes::de(corps) {
+        // Les oiseaux qui vivent d'insectes ou de nectar partent ; le loir et la souris sauteuse dorment.
+        return match super::vivant::atlas().fiche(s.rang).famille {
+            "Hirundinidae" | "Apodidae" | "Meropidae" | "Coraciidae" | "Oriolidae" | "Upupidae" | "Cuculidae" | "Caprimulgidae" | "Ciconiidae" | "Acrocephalidae" | "Phylloscopidae" | "Locustellidae" | "Parulidae" | "Vireonidae" | "Tyrannidae" | "Trochilidae" => Some(7.0),
+            "Gliridae" | "Zapodidae" | "Dipodidae" => Some(6.0),
+            _ => None,
+        };
+    }
+    match corps {
+        us::COLIBRI => Some(7.0),
+        HERISSON => Some(5.0),
+        us::GRIZZLY | us::OURS_NOIR | mk::HIGUMA => Some(3.0),
+        _ => match crate::betes::fiche(corps)?.mot {
+            "cigogne" => Some(5.0),
+            "marmotte" => Some(4.0),
+            "ours_brun" => Some(3.0),
+            _ => None,
+        },
+    }
+}
+
 /// Celles que les naissances comptent dans l'air, avec les volantes des pays.
 pub fn en_l_air(e: Espece) -> bool {
     crate::usa::faune::volante(e) || matches!(e, mk::MEJIRO | mk::KOMORI)
@@ -549,6 +603,25 @@ mod tests {
         assert!(la(m::GLACES, 80.0, 30.0) == [OURS_BLANC] && la(m::GLACES, -70.0, 0.0) == [MANCHOT, MANCHOT_ADELIE]);
         assert!(betes_de(m::GLACES, -75.0, 123.0, 3200).is_empty(), "au Dome C, personne");
         assert!(betes_de(m::CHINE, 30.8, 103.2, 2200).iter().any(|n| n.0 == mk::PANDA) && !la(m::CHINE, 24.0, 114.0).contains(&mk::PANDA));
+    }
+
+    /// Le papillon, le lezard et la grenouille s'engourdissent au froid, l'herisson et l'ours dorment, l'hirondelle part ; le renard, le
+    /// rouge-gorge et les poissons restent.
+    #[test]
+    fn l_hiver_cache_certaines_betes() {
+        use crate::planete::especes::du_nom;
+        let e = |n: &str| du_nom(n).unwrap_or_else(|| panic!("{n}"));
+        for (nom, froid) in [("papilio_machaon", 12.0), ("lacerta_agilis", 12.0), ("natrix_natrix", 12.0), ("rana_temporaria", 6.0), ("helix_pomatia", 6.0)] {
+            assert_eq!(s_engourdit(e(nom)), Some(froid), "{nom}");
+        }
+        for nom in ["hirundo_rustica", "apus_apus", "cuculus_canorus"] {
+            assert_eq!((fuit_l_hiver(e(nom)), s_engourdit(e(nom))), (Some(7.0), None), "{nom}");
+        }
+        for nom in ["vulpes_vulpes", "erithacus_rubecula", "parus_major", "salmo_trutta", "canis_lupus"] {
+            assert_eq!((fuit_l_hiver(e(nom)), s_engourdit(e(nom))), (None, None), "{nom}");
+        }
+        assert!(fuit_l_hiver(HERISSON).is_some() && fuit_l_hiver(mk::HIGUMA).is_some() && fuit_l_hiver(us::COLIBRI).is_some());
+        assert!(s_engourdit(us::CROTALE).is_some() && s_engourdit(mk::KOMORI).is_some() && s_engourdit(mk::COW).is_none() && fuit_l_hiver(LION).is_none());
     }
 
     /// Toutes les especes nouvelles naissent quelque part, et leur caractere va avec leur corps.

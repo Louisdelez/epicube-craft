@@ -134,10 +134,15 @@ pub fn any(b: B) -> bool {
 
 /// Ce que butine la mitsubachi et ce qui l'attire en main (`bee_attractive`, `flowers`) : les fleurs, petites et
 /// grandes, les petales et les nobana, le kusudama, la fleur de saboten, le feuillage du sakura et la pousse du
-/// hirugi ; pas le gekka bijin ferme.
+/// hirugi ; pas le gekka bijin ferme. Sur la Terre, toutes celles qui ont du nectar ou du pollen a
+/// prendre (la linaigrette et les herbes s'en remettent au vent).
 pub fn bee_food(b: B) -> bool {
     use crate::apport as ap;
-    matches!(b, ap::LUPIN | ap::RUDBECKIE | ap::CASTILLEJA | ap::ECHINACEE | ap::PAVOT | ap::TRILLE | ap::RHODODENDRON | ap::ANCOLIE | ap::CANNEBERGE) || (small(b) && b != GEKKA_TOJI) || tall(b) || petals(b) || matches!(b, CACTUS_FLOWER | KUSUDAMA) || b == crate::blocks::LEAVES || b == crate::woods::sapling(crate::woods::HIRUGI)
+    (ap::COQUELICOT..=ap::ANEMONE).contains(&b)
+        || (ap::VERGE_D_OR..=ap::IMMORTELLE).contains(&b)
+        || matches!(b, ap::GENTIANE_BLEUE | ap::NARCISSE | ap::EDELWEISS | ap::TULIPE_SAUVAGE | ap::PROTEE | ap::ALOES | ap::OISEAU_DE_PARADIS | ap::HELICONIA | ap::BROMELIA | ap::ORCHIDEE | ap::GINGEMBRE)
+        || matches!(b, ap::BANKSIA | ap::GREVILLEE | ap::PATTE_DE_KANGOUROU | ap::LOBELIE_GEANTE | ap::PUYA | ap::SAXIFRAGE | ap::DRYADE | ap::SILENE | ap::ROSE_DU_DESERT | ap::HIBISCUS | ap::ASPHODELE)
+        || matches!(b, ap::LUPIN | ap::RUDBECKIE | ap::CASTILLEJA | ap::ECHINACEE | ap::PAVOT | ap::TRILLE | ap::RHODODENDRON | ap::ANCOLIE | ap::CANNEBERGE) || (small(b) && b != GEKKA_TOJI) || tall(b) || petals(b) || matches!(b, CACTUS_FLOWER | KUSUDAMA) || b == crate::blocks::LEAVES || b == crate::woods::sapling(crate::woods::HIRUGI)
 }
 
 /// La teinture qu'une fleur donne a l'etabli.

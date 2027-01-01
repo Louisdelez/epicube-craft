@@ -718,8 +718,9 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                 let (o0, t0) = (out.ov.len(), out.tv.len());
                 // Les feuilles sortent, roussissent et tombent (`planete::feuillage`).
                 let saison = tint.and_then(|t| t.feuillage(b, x, y, z));
-                // Le gel fane les fleurs de plein air ; pas sous un toit.
-                let fanee = if brindille.is_some() { Some(brindille) } else if matches!(sh, Shape::Cross | Shape::Flat) && own[0] >= 14 * 17 { tint.and_then(|t| t.fleur(b, m, x, y, z)) } else { None };
+                // Une plante montre ce qu'elle a a cette saison : ses fleurs, ses feuilles seules, ou des tiges seches ; pas sous un toit.
+                let plante = if brindille.is_none() && matches!(sh, Shape::Cross | Shape::Flat) && own[0] >= 10 * 17 { tint.and_then(|t| t.plante(b, m, x, y, z)) } else { None };
+                let fanee = if brindille.is_some() { Some(brindille) } else { plante.map(|p| p.0) };
                 // L'herbe sous la neige a les flancs blancs.
                 let blanc = b == GRASS && y + 1 < H && bl[i + LAYER] == SNOW_LAYER;
                 match sh {
@@ -1081,7 +1082,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                     }
                     Shape::Cross => {
                         // Le haut de l'himawari : sa tige en croix, et son coeur a part, tourne vers l'est (G8).
-                        let sunflower = b == shared::flowers::HIMAWARI && m & shared::flowers::UPPER != 0;
+                        let sunflower = b == shared::flowers::HIMAWARI && m & shared::flowers::UPPER != 0 && fanee.is_none();
                         let tl = if let Some(Some(t)) = fanee { t } else if sunflower { t::TALL_FLOWERS } else { tile(b, m, 0) };
                         if sunflower {
                             // Le plan du coeur (sunflower_top) : x = 9,6 seiziemes, de -1 a 15 en hauteur, penche de 22,5
@@ -1115,6 +1116,9 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         }
                         if tl == RAMURE {
                             out.ov[o0..].iter_mut().for_each(|v| v.tint = BRINDILLE);
+                        }
+                        if let Some((_, Some(vert))) = plante {
+                            out.ov[o0..].iter_mut().for_each(|v| v.tint = vert);
                         }
                     }
                     Shape::Flat if !matches!(b, WIRE | shared::apport::TRINGLERIE) => {
@@ -1505,20 +1509,20 @@ impl Tints {
         }
     }
 
-    /// Ce que le gel laisse d'une fleur, l'une apres l'autre : une touffe seche, ou rien (le haut d'une grande fleur, un tapis de petales).
-    fn fleur(&self, b: B, m: u8, x: usize, y: usize, z: usize) -> Option<Option<shared::blocks::Tile>> {
+    /// Ce que la saison montre d'une plante a fleurs : sa tuile (aucune : elle n'est plus la) et sa teinte. None : comme d'ordinaire.
+    fn plante(&self, b: B, m: u8, x: usize, y: usize, z: usize) -> Option<(Option<shared::blocks::Tile>, Option<[u8; 4]>)> {
+        use shared::planete::feuillage::Port;
         let (arbres, o) = self.arbres.as_ref()?;
-        let p = [o[0] + x as i32, o[1] + y as i32, o[2] + z as i32];
-        let gel = arbres.herbe(p[1] as f32)[0];
-        if gel <= 0.1 || !shared::planete::feuillage::fleur(b) {
-            return None;
-        }
-        let (haut, grande) = (m & shared::flowers::UPPER != 0, shared::kusa::double(b));
-        let pied = p[1] - (grande && haut) as i32;
-        let tour = shared::util::hash(p[0], pied, p[2], 0xFE04) as f32 / u32::MAX as f32;
-        (gel > 0.1 + 0.5 * tour).then(|| match b {
-            _ if grande && haut || b == shared::flowers::NOBANA => None,
-            _ => Some(tile(if grande { KARE_SUSUKI } else { KARESHIBA }, 0, 0)),
+        let double = shared::kusa::double(b);
+        Some(match arbres.port(b, m, [o[0] + x as i32, o[1] + y as i32, o[2] + z as i32]) {
+            Port::Fleurie => return None,
+            Port::Rien => (None, None),
+            Port::Seche => (Some(tile(if double { KARE_SUSUKI } else { KARESHIBA }, 0, 0)), None),
+            Port::Buisson => (Some(tile(KOKEMOMO, 1, 0)), None),
+            Port::Touffe => {
+                let (herbe, m) = if double { (KAYA, m & shared::flowers::UPPER) } else { (TALLGRASS, 0) };
+                (Some(tile(herbe, m, 0)), Some(self.herbe(herbe, self.at(Tint::Grass, x, z), y)))
+            }
         })
     }
 

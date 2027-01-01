@@ -221,14 +221,19 @@ le disent, donc tout le monde voit la même chose. L'année avance par pas de ci
 - **Les cerisiers** fleurissent sur leurs branches nues, une dizaine de jours, du sud au nord ; le reste de l'année, ils sont verts. De même, l'érable à sucre et le
   tremble ne sont dorés qu'à l'automne, le cornouiller, le tamaris et le jacaranda ne sont en fleurs qu'à leur saison.
 
-### L'herbe, les fleurs et les fruits
+### L'herbe, les fleurs, les fruits et les bêtes
 
 - **L'herbe** ne pousse plus sous cinq degrés : elle pâlit à mesure qu'il gèle, jusqu'à la paille. La soif la sèche aussi : la savane du Mali est jaune en mars et verte en
   septembre, la campagne de Rome jaunit en août. De près comme au loin.
-- **Les fleurs de plein air** fanent au gel l'une après l'autre ; il en reste une touffe sèche. Sous un toit, elles tiennent.
+- **Les fleurs** s'ouvrent chacune à sa saison, cinquante-sept sortes : la primevère de Zurich fin mars, le coquelicot en juin, l'aster en septembre, le camélia de Kyoto en
+  janvier. La montagne et le nord resserrent ces dates autour de l'été, le midi les étale ; là où il n'y a pas d'hiver, elles suivent les pluies. Avant et après, il reste une
+  touffe de feuilles ou un petit buisson vert, que le gel ou la soif sèche. Un coquelicot ne se cueille qu'ouvert. Sous un toit, les fleurs tiennent.
+- **Les abeilles** ne visitent que les fleurs ouvertes, et restent à la ruche sous dix degrés.
 - **Les fruits** ne sont mûrs qu'à leur saison, d'après les calendriers des récoltes : la cerise de Zurich en juin, sa pomme en septembre, la myrtille en août, la mandarine de Kyoto en
   décembre, la pomme de Tasmanie en mars. Avant, on voit la fleur puis le fruit vert ; après, une brindille nue. Hors saison, il n'y a rien à cueillir, et le renard n'en cherche
   pas. Sous l'équateur, il y en a toute l'année.
+- **Les bêtes aussi** : sous douze degrés, plus de papillon, de lézard ni de serpent ; sous six, plus de grenouille ni d'escargot. L'hiver, l'ours, la marmotte et le hérisson
+  dorment ; l'hirondelle, le coucou et le colibri sont partis au midi. Le renard, le rouge-gorge et le cerf restent.
 - **La mini-carte** peint ce que l'on voit : neige, herbe pâle, arbres roux ou nus. Elle garde l'allure du jour où l'on y est passé.
 - **Un vert reste vert** : la teinte d'un pays froid rendait ses érables bleus, celle d'une savane ses acacias beiges en pleines pluies.
 

@@ -5044,7 +5044,7 @@ impl App {
         let (lat, lon) = globe::latlon_de(p[0], p[2]);
         let (a, b) = (Arbres::en(lat, lon, a), Arbres::en(lat, lon, b));
         let vus = |t: Arbres| -> Vec<f32> {
-            let feuilles = |y: f32| [Chute::Froid(-1.0), Chute::Froid(0.5), Chute::Froid(2.5), Chute::Soif].into_iter().flat_map(move |c| [t.feuilles(y, c).0, t.feuilles(y, c).1, t.fleurs(y, c)]).chain(t.herbe(y));
+            let feuilles = |y: f32| [Chute::Froid(-1.0), Chute::Froid(0.5), Chute::Froid(2.5), Chute::Soif].into_iter().flat_map(move |c| [t.feuilles(y, c).0, t.feuilles(y, c).1, t.fleurs(y, c)]).chain(t.herbe(y)).chain(t.floraisons(y).collect::<Vec<_>>());
             [0.0, 800.0, 1600.0, 2400.0].into_iter().flat_map(feuilles).collect()
         };
         a.fruits() != b.fruits() || vus(a).iter().zip(vus(b)).any(|(x, y)| (x - y).abs() > 0.01)

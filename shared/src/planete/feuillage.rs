@@ -1,4 +1,4 @@
-//! Les feuilles au fil de l'annee (`docs/plan-realisme.md`) : quand elles sortent, se colorent et tombent, en un lieu et a une altitude,
+//! Les plantes au fil de l'annee (`docs/plan-realisme.md`) : quand les feuilles sortent, se colorent et tombent, en un lieu et a une altitude,
 //! dans une annee ordinaire. Le froid les fait tomber, ou la soif ; les autres arbres restent verts. Les seuils viennent des carnets de
 //! ceux qui notent ces jours-la chaque annee (MeteoSuisse, l'Agence japonaise, les jardins botaniques).
 use super::air::GRADIENT;
@@ -160,14 +160,159 @@ const FRUITS: [(B, [i32; 4]); 12] = [
     (crate::apport::CHATAIGNES_BRANCHE, [-36, -10, 70, 122]),
 ];
 
+/// Ce qu'une plante a fleurs montre, a sa saison.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Port {
+    Fleurie,
+    /// Ses feuilles seules : une touffe, ou un petit buisson qui reste vert.
+    Touffe,
+    Buisson,
+    /// Ce que le gel ou la soif en laissent : des tiges.
+    Seche,
+    /// Rien : ses petales sont tombes, son bouton n'est pas la.
+    Rien,
+}
+
+/// L'annee de chaque fleur, en jours comptes du plus chaud de l'ete : les premieres s'ouvrent, les dernieres fanent. Ce sont les mois que
+/// donnent les flores de la plaine suisse ; `Arbres::floraison` les accorde a la belle saison d'ailleurs. (Un debut apres la fin : tout
+/// l'hiver.)
+const FLEURS: [(B, [i32; 2]); 57] = {
+    use crate::{apport::*, flowers::*};
+    [
+        (crate::blocks::FLOWER, [24, 40]),
+        (TANPOPO, [-104, -48]),
+        (KIN_TANPOPO, [-104, -48]),
+        (KAKITSUBATA, [-72, -35]),
+        (AZAMI, [-48, 45]),
+        (NAZUNA, [-138, -40]),
+        (TSUBAKI, [87, -85]),
+        (ONIYURI, [-30, 22]),
+        (SHIRAYURI, [-45, 10]),
+        (NADESHIKO, [-45, 48]),
+        (NOJIGIKU, [55, 105]),
+        (KIKYO, [-42, 45]),
+        (SUZURAN, [-80, -45]),
+        (HIMAWARI, [-18, 50]),
+        (HAGI, [0, 50]),
+        (TSUTSUJI, [-85, -45]),
+        (SHAKUYAKU, [-72, -45]),
+        (HANABIRA, [-95, -72]),
+        (NOBANA, [-108, 58]),
+        (crate::blocks::CACTUS_FLOWER, [-72, -28]),
+        (LUPIN, [-99, -42]),
+        (RUDBECKIE, [-35, 72]),
+        (CASTILLEJA, [-75, 45]),
+        (ECHINACEE, [-32, 45]),
+        (PAVOT, [-112, -50]),
+        (TRILLE, [-103, -58]),
+        (RHODODENDRON, [-62, 0]),
+        (ANCOLIE, [-69, 12]),
+        (EDELWEISS, [-32, 85]),
+        (GENTIANE_BLEUE, [-112, 18]),
+        (NARCISSE, [-112, -55]),
+        (COQUELICOT, [-69, 5]),
+        (BLEUET, [-54, 42]),
+        (MARGUERITE, [-69, 42]),
+        (TREFLE, [-74, 72]),
+        (BOUTON_D_OR, [-88, 20]),
+        (BRUYERE, [10, 80]),
+        (LAVANDE, [-35, 25]),
+        (CISTE, [-75, -25]),
+        (SAUGE, [-70, 25]),
+        (DIGITALE, [-43, 18]),
+        (EPILOBE, [-26, 42]),
+        (PRIMEVERE, [-130, -78]),
+        (VIOLETTE, [-135, -82]),
+        (ANEMONE, [-130, -80]),
+        (TULIPE_SAUVAGE, [-112, -60]),
+        (ORCHIDEE, [-70, 0]),
+        (SAXIFRAGE, [-75, 40]),
+        (LINAIGRETTE, [-75, 45]),
+        (DRYADE, [-75, 35]),
+        (SILENE, [-70, 50]),
+        (ASPHODELE, [-112, -55]),
+        (VERGE_D_OR, [5, 85]),
+        (ASTER_SAUVAGE, [25, 103]),
+        (ASCLEPIADE, [-40, 22]),
+        (AIL_SAUVAGE, [-99, -20]),
+        (IMMORTELLE, [-38, 35]),
+    ]
+};
+
+/// Une fleur qui n'est pas ouverte toute l'annee.
+pub fn a_sa_saison(b: B) -> bool {
+    FLEURS.iter().any(|f| f.0 == b)
+}
+
+impl Arbres {
+    /// La part des fleurs `b` ouvertes ce jour-la, a l'altitude `y` (0 a 1 ; 1 pour ce qui n'a pas de saison). La belle saison, plus courte
+    /// en montagne et au nord, resserre leurs dates autour de l'ete ; plus longue au midi, elle les etale. Sans hiver, elles suivent les pluies.
+    pub fn floraison(&self, y: f32, b: B) -> f32 {
+        let Some((_, [debut, fin])) = FLEURS.iter().find(|f| f.0 == b) else { return 1.0 };
+        let ample = self.chaud - self.froid;
+        if ample < 3.0 {
+            return 1.0;
+        }
+        if self.froid >= 16.0 || ample < 5.0 {
+            return doux(0.08, 0.3, self.eau);
+        }
+        // Les jours de plus de cinq degres : deux cent cinquante sur le Plateau suisse.
+        let milieu = (self.chaud + self.froid) / 2.0 - GRADIENT * y;
+        let belle = (libm::acosf(((5.0 - milieu) * 2.0 / ample).clamp(-1.0, 1.0)) / std::f32::consts::PI * 365.0 / 250.0).clamp(0.3, 1.4);
+        let jour = ((self.depuis + 182).rem_euclid(365) - 182) as f32 / belle;
+        let passe = |d: i32| doux(d as f32 - 8.0, d as f32 + 8.0, jour);
+        if debut <= fin { passe(*debut) * (1.0 - passe(*fin)) } else { passe(*debut).max(1.0 - passe(*fin)) }
+    }
+
+    /// Celles de toutes les fleurs, a l'altitude `y`.
+    pub fn floraisons(&self, y: f32) -> impl Iterator<Item = f32> + '_ {
+        FLEURS.iter().map(move |f| self.floraison(y, f.0))
+    }
+
+    /// Ce que montre la plante `b` de la case `p` a cette saison : chacune a son jour, un peu avant ou apres ses voisines.
+    pub fn port(&self, b: B, m: u8, p: [i32; 3]) -> Port {
+        use crate::{apport::*, flowers::*};
+        let double = crate::kusa::double(b);
+        let haut = double && m & UPPER != 0;
+        let pied = p[1] - haut as i32;
+        let sort = |n: u32| hash(p[0], pied, p[2], n) as f32 / u32::MAX as f32;
+        let fleurie = self.floraison(pied as f32, b) > 0.01 + 0.98 * sort(0xFE05);
+        let passe = petals(b) || b == crate::blocks::CACTUS_FLOWER;
+        if fane(b) {
+            let [gel, soif] = self.herbe(p[1] as f32);
+            let soif = if matches!(b, KAKITSUBATA | LINAIGRETTE | PAPYRUS | QUENOUILLE) { 0.0 } else { soif };
+            if 1.0 - (1.0 - gel) * (1.0 - soif) > 0.1 + 0.5 * sort(0xFE04) {
+                return if haut || passe { Port::Rien } else { Port::Seche };
+            }
+        }
+        match b {
+            _ if fleurie => Port::Fleurie,
+            _ if passe => Port::Rien,
+            RHODODENDRON | TSUBAKI | TSUTSUJI | BRUYERE | LAVANDE | CISTE | IMMORTELLE => Port::Buisson,
+            _ => Port::Touffe,
+        }
+    }
+}
+
+impl Arbres {
+    /// Une abeille trouve-t-elle une fleur ouverte sur la plante `b` de la case `p`, ces jours-ci ? (Le cerisier n'en a que quelques jours.)
+    pub fn butine(&self, b: B, m: u8, p: [i32; 3]) -> bool {
+        match caduc_de(b) {
+            Some(c) => matches!(self.montre(c, p), Montre::Fleurs),
+            None => self.port(b, m, p) == Port::Fleurie,
+        }
+    }
+}
+
 /// La couleur de l'herbe toute fanee.
 pub const PAILLE: u32 = 0xB0A066;
 
 /// Une fleur de plein air, que le gel fane. (Les buissons toujours verts, non.)
-pub fn fleur(b: B) -> bool {
+pub fn fane(b: B) -> bool {
     use crate::{apport, flowers};
-    let verte = matches!(b, apport::RHODODENDRON | apport::CANNEBERGE | apport::FOUGERE_EPEE | crate::blocks::CACTUS_FLOWER);
-    !verte && (flowers::small(b) || flowers::tall(b) || matches!(b, flowers::NOBANA | apport::MYRTILLIER) || matches!(apport::genre(b), Some(apport::Genre::Plante | apport::Genre::Haute)))
+    let verte = matches!(b, apport::RHODODENDRON | apport::CANNEBERGE | apport::FOUGERE_EPEE | apport::SARRACENIE | apport::PALMIER | apport::LOBELIE_GEANTE | apport::PUYA | flowers::TSUBAKI | flowers::TSUTSUJI);
+    let seche = matches!(b, apport::TULIPE_SAUVAGE | apport::PAVOT | apport::CASTILLEJA | apport::SAUGE | apport::ASPHODELE | apport::EDELWEISS);
+    !verte && (seche || flowers::small(b) || flowers::tall(b) || matches!(b, flowers::NOBANA | apport::MYRTILLIER) || matches!(apport::genre(b), Some(apport::Genre::Plante | apport::Genre::Haute)))
 }
 
 /// Un arbre qui perd ses feuilles : ce qui les fait tomber, leur couleur juste avant, et celle de ses branches nues.
@@ -396,6 +541,62 @@ mod tests {
         assert!((0..PAS).all(|q| Arbres::en(1.3, 103.8, q).fruit(POMMES_BRANCHE, 3) == Some(3) && Arbres::en(47.37, 8.54, q).fruit(crate::blocks::WHEAT, 7) == Some(7)));
     }
 
+    /// Chaque fleur s'ouvre a sa saison : des jours et des mois ou l'on en voit, et d'autres ou l'on n'en voit pas.
+    #[test]
+    fn les_fleurs_ont_leur_saison() {
+        use crate::{apport::*, flowers::*};
+        let en = |(lat, lon, _): (f64, f64, f32), (j, m): (i32, i32)| Arbres::en(lat, lon, (((m - 1) as f64 * 30.44 + j as f64) / 365.25 * PAS as f64) as usize % PAS);
+        let (zurich, davos, kyoto, austin, rome, hobart) =
+            ((47.37, 8.54, 430.0), (46.8, 9.84, 1560.0), (35.01, 135.77, 50.0), (30.27, -97.74, 150.0), (41.9, 12.5, 20.0), (-42.9, 147.3, 50.0));
+        let mut fautes = Vec::new();
+        for (nom, ou, b, ouvertes, closes) in [
+            ("primevere, Zurich", zurich, PRIMEVERE, [(25, 3), (15, 4)], [(1, 1), (15, 7)]),
+            ("anemone, Zurich", zurich, ANEMONE, [(25, 3), (12, 4)], [(1, 2), (1, 6)]),
+            ("pissenlit, Zurich", zurich, TANPOPO, [(20, 4), (10, 5)], [(1, 1), (20, 9)]),
+            ("pissenlit, Davos", davos, TANPOPO, [(22, 5), (5, 6)], [(15, 4), (1, 9)]),
+            ("coquelicot, Zurich", zurich, COQUELICOT, [(1, 6), (5, 7)], [(1, 4), (15, 9)]),
+            ("coquelicot, Rome", rome, COQUELICOT, [(1, 5), (20, 5)], [(1, 1), (1, 11)]),
+            ("bouton-d'or, Zurich", zurich, BOUTON_D_OR, [(10, 5), (20, 6)], [(1, 1), (1, 11)]),
+            ("marguerite, Zurich", zurich, MARGUERITE, [(1, 6), (1, 8)], [(1, 3), (1, 12)]),
+            ("aster, Zurich", zurich, ASTER_SAUVAGE, [(10, 9), (10, 10)], [(1, 5), (1, 1)]),
+            ("iris, Kyoto", kyoto, KAKITSUBATA, [(15, 5), (5, 6)], [(1, 2), (1, 9)]),
+            ("higanbana, Kyoto", kyoto, crate::blocks::FLOWER, [(22, 9), (30, 9)], [(1, 7), (1, 1)]),
+            ("camelia, Kyoto", kyoto, TSUBAKI, [(10, 1), (10, 3)], [(1, 7), (1, 9)]),
+            ("nojigiku, Kyoto", kyoto, NOJIGIKU, [(5, 11), (20, 11)], [(1, 5), (1, 8)]),
+            ("lupin, Austin", austin, LUPIN, [(1, 4), (20, 4)], [(1, 1), (1, 8)]),
+            ("jonquille, Hobart", hobart, NARCISSE, [(20, 9), (20, 10)], [(1, 3), (1, 6)]),
+        ] {
+            let part = |d: (i32, i32)| en(ou, d).floraison(ou.2, b);
+            if !(ouvertes.iter().all(|d| part(*d) > 0.5) && closes.iter().all(|d| part(*d) < 0.05)) {
+                fautes.push(format!("{nom} : ouverte {:.2?}, close {:.2?} ({:?})", ouvertes.map(part), closes.map(part), en(ou, (1, 1))));
+            }
+        }
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+        // Le 1er janvier a Zurich, aucune fleur des champs ; en juin, presque toutes.
+        let vues = |d: (i32, i32), b: B| (0..200).filter(|k| en(zurich, d).port(b, 0, [*k, 430, 7]) == Port::Fleurie).count();
+        for b in [PRIMEVERE, TANPOPO, COQUELICOT, BOUTON_D_OR, MARGUERITE, NOBANA] {
+            assert_eq!(vues((1, 1), b), 0, "{b}");
+        }
+        assert!(vues((12, 6), COQUELICOT) > 180 && vues((12, 6), MARGUERITE) > 180);
+        // Une touffe verte, ou seche s'il gele ; le rhododendron garde son buisson ; un tapis de fleurs disparait.
+        let ports = |ou: (f64, f64, f32), d: (i32, i32), b: B| (0..200).map(|k| en(ou, d).port(b, 0, [k, ou.2 as i32, 7])).collect::<Vec<_>>();
+        assert!(ports(zurich, (1, 10), COQUELICOT).iter().all(|p| *p == Port::Touffe));
+        assert!(ports(davos, (20, 1), COQUELICOT).iter().all(|p| *p == Port::Seche));
+        assert!(ports(davos, (20, 1), RHODODENDRON).iter().all(|p| *p == Port::Buisson));
+        assert!(ports(davos, (20, 1), NOBANA).iter().all(|p| *p == Port::Rien));
+        // Les deux moities d'une grande fleur vont ensemble.
+        for k in 0..100 {
+            let a = en(zurich, (15, 7));
+            let (bas, haut) = (a.port(HIMAWARI, 0, [k, 430, 7]), a.port(HIMAWARI, UPPER, [k, 431, 7]));
+            assert!((bas == Port::Fleurie) == (haut == Port::Fleurie), "{k} {bas:?} {haut:?}");
+        }
+        // A Singapour, des fleurs toute l'annee ; a Bamako, avec les pluies. Et ce qui n'est pas une fleur ne change jamais.
+        let bamako = (12.65, -8.0, 350.0);
+        assert!((1..=12).all(|m| en((1.3, 103.8, 20.0), (15, m)).floraison(20.0, ORCHIDEE) == 1.0));
+        assert!(en(bamako, (1, 9)).floraison(350.0, KIKYO) > 0.9 && en(bamako, (15, 3)).floraison(350.0, KIKYO) < 0.1);
+        assert!((1..=12).all(|m| ports(davos, (15, m), crate::blocks::STONE).iter().all(|p| *p == Port::Fleurie)));
+    }
+
     /// L'herbe gele a Moscou en janvier, pas a Londres ; elle seche a Bamako en mars et a Rome en aout, pas a Kyoto.
     #[test]
     fn l_herbe_fane_au_gel_et_a_la_soif() {
@@ -414,7 +615,7 @@ mod tests {
             println!("{nom} : {h:.2?}");
             assert!(gel.contains(&h[0]) && soif.contains(&h[1]), "{nom} : {h:?}");
         }
-        assert!(fleur(crate::blocks::FLOWER) && !fleur(crate::blocks::TALLGRASS) && !fleur(crate::blocks::STONE));
+        assert!(fane(crate::blocks::FLOWER) && !fane(crate::blocks::TALLGRASS) && !fane(crate::blocks::STONE));
         // Sur la carte aussi ; et l'erable de Kyoto, vert en juillet, y est rouge fin novembre.
         let (vert, rouge) = ([110, 170, 70], [200, 40, 30]);
         let peint = |lat: f64, lon: f64, y: i32, q: usize, b: B, c: [u8; 3]| Arbres::en(lat, lon, q).peindre(b, c, [3, y, 5]);
