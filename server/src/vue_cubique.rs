@@ -238,10 +238,10 @@ mod tests {
     }
 
     /// Fait tourner le serveur jusqu'a ce que `fini` (30 s au plus).
-    fn tourner(srv: &mut Server, rx: &std::sync::mpsc::Receiver<ServerMsg>, toits: &mut Vec<(i32, i32)>, mut fini: impl FnMut(&[[i32; 3]], &[(i32, i32, i32)]) -> bool) -> (Vec<[i32; 3]>, Vec<(i32, i32, i32)>) {
+    fn tourner(srv: &mut Server, rx: &std::sync::mpsc::Receiver<ServerMsg>, toits: &mut Vec<(i32, i32)>, mut fini: impl FnMut(&Server, &[[i32; 3]], &[(i32, i32, i32)]) -> bool) -> (Vec<[i32; 3]>, Vec<(i32, i32, i32)>) {
         let (mut cubes, mut oublis) = (Vec::new(), Vec::new());
         let t = std::time::Instant::now();
-        while !fini(&cubes, &oublis) && t.elapsed().as_secs() < 30 {
+        while !fini(srv, &cubes, &oublis) && t.elapsed().as_secs() < 30 {
             srv.tick_presence();
             srv.clients.get_mut(&1).unwrap().batches_out = 0;
             let (c, o) = recu(rx, toits);
@@ -258,11 +258,10 @@ mod tests {
     fn un_monde_cubique_part_en_sphere() {
         let (mut srv, rx) = serveur(shared::terre::JAPON, [8.5, 130.0, 8.5], 3);
         let mut toits = Vec::new();
-        let mut n_avant = 0;
-        let (cubes, _) = tourner(&mut srv, &rx, &mut toits, |c, _| {
-            let fini = !c.is_empty() && c.len() == n_avant;
-            n_avant = c.len();
-            fini
+        // Il a tout ce que sa sphere demande : sur une machine lente, un tour peut ne rien apporter avant la fin.
+        let (cubes, _) = tourner(&mut srv, &rx, &mut toits, |srv, _, _| {
+            let c = &srv.clients[&1];
+            c.sphere.as_ref().is_some_and(|s| s.2.iter().all(|k| c.cubes.contains(k)))
         });
         let ici = [0, 130 / 16, 0];
         // Le plus proche qui parte : son cube a lui est au ciel (de l'air au-dessus du toit), compte comme vu sans partir.
@@ -282,7 +281,7 @@ mod tests {
         assert!(srv.world.get([8, 130, 8]).is_some() && srv.world.get([8, 130 + 80, 8]).is_none(), "le monde ne tient que ce qui est vu");
         // Il s'en va : tout ce qu'il avait s'oublie.
         srv.clients.get_mut(&1).unwrap().pos = [8.5, 130.0 + 400.0, 8.5];
-        let (_, oublis) = tourner(&mut srv, &rx, &mut toits, |_, o| o.len() >= n_vus);
+        let (_, oublis) = tourner(&mut srv, &rx, &mut toits, |_, _, o| o.len() >= n_vus);
         assert_eq!(oublis.len(), n_vus);
     }
 
@@ -299,7 +298,7 @@ mod tests {
         let envoyes: usize = hauts.values().map(|&h| (0..CUBES_PAYS).filter(|cy| cy * 16 <= h).count()).sum();
         assert!(envoyes < tous * 3 / 4, "{envoyes} cubes sur {tous} : le ciel ne part pas");
         let mut toits = Vec::new();
-        let (cubes, _) = tourner(&mut srv, &rx, &mut toits, |c, _| c.len() >= envoyes);
+        let (cubes, _) = tourner(&mut srv, &rx, &mut toits, |_, c, _| c.len() >= envoyes);
         assert_eq!(cubes[0], [1080 >> 4, 165 / 16, 120 >> 4]);
         assert_eq!(cubes.len(), envoyes);
         assert!(cubes.iter().all(|k| k[1] * 16 <= hauts[&(k[0], k[2])]));

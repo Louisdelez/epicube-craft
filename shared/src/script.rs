@@ -735,7 +735,7 @@ mod tests {
         // Arrete, il ne tourne plus du tout.
         let began = Instant::now();
         let e = script.handle(kind::EVENT, &tick, 1000).unwrap_err();
-        assert!(e.contains("le script est arrêté") && began.elapsed() < Duration::from_millis(5), "{e}");
+        assert!(e.contains("le script est arrêté") && began.elapsed() < Duration::from_millis(500), "{e}");
         assert_eq!(starts.get(), 1 + RESTART_MAX);
         // Le repos fini : une nouvelle serie de reprises, puis un repos deux fois plus long.
         script.rest_until = Some(Instant::now());

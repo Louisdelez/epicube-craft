@@ -6,7 +6,7 @@ use super::meca::{acier, mat, uni, Mat, Meca};
 use super::tas::{self, Charge, METRE};
 use super::{conseiller, etiquette, Banc, Colonne, Lien};
 use crate::bureau::Commun;
-use crate::fenetres::{mot, mots, num, Dessin, Genre, Gui, Rect};
+use crate::fenetres::{mot, nom_sorte, num, Dessin, Genre, Gui, Rect};
 use crate::theme::*;
 use glam::{Mat4, Vec3};
 use shared::blocks::{self, B};
@@ -581,7 +581,7 @@ impl Banc for Automate {
             for (s, kg) in &m.cout {
                 let la = shared::sortes::dans_le_sac(&bacs, *s);
                 pret &= la >= kg * 0.999;
-                o.dire(g, &s.nom(), &format!("{} / {}", poids(la).replace('—', "0"), poids(*kg)), if la >= kg * 0.999 { VERT } else { ORANGE });
+                o.nommer(g, &nom_sorte(*s), &format!("{} / {}", poids(la).replace('—', "0"), poids(*kg)), if la >= kg * 0.999 { VERT } else { ORANGE });
                 if o.y > o.bas - g.p(40.0) {
                     break;
                 }
@@ -710,7 +710,7 @@ impl Banc for Harnais {
                     let sur = g.sur(q);
                     super::cases::toucher(g, sur, q, SlotRef::Cont(*case), &st, &mut c, b, &mut self.besace.main);
                 }
-                None => g.dans([q[0] + g.p(8.0), q[1], q[2] - g.p(12.0), q[3]], &mots("{} : rien", &[&mot(nom)]), PALE, false),
+                None => g.dans([q[0] + g.p(8.0), q[1], q[2] - g.p(12.0), q[3]], &format!("{} : {}", mot(nom), mot("rien")), PALE, false),
             }
             o.y += g.p(28.0);
         }

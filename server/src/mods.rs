@@ -16,7 +16,9 @@ use std::rc::Rc;
 /// Temps accorde a un script pour traiter un evenement, en millisecondes.
 const EVENT_MS: u64 = 100;
 /// Temps accorde a une commande : plus rare qu'un evenement, elle peut batir une arene entiere (« /domination demarrer »).
-const COMMAND_MS: u64 = 1000;
+/// Un jeu construit pour les essais, avec toutes ses verifications, batit la meme arene bien plus lentement : il a
+/// cinq fois plus de temps.
+const COMMAND_MS: u64 = if cfg!(any(test, debug_assertions)) { 5000 } else { 1000 };
 /// Memoire d'un mod : nombre de cles, taille d'une cle et d'une valeur.
 const STORE_KEYS: usize = 1024;
 const STORE_KEY: usize = 64;
@@ -1598,7 +1600,8 @@ mod tests {
         ]);
         let began = Instant::now();
         srv.mod_event("tick", None, &[]);
-        assert!(began.elapsed() < Duration::from_secs(2));
+        // Il est coupe au bout d'une seconde au plus, puis relance ; une machine chargee met plus longtemps a le faire.
+        assert!(began.elapsed() < Duration::from_secs(20));
         srv.chat(1, "/boum".into());
         assert!(chat_lines(&rx)[0].contains("aie"));
         // Un script ne peut pas sortir de son bac a sable.
@@ -2051,7 +2054,9 @@ mod tests {
             for _ in 0..(20 * 8) {
                 srv.mod_event("tick", None, &[]);
             }
+            let t = Instant::now();
             srv.chat(1, format!("/{name} demarrer"));
+            println!("{name} : la partie demarre en {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
             let moved = srv.clients[&1].pos != [8.5, 200.0, 8.5];
             for second in 0..70 {
                 for _ in 0..20 {

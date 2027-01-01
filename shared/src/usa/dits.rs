@@ -164,6 +164,8 @@ pub static DITS: &[Dit] = &[
     ["Le Diable vous a pris : {}", "The Devil took from you: {}", "悪魔に取られた：{}"],
     ["Table de billes : {} points. Ton record : {}.", "Pinball: {} points. Your record: {}.", "コリントゲーム：{}点。自己記録：{}点。"],
     ["La mer se tait. Une grande ombre blanche passe sous vous.", "The sea falls silent. A great white shadow passes beneath you.", "海がしずまる。大きな白い影が足の下を通る。"],
+    ["La Baleine blanche sombre. Dans son flanc, il y avait un vieux fer de harpon.", "The White Whale sinks. In its flank was an old harpoon iron.", "白鯨が沈んでいく。その脇腹には、古い銛が刺さっていた。"],
+    ["La machine s'arrête. Contre la roche, là où elle s'est tue, il y a un marteau.", "The machine stops. Against the rock, where it fell silent, lies a hammer.", "機械が止まる。だまりこんだその場所に、岩にもたれて、ハンマーがある。"],
     ["Objet de légende : {}", "Legendary item: {}", "伝説の品：{}"],
     ["Le Cavalier ne passe pas le pont. Il n'en reste qu'une odeur de citrouille brûlée.", "The Horseman does not cross the bridge. Only a smell of burnt pumpkin remains.", "騎士は橋をわたらない。こげたカボチャのにおいだけが残った。"],
     ["La tornade se défait, domptée", "The tornado comes undone, tamed", "竜巻がほどけた。てなずけた"],
@@ -181,9 +183,14 @@ fn rang(fr: &str) -> Option<&'static Dit> {
     R.get_or_init(|| toutes().map(|d| (d[0], d)).collect()).get(fr).copied()
 }
 
+/// Cette phrase a-t-elle ses trois langues ?
+pub fn connue(fr: &str) -> bool {
+    rang(fr).is_some()
+}
+
 /// La phrase connue, ses « {} » remplis dans l'ordre.
 pub fn dit(fr: &str, args: &[&str]) -> String {
-    debug_assert!(rang(fr).is_some(), "phrase sans traduction : {fr}");
+    debug_assert!(connue(fr), "phrase sans traduction : {fr}");
     remplir(fr, args)
 }
 
@@ -251,6 +258,32 @@ mod tests {
             let n = d[0].matches("{}").count();
             assert!(d.iter().all(|t| !t.is_empty() && t.matches("{}").count() == n), "{}", d[0]);
         }
+    }
+
+    /// Ce que le jeu montre par un nom de table : les matieres, les corps de la chimie, les tailles, les machines et leurs refus, les
+    /// modeles de pieces, les couleurs de l'acier, les finitions. Une main qui clique au hasard n'y passe pas toujours.
+    #[test]
+    fn les_tables_du_jeu_ont_leurs_trois_langues() {
+        use crate::ateliers::{Refus, CATEGORIES, GENRES, MACHINES, PROPOS};
+        use crate::craft::{need_name, ANY_COAL, ANY_EGG, ANY_LOG, ANY_PLANKS, ANY_STONE, ANY_WOOD_SLAB};
+        use crate::science::{matieres::MATIERES, substances::SUBSTANCES, taille::TAILLES};
+        let mut l: Vec<&str> = MATIERES.iter().map(|m| m.nom).chain(SUBSTANCES.iter().map(|s| s.nom)).chain(TAILLES.iter().map(|t| t.nom)).collect();
+        for m in &MACHINES {
+            l.extend([m.nom, m.metier]);
+            l.extend(m.procede);
+        }
+        l.extend(CATEGORIES.iter().chain(&GENRES).chain(&PROPOS));
+        let familles = [ANY_COAL, ANY_EGG, ANY_LOG, ANY_PLANKS, ANY_STONE, ANY_WOOD_SLAB].map(need_name);
+        l.extend(familles.iter().map(|n| n.as_str()));
+        l.extend(crate::forge::COULEURS.iter().map(|c| c.1));
+        l.extend(crate::forge::BAINS.iter().map(|b| b.0));
+        l.extend([Refus::TropFin, Refus::TropGrand, Refus::Matiere, Refus::Forme, Refus::Trait, Refus::Vide, Refus::ALaMain, Refus::SansOutil, Refus::AuFeu].map(Refus::dit));
+        // Les finitions, telles que leur code les nomme.
+        l.extend(include_str!("../finitions.rs").split("met(\"").skip(1).filter_map(|s| s.split('"').next()));
+        // Une piece du jeu se nomme parfois avec son rang : « Coque 3 » se dit par « Coque {} ».
+        let pieces = crate::science::modeles().iter().map(|m| m.1.nom.as_str()).filter(|n| traduire(n, 1, &|_| None).is_none());
+        let manque: Vec<&str> = l.into_iter().filter(|s| !connue(s)).chain(pieces).collect();
+        assert!(manque.is_empty(), "phrases sans traduction : {manque:?}");
     }
 
     #[test]

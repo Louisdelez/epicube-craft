@@ -21,10 +21,17 @@ pub fn dedans(m: (f32, f32), r: Rect) -> bool {
 }
 /// Un mot de l'interface, dans la langue du joueur.
 pub fn mot(fr: &str) -> String {
-    crate::redire(dit(fr, &[]))
+    mots(fr, &[])
 }
 pub fn mots(fr: &str, a: &[&str]) -> String {
+    // `dit` ne le verifie qu'en debug ; les essais qui cliquent partout le voient ainsi dans tous les profils.
+    #[cfg(test)]
+    assert!(shared::usa::dits::connue(fr), "phrase sans traduction : {fr}");
     crate::redire(dit(fr, a))
+}
+/// Le nom d'une sorte de matiere : celui du noyau, ou celui de l'objet ou de la famille d'objets dont on la tire.
+pub fn nom_sorte(s: shared::sortes::Sorte) -> String {
+    crate::langue::tr(&crate::redire(s.nom())).into_owned()
 }
 /// Le numero d'un element de l'interface, d'apres son nom et son rang.
 pub fn num(nom: &str, k: usize) -> u64 {

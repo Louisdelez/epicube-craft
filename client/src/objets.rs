@@ -331,7 +331,7 @@ impl Objets {
                 let bon = a >= kg * 0.999 || b.creatif;
                 let xt = q[0] + g.p(22.0);
                 let fleche = if mene.is_some() { g.p(10.0) } else { 0.0 };
-                g.dans([xt, q[1] + g.k, q[2] - g.p(24.0) - fleche, g.p(9.0)], &s.nom(), TEXTE, false);
+                g.dans([xt, q[1] + g.k, q[2] - g.p(24.0) - fleche, g.p(9.0)], &fe::nom_sorte(*s), TEXTE, false);
                 let t = if b.creatif { kilos(*kg) } else { mots("{} sur {}", &[&kilos(a.min(*kg)), &kilos(*kg)]) };
                 g.dans([xt, q[1] + g.p(10.0), q[2] - g.p(24.0) - fleche, g.p(9.0)], &t, if bon { VERT } else { ORANGE }, false);
                 if let Some(id) = mene {
@@ -410,8 +410,14 @@ mod tests {
         x.relire(&sac);
         assert!(x.liste.iter().any(|m| m.id == pic));
         assert!(x.montrer(pic) && x.ouvert());
+        let mut vues = std::collections::HashSet::new();
         for m in modeles::catalogue() {
             for (s, _) in &m.cout {
+                if vues.insert(*s) {
+                    let n = s.nom();
+                    let dite = |l: u8| shared::usa::dits::traduire(&n, l, &|x| crate::namae::name(x, l)).or_else(|| crate::namae::name(&n, l));
+                    assert!(dite(1).is_some() && dite(2).is_some(), "matiere sans traduction : {n}");
+                }
                 // Un alliage n'est l'objet de personne : il se coule de ses metaux.
                 assert!(donne(*s, &[]).is_some() || s.n == 0 && shared::science::alliage(s.m).is_some(), "rien ne donne {} ({})", s.nom(), m.nom());
             }

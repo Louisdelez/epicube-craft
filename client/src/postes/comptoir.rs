@@ -174,7 +174,7 @@ impl Banc for Ecran {
                 if g.bouton(q, &mot("Échanger"), Genre::Fort) {
                     fois = 1;
                 }
-                if g.bouton([q[0] + l + g.p(4.0), q[1], l, q[3]], &mots("× {}", &[&tout.to_string()]), Genre::Simple) {
+                if g.bouton([q[0] + l + g.p(4.0), q[1], l, q[3]], &format!("× {tout}"), Genre::Simple) {
                     fois = tout;
                 }
                 o.bas -= g.p(20.0);

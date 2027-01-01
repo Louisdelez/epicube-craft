@@ -300,8 +300,12 @@ impl Colonne {
     }
     /// Un nom, une valeur.
     pub fn dire(&mut self, g: &mut Gui, nom: &str, v: &str, c: Coul) {
+        self.nommer(g, &mot(nom), v, c);
+    }
+    /// Le meme, quand le nom est deja dans la langue du joueur : celui d'une matiere, d'un objet.
+    pub fn nommer(&mut self, g: &mut Gui, nom: &str, v: &str, c: Coul) {
         let lt = g.large(v);
-        g.dans([self.x, self.y, self.w - lt - g.p(4.0), g.p(10.0)], &mot(nom), DOUX, false);
+        g.dans([self.x, self.y, self.w - lt - g.p(4.0), g.p(10.0)], nom, DOUX, false);
         g.txt(self.x + self.w - lt, self.y + g.k, v, c);
         self.y += g.p(11.5);
     }

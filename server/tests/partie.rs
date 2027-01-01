@@ -1,6 +1,8 @@
 //! Joue une vraie partie contre le serveur via TCP : miner, ramasser, ranger, poser,
 //! puis verifie que le monde et le joueur survivent a un redemarrage.
 use shared::chunk::{idx, Chunk};
+use shared::items::Stack;
+use shared::portage as pt;
 use shared::proto::{read_msg, write_msg, ClientMsg, ServerMsg, SlotRef, WindowKind, PROTOCOL_VERSION};
 use std::collections::HashMap;
 use std::net::{TcpListener, TcpStream};
@@ -9,9 +11,8 @@ use std::time::{Duration, Instant};
 struct Bot {
     stream: TcpStream,
     chunks: HashMap<(i32, i32), Chunk>,
-    /// Objets au sol annonces par le serveur.
-    drops: Vec<u32>,
-    removed: Vec<u32>,
+    /// Les tas annonces par le serveur : de quoi, et combien de kilos.
+    tas: HashMap<[i32; 3], (Stack, f32)>,
     id: u32,
 }
 
@@ -19,7 +20,7 @@ impl Bot {
     fn connect(port: u16, name: &str) -> (Bot, [f64; 3]) {
         let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
-        let mut bot = Bot { stream, chunks: HashMap::new(), drops: Vec::new(), removed: Vec::new(), id: 0 };
+        let mut bot = Bot { stream, chunks: HashMap::new(), tas: HashMap::new(), id: 0 };
         bot.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.into(), view: 2, account: None, platform: 0 });
         let (id, spawn) = bot.wait("Welcome", |m| match m {
             ServerMsg::Welcome { id, spawn, .. } => Some((*id, *spawn)),
@@ -33,19 +34,22 @@ impl Bot {
         write_msg(&mut self.stream, &msg).unwrap();
     }
 
-    /// Lit les messages jusqu'a ce que `pick` renvoie quelque chose (5 s au plus).
+    /// Lit les messages jusqu'a ce que `pick` renvoie quelque chose (30 s au plus : une machine chargee met parfois
+    /// plus de cinq secondes a ouvrir un serveur).
     fn wait<T>(&mut self, what: &str, mut pick: impl FnMut(&ServerMsg) -> Option<T>) -> T {
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + Duration::from_secs(30);
         while Instant::now() < end {
             let Ok(msg) = read_msg::<_, ServerMsg>(&mut self.stream) else { continue };
             if let ServerMsg::Chunk { cx, cz, data } = &msg {
                 self.chunks.insert((*cx, *cz), Chunk::decode(data).expect("chunk valide"));
             }
-            if let ServerMsg::DropSpawn { id, .. } = &msg {
-                self.drops.push(*id);
-            }
-            if let ServerMsg::DropRemove { id } = &msg {
-                self.removed.push(*id);
+            if let ServerMsg::Tas { list } = &msg {
+                for (p, t) in list {
+                    match t {
+                        Some(t) => self.tas.insert(*p, *t),
+                        None => self.tas.remove(p),
+                    };
+                }
             }
             if let Some(v) = pick(&msg) {
                 return v;
@@ -62,6 +66,17 @@ impl Bot {
     fn wait_chunk(&mut self, key: (i32, i32)) {
         if !self.chunks.contains_key(&key) {
             self.wait("chunk", |m| matches!(m, ServerMsg::Chunk { cx, cz, .. } if (*cx, *cz) == key).then_some(()));
+        }
+    }
+
+    /// Attend que le tas de cette case pese tant de kilos (zero : il n'y en a plus).
+    fn wait_tas(&mut self, p: [i32; 3], kg: f64) {
+        let pese = |t: Option<&(Stack, f32)>| (t.map_or(0.0, |t| t.1 as f64) - kg).abs() < 0.05;
+        if !pese(self.tas.get(&p)) {
+            self.wait(&format!("un tas de {kg} kg"), |m| match m {
+                ServerMsg::Tas { list } => list.iter().any(|(q, t)| *q == p && pese(t.as_ref())).then_some(()),
+                _ => None,
+            });
         }
     }
 
@@ -98,18 +113,25 @@ fn miner_ranger_poser_sauvegarder() {
     std::thread::sleep(Duration::from_millis(1600));
     bot.send(ClientMsg::Dig { pos: under });
     bot.wait("bloc casse", |m| matches!(m, ServerMsg::BlockChange { pos, b: 0, .. } if *pos == under).then_some(()));
-    // L'objet est annonce juste avant le changement de bloc : c'est le dernier note (un feuillage qui se desagrege
-    // pres de la peut en avoir laisse d'autres avant lui).
-    let drop_id = *bot.drops.last().expect("un objet est tombe du bloc");
-
-    // On descend dans le trou pour ramasser l'objet.
-    bot.moved([spawn[0], spawn[1] - 1.0, spawn[2]]);
-    let got = bot.wait("ramassage", |m| match m {
-        ServerMsg::Inventory { inv, .. } => inv[0],
+    // Personne ne porte un metre cube de terre : il reste en tas dans son trou, de tout son poids.
+    let (terre, plein) = bot.wait("un tas est tombe du bloc", |m| match m {
+        ServerMsg::Tas { list } => list.iter().find(|t| t.0 == under).and_then(|t| t.1),
         _ => None,
     });
-    assert_eq!(got.n, 1);
-    assert!(bot.removed.contains(&drop_id), "l'objet ramasse disparait du sol");
+    let plein = plein as f64;
+    assert!(pt::lourd(&terre) && (plein - shared::pesee::kilos(&terre)).abs() < 0.05, "{plein} kg");
+
+    // On descend dans le trou pour en prendre une charge : ce qui manque au tas est sur le joueur.
+    bot.moved([spawn[0], spawn[1] - 1.0, spawn[2]]);
+    let below = [under[0], under[1] - 1, under[2]];
+    let geste = |geste: u8| ClientMsg::Tas { target: (below, under), hit: [128, 255, 128], geste };
+    bot.send(geste(pt::PRENDRE));
+    let charge = bot.wait("une charge", |m| match m {
+        ServerMsg::Inventory { inv, .. } if inv[0].is_some() => Some(pt::porte(inv, &terre)),
+        _ => None,
+    });
+    assert!(charge > pt::PELLETEE && charge < pt::TOTAL + 0.01, "{charge} kg sur soi");
+    bot.wait_tas(under, plein - charge);
 
     // Inventaire : prendre la pile, la poser dans la case 5.
     bot.send(ClientMsg::OpenInventory);
@@ -125,30 +147,33 @@ fn miner_ranger_poser_sauvegarder() {
     bot.send(ClientMsg::Click { slot: SlotRef::Inv(5), right: false, shift: false });
     bot.send(ClientMsg::Click { slot: SlotRef::Craft(8), right: false, shift: false });
     bot.send(ClientMsg::CloseWindow);
-    bot.wait("retour de la pile", |m| match m {
-        ServerMsg::Inventory { inv, cursor: None, craft, .. } if craft.iter().all(|s| s.is_none()) => {
-            inv.iter().flatten().next().map(|_| ())
+    let tenu = bot.wait("retour de la pile", |m| match m {
+        ServerMsg::Inventory { inv, cursor: None, craft, .. } if craft.iter().all(|s| s.is_none()) && (pt::porte(inv, &terre) - charge).abs() < 0.01 => {
+            inv.iter().take(pt::PASSANTS).position(|s| s.is_some())
         }
         _ => None,
     });
 
-    // Poser le bloc dans le trou : refuse tant que le joueur est dedans.
-    let below = [under[0], under[1] - 1, under[2]];
-    bot.send(ClientMsg::Select(0));
-    bot.send(ClientMsg::Use { target: Some((below, under)), hit: [128; 3] });
+    // Tout reverser au tas : il a de nouveau tout son poids, mais ne se dresse pas en bloc tant que le joueur est dedans.
+    bot.send(ClientMsg::Select(tenu as u8));
+    bot.send(geste(pt::VERSER));
+    bot.wait("pas la place", |m| matches!(m, ServerMsg::Info { text } if text.starts_with("Il n'y a pas la place")).then_some(()));
+    bot.wait_tas(under, plein);
     bot.moved(spawn);
     std::thread::sleep(Duration::from_millis(150));
-    bot.send(ClientMsg::Use { target: Some((below, under)), hit: [128; 3] });
+    bot.send(geste(pt::DRESSER));
     let placed = bot.wait("bloc pose", |m| match m {
         ServerMsg::BlockChange { pos, b, .. } if *pos == under && *b != 0 => Some(*b),
         _ => None,
     });
-    assert_eq!(placed as shared::items::Id, got.id);
+    assert_eq!(placed as shared::items::Id, terre.id);
+    bot.wait_tas(under, 0.0);
 
-    // Un second trou, laisse ouvert, pour verifier la sauvegarde.
+    // Un second trou, laisse ouvert avec son tas, pour verifier la sauvegarde.
     std::thread::sleep(Duration::from_millis(1600));
     bot.send(ClientMsg::Dig { pos: side });
     bot.wait("second bloc casse", |m| matches!(m, ServerMsg::BlockChange { pos, b: 0, .. } if *pos == side).then_some(()));
+    bot.wait_tas(side, plein);
     let last = [spawn[0], spawn[1] + 2.0, spawn[2]];
     bot.send(ClientMsg::Pos { pos: last, yaw: 0.0, pitch: 0.0, on_ground: false });
     std::thread::sleep(Duration::from_millis(200));
@@ -170,6 +195,7 @@ fn miner_ranger_poser_sauvegarder() {
     let kept = bot.block(under);
     assert!(kept == placed || (placed as shared::items::Id == shared::blocks::DIRT && kept as shared::items::Id == shared::blocks::GRASS), "le bloc pose est toujours la : {kept} pour {placed}");
     assert_eq!(bot.block(side), 0, "le trou est toujours la");
+    bot.wait_tas(side, plein);
     drop(bot);
     srv.stop();
     let _ = std::fs::remove_dir_all(&dir);
@@ -240,7 +266,7 @@ mod comptes {
     fn open(port: u16) -> Bot {
         let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
-        Bot { stream, chunks: HashMap::new(), drops: Vec::new(), removed: Vec::new(), id: 0 }
+        Bot { stream, chunks: HashMap::new(), tas: HashMap::new(), id: 0 }
     }
 
     /// Se presente, releve le defi s'il y en a un, et renvoie le verdict : identifiant de joueur, ou motif du refus.

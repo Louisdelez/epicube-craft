@@ -734,7 +734,7 @@ mod tests {
                 "gracier_ip" => srv.command(1, &me, "bannir_ip 1.2.3.4").map(|_| ()).unwrap(),
                 "destituer" => srv.command(1, &me, "op Ren").map(|_| ()).unwrap(),
                 // De la Terre seulement ; sans la recette, personne n'y va.
-                "astral" if !crate::planete::prete() => continue,
+                "astral" | "carte" | "terre" if !crate::planete::prete() => continue,
                 "astral" => srv.command(1, &me, "terre").map(|_| ()).unwrap(),
                 // Un corps de chair, qui a vecu une seconde.
                 "corps" => {

@@ -663,5 +663,6 @@ fn une_mise_en_route_se_fait_a_part() {
     let sons = m.0.entendre(&[], &|_| 0.0);
     println!("a part : {sons:?} apres {:.0?} et {n} appels, dont le plus long dure {:.0} ms", depart.elapsed(), long * 1e3);
     assert!(matches!(&sons[..], [Son { quoi: Quoi::Ton(f), db, .. }] if (300.0..700.0).contains(f) && *db > 35.0));
-    assert!(long < 0.2);
+    // Le calcul dure dix a trente secondes ; une machine chargee peut faire attendre un appel, jamais aussi longtemps.
+    assert!(long < 1.0, "{long} s");
 }

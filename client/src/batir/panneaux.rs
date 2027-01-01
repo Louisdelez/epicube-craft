@@ -710,7 +710,7 @@ impl Atelier {
         for (k, kg) in &l {
             let a = sortes::dans_le_sac(&sous_la_main, *k);
             let bon = a >= *kg || b.creatif;
-            t.push((if b.creatif { format!("{} : {}", k.nom(), kilos(*kg)) } else { mots("{} : {}, tu en as {}", &[&k.nom(), &kilos(*kg), &kilos(a)]) }, if bon { VERT } else { ORANGE }));
+            t.push((if b.creatif { format!("{} : {}", fe::nom_sorte(*k), kilos(*kg)) } else { mots("{} : {}, tu en as {}", &[&k.nom(), &kilos(*kg), &kilos(a)]) }, if bon { VERT } else { ORANGE }));
             pret &= bon;
         }
         // Les puces a souder : une autre machine les grave d'abord.
@@ -921,7 +921,7 @@ impl Atelier {
         g.champ(num("ouvrir", 0), [r[0], y, r[2], h], &mut self.saisie.cherche, &mot("Chercher"), 30);
         y += h + g.p(3.0);
         let cherche = bureau_nu(&self.saisie.cherche);
-        let l: Vec<(String, String)> = if k == 1 { sc::modeles().iter().enumerate().map(|(k, p)| (mot(&p.1.nom), k.to_string())).collect() } else { self.saisie.fichiers.clone() };
+        let l: Vec<(String, String)> = if k == 1 { sc::modeles().iter().enumerate().map(|(k, p)| (crate::redire(p.1.nom.clone()), k.to_string())).collect() } else { self.saisie.fichiers.clone() };
         let l: Vec<(String, String)> = l.into_iter().filter(|x| cherche.is_empty() || bureau_nu(&x.0).contains(&cherche)).collect();
         let zone = [r[0], y, r[2], r[1] + r[3] - y];
         g.plein(zone, CREUX);

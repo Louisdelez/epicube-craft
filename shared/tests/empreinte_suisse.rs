@@ -1,6 +1,7 @@
-//! Lot C1 du plan de la Terre : les chunks de la Suisse ne bougent pas d'un bloc quand le moteur passe aux chunks
-//! cubiques. Leur empreinte, relevee le 21 decembre 2026 avant le lot C2, se compare a celle d'aujourd'hui (comme
-//! `empreinte_japon` pour le Japon et `usa::empreinte` pour les USA).
+//! Lot C1 du plan de la Terre : les chunks de la Suisse ne bougent pas d'un bloc quand le moteur change. Leur empreinte
+//! se compare a celle d'aujourd'hui (comme `empreinte_japon` pour le Japon et `usa::empreinte` pour les USA). Relevee le
+//! 21 decembre 2026 avant les chunks cubiques, puis refaite quand le plan de la Suisse a fini de la batir (etapes 3 a 5,
+//! du 23 au 25 decembre) : depuis, rien n'y a bouge.
 use shared::gen::{generate, Seed};
 use shared::terre::{graine, SUISSE};
 

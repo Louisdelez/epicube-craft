@@ -1522,7 +1522,7 @@ fn compte(o: &Ouvrage, etape: Option<usize>) -> Vec<(Corps, u32)> {
 }
 /// Un corps, dit : sa matiere, sa forme, sa mesure.
 pub fn dit_corps(c: &Corps) -> String {
-    let mut t = sortes::Sorte::from(c).nom();
+    let mut t = fe::nom_sorte(sortes::Sorte::from(c));
     if !c.entier() {
         t = format!("{t}, {}", mot(taille::TAILLES[c.taille.0 as usize].nom).to_lowercase());
     }

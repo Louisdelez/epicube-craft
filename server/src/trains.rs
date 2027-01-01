@@ -553,6 +553,9 @@ mod essais {
     /// On attend a la gare, le train vient, on monte, il mene a la gare suivante ; le tableau l'avait annonce.
     #[test]
     fn un_train_mene_a_la_gare_suivante() {
+        if !crate::planete::prete() {
+            return;
+        }
         for nom in ["Gornergrat", "Kitakamakura", "Filisur", "Tokyo", "Zürich HB", "Olten", "Bern", "Osaka", "Denver", "Chicago"] {
             let r = reseau();
             let Some(g) = r.lignes.iter().flat_map(|l| &l.arrets).map(|a| a.1).find(|g| r.gares[*g as usize].nom.eq_ignore_ascii_case(nom)) else { panic!("{nom} : pas de gare") };
@@ -781,6 +784,9 @@ mod essais {
     /// Personne aux alentours : le train s'efface ; dans l'Astral, il n'y en a pas.
     #[test]
     fn un_train_que_personne_ne_voit_s_efface() {
+        if !crate::planete::prete() {
+            return;
+        }
         let mut srv = Server::new(7, None);
         srv.spawning = false;
         srv.enter(shared::terre::GLOBE);

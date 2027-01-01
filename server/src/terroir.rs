@@ -793,7 +793,7 @@ mod essai {
         srv.semer_champ([0, 64, 0], culture_de(shared::apport::BLE).unwrap());
         srv.day = 190;
         srv.champ_rattrape([0, 64, 0]);
-        let dossier = std::path::Path::new("/Volumes/Dev/atelier-epicube/essais-champs");
+        let dossier = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../target/essais-champs"));
         std::fs::create_dir_all(dossier).expect("le dossier d'essai");
         ecrire(dossier, 42, &srv.world.champs);
         let relu = lire(dossier, 42);

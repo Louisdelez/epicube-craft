@@ -339,7 +339,7 @@ impl Bibli {
                 }
                 l.push((String::new(), DOUX));
                 l.push((mot("Matière"), JAUNE));
-                l.extend(at::cout(&o, 1).into_iter().map(|(k, kg)| (format!("{} : {}", k.nom(), kilos(kg)), TEXTE)));
+                l.extend(at::cout(&o, 1).into_iter().map(|(k, kg)| (format!("{} : {}", fe::nom_sorte(k), kilos(kg)), TEXTE)));
                 l.push((String::new(), DOUX));
                 l.push((mot("Cubes"), JAUNE));
                 let mut c: BTreeMap<u8, u32> = BTreeMap::new();

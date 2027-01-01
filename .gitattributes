@@ -3,3 +3,14 @@
 modes/**/*.lua text eol=lf
 modes/**/*.json text eol=lf
 modes/**/*.png binary
+
+# De meme pour les textes que le programme embarque ou que les essais relisent : sous Windows, les programmes des puces et
+# les empreintes des mondes n'auraient pas les memes octets qu'ailleurs.
+*.rs text eol=lf
+*.wgsl text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.puce text eol=lf
+*.plume text eol=lf
+*.asm text eol=lf
+*.jeu text eol=lf

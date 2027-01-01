@@ -220,6 +220,9 @@ fn un_voilier_flotte_sur_un_vrai_bassin() {
 
 #[test]
 fn autour_de_la_terre() {
+    if !crate::planete::prete() {
+        return;
+    }
     // Une orbite basse, dans le jeu : le monde plat, ses bords et ses faces n'y changent rien.
     let (mut srv, _) = plaine();
     srv.enter(shared::terre::GLOBE);

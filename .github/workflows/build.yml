@@ -34,8 +34,9 @@ jobs:
       - name: Mod d'exemple (WebAssembly)
         shell: bash
         run: sh exemples/mods/rubis/construire.sh
+      # Tous les essais, meme apres un echec : une caisse qui tombe ne cache pas les pannes des suivantes.
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
       - name: Empaquetage (macOS, Linux)
         if: runner.os != 'Windows'
         run: sh scripts/empaqueter.sh
