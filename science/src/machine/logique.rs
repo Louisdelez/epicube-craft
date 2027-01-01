@@ -61,7 +61,8 @@ impl Sortie {
 /// Ce que le monde met dans les puces pour ce pas.
 struct Ordre {
     dt: f64,
-    presse: bool,
+    /// Le temps qu'il peut y passer (s, a l'horloge) : au-dela, il s'arrete ou il en est.
+    temps: f64,
     alim: Vec<(f64, f64)>,
     touches: Vec<(usize, Vec<u64>)>,
     dehors: Vec<(usize, Option<bool>)>,
@@ -126,13 +127,19 @@ fn executer(m: &mut Moteur, o: Ordre) -> Rendu {
     let depart = Instant::now();
     let fil: Vec<(usize, u64)> = o.touches.iter().flat_map(|(c, l)| l.iter().map(|b| (*c, *b))).collect();
     let (sautes, part) = (m.sautes, o.dt / (fil.len() + 1) as f64);
+    // Si son temps est compte, il regarde l'heure toutes les quatre millisecondes.
+    let petit = if o.temps.is_finite() { 0.004 } else { f64::INFINITY };
     let mut fait = 0.0;
     for k in 0..=fil.len() {
         let mut reste = part;
-        while reste > 1e-9 && !(o.presse && depart.elapsed().as_secs_f64() > 0.9 * o.dt.max(0.1)) {
-            let pas = if o.presse { reste.min(0.004) } else { reste };
+        while reste > 1e-9 {
+            let pas = reste.min(petit);
             m.avancer(pas, u64::MAX);
             (reste, fait) = (reste - pas, fait + pas);
+            // En retard, il s'arrete la, mais pas avant d'avoir vu chaque touche : enfoncee et relachee d'un coup, elle serait perdue.
+            if k == fil.len() && depart.elapsed().as_secs_f64() > o.temps {
+                break;
+            }
         }
         if let Some((c, b)) = fil.get(k) {
             m.toucher(*c, *b);
@@ -411,7 +418,7 @@ impl Logique {
         let Some(mut m) = self.ici.take() else { return false };
         let ordre = Ordre {
             dt: self.du,
-            presse: a_part,
+            temps: if a_part { 0.9 * self.du.max(0.1) } else { f64::INFINITY },
             alim: self.puces.iter().map(|p| (p.volts, p.kelvins)).collect(),
             touches: self.puces.iter_mut().enumerate().filter(|p| !p.1.file.is_empty()).map(|(k, p)| (k, p.file.drain(..p.file.len().min(FRAPPES)).collect())).collect(),
             dehors: self.sorties.iter().map(|s| (s.ligne, s.pousse)).collect(),
@@ -500,5 +507,46 @@ impl Machine {
         if let Some(l) = self.topo.as_mut().and_then(|t| t.logique.as_mut()) {
             l.attendre();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::informatique::exemples::lire;
+
+    /// Une machine si chargee que le temps du pas est toujours deja passe : l'ordinateur prend du retard, et ne perd aucune touche.
+    #[test]
+    fn une_machine_en_retard_ne_perd_pas_de_touche() {
+        let b = crate::exemples::bureau();
+        let mut m = Machine::default();
+        for (p, plan, t) in b.montage() {
+            m.poser(p, Arc::new(Analyse::de(&plan).unwrap()), t);
+        }
+        for (p, plus, tension) in b.piles {
+            m.blocs.insert(p, Bloc::neuf(Role::Source { plus, tension, resistance: 0.05 }));
+        }
+        (0..12).for_each(|_| m.avancer(0.1, &Calme));
+        let l = m.topo.as_mut().unwrap().logique.as_mut().unwrap();
+        let clavier = l.dessins.iter().position(|d| !d.puce.touches.is_empty()).unwrap();
+        let ecran = l.dessins.iter().position(|d| d.puce.ecran().is_some()).unwrap();
+        let noms = l.dessins[clavier].puce.touches[0].noms.clone();
+        let mut moteur = l.ici.take().unwrap();
+        let mut pas = |dt: f64, temps: f64, touches: Vec<u64>| executer(&mut moteur, Ordre {
+            dt,
+            temps,
+            alim: l.puces.iter().map(|p| (p.volts, p.kelvins)).collect(),
+            touches: vec![(clavier, touches)],
+            dehors: l.sorties.iter().map(|s| (s.ligne, s.pousse)).collect(),
+            versions: vec![0; l.puces.len()],
+        });
+        for c in "AFFICHE 6*7\n".chars() {
+            let n = match c { '\n' => "Ent".into(), ' ' => "Esp".into(), c => c.to_string() };
+            let r = pas(0.1, 0.0, vec![1 << noms.iter().position(|x| *x == n).unwrap(), 0]);
+            assert!(r.fait > 0.05 && r.fait < 0.09, "il prend du retard : {} s", r.fait);
+        }
+        let r = pas(1.0, f64::INFINITY, Vec::new());
+        let vu = lire(&r.ecrans[ecran].as_ref().unwrap().1);
+        assert!(vu.iter().any(|l| l == "42"), "{vu:?}");
     }
 }

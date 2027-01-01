@@ -2873,17 +2873,25 @@ mod tests {
             }
             n
         };
+        // Une machine chargee laisse moins de pas a l'ordinateur : on attend ce qu'il doit montrer, et non un nombre de pas.
+        let montre = |vu: &[String], ligne: &str| vu.iter().any(|l| l == ligne);
+        let attendre = |srv: &mut Server, rx: &std::sync::mpsc::Receiver<ServerMsg>, vu: &mut Vec<String>, ligne: &str| {
+            let depart = Instant::now();
+            while !montre(vu, ligne) {
+                assert!(depart.elapsed().as_secs() < 180, "il n'affiche pas {ligne} : {vu:?}");
+                vivre(srv, 1);
+                ecran(rx, vu);
+            }
+            println!("{}", vu.join("\n").trim_end());
+        };
         let mut srv = Server::new(7, Some(dir.clone()));
         srv.world.ensure((0, 0));
         let rx = entrer(&mut srv);
         srv.batir_vitrine_info(add(c, [0, 0, -4]));
         let o = add(c, [2, 1, -4]);
         let (clavier, lampe) = (add(o, [0, 0, 6]), add(o, [1, 1, 7]));
-        vivre(&mut srv, 12);
         let mut vu = Vec::new();
-        assert!(ecran(&rx, &mut vu) > 0);
-        println!("{}", vu.join("\n").trim_end());
-        assert!(vu.iter().any(|l| l.contains("PRET")), "{vu:?}");
+        attendre(&mut srv, &rx, &mut vu, "PRET");
         vivre(&mut srv, 10);
         assert!(ecran(&rx, &mut vu) < 12);
         // Les memes blocs reposes au meme endroit, et une pile neuve plus loin : aucune case n'a deux machines, et l'ecran attend sans
@@ -2895,9 +2903,12 @@ mod tests {
         assert!(srv.world.science.chantiers.values().flat_map(|c| c.arts.keys().chain(c.roles.keys())).all(|p| vues.insert(*p)));
         vivre(&mut srv, 6);
         ecran(&rx, &mut vu);
-        vivre(&mut srv, 6);
-        assert_eq!(ecran(&rx, &mut vu), 0);
-        assert!(vu.iter().any(|l| l.contains("PRET")), "{vu:?}");
+        let (depart, mut tranquille) = (Instant::now(), 0);
+        while tranquille < 6 {
+            assert!(depart.elapsed().as_secs() < 180, "l'ecran n'attend pas : {vu:?}");
+            vivre(&mut srv, 1);
+            tranquille = if ecran(&rx, &mut vu) == 0 && montre(&vu, "PRET") { tranquille + 1 } else { 0 };
+        }
         let noms = Analyse::de(&sc::exemples::ordinateur()[6]).unwrap().puces[0].dessin.puce.touches[0].noms.clone();
         let tape = |srv: &mut Server, t: &str| {
             for x in t.chars() {
@@ -2909,18 +2920,12 @@ mod tests {
             vivre(srv, 4);
         };
         tape(&mut srv, "SORTIE 1\nAFFICHE 6*7\n");
-        vivre(&mut srv, 5);
-        ecran(&rx, &mut vu);
-        println!("{}", vu.join("\n").trim_end());
-        assert!(vu.iter().any(|l| l == "42"), "{vu:?}");
-        // Un ordinateur de jeu charge laisse moins de pas a la machine : la lampe peut suivre d'un peu plus loin.
-        for _ in 0..30 {
-            if meta(&srv, lampe) & 15 > 0 {
-                break;
-            }
+        attendre(&mut srv, &rx, &mut vu, "42");
+        let depart = Instant::now();
+        while meta(&srv, lampe) & 15 == 0 {
+            assert!(depart.elapsed().as_secs() < 180, "la lampe est eteinte");
             vivre(&mut srv, 1);
         }
-        assert!(meta(&srv, lampe) & 15 > 0, "la lampe est eteinte");
         // Un instrument sur le processeur.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(ap::MULTIMETRE, 1));
         srv.mesurer(1, add(o, [0, 0, 1]));
@@ -2944,14 +2949,10 @@ mod tests {
         }
         vivre(&mut srv, 12);
         vu.clear();
-        ecran(&rx, &mut vu);
-        assert!(vu.iter().any(|l| l == "42"), "{vu:?}");
+        attendre(&mut srv, &rx, &mut vu, "42");
         tape(&mut srv, "1\n");
-        vivre(&mut srv, 5);
-        ecran(&rx, &mut vu);
-        println!("{}", vu.join("\n").trim_end());
         // Le doigt qu'il avait sur le 1 en partant a compte.
-        assert!(vu.iter().any(|l| l == "12"), "{vu:?}");
+        attendre(&mut srv, &rx, &mut vu, "12");
         drop(srv);
         std::fs::remove_dir_all(&dir).unwrap();
     }

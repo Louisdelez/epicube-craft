@@ -520,15 +520,25 @@ mod en_pieces {
         assert!(!l[0].unwrap().0);
     }
 
-    /// Le meme, mais ses puces calculent sur leur propre fil.
+    /// Le meme, mais ses puces calculent sur leur propre fil : sur une machine chargee, il montre la meme chose un peu plus tard.
     #[test]
     fn a_part_il_fait_pareil() {
         let mut m = monter(12.0);
         m.a_part = true;
-        passe(&mut m, 1.2);
+        let attendre = |m: &mut Machine, ligne: &str| {
+            let depart = std::time::Instant::now();
+            loop {
+                passe(m, 0.1);
+                if ecran(m).iter().any(|l| l == ligne) {
+                    return;
+                }
+                assert!(depart.elapsed().as_secs() < 180, "il n'affiche pas {ligne} : {:?}", ecran(m));
+            }
+        };
+        attendre(&mut m, "PRET");
         assert_eq!(ecran(&m)[0], "CUBE BASIC");
         tape(&mut m, "AFFICHE 6*7\n");
-        assert!(ecran(&m).contains(&"42".to_string()));
+        attendre(&mut m, "42");
     }
 
     /// Tout ce que l'atelier propose pour commencer se grave, et un programme d'un joueur prend la place du systeme.

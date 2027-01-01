@@ -798,8 +798,9 @@ thread_local! {
 }
 
 /// Le plus de temps du jeu qu'un appel peut se voir rendre : un script ne retient jamais le serveur plus
-/// longtemps que son temps a lui plus celui-ci.
-pub const HOST_MAX: Duration = Duration::from_secs(2);
+/// longtemps que son temps a lui plus celui-ci. (Un jeu construit pour les essais, avec toutes ses verifications, sur une machine
+/// chargee, met plus de cinq secondes a batir deux royaumes.)
+pub const HOST_MAX: Duration = Duration::from_secs(if cfg!(any(test, debug_assertions)) { 20 } else { 2 });
 
 /// Execute ce que le jeu fait pour repondre a un script (generer un morceau de monde, garnir un coffre) sans
 /// le compter dans le temps accorde au script : la limite arrete les scripts qui tournent en rond, pas ceux

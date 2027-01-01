@@ -314,9 +314,12 @@ mod tests {
             _ => None,
         }).collect()
     }
+    /// Ce que l'on attend au plus (s) d'un calcul fait sur un fil a part : une machine chargee y met bien plus longtemps qu'une autre.
+    const PATIENCE: u64 = 180;
     /// Attend que le fil a part ait mesure tous les micros des emetteurs.
     fn mesurer(srv: &mut Server) {
-        for _ in 0..400 {
+        let depart = Instant::now();
+        while depart.elapsed().as_secs() < PATIENCE {
             vivre(srv, 5);
             let e = &srv.world.science.radio.essais;
             if !e.is_empty() && e.values().all(|e| matches!(e.1, Essai::Su(_))) {
@@ -364,7 +367,7 @@ mod tests {
         srv.world.set(levier, LEVER, 1);
         let chante = |srv: &mut Server| {
             let (depart, mut t, mut n, mut bon) = (Instant::now(), (0.0f64, 0.0), 0.0, 0);
-            while depart.elapsed().as_secs() < 40 && bon < 5 {
+            while depart.elapsed().as_secs() < PATIENCE && bon < 5 {
                 let l = vivre(srv, 5);
                 (t, n) = ((t.0.max(l.0), t.1 + l.1), n + 1.0);
                 if let Some(l) = sons(&rx, ruban).last() {
@@ -381,8 +384,8 @@ mod tests {
         assert!(l.len() == 1 && (300.0..700.0).contains(&l[0][0]) && l[0][1] > 35.0);
         srv.world.set(levier, LEVER, 0);
         // (Au rythme du jeu : ce circuit se calcule sur un fil a part, qui finit d'abord ce qu'il avait commence.)
-        let mut dernier = None;
-        for _ in 0..80 {
+        let (depart, mut dernier) = (Instant::now(), None);
+        while depart.elapsed().as_secs() < PATIENCE {
             vivre(&mut srv, 1);
             std::thread::sleep(std::time::Duration::from_millis(50));
             dernier = sons(&rx, ruban).pop().or(dernier);
@@ -390,6 +393,7 @@ mod tests {
                 break;
             }
         }
+        println!("elle se tait au bout de {:.1?}", depart.elapsed());
         assert!(dernier.is_some_and(|l| l.is_empty()), "elle s'arrete");
         // L'emetteur, et ses deux postes.
         mesurer(&mut srv);
