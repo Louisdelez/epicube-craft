@@ -187,7 +187,7 @@ impl crate::tour::Tour<'_> {
                 if prey.is_some() {
                     m.hop /= 3;
                 }
-                m.vel.y = if magma { 8.4 + 2.0 * size as f64 } else { 8.4 };
+                m.vel.y = if magma { 8.4 + 2.0 * size as f64 } else { 8.4 } * shared::physics::ELAN;
                 *want = dir * speed;
                 self.sound(cell(m.pos), if magma { shared::proto::sound::YOGAN_NUPPE } else { shared::proto::sound::NUPPE }, size);
             }
@@ -257,7 +257,8 @@ mod tests {
             was_up = up;
         }
         let m = srv.mobs.iter().find(|m| m.id == id).unwrap();
-        assert!((5..=20).contains(&hops), "{hops} bonds");
+        // (Sous la vraie pesanteur, un bond dure.)
+        assert!((3..=20).contains(&hops), "{hops} bonds");
         assert!(Vec3::new(m.pos.x - start.x, 0.0, m.pos.z - start.z).length() > 1.0, "il a avance");
         // Au contact d'un joueur, le moyen frappe de 2.
         let (tx, _rx) = std::sync::mpsc::channel();

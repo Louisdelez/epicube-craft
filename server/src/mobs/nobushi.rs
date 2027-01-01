@@ -269,7 +269,7 @@ impl crate::tour::Tour<'_> {
                 // Vise le tiers de sa hauteur, releve de 0,2 par bloc.
                 let from = m.pos + Vec3::Y * 1.5;
                 let mut aim = goal + Vec3::Y * h / 3.0 - from;
-                aim.y += flat.length() * 0.2;
+                aim.y += flat.length() * 0.1;
                 let difficulty = self.srv.rules.difficulty;
                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;

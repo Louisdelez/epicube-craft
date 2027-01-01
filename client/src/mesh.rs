@@ -7,7 +7,7 @@ use shared::chunk::{idx, Chunk, H};
 use std::collections::HashMap;
 
 /// Largeur de la zone de travail : le chunk et ses 8 voisins.
-const P: usize = 48;
+pub const P: usize = 48;
 const LAYER: usize = P * P;
 
 /// (normale, 4 coins) par face. Ordre des coins : bas-gauche, bas-droite, haut-droite, haut-gauche.
@@ -24,7 +24,16 @@ pub const UVS: [[f32; 2]; 4] = [[0., 1.], [1., 1.], [1., 0.], [0., 0.]];
 /// sa propre valeur, et les aretes d'un bloc se lisent mieux.
 pub const SHADE: [u8; 6] = [214, 190, 255, 120, 178, 154];
 /// Retrait des UV pour eviter de deborder sur la tuile voisine.
-const INSET: f32 = 0.0004;
+pub const INSET: f32 = 0.0004;
+
+/// L'eau telle qu'elle est (voir `eau_vue`) : le jour la traverse, et c'est l'image qui dit ce qu'elle en retient, couleur par couleur.
+/// Sinon (Parametres > Textures > Eau), elle l'arrete peu a peu, de la meme facon pour toutes.
+pub static EAU_CLAIRE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Ce qu'un bloc arrete de lumiere (0 a 15), pour l'oeil.
+pub fn opacite(b: B) -> u8 {
+    if b == WATER && EAU_CLAIRE.load(std::sync::atomic::Ordering::Relaxed) { 0 } else { opacity(b) }
+}
 
 fn flood(light: &mut [u8], bl: &[B], q: &mut Vec<u32>) {
     // n° 88 de l'audit Horizon : par seaux de niveau, du plus clair au plus sombre : chaque case ne se propage
@@ -48,8 +57,8 @@ fn flood(light: &mut [u8], bl: &[B], q: &mut Vec<u32>) {
             let mut visit = |n: usize| {
                 let b = bl[n];
                 let op = match table.get(b as usize) {
-                    Some(&f) if !shared::mods::is_mod_block(b) => f & 15,
-                    _ => opacity(b),
+                    Some(&f) if !shared::mods::is_mod_block(b) && b != WATER => f & 15,
+                    _ => opacite(b),
                 };
                 if op < 15 {
                     let nl = (lvl as u8).saturating_sub(1 + op);
@@ -149,7 +158,13 @@ fn variant(x: i32, y: i32, z: i32, f: usize) -> usize {
     ((h ^ (h >> 12)) & 7) as usize
 }
 
-/// Lumiere lissee d'un coin de face : moyenne des 4 cellules autour, les blocs pleins comptant pour 0 ; et la marque
+/// Le jour d'une case. La lave n'emplit pas la sienne : ce qui la touche voit l'air au-dessus d'elle, et non la nuit d'un bloc plein.
+fn ciel_en(bl: &[B], sky: &[u8], i: usize) -> u8 {
+    if bl[i] == LAVA && i + LAYER < sky.len() { sky[i + LAYER] } else { sky[i] }
+}
+
+/// Lumiere lissee d'un coin de face : moyenne des cellules ouvertes autour (un mur ne fait pas la nuit a son pied : ce qu'il cache du ciel,
+/// ce sont les ombres de coin qui le disent) ; et la marque
 /// du terrain avec le nombre de blocs pleins autour du coin (0 a 3), pour les ombres de coin du shader.
 #[allow(clippy::too_many_arguments)]
 fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3], c: [f32; 3]) -> (u8, u8, u8) {
@@ -190,16 +205,19 @@ fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3],
         if opaque(bl[i]) {
             return true;
         }
-        s += sky[i] as u32;
+        s += ciel_en(bl, sky, i) as u32;
         b += blk[i] as u32;
         false
     };
-    samp(0, 0);
+    let a0 = samp(0, 0);
     let a1 = samp(o1, 0);
     let a2 = samp(0, o2);
     let a3 = if !(a1 && a2) { samp(o1, o2) } else { true };
     let occ = a1 as u8 + a2 as u8 + a3 as u8;
-    ((s * 255 / 60) as u8, (b * 255 / 60) as u8, TERRAIN + occ * AO_STEP)
+    let ouvertes = (3 - occ as u32 + !a0 as u32).max(1);
+    // (Par quarts de niveau : une face compacte n'en garde pas plus fin, voir `faces`.)
+    let moyenne = |x: u32| (((x * 4 + ouvertes / 2) / ouvertes * 17) >> 2) as u8;
+    (moyenne(s), moyenne(b), TERRAIN + occ * AO_STEP)
 }
 
 fn quad(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: shared::blocks::Tile, color: [[u8; 4]; 4], light: [[u8; 4]; 4]) {
@@ -209,7 +227,7 @@ fn quad(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: shared::bl
 /// Un corail ou un eventail (dans l'eau ou a sec ; voir `shared::sango`) : le corail en croix ; l'eventail au sol en
 /// deux plans qui s'evasent ; au mur, un plan qui part du mur en montant.
 #[allow(clippy::too_many_arguments)]
-fn coral(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], c: shared::sango::Coral, light: [u8; 4]) {
+fn coral(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], c: shared::sango::Coral, haut: f32, light: [u8; 4]) {
     use shared::sango::{block, Form};
     let tl = tile(block(c.form, c.color, c.dead), 0, 0);
     let [wx, wy, wz] = w;
@@ -242,7 +260,7 @@ fn coral(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], c: shared::sango::Cora
         }
         _ => {
             for (p0, p1) in [((0.15, 0.15), (0.85, 0.85)), ((0.15, 0.85), (0.85, 0.15))] {
-                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + 1.0, wz + p1.1], [wx + p0.0, wy + 1.0, wz + p0.1]];
+                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + haut, wz + p1.1], [wx + p0.0, wy + haut, wz + p0.1]];
                 quad(v, i, pos, tl, [[255; 4]; 4], [light; 4]);
             }
         }
@@ -578,8 +596,8 @@ fn light_from_scratch(g: &mut Grilles, used: usize) {
     let (sky, blk, tops, q, toits) = (&mut g.sky, &mut g.blk, &mut g.tops, &mut g.q, &g.toits);
     let table = shared::blocks::light_table().unwrap_or(&[]);
     let op = |b: B| match table.get(b as usize) {
-        Some(&f) if !shared::mods::is_mod_block(b) => f & 15,
-        _ => opacity(b),
+        Some(&f) if !shared::mods::is_mod_block(b) && b != WATER => f & 15,
+        _ => opacite(b),
     };
     // n° 88 : au-dessus du plus haut bloc qui n'est pas de l'air, tout est de l'air en plein jour, rempli d'un coup ;
     // les colonnes ne se parcourent qu'en dessous, et les lumieres des blocs ne s'y cherchent qu'en dessous.
@@ -593,15 +611,16 @@ fn light_from_scratch(g: &mut Grilles, used: usize) {
                 sky[(y * P + z) * P + x] = 0;
             }
             let mut y = ceiling;
-            while y > toit.min(ceiling) {
+            while y > 0 && ceiling >= toit.min(H) {
                 let i = ((y - 1) * P + z) * P + x;
-                if op(bl[i]) != 0 || y <= toit {
+                // (Sous son toit, une colonne ne s'eclaire qu'a travers l'eau claire qui le fait.)
+                if op(bl[i]) != 0 || y <= toit && bl[i] == AIR {
                     break;
                 }
                 sky[i] = 15;
                 y -= 1;
             }
-            tops[z * P + x] = y.max(toit.min(H));
+            tops[z * P + x] = if y < ceiling { y } else { y.max(toit.min(H)) };
         }
     }
     // Seules les cellules eclairees qui bordent une zone d'ombre ont besoin de se propager.
@@ -653,6 +672,8 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
     // de `oi` a `oc` une fois le bloc fini : `oi` ne garde que les blocs sans trou, dessines sans `discard`.
     let mut cut: Option<usize> = None;
     let mut skip = 0;
+    // Les pieds des chutes, des qu'on voit de l'eau ; ceux de ce chunk levent des embruns.
+    let pieds = std::cell::OnceCell::new();
     for y in 0..H {
         // Ou commence chaque tranche de 16 couches dans les listes d'indices : la carte graphique ne dessine que
         // les tranches visibles (voir `gfx::ChunkMesh`).
@@ -690,7 +711,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                 let m = me[i];
                 let (wx, wy, wz) = ((cx * 16 + x as i32) as f32, y as f32, (cz * 16 + z as i32) as f32);
                 let glow = emit(b, m) * 17;
-                let own = [sky[i] * 17, (blk[i] * 17).max(glow), TERRAIN, 0];
+                let own = [ciel_en(bl, sky, i) * 17, (blk[i] * 17).max(glow), TERRAIN, 0];
                 let sh = shape(b);
                 let (o0, t0) = (out.ov.len(), out.tv.len());
                 match sh {
@@ -871,17 +892,19 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                     }
                     Shape::Cube | Shape::Fluid => {
                         let fluid = sh == Shape::Fluid;
+                        // Une plante qui atteint la surface s'y couche : rien n'en depasse.
+                        let pointe = if y + 1 < H && bl[i + LAYER] == WATER { 1.0 } else { 0.8 };
                         // Le kombu se balance dans son eau.
                         if is_kelp(b, m) {
                             for (p0, p1) in [((0.15, 0.15), (0.85, 0.85)), ((0.15, 0.85), (0.85, 0.15))] {
-                                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + 1.0, wz + p1.1], [wx + p0.0, wy + 1.0, wz + p0.1]];
+                                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + pointe, wz + p1.1], [wx + p0.0, wy + pointe, wz + p0.1]];
                                 let top = [own[0], own[1], 0, 128];
                                 quad(&mut out.ov, &mut out.oi2, pos, t::KOMBU, [[255; 4]; 4], [own, own, top, top]);
                             }
                         }
                         // Le corail dans son eau.
                         if let Some(c) = shared::sango::of(b, m).filter(|c| c.wet) {
-                            coral(&mut out.ov, &mut out.oi2, [wx, wy, wz], c, own);
+                            coral(&mut out.ov, &mut out.oi2, [wx, wy, wz], c, pointe, own);
                         }
                         // Les umi-hotaru dans leur eau : les memes petites colonies qu'a sec.
                         if let Some((n, true)) = shared::umihotaru::of(b, m) {
@@ -895,7 +918,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         if is_amamo(b, m) {
                             let tile = t::AMAMO + (m - AMAMO_SHORT) as shared::blocks::Tile;
                             for (p0, p1) in [((0.15, 0.15), (0.85, 0.85)), ((0.15, 0.85), (0.85, 0.15))] {
-                                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + 1.0, wz + p1.1], [wx + p0.0, wy + 1.0, wz + p0.1]];
+                                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + pointe, wz + p1.1], [wx + p0.0, wy + pointe, wz + p0.1]];
                                 let (s0, s1) = match m {
                                     AMAMO_LOW => (0, 64),
                                     AMAMO_HIGH => (64, 128),
@@ -906,32 +929,37 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                             }
                         }
                         let above = if y + 1 < H { bl[i + LAYER] } else { AIR };
-                        let hgt = if fluid {
-                            if above == b || (b == WATER && y + 1 < H && wet.contains(&(i + LAYER))) {
-                                1.0
-                            } else if m == 0 || m >= 8 {
-                                0.875
-                            } else {
-                                0.875 * (8 - m) as f32 / 8.0
+                        // L'eau et la lave ont leur propre dessin.
+                        if fluid {
+                            let pieds: &Vec<crate::liquides::Pied> = pieds.get_or_init(|| crate::liquides::pieds(bl, me));
+                            let g = crate::liquides::Grille { bl, me, wet, pieds };
+                            let coin = |cx: f32, cz: f32| {
+                                let (s, bk, ao) = corner(bl, sky, blk, px as i32, y as i32, pz as i32, [0, 1, 0], [cx, 1.0, cz]);
+                                [s, bk.max(glow), ao]
+                            };
+                            if b == LAVA {
+                                crate::liquides::dessiner(&mut crate::liquides::Encre { v: &mut out.ov, i: &mut out.oi }, &g, b, i, y, [wx, wy, wz], own, coin);
                             }
-                        } else if b == SUNDIAL {
+                            if if b == WATER { !g.lame(i) } else { g.plein(WATER, i) } {
+                                crate::liquides::dessiner(&mut crate::liquides::Encre { v: &mut out.tv, i: &mut out.ti }, &g, WATER, i, y, [wx, wy, wz], own, coin);
+                            }
+                        }
+                        let hgt = if b == SUNDIAL {
                             0.375
                         } else {
                             1.0
                         };
                         // G39 : les parois shoji se dessinent avec l'eau, translucides : on voit au travers de leur papier.
-                        let trans = b == WATER || shared::dyes::is_glass(b);
+                        let trans = shared::dyes::is_glass(b);
                         let solid_leaves = shared::woods::is_leaves(b) && !CUT_LEAVES.load(std::sync::atomic::Ordering::Relaxed);
                         let leaf_faces = if shared::woods::is_leaves(b) { LEAF_FACES.load(std::sync::atomic::Ordering::Relaxed) } else { LEAVES_HOLLOW };
-                        for (f, (n, corners)) in FACES.iter().enumerate() {
+                        for (f, (n, corners)) in FACES.iter().enumerate().filter(|_| !fluid) {
                             let ny = y as i32 + n[1];
                             if ny < 0 {
                                 continue;
                             }
                             let j = (ny.min(H as i32 - 1) as usize * P + (pz as i32 + n[2]) as usize) * P + (px as i32 + n[0]) as usize;
                             let nb = if ny >= H as i32 { AIR } else { bl[j] };
-                            // L'eau ne se dessine pas contre l'eau gardee dans un bloc voisin.
-                            let nb = if b == WATER && ny < H as i32 && wet.contains(&j) { WATER } else { nb };
                             let visible = if opaque(b) {
                                 !opaque(nb)
                             } else if solid_leaves {
@@ -960,10 +988,8 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                                 let c = corners[k];
                                 pos[k] = [wx + c[0], wy + c[1] * hgt, wz + c[2]];
                                 let (s, bk, ao) = corner(&bl, &sky, &blk, px as i32, y as i32, pz as i32, *n, c);
-                                // 255 : le dessus de l'eau ondule ; 128 : les feuilles fremissent.
-                                let wave = if b == WATER && c[1] > 0.5 && hgt < 1.0 {
-                                    255
-                                } else if foliage(b) {
+                                // 128 : les feuilles fremissent (de 231 a 255, l'eau ondule : voir `liquides`).
+                                let wave = if foliage(b) {
                                     128
                                 } else {
                                     0
@@ -1032,7 +1058,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                     }
                     Shape::Cross if shared::sango::is(b) => {
                         if let Some(c) = shared::sango::of(b, m) {
-                            coral(&mut out.ov, &mut out.oi2, [wx, wy, wz], c, own);
+                            coral(&mut out.ov, &mut out.oi2, [wx, wy, wz], c, 1.0, own);
                         }
                     }
                     Shape::Cross => {
@@ -1193,6 +1219,10 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
     cut_out(&mut out, &mut cut);
     out.marks[H / 16] = [out.oi.len() as u32, out.oc.len() as u32, out.oi2.len() as u32, out.ti.len() as u32];
     out.links = section_links(bl, mask);
+    out.pieds = pieds.into_inner().map(|l| {
+        let ici = |p: &&crate::liquides::Pied| (16..32).contains(&p.case[0]) && (16..32).contains(&p.case[2]);
+        l.iter().filter(ici).map(|p| ([(cx * 16 + p.case[0] - 16) as f32 + 0.5, p.case[1] as f32 + 0.9, (cz * 16 + p.case[2] - 16) as f32 + 0.5], p.haut, p.large)).collect()
+    });
     Some(out)
 }
 

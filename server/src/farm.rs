@@ -152,6 +152,7 @@ impl Server {
             }
             // Le foyer irori allume : quatre aliments au plus, que le mode creatif ne depense pas
             // (CampfireBlock.useItemOn, CampfireBlockEntity.placeFood).
+            _ if shared::tamashii::is_irori(b) && (self.nourrir_le_foyer(id, pos) || m & 1 == 0 && self.allumer_le_foyer(id, pos)) => return true,
             _ if shared::tamashii::is_irori(b) && m & 1 == 1 => {
                 let Some((st, creative)) = self.clients.get(&id).and_then(|c| c.inv[c.sel].map(|s| (s, c.mode == shared::rules::CREATIVE))).filter(|(s, _)| craft::grills(s.id)) else { return false };
                 let grid = self.world.irori.entry(pos).or_default();
@@ -1859,7 +1860,7 @@ mod tests {
         srv.world.ticked.clear();
         srv.world.set(add(c, [0, 9, 0]), pw, 0);
         srv.run_updates(80);
-        assert_eq!([0, 1, 2, 3, 9].map(|dy| block(&srv, add(c, [0, dy, 0]))), [Some(WATER), Some(WATER), Some(hard), Some(AIR), Some(AIR)]);
+        assert_eq!([0, 1, 2, 3, 9].map(|dy| block(&srv, add(c, [0, dy, 0]))), [Some(WATER), Some(WATER), Some(hard), Some(WATER), Some(AIR)], "l'eau qu'elle chasse monte au-dessus");
         assert!(srv.world.falling.is_empty() && srv.drops.is_empty());
         // Le sable, lui, coule jusqu'au fond... et le shikkui durci ne tombe plus.
         srv.world.set(add(c, [0, 1, 0]), AIR, 0);

@@ -357,7 +357,7 @@ impl crate::tour::Tour<'_> {
             }
             TATOU if (frappee || approche(3.5).is_some_and(|p| !self.accroupi(p.0))) && m.on_ground && m.am.faune.repos <= 0 => {
                 // Surpris, il saute a la verticale, puis detale.
-                m.vel.y = 8.0;
+                m.vel.y = super::BOND;
                 m.am.faune.repos = 120;
                 m.panic = 3.0;
                 m.flee_from = pres.map_or(m.pos, |p| p.1);
@@ -531,11 +531,11 @@ impl crate::tour::Tour<'_> {
         } else {
             m.vel.x += (veut.x - m.vel.x) * 0.3;
             m.vel.z += (veut.z - m.vel.z) * 0.3;
-            m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
+            m.vel.y = (m.vel.y - shared::physics::G * DT).max(-50.0);
             if marche == 0.0 && m.on_ground && (self.srv.tick + m.id as u64).is_multiple_of(40) {
                 // Echouee : elle souffre, et se debat.
                 m.hp -= 1.0;
-                m.vel.y = 4.0;
+                m.vel.y = 2.4;
                 acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
             }
         }
@@ -544,7 +544,8 @@ impl crate::tour::Tour<'_> {
         if r.hit_wall && veut.length_squared() > 0.01 {
             m.am.faune.bloquee += 1;
             if marche > 0.0 && (mouillee || r.on_ground) {
-                m.vel = Vec3::new(cales.x, if mouillee { 6.0 } else { 8.4 }, cales.z);
+                // (De l'eau, elle ne se hisse que sur une rive basse : soixante centimetres.)
+                m.vel = Vec3::new(cales.x, if mouillee { 3.5 } else { super::BOND }, cales.z);
             }
             if m.am.faune.bloquee > 40 {
                 (m.am.faune.but, m.am.faune.bloquee) = (None, 0);
@@ -621,7 +622,8 @@ impl crate::tour::Tour<'_> {
                 (m.am.faune.geste, m.am.faune.reste, m.am.faune.repos, m.am.faune.but) = (geste::SOUFFLE, 50, 1200, None);
                 self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_SOUFFLE);
                 if self.rng.range(0, 4) == 0 {
-                    m.vel = Vec3::new(m.yaw.sin() * 6.0, 11.0, m.yaw.cos() * 6.0);
+                    // (Une baleine a bosse sort de l'eau a huit metres par seconde.)
+                    m.vel = Vec3::new(m.yaw.sin() * 4.0, 8.0, m.yaw.cos() * 4.0);
                 }
             }
             CASTOR if (self.srv.tick + m.id as u64).is_multiple_of(200) && self.srv.game.on(shared::gamerules::MOB_GRIEFING) => {

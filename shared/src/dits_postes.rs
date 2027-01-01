@@ -58,6 +58,13 @@ pub static DITS: &[Dit] = &[
     ["{} : la chaleur n'y ferait rien de bon.", "{}: heat would do it no good.", "{}：熱しても良いことはありません。"],
     ["{} : cela ne brûle pas, et ne fond pas.", "{}: it neither burns nor melts.", "{}：燃えも溶けもしません。"],
     ["Il n'y a rien à sortir du foyer.", "There is nothing to take out of the firebox.", "火床から出す物はありません。"],
+    ["Le foyer est plein : il brûlera encore {} h.", "The hearth is full: it will burn for {} more h.", "囲炉裏はいっぱいです：あと{}時間燃えます。"],
+    ["Du bois pour {} h de feu.", "Wood for {} h of fire.", "{}時間分の薪です。"],
+    ["Le courant te secoue : {} V. Coupe d'abord l'alimentation.", "The current jolts you: {} V. Switch the power off first.", "感電しました：{} V。先に電源を切ってください。"],
+    ["Un tronc ne cède pas à mains nues : il faut une hache.", "A trunk will not give way to bare hands: you need an axe.", "幹は素手では切れません：斧が必要です。"],
+    ["La roche ne cède pas ainsi : il faut une pioche assez dure.", "Rock will not give way like this: you need a hard enough pickaxe.", "岩はこれでは割れません：十分に硬いつるはしが必要です。"],
+    ["La pompe grince à vide : l'eau est à {} m sous terre, son tube n'en descend que 45.", "The pump creaks dry: the water is {} m down, its pipe only reaches 45.", "ポンプは空回りします：水は地下{}m、管は45mまでしか届きません。"],
+    ["Il n'y a pas de quoi remplir un seau", "There is not enough to fill a bucket", "バケツ一杯分もありません"],
     ["Il faut une flamme : un briquet, un silex ou une torche.", "You need a flame: a lighter, a flint or a torch.", "火種が必要です：ライター、火打石、たいまつ。"],
     // Les machines.
     ["Rien ici pour cette machine.", "Nothing here for this machine.", "この機械に使える物はありません。"],

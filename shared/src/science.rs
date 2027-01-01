@@ -8,7 +8,7 @@ use crate::signal::{self as sg, add, facing4, facing6, Get, DIRS4, DIRS6, P3};
 pub use ::science::analyse::Analyse;
 pub use ::science::machine::{Bloc, Evenement, Machine, Milieu, Posee, Reprise, Role};
 pub use ::science::plan::Plan;
-pub use ::science::{analyse, chimie, eau, electronique, engin, exemples, flotte, fluides, geometrie, informatique, machine, matieres, ouvrage, plan, substances, taille, unites};
+pub use ::science::{analyse, chimie, eau, electronique, engin, exemples, flotte, fluides, geometrie, informatique, machine, matieres, nappe, ouvrage, plan, substances, taille, unites};
 pub use ::science::vivant;
 
 /// Une piece libre : un bloc d'un metre dont chaque case de 6,25 cm a sa matiere. Sa parure est la cle de son plan et son

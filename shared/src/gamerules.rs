@@ -49,66 +49,67 @@ pub const FREEZE_DAMAGE: usize = 15;
 pub const GLOBAL_SOUND_EVENTS: usize = 16;
 pub const IMMEDIATE_RESPAWN: usize = 17;
 pub const KEEP_INVENTORY: usize = 18;
-pub const LAVA_SOURCE_CONVERSION: usize = 19;
-pub const LIMITED_CRAFTING: usize = 20;
-pub const LOCATOR_BAR: usize = 21;
-pub const LOG_ADMIN_COMMANDS: usize = 22;
-pub const MAX_BLOCK_MODIFICATIONS: usize = 23;
-pub const MAX_COMMAND_FORKS: usize = 24;
-pub const MAX_COMMAND_SEQUENCE: usize = 25;
-pub const MAX_ENTITY_CRAMMING: usize = 26;
-pub const MAX_MINECART_SPEED: usize = 27;
-pub const MAX_SNOW_HEIGHT: usize = 28;
-pub const MOB_DROPS: usize = 29;
-pub const MOB_EXPLOSION_DROP_DECAY: usize = 30;
-pub const MOB_GRIEFING: usize = 31;
-pub const NATURAL_REGENERATION: usize = 32;
-pub const PLAYER_MOVEMENT_CHECK: usize = 33;
-pub const PORTAL_CREATIVE_DELAY: usize = 34;
-pub const PORTAL_DEFAULT_DELAY: usize = 35;
-pub const SLEEPING_PERCENTAGE: usize = 36;
-pub const PROJECTILES_BREAK_BLOCKS: usize = 37;
-pub const PVP: usize = 38;
-pub const RAIDS: usize = 39;
-pub const RANDOM_TICK_SPEED: usize = 40;
-pub const REDUCED_DEBUG_INFO: usize = 41;
-pub const RESPAWN_RADIUS: usize = 42;
-pub const SEND_COMMAND_FEEDBACK: usize = 43;
-pub const SHOW_ADVANCEMENT_MESSAGES: usize = 44;
-pub const SHOW_DEATH_MESSAGES: usize = 45;
-pub const SPAWN_MOBS: usize = 46;
-pub const SPAWN_MONSTERS: usize = 47;
-pub const SPAWN_PATROLS: usize = 48;
-pub const SPAWN_PHANTOMS: usize = 49;
-pub const SPAWN_WANDERING_TRADERS: usize = 50;
-pub const SPAWN_WARDENS: usize = 51;
-pub const SPAWNER_BLOCKS_WORK: usize = 52;
-pub const SPECTATORS_GENERATE_CHUNKS: usize = 53;
-pub const TNT_EXPLODES: usize = 54;
-pub const TNT_EXPLOSION_DROP_DECAY: usize = 55;
-pub const UNIVERSAL_ANGER: usize = 56;
-pub const WATER_SOURCE_CONVERSION: usize = 57;
-pub const SPAWN_CHUNK_RADIUS: usize = 58;
-pub const SPREAD_VINES: usize = 59;
+pub const LIMITED_CRAFTING: usize = 19;
+pub const LOCATOR_BAR: usize = 20;
+pub const LOG_ADMIN_COMMANDS: usize = 21;
+pub const MAX_BLOCK_MODIFICATIONS: usize = 22;
+pub const MAX_COMMAND_FORKS: usize = 23;
+pub const MAX_COMMAND_SEQUENCE: usize = 24;
+pub const MAX_ENTITY_CRAMMING: usize = 25;
+pub const MAX_MINECART_SPEED: usize = 26;
+pub const MAX_SNOW_HEIGHT: usize = 27;
+pub const MOB_DROPS: usize = 28;
+pub const MOB_EXPLOSION_DROP_DECAY: usize = 29;
+pub const MOB_GRIEFING: usize = 30;
+pub const NATURAL_REGENERATION: usize = 31;
+pub const PLAYER_MOVEMENT_CHECK: usize = 32;
+pub const PORTAL_CREATIVE_DELAY: usize = 33;
+pub const PORTAL_DEFAULT_DELAY: usize = 34;
+pub const SLEEPING_PERCENTAGE: usize = 35;
+pub const PROJECTILES_BREAK_BLOCKS: usize = 36;
+pub const PVP: usize = 37;
+pub const RAIDS: usize = 38;
+pub const RANDOM_TICK_SPEED: usize = 39;
+pub const REDUCED_DEBUG_INFO: usize = 40;
+pub const RESPAWN_RADIUS: usize = 41;
+pub const SEND_COMMAND_FEEDBACK: usize = 42;
+pub const SHOW_ADVANCEMENT_MESSAGES: usize = 43;
+pub const SHOW_DEATH_MESSAGES: usize = 44;
+pub const SPAWN_MOBS: usize = 45;
+pub const SPAWN_MONSTERS: usize = 46;
+pub const SPAWN_PATROLS: usize = 47;
+pub const SPAWN_PHANTOMS: usize = 48;
+pub const SPAWN_WANDERING_TRADERS: usize = 49;
+pub const SPAWN_WARDENS: usize = 50;
+pub const SPAWNER_BLOCKS_WORK: usize = 51;
+pub const SPECTATORS_GENERATE_CHUNKS: usize = 52;
+pub const TNT_EXPLODES: usize = 53;
+pub const TNT_EXPLOSION_DROP_DECAY: usize = 54;
+pub const UNIVERSAL_ANGER: usize = 55;
+pub const SPAWN_CHUNK_RADIUS: usize = 56;
+pub const SPREAD_VINES: usize = 57;
 /// Epicube : les extensions des joueurs peuvent agir et tricher (`docs/plan-extensions.md`, vague 5).
-pub const CLIENT_EXTENSION_ACTIONS: usize = 60;
+pub const CLIENT_EXTENSION_ACTIONS: usize = 58;
 /// Epicube : les tornades d'Amerique et les avalanches de Suisse cassent aussi ce que les joueurs batissent (`docs/plan-usa/03-terre.md`, `docs/plan-suisse/02-terre.md`).
-pub const TEMPETES: usize = 61;
+pub const TEMPETES: usize = 59;
 /// Epicube : combien de fois plus vite que le vrai temps le monde va, en centiemes ; 100, le temps reel (`docs/plan-temps.md`).
-pub const ECHELLE_DU_TEMPS: usize = 62;
+pub const ECHELLE_DU_TEMPS: usize = 60;
 /// Epicube : les cultures suivent les vraies lois du vivant (`docs/plan-science/08-vivant.md`).
-pub const VRAI_VIVANT: usize = 63;
+pub const VRAI_VIVANT: usize = 61;
 /// Epicube : les journees qu'une plante ou une bete vit pendant un jour du monde ; 1, la realite.
-pub const RYTHME_DU_VIVANT: usize = 64;
+pub const RYTHME_DU_VIVANT: usize = 62;
 /// Epicube : le corps du joueur suit les vraies lois : energie, eau, vitamines, chaleur.
-pub const VRAI_CORPS: usize = 65;
+pub const VRAI_CORPS: usize = 63;
 /// Epicube : la viande, le lait, le pain et les fruits se gatent, selon le chaud et le froid.
-pub const VIVRES_PERISSABLES: usize = 66;
+pub const VIVRES_PERISSABLES: usize = 64;
 /// Epicube : le monde vit pendant que la partie est fermee, au temps reel (`docs/plan-temps.md`).
-pub const VIE_HORS_JEU: usize = 67;
+pub const VIE_HORS_JEU: usize = 65;
 /// Epicube : le corps du joueur a une vraie place et une vraie force (`docs/plan-portage.md`).
-pub const VRAI_SAC: usize = 68;
-pub const COUNT: usize = 69;
+pub const VRAI_SAC: usize = 66;
+/// Epicube : les gestes sont vrais : ni tronc ni roche a mains nues, l'arbre coupe tombe entier, tout feu nait d'une flamme et mange son
+/// bois, le courant blesse (`docs/plan-realisme.md`).
+pub const VRAIS_GESTES: usize = 67;
+pub const COUNT: usize = 68;
 
 pub const DEFS: [Def; COUNT] = [
     b("cycle_du_jour", "advance_time", true, "Le soleil avance"),
@@ -130,7 +131,6 @@ pub const DEFS: [Def; COUNT] = [
     b("sons_pour_tous", "global_sound_events", true, "Certains sons s'entendent de partout"),
     b("reapparition_immediate", "immediate_respawn", false, "On reapparait sans attendre"),
     b("garder_inventaire", "keep_inventory", false, "On garde ses objets et son experience a la mort"),
-    b("sources_de_lave", "lava_source_conversion", false, "Deux sources de lave en font une troisieme"),
     b("fabrication_limitee", "limited_crafting", false, "On ne fabrique que les objets du jeu, d'après leur schéma"),
     b("barre_de_reperage", "locator_bar", true, "La barre de reperage montre les autres joueurs"),
     b("journal_des_commandes", "log_admin_commands", true, "Les commandes des administrateurs sont notees"),
@@ -168,7 +168,6 @@ pub const DEFS: [Def; COUNT] = [
     b("explosifs_actifs", "tnt_explodes", true, "Les explosifs explosent"),
     b("perte_explosion_explosifs", "tnt_explosion_drop_decay", false, "Une explosion d'explosif perd une part de son butin"),
     b("colere_universelle", "universal_anger", false, "Une creature provoquee s'en prend a tous les joueurs"),
-    b("sources_d_eau", "water_source_conversion", true, "Deux sources d'eau en font une troisieme"),
     n("rayon_des_chunks_d_apparition", "spawn_chunk_radius", 2, 0, 32, "Chunks gardes charges autour du point d'apparition"),
     b("pousse_lianes", "spread_vines", true, "Les lianes tsuta s'etendent d'elles-memes"),
     b("extensions_agissantes", "client_extension_actions", true, "Les extensions des joueurs peuvent agir (trier, poser, pecher...) et celles qui trichent marchent"),
@@ -180,6 +179,7 @@ pub const DEFS: [Def; COUNT] = [
     b("vivres_perissables", "food_spoilage", true, "Les vivres se gatent, d'autant plus vite qu'il fait chaud"),
     b("vie_hors_jeu", "world_lives_when_closed", true, "Le monde vit pendant que la partie est fermee : a la reouverture, le vrai temps a passe"),
     b("vrai_sac", "real_bag", true, "Le sac a une vraie place et un vrai poids : ce qui est trop lourd se porte par morceaux"),
+    b("vrais_gestes", "real_gestures", true, "Ni tronc ni roche a mains nues, l'arbre coupe tombe entier, tout feu nait d'une flamme et mange son bois, le courant blesse"),
 ];
 
 /// Une regle par son nom francais, son nom de Minecraft, ou l'ancien nom de Minecraft en chameau.
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn sixty_rules_with_minecraft_defaults() {
-        assert_eq!(DEFS.len(), 69);
+        assert_eq!(DEFS.len(), 68);
         assert!(GameRules::default().on(VRAI_SAC) && find("real_bag") == Some(VRAI_SAC));
         assert!(GameRules::default().on(VRAI_CORPS) && find("vrai_corps") == Some(VRAI_CORPS));
         assert!(GameRules::default().get(RYTHME_DU_VIVANT) == 1 && find("rythme_du_vivant") == Some(RYTHME_DU_VIVANT), "la realite, sauf demande");

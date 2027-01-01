@@ -57,7 +57,7 @@ impl Server {
         let Some(h) = (1..=3).find(|h| self.block_at(add(place, [0, *h, 0])).0 != WATER) else { return true };
         let p = add(place, [0, h, 0]);
         let fond = (1..=3).find(|d| self.block_at(add(p, [0, -d, 0])).0 != WATER);
-        if self.block_at(p).0 != AIR || fond.is_none() || self.block_at(add(p, [0, -1, 0])) != (WATER, 0) {
+        if self.block_at(p).0 != AIR || fond.is_none() || shared::liquide::hauteur(self.block_at(add(p, [0, -1, 0])).0, self.block_at(add(p, [0, -1, 0])).1) < 0.3 {
             return true;
         }
         if let Some(dit) = self.terre_refuse(p, PLANT_MANOOMIN) {

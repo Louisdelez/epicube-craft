@@ -138,7 +138,7 @@ fn terrain(b: blocks::B) -> (Sol, bool) {
         let sol = match b {
             GRASS => Sol::Herbe,
             SNOW | SNOW_LAYER => Sol::Neige,
-            SAND | GRAVEL | AKASUNA => Sol::Sable,
+            SAND | GRAVEL | AKASUNA | shared::apport::SABLE_CORAIL => Sol::Sable,
             _ if friction(b) > 0.9 => Sol::Glace,
             _ if is_dirt(b) || matches!(b, FARMLAND | NENDO) => Sol::Terre,
             _ if sc::masse(b) => Sol::Metal,
@@ -228,9 +228,8 @@ impl Monde for Alentour<'_> {
                     }
                 }
             }
-            let m = w.liquid(q).map_or(0, |x| x.1);
-            let haut = q[1] as f64 + if m & 8 != 0 { 1.0 } else { (8 - (m & 7)) as f64 / 9.0 };
-            let mut courant = self.srv.courant_ici(q, m);
+            let haut = q[1] as f64 + shared::liquide::haut_en(w, q[0], q[1], q[2]).map_or(shared::liquide::RASE, |h| h.1);
+            let mut courant = self.srv.courant_ici(q);
             let mer = self.srv.courant_marin(Vec3::from(milieu(q)));
             (courant[0], courant[2]) = (courant[0] + mer[0], courant[2] + mer[1]);
             // L'eau de mer pese un quarantieme de plus que l'eau douce.
@@ -632,7 +631,7 @@ impl Server {
             let (mut eau, mut tout) = (0, 0);
             for p in bord {
                 tout += 1;
-                eau += self.world.liquid(p).is_some_and(|x| x == (blocks::WATER, 0)) as i32;
+                eau += self.world.liquid(p).is_some_and(|x| x.0 == blocks::WATER) as i32;
             }
             if eau * 2 > tout {
                 n = Some(y);

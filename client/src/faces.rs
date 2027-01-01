@@ -42,7 +42,7 @@ const ROUND: [[u32; 2]; 4] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 /// Les valeurs de `light[2]` (sans eclairage, ombre des coins : `mesh::TERRAIN` + n x `mesh::AO_STEP`), et de
 /// `light[3]` (mouvement, marques), qu'un enregistrement sait dire : 3 bits par coin.
 const SHADE_CODES: [u8; 8] = [0, 10, 35, 60, 85, 255, 0, 0];
-const MOVE_CODES: [u8; 8] = [0, 16, 64, 96, 128, 250, 255, 0];
+const MOVE_CODES: [u8; 8] = [0, 16, 64, 96, 128, 250, 255, crate::liquides::LAVE];
 /// L'alpha de la teinte : 255, ou une marque (254 : du feuillage, 250 : le cote d'un bloc d'herbe).
 const TINT_MARKS: [u8; 4] = [255, 254, 250, 0];
 
@@ -295,7 +295,7 @@ mod tests {
     fn les_faces_compactes_redonnent_leurs_sommets() {
         use std::collections::HashMap;
         let seed = shared::gen::Seed::current(5);
-        let (mut quads, mut fulls) = (0, 0);
+        let (mut quads, mut fulls) = ([0; 2], [0; 2]);
         for k in 0..12 {
             // Des pays differents : plaines, forets, eau, montagnes.
             let (cx, cz) = ((k * 37) % 300 - 150, (k * 91) % 300 - 150);
@@ -307,7 +307,7 @@ mod tests {
             }
             let m = crate::mesh::mesh_chunk(&chunks, cx, cz, None).expect("maillage");
             let p = crate::gfx::pack(&m, cx as f32 * 16.0, cz as f32 * 16.0);
-            for verts in [&p.ov, &p.tv] {
+            for (sorte, verts) in [&p.ov, &p.tv].into_iter().enumerate() {
                 let (recs, full) = compact(verts);
                 assert_eq!(recs.len() * 4, verts.len());
                 for (q, r) in verts.chunks_exact(4).zip(&recs) {
@@ -316,15 +316,18 @@ mod tests {
                         assert_eq!(got, words(&q[c as usize]));
                     }
                 }
-                quads += recs.len();
-                fulls += full.len() / 4;
+                quads[sorte] += recs.len();
+                fulls[sorte] += full.len() / 4;
             }
         }
         // Un enregistrement par face, plus quatre sommets pour les autres : pres de quatre fois moins qu'avant (les
-        // plantes en croix comprises).
-        let slots = quads + fulls * 4;
-        println!("{quads} faces, {fulls} en sommets : {:.2} fois moins de place", (quads * 4) as f64 / slots as f64);
-        assert!(slots * 37 < quads * 40, "{quads} faces, {fulls} en sommets");
+        // plantes en croix comprises). L'eau porte a chaque point sa pente et sa houle : seule celle du large y tient.
+        let slots = |k: usize| quads[k] + fulls[k] * 4;
+        for (k, nom) in ["blocs", "eau"].into_iter().enumerate() {
+            println!("{nom} : {} faces, {} en sommets, {:.2} fois moins de place", quads[k], fulls[k], (quads[k] * 4) as f64 / slots(k) as f64);
+        }
+        assert!(slots(0) * 37 < quads[0] * 40, "blocs : {} faces, {} en sommets", quads[0], fulls[0]);
+        assert!(slots(1) < quads[1] * 4, "eau : {} faces, {} en sommets", quads[1], fulls[1]);
     }
 
     #[test]

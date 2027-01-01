@@ -50,7 +50,7 @@ pub(crate) fn fall(m: &Mob, vy: f64) -> f64 {
     if let Some(a) = m.fx.amp(fx::LEVITATION) {
         return vy + (0.05 * 20.0 * (a as f64 + 1.0) - vy) * 0.2;
     }
-    let g = if vy <= 0.0 && m.fx.has(fx::SLOW_FALLING) { 28.0 / 8.0 } else { 28.0 };
+    let g = shared::physics::G / if vy <= 0.0 && m.fx.has(fx::SLOW_FALLING) { 8.0 } else { 1.0 };
     (vy - g * DT).max(-50.0)
 }
 

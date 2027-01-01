@@ -1,6 +1,7 @@
 //! Les gens d'Amerique cote serveur (etape 5) : leurs meubles, leurs machines, leurs fetes, leurs jeux.
 use super::*;
 use shared::apport as ap;
+use shared::usa::dits::dit;
 
 /// Jusqu'ou une cabine d'ascenseur cherche la suivante.
 const COURSE: i32 = 48;
@@ -60,6 +61,24 @@ impl Server {
 
     /// Un seau vide sous la pompe se remplit.
     fn remplir_a_la_pompe(&mut self, id: u32, pos: [i32; 3]) -> bool {
+        if !self.clients.get(&id).is_some_and(|c| c.inv[c.sel].is_some_and(|s| s.id == items::BUCKET)) {
+            return false;
+        }
+        // Le cylindre descend au plus a quarante-cinq metres : sous un desert, l'eau est plus bas.
+        let bas = self.nappe_sous(pos);
+        if bas > 45.0 {
+            self.info(id, &dit("La pompe grince à vide : l'eau est à {} m sous terre, son tube n'en descend que 45.", &[&format!("{bas:.0}")]));
+            return true;
+        }
+        // Un coup de bras monte deux litres, un peu moins quand l'eau est profonde.
+        let plein = self.pompes.entry(pos).or_insert(0.0);
+        *plein += 2.0 * (1.0 - bas / 90.0);
+        self.puffs("eau_qui_tombe", [pos[0] as f64 + 0.5, pos[1] as f64 + 0.7, pos[2] as f64 + 0.5], [0.1, 0.05, 0.1], 0.0, 6);
+        if self.pompes[&pos] < 10.0 {
+            self.sound(pos, shared::proto::sound::SPLASH, 0);
+            return true;
+        }
+        self.pompes.remove(&pos);
         let Some(c) = self.clients.get_mut(&id) else { return false };
         let Some(st) = c.inv[c.sel].filter(|s| s.id == items::BUCKET) else { return false };
         c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
@@ -67,6 +86,12 @@ impl Server {
         self.give(id, Stack::new(items::WATER_BUCKET, 1));
         self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
         true
+    }
+
+    /// A quelle profondeur l'eau dort sous terre (m) : ce que la pluie de l'annee y fait descendre la tient plus ou moins haut. Un metre
+    /// de pluie, quatre metres ; un desert, quatre-vingts.
+    pub(crate) fn nappe_sous(&self, pos: [i32; 3]) -> f64 {
+        (4000.0 / self.precip_moyenne(pos).max(10.0)).clamp(1.5, 400.0)
     }
 
     /// Le sable mouille au bord de la mer cache ce que dit le pays (des palourdes en Amerique) : une fois sur quatre a la pelle, une sur douze sans.

@@ -319,6 +319,6 @@ mod tests {
         for k in (0..9).rev() {
             va(&mut srv, [6.5, 301.0 + k as f64, 6.5], k == 0 || k == 5, 0.05);
         }
-        assert_eq!(srv.clients[&1].hp, 14.0, "neuf blocs de chute, six points");
+        assert_eq!(srv.clients[&1].hp, 11.0, "neuf metres de chute, neuf points (`physics::mal_de_chute`)");
     }
 }

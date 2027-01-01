@@ -113,7 +113,7 @@ impl crate::tour::Tour<'_> {
         let potion = if hp <= 4.0 { pot::HEALING } else { pot::REGENERATION };
         let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length();
         let mut aim = Vec3::new(at.x - m.pos.x, at.y + 1.62 - 1.1 - m.pos.y, at.z - m.pos.z);
-        aim.y += flat * 0.2;
+        aim.y += flat * 0.1;
         m.yaw = aim.x.atan2(aim.z);
         acts.push(Act::Brew(eye, aim.normalize_or_zero() * 15.0, potion, m.id));
         self.sound(cell(m.pos), shared::proto::sound::YAMAUBA, 1);
@@ -201,7 +201,7 @@ impl crate::tour::Tour<'_> {
             // un jeu de 8.
             let from = m.pos + Vec3::Y * (m.dims().1 - 0.1);
             let mut aim = Vec3::new(ppos.x - m.pos.x, ppos.y + 1.62 - 1.1 - m.pos.y, ppos.z - m.pos.z);
-            aim.y += flat * 0.2;
+            aim.y += flat * 0.1;
             let spread = 0.0172275 * 8.0;
             let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
             acts.push(Act::Brew(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 15.0, potion, m.id));

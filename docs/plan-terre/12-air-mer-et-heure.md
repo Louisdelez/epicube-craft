@@ -57,7 +57,6 @@ La banquise ne prend que là où elle prend vraiment, le mois où elle prend. Un
   météo en direct.
 - Une mesure couvre 1,5 degré (environ 160 km) : une vallée abritée ou un vent local (mistral, foehn) n'y sont pas. Seule
   l'altitude est corrigée au mètre.
-- Les nuages d'un cyclone ne dessinent pas sa spirale dans le ciel ; sa pluie et son vent, eux, tournent.
 - Les courants sont ceux de la surface ; dessous, ils faiblissent selon une règle simple. Ni marées ni courants des
   rivières.
 - Un fuseau change là où la ville la plus proche change : à quelques kilomètres près, sauf aux frontières des pays et aux

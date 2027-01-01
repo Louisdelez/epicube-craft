@@ -12,7 +12,7 @@
 //! - **Le sol** vient de la couverture vue par satellite, du milieu (`milieu`) et de la pente ; les champs et les villes
 //!   redeviennent ce que le climat y ferait pousser. Dessous, les roches de l'endroit, par strates.
 
-use crate::cours::{Cours, Troncon};
+use crate::cours::{Cours, Niveau, Troncon, CHUTE};
 use crate::lecture::Recette;
 pub use crate::milieu::{Aspect, Couvert, Matiere, Milieu, Pile, MATIERES};
 use crate::milieu::{self, chaud, desert, froid, houppiers, limite_des_arbres};
@@ -107,9 +107,10 @@ impl Colonne {
     }
 
     /// Entre deux versions du terrain, la part `w` de `vieille` et le reste de `neuve` : le sol passe de l'une a l'autre
-    /// sans marche, fait comme la plus proche des deux. Une eau garde son plan, et couvre ce qui est plus bas.
+    /// sans marche, fait comme la plus proche des deux. Une eau garde son plan, et couvre ce qui est plus bas ; deux eaux
+    /// passent en pente douce du plan de l'une a celui de l'autre, et une eau perchee descend jusqu'au sol sec qui l'attend.
     pub fn fondue(vieille: &Colonne, neuve: &Colonne, w: f64) -> Colonne {
-        let (pres, loin) = if w >= 0.5 { (vieille, neuve) } else { (neuve, vieille) };
+        let pres = if w >= 0.5 { vieille } else { neuve };
         let sol = (vieille.sol() as f64 * w + neuve.sol() as f64 * (1.0 - w)).round() as i32;
         let eau = |c: &Colonne| c.couches().first().filter(|k| k.0.eau()).map(|k| (k.0, c.haut));
         let mut c = pres.decalee(sol - pres.sol());
@@ -119,7 +120,13 @@ impl Colonne {
             c.couches.copy_within(1.., 0);
             c.n -= 1;
         }
-        if let Some((m, plan)) = eau(pres).or(eau(loin)).filter(|e| e.1 > sol) {
+        let plan = match (eau(vieille), eau(neuve)) {
+            (Some(a), Some(b)) => Some((eau(pres).unwrap().0, (a.1 as f64 * w + b.1 as f64 * (1.0 - w)).round() as i32)),
+            (Some((m, h)), None) if neuve.haut < h => Some((m, (h as f64 * w + neuve.haut as f64 * (1.0 - w)).round() as i32)),
+            (None, Some((m, h))) if vieille.haut < h => Some((m, (h as f64 * (1.0 - w) + vieille.haut as f64 * w).round() as i32)),
+            (a, b) => a.or(b),
+        };
+        if let Some((m, plan)) = plan.filter(|e| e.1 > sol) {
             let n = (c.n as usize).min(COUCHES - 1);
             c.couches.copy_within(..n, 1);
             c.couches[0] = (m, sol);
@@ -184,9 +191,13 @@ struct Noeud {
     pli: i16,
     milieu: Milieu,
     pile: Pile,
+    /// Sa hauteur, son eau et le niveau de cette eau, avant les regles 6 puis depuis (`Loupe::juste`).
+    eaux: [(f32, u32, f32); 2],
 }
 /// L'eau d'une riviere ou d'une mare que les satellites voient, sans numero de lac.
 const RIVIERE: u32 = u32::MAX;
+/// Jusqu'a combien de points de la grille une eau vue par les satellites cherche le lac ou la mer qu'elle prolonge.
+const RIVE: i32 = 8;
 
 /// Un coin de la grille : la hauteur dont part le terrain, son eau (0 : sec) et le niveau de cette eau, et s'il est loin
 /// de toute eau.
@@ -264,6 +275,9 @@ fn relief_fin(p: [f64; 3], onde: f64, sel: u64) -> f64 {
 /// Lit le terrain autour d'un endroit : garde ce qui sert d'une colonne a la suivante.
 pub struct Loupe<'a> {
     t: &'a Terrain,
+    /// Les eaux se tiennent (regles 6) : celle qui touche un lac ou la mer est a son niveau, une riviere descend en pente
+    /// douce, et une digue separe deux eaux qui ne sont pas a la meme hauteur.
+    juste: bool,
     cases: HashMap<Cle, Arc<Case>>,
     noeuds: HashMap<Cle, Noeud>,
     pics: HashMap<(i32, i32), Arc<Vec<Pic>>>,
@@ -294,7 +308,12 @@ impl Terrain {
     }
 
     pub fn loupe(&self) -> Loupe<'_> {
-        Loupe { t: self, cases: HashMap::new(), noeuds: HashMap::new(), pics: HashMap::new() }
+        Loupe { t: self, juste: true, cases: HashMap::new(), noeuds: HashMap::new(), pics: HashMap::new() }
+    }
+
+    /// Le terrain d'avant les regles 6, pour les parties qui en gardent des morceaux.
+    pub fn loupe_d_avant(&self) -> Loupe<'_> {
+        Loupe { juste: false, ..self.loupe() }
     }
 
     /// Les pics a moins de `metres` d'un point.
@@ -423,7 +442,7 @@ impl Loupe<'_> {
         let (_, _, i, j) = k;
         let morceau = &self.t.noeuds[((i as u32).wrapping_mul(0x9e37_79b1) ^ (j as u32).wrapping_mul(0x85eb_ca77)) as usize >> 16 & (MORCEAUX - 1)];
         let commun = if self.t.fin { morceau.lock().unwrap_or_else(|e| e.into_inner()).get(&k).copied() } else { None };
-        let n = match commun {
+        let mut n = match commun {
             Some(n) => n,
             None => {
                 let n = self.faire_noeud(k, w, h)?;
@@ -441,17 +460,118 @@ impl Loupe<'_> {
                 n
             }
         };
+        (n.h, n.eau, n.niveau) = n.eaux[self.juste as usize];
         self.noeuds.insert(k, n);
         Ok(n)
+    }
+
+    /// Le lac ou la mer que touche cette eau vue par les satellites, sans terre entre eux : a combien de points d'ici, son
+    /// numero et son niveau.
+    fn touche(&self, la: i32, lo: i32, w: i32, h: i32, i: i32, j: i32) -> io::Result<Option<(i32, u32, f64)>> {
+        let mut libre = [true; 8];
+        for k in 1..=RIVE {
+            for (d, (x, y)) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)].into_iter().enumerate() {
+                if !libre[d] {
+                    continue;
+                }
+                let (a, b) = (i + x * k, j + y * k);
+                match self.brut(la, lo, w, h, a, b)?.1 {
+                    0 => {
+                        let (lat, lon) = Self::ou(la, lo, w, h, a, b);
+                        libre[d] = self.t.recette.couverture(lat, lon)? == 80;
+                    }
+                    1 => return Ok(Some((k, 1, 0.0))),
+                    e => match self.t.recette.lac(e)? {
+                        Some(l) => return Ok(Some((k, e, l.niveau as f64))),
+                        None => libre[d] = false,
+                    },
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Ce que le relief dit du niveau d'une eau vue par les satellites, d'apres les points mouilles des environs qui sont a
+    /// peu pres a la hauteur de celui-ci : la valeur la plus courante (il donne la meme a toute une nappe), sinon une des
+    /// plus basses, sans les ponts ni les arbres qui la couvrent ; et jamais dans un creux de quelques points, que l'eau
+    /// d'a cote remplirait. Et s'il est net : en pente, c'est l'ombre d'une falaise.
+    fn surface(&self, (la, lo, i, j): Cle, w: i32, h: i32, ici: f64) -> io::Result<Option<(f64, bool)>> {
+        let (mut v, mut n) = ([0.0; 25], 0);
+        for (x, y) in (0..25).map(|k| (k % 5 - 2, k / 5 - 2)) {
+            let (relief, eau) = self.brut(la, lo, w, h, i + x, j + y)?;
+            let (lat, lon) = Self::ou(la, lo, w, h, i + x, j + y);
+            if eau == 0 && (relief - ici).abs() <= 12.0 && self.t.recette.couverture(lat, lon)? == 80 {
+                (v[n], n) = (relief, n + 1);
+            }
+        }
+        v[..n].sort_by(f64::total_cmp);
+        let plein = if n >= 8 { v[n * 3 / 10] } else { f64::MIN };
+        let (a, b) = (v[..n].partition_point(|r| *r < ici - 8.0), v[..n].partition_point(|r| *r <= ici + 8.0));
+        let v = &v[a..b];
+        let n = v.len();
+        if n < 3 {
+            return Ok((plein > f64::MIN).then_some((plein, false)));
+        }
+        let (mut mieux, mut debut) = ((0, 0.0), 0);
+        for k in 1..=n {
+            if k == n || v[k] != v[debut] {
+                if k - debut > mieux.0 {
+                    mieux = (k - debut, v[debut]);
+                }
+                debut = k;
+            }
+        }
+        let (s, net) = if mieux.0 >= 4 { (mieux.1, true) } else { (v[n / 5], n >= 6 && v[n * 3 / 4] - v[n / 4] <= 3.0) };
+        Ok(Some((s.max(plein), net)))
+    }
+
+    /// Une eau que les satellites voient hors des lacs de la liste : celle du lac ou de la mer qu'elle touche, si le relief
+    /// la met a cette hauteur ; sinon sa riviere, qui le rejoint en pente douce ; sinon une mare. Son numero, son niveau et
+    /// sa profondeur.
+    fn eau_vue(&self, cle: Cle, w: i32, h: i32, relief: f64) -> io::Result<Option<(u32, f64, f64)>> {
+        let (la, lo, i, j) = cle;
+        let (lat, lon) = Self::ou(la, lo, w, h, i, j);
+        let (touche, surface) = if self.t.fin { (self.touche(la, lo, w, h, i, j)?, self.surface(cle, w, h, relief)?) } else { (None, None) };
+        let sol = surface.map_or(relief, |s| s.0);
+        let riviere = self.t.cours.riviere(&self.t.recette, lat, lon, sol, self.t.fin, true)?;
+        // La ligne d'une riviere peut passer sous le sol ou au-dessus : la ou son eau se voit, le relief en dit plus.
+        let eau = match (riviere, surface) {
+            (Some((e, p, _)), Some((s, _))) if (e - s).abs() <= 2.0 => Some((e, p)),
+            // Le niveau d'une riviere, mesure tout le long d'elle, en dit plus que le relief d'un seul endroit ; hors de son lit, pourtant, une
+            // nappe bien plate est une autre eau.
+            // (Un trou du relief dans son lit : elle l'emplit.)
+            (Some((e, p, Niveau::Ici)), Some((s, _))) if s < e => Some((e, p)),
+            (Some((e, p, Niveau::Ici | Niveau::Mesure)), Some((s, net))) if (e - s).abs() < 12.0 => {
+                let (sur, autre) = match riviere { Some((.., Niveau::Ici)) => (8.0, 12.0), _ if net => (2.0, 5.0), _ => (3.5, 8.0) };
+                Some((e + (s - e) * (((s - e).abs() - sur) / (autre - sur)).clamp(0.0, 1.0), p))
+            }
+            (Some((e, p, _)), Some((s, net))) => (net || (e - s).abs() < 8.0).then_some((s, p)),
+            (Some((e, p, _)), None) => ((e - relief).abs() < 8.0).then_some((e.min(relief + 1.0), p)),
+            (None, Some((s, true))) => Some((s, 1.5)),
+            (None, _) if self.t.fin => self.mare(la, lo, w, h, i, j)?.map(|e| (e, 1.5)),
+            _ => None,
+        };
+        if let Some((k, lac, n)) = touche {
+            let ecart = (sol - n).abs();
+            if ecart < CHUTE && eau.is_none_or(|(e, _)| ecart <= (sol - e).abs() + 1.0) {
+                return Ok(Some((lac, n, 1.0)));
+            }
+            if let Some((e, p)) = eau.filter(|(e, _)| (e - n).abs() <= CHUTE) {
+                let long = ((e - n).abs() / 0.6).clamp(1.0, RIVE as f64);
+                return Ok(Some((RIVIERE, n + (e - n) * (k as f64 / long).min(1.0), p)));
+            }
+        }
+        Ok(eau.map(|(e, p)| (RIVIERE, e, p)))
     }
 
     fn faire_noeud(&self, (la, lo, i, j): Cle, w: i32, h: i32) -> io::Result<Noeud> {
         let r = &self.t.recette;
         let (relief, eau) = self.brut(la, lo, w, h, i, j)?;
         let (lat, lon) = Self::ou(la, lo, w, h, i, j);
-        let mut n = Noeud { h: relief as f32, eau, niveau: 0.0, glace: 0.0, pli: 0, milieu: milieu::mer(lat), pile: milieu::FOND_MARIN };
+        let mut n = Noeud { h: relief as f32, eau, niveau: 0.0, glace: 0.0, pli: 0, milieu: milieu::mer(lat), pile: milieu::FOND_MARIN, eaux: [(0.0, 0, 0.0); 2] };
         if eau == 1 {
             n.h = n.h.min(-1.0);
+            n.eaux = [(n.h, n.eau, n.niveau); 2];
             return Ok(n);
         }
         let cos = libm::cos(lat.to_radians()).max(0.02);
@@ -462,21 +582,25 @@ impl Loupe<'_> {
         if eau > 1 {
             n.niveau = r.lac(eau)?.map_or(0.0, |l| l.niveau);
             n.h = n.h.min(n.niveau - 1.0);
+            n.eaux = [(n.h, n.eau, n.niveau); 2];
         } else {
             let classe = r.couverture(lat, lon)?;
+            n.eaux = [(n.h, n.eau, n.niveau); 2];
             if classe == 80 {
-                let riviere = self.t.cours.riviere(r, lat, lon, relief, self.t.fin)?.filter(|(e, _)| (e - relief).abs() < 8.0);
+                // Au bord, l'eau est basse.
+                let large = (0..4).try_fold(true, |v, k| Ok::<bool, io::Error>(v && { let (a, b) = autour(30.0, k); r.couverture(a, b)? == 80 }))?;
+                if let Some((eau, e, p)) = self.eau_vue((la, lo, i, j), w, h, relief)? {
+                    let h = if eau == RIVIERE { e - if large { p } else { 1.5 } } else { relief.min(e - 1.0) };
+                    n.eaux[1] = (h as f32, eau, e as f32);
+                }
+                let riviere = self.t.cours.riviere(r, lat, lon, relief, self.t.fin, false)?.filter(|(e, ..)| (e - relief).abs() < 8.0);
                 let eau = match riviere {
-                    Some((e, p)) => {
-                        // Au bord, l'eau est basse.
-                        let large = (0..4).try_fold(true, |v, k| Ok::<bool, io::Error>(v && { let (a, b) = autour(30.0, k); r.couverture(a, b)? == 80 }))?;
-                        Some((e, if large { p } else { 1.5 }))
-                    }
+                    Some((e, p, _)) => Some((e, if large { p } else { 1.5 })),
                     None if self.t.fin => self.mare(la, lo, w, h, i, j)?.map(|e| (e, 1.5)),
                     None => None,
                 };
                 if let Some((e, p)) = eau {
-                    (n.eau, n.niveau, n.h) = (RIVIERE, e as f32, (e - p) as f32);
+                    n.eaux[0] = ((e - p) as f32, RIVIERE, e as f32);
                 }
             } else if classe == 70 {
                 // Un glacier est epais en son milieu, mince sur ses bords.
@@ -547,11 +671,38 @@ impl Loupe<'_> {
         let gx = ((c[1].h + c[3].h) - (c[0].h + c[2].h)) / (2.0 * pas.0);
         let gy = ((c[2].h + c[3].h) - (c[0].h + c[1].h)) / (2.0 * pas.1);
         let sec = c.iter().any(|c| c.n.eau != 1);
-        let cours = if self.t.fin && sec { self.t.cours.autour(&self.t.recette, lat, lon, (pas.0 * pas.0 + pas.1 * pas.1).sqrt() / 2.0)? } else { Vec::new() };
+        let mut cours = if self.t.fin && sec { self.t.cours.autour(&self.t.recette, lat, lon, (pas.0 * pas.0 + pas.1 * pas.1).sqrt() / 2.0)? } else { Vec::new() };
+        if self.juste {
+            cours.retain(|t| !t.barree && !t.enfoui.1);
+            for t in &mut cours {
+                let (a, b) = (self.relevee(t.a, t.juste.0, w, h)?, self.relevee(t.b, t.juste.1, w, h)?);
+                (t.eau, t.vu) = ((a.0, b.0), t.large > 12.0 && a.1 && b.1);
+            }
+        } else {
+            cours.retain(|t| !t.enfoui.0);
+        }
         let barrage = if self.t.fin && sec { self.t.recette.retenue(lat, lon, 400.0)? } else { None };
         let r = Arc::new(Case { c, pente: (gx * gx + gy * gy).sqrt(), pas, cours, barrage });
         self.cases.insert((la, lo, i, j), r.clone());
         Ok(r)
+    }
+
+    /// Le niveau d'une riviere au bout d'un troncon : celui de l'eau qu'on y voit, si sa ligne passe dessous ou au-dessus. Et
+    /// s'il y en a.
+    fn relevee(&mut self, (lat, lon): (f64, f64), eau: f64, w: i32, h: i32) -> io::Result<(f64, bool)> {
+        let (la, lo, x, y) = Recette::place(lat, lon);
+        let (i, j) = ((x * w as f64).round() as i32, (y * h as f64).round() as i32);
+        for (a, b) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (2, 0), (-2, 0), (0, 2), (0, -2)] {
+            let n = self.noeud((la, lo, i + a, j + b), w, h)?;
+            if n.eau != 0 {
+                let vue = n.niveau as f64;
+                let ici = self.t.recette.relief(lat, lon)? - vue;
+                let pres = a.abs() + b.abs() < 2;
+                let a_elle = (vue - eau).abs() < 14.0 && if vue > eau { ici > -2.0 } else { ici < 2.5 && pres };
+                return Ok((if a_elle { vue } else { eau }, pres));
+            }
+        }
+        Ok((eau, false))
     }
 
     fn pics(&mut self, la: i32, lo: i32) -> io::Result<Arc<Vec<Pic>>> {
@@ -585,8 +736,18 @@ impl Loupe<'_> {
         let (fx, fy) = (gx - i, gy - j);
         let c = self.case(la, lo, w as i32, h as i32, i as i32, j as i32)?;
         let b = |onde: f64, sel: u64| bruit(lieu.map(|v| v / onde), sel);
-        let poids = [(1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy];
-        let mut r: f64 = (0..4).map(|k| poids[k] * c.c[k].h).sum();
+        let coins = |fx: f64, fy: f64| [(1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy];
+        let poids = coins(fx, fy);
+        // L'eau de la case ; ses limites, droites sur la grille, ondulent (et pas sur les bords de la case, pour que la
+        // voisine soit d'accord).
+        let nappe = if self.juste && c.c.iter().any(|c| c.n.eau > 1) {
+            let (x, y) = (fx + 1.2 * b(19.0, 0x3a) * fx * (1.0 - fx), fy + 1.2 * b(19.0, 0x3b) * fy * (1.0 - fy));
+            nappe(&c.c, &coins(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)), &poids)
+        } else {
+            None
+        };
+        let du_sol = nappe.as_ref().map_or(poids, |n| n.sol);
+        let mut r: f64 = (0..4).map(|k| du_sol[k] * c.c[k].h).sum();
         // Les classes de la couverture ont dix metres de cote : on les lit un peu a cote, au hasard, pour que leurs bords ne
         // soient pas des escaliers.
         let terre = c.c.iter().any(|c| c.n.eau == 0);
@@ -635,24 +796,47 @@ impl Loupe<'_> {
             .cours
             .iter()
             // Sur un glacier, la riviere coule dessous.
-            .filter(|_| classe != 70)
+            .filter(|t| classe != 70 && !(t.vu && nappe.is_none()))
             .map(|t| {
                 let (d, u) = crate::cours::au_segment(lat, lon, cos, t.a, t.b);
-                (d - t.large - jx * (0.2 * t.large).min(1.2), t.eau.0 + (t.eau.1 - t.eau.0) * u, t)
+                // Une chute tombe d'un coup, au milieu du troncon ; en haut, son lit remonte jusqu'au seuil.
+                let (u, profond) = match self.juste && t.chute() {
+                    true if u < 0.5 => (0.0, t.profond.min(1.0 + (0.5 - u) * 9.0)),
+                    true => (1.0, t.profond),
+                    false => (u, t.profond),
+                };
+                (d - t.large - jx * (0.2 * t.large).min(1.2), t.eau.0 + (t.eau.1 - t.eau.0) * u, t, profond)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
-        let lit = cours.filter(|c| c.0 < 0.0).map(|(d, eau, t)| {
+        // Dans une case d'eau vue, la riviere n'est pas plus basse que cette eau.
+        let cours = cours.map(|(d, eau, t, p)| (d, nappe.as_ref().filter(|n| n.niveau < eau + 14.0).map_or(eau, |n| eau.max(n.niveau)), t, p));
+        let lit = cours.filter(|c| c.0 < 0.0).map(|(d, eau, t, p)| {
             let k = 1.0 + d / t.large;
-            (eau.round() as i32, (t.profond * (1.0 - k * k)).round().max(1.0) as i32, t.debit)
+            (eau.round() as i32, (t.profond * (1.0 - k * k)).min(p).round().max(1.0) as i32, t.debit)
         });
 
-        // L'eau du coin mouille le plus proche.
-        let eau = (0..4).filter(|k| c.c[*k].n.eau != 0).max_by(|a, b| poids[*a].total_cmp(&poids[*b])).map(|k| c.c[k]);
-        if let Some(e) = eau {
-            let niveau = e.niveau.round() as i32;
+        // L'eau du coin mouille le plus proche ; depuis les regles 6, celle de la case en ce point.
+        let eau = match &nappe {
+            Some(n) => Some((n.coin, n.niveau, n.seuil)),
+            None => (0..4).filter(|k| c.c[*k].n.eau != 0).max_by(|a, b| poids[*a].total_cmp(&poids[*b])).map(|k| (c.c[k], c.c[k].niveau, f64::MIN)),
+        };
+        if let Some(n) = &nappe {
+            sol = sol.max(n.digue.round() as i32).max(n.seuil.round() as i32);
+            // Un bord qui affleure : il tient l'eau d'un metre plus haut, juste en amont.
+            if sol >= n.niveau.round() as i32 {
+                sol = sol.max((n.niveau + 0.3).round() as i32);
+            }
+            // La roche au pied d'une chute : elle l'a creusee, et tombe droit dans son bassin.
+            if n.bassin > 0.0 {
+                sol = sol.min((n.niveau - 1.5 - 0.35 * n.bassin).round() as i32);
+            }
+            col.haut = sol;
+        }
+        if let Some((e, niveau, seuil)) = eau {
+            let niveau = niveau.round() as i32;
             if sol < niveau {
                 if let (RIVIERE, Some((_, p, _))) = (e.n.eau, lit) {
-                    sol = sol.min(niveau - p);
+                    sol = sol.min(niveau - p).max(seuil.round() as i32);
                 }
                 if e.n.eau == 1 {
                     col.milieu = milieu::mer(lat);
@@ -660,11 +844,13 @@ impl Loupe<'_> {
                 return Ok(self.sous_l_eau(lat, lon, lieu, e.n.eau, Colonne { haut: niveau, ..col }, sol, pente));
             }
         }
+        // La ou l'eau d'une riviere se voit, ses rives sont celles qu'on voit.
+        let (lit, cours) = if cours.as_ref().is_some_and(|c| c.2.vu) { (None, None) } else { (lit, cours) };
         match (lit, cours) {
             // Au desert, un petit cours d'eau est a sec : un lit de gravier.
             (Some((eau, _, debit)), _) if debit < 400 && desert(n.milieu) => return Ok(Colonne { haut: sol.min(eau), ..col }.couche(Matiere::Gravier, sol.min(eau) - 2)),
             (Some((eau, p, _)), _) => return Ok(self.sous_l_eau(lat, lon, lieu, RIVIERE, Colonne { haut: eau, ..col }, eau - p, pente)),
-            (None, Some((d, eau, _))) => {
+            (None, Some((d, eau, ..))) => {
                 // La berge tient l'eau, et monte de plus en plus vite.
                 if d < 2.5 {
                     sol = sol.max(eau.floor() as i32 + 1);
@@ -700,13 +886,24 @@ impl Loupe<'_> {
             1 if fond > 900 => Argile,
             1 if fond > 180 => if plaque > 0.3 { Gravier } else { Vase },
             1 if lat.abs() > 50.0 => if plaque > -0.1 { Gravier } else { Sable },
-            1 => if plaque > 0.62 { Gravier } else { Sable },
+            1 if plaque > 0.62 => Gravier,
+            1 if (fond as f64) < 55.0 + 12.0 * plaque => self.sable(lat, lon, lieu),
+            1 => Sable,
             RIVIERE if pente > 0.05 => Gravier,
             _ if fond > 12 => if plaque > 0.0 { Gravier } else { Argile },
             _ if chaud(c.milieu) => if plaque > 0.1 { Vase } else { Sable },
             _ => if plaque > 0.25 { Gravier } else if plaque < -0.45 { Argile } else { Sable },
         };
         c.couche(m, sol - 3)
+    }
+
+    /// Le sable des rives de la mer : du quartz, ou les debris des coraux la ou ils vivent (regles 6).
+    fn sable(&self, lat: f64, lon: f64, lieu: [f64; 3]) -> Matiere {
+        if !self.juste || lat.abs() > 31.0 {
+            return Matiere::Sable;
+        }
+        let b = |sel: u64| bruit(lieu.map(|v| v / 30_000.0), sel);
+        if milieu::sable_de_corail(lat + 0.5 * b(0x5a), lon + 0.5 * b(0x5b)) { Matiere::SableCorail } else { Matiere::Sable }
     }
 
     /// Le dessus d'une terre ferme (lots V1 a V3, V5) : la classe vue par satellite, le milieu, la hauteur et la pente.
@@ -779,7 +976,7 @@ impl Loupe<'_> {
         if sec < 1.0 && sol <= 4 && raide < 0.3 && case.c.iter().any(|c| c.n.eau == 1) && !matches!(classe, 90 | 95) && (sol <= 1 || !matches!(classe, 10 | 20)) {
             c.couvert = Couvert::Plage;
             let galets = lat.abs() > 57.0 || m == milieu::ISLANDE || (lat.abs() > 38.0 && plaque < -0.3);
-            return Ok(c.couche(if galets { Gravier } else { Sable }, sol - 3));
+            return Ok(c.couche(if galets { Gravier } else { self.sable(lat, lon, lieu) }, sol - 3));
         }
         let e = (3.6 - 3.0 * pente).max(1.0) as i32;
         let nu = classe == 60;
@@ -850,6 +1047,59 @@ impl Loupe<'_> {
     }
 }
 
+/// Jusqu'ou une chute creuse a son pied (m).
+const BASSIN: f64 = 12.0;
+
+/// L'eau d'une case en un point (regles 6).
+struct Nappe {
+    /// Le coin dont elle a la sorte : le plus proche.
+    coin: Coin,
+    /// Son niveau, qui passe en pente douce d'un coin a l'autre d'une meme eau.
+    niveau: f64,
+    /// Le dessus de la digue qui la separe d'une eau d'une autre hauteur (tres bas s'il n'y en a pas).
+    digue: f64,
+    /// Le dessus du seuil d'ou elle tombe, si une chute est tout pres (tres bas sinon).
+    seuil: f64,
+    /// Au pied d'une chute, ce qu'il reste jusqu'au bord du bassin qu'elle a creuse (m) ; moins que zero ailleurs.
+    bassin: f64,
+    /// Le poids de chaque coin dans la hauteur du sol : rien pour ceux qui sont de l'autre cote d'une digue ou d'une chute.
+    sol: [f64; 4],
+}
+
+fn nappe(c: &[Coin; 4], poids: &[f64; 4], sol: &[f64; 4]) -> Option<Nappe> {
+    // Deux coins d'une meme eau : on va de l'un a l'autre sans digue ni chute.
+    let joints = |a: usize, b: usize| (c[a].niveau - c[b].niveau).abs() <= if c[a].n.eau == RIVIERE || c[b].n.eau == RIVIERE { CHUTE } else { 1.0 };
+    let mouilles = || (0..4).filter(|k| c[*k].n.eau != 0);
+    let k = mouilles().max_by(|a, b| poids[*a].total_cmp(&poids[*b]))?;
+    let (mut s, mut p) = (0.0, 0.0);
+    for q in mouilles().filter(|q| joints(k, *q)) {
+        // Par les ecarts : un lac plat le reste au bit pres.
+        s += poids[q] * (c[q].niveau - c[k].niveau);
+        p += poids[q];
+    }
+    let mut n = Nappe { coin: c[k], niveau: c[k].niveau + if p > 0.0 { s / p } else { 0.0 }, digue: f64::MIN, seuil: f64::MIN, bassin: -1.0, sol: *sol };
+    for q in mouilles().filter(|q| !joints(k, *q)) {
+        n.sol[q] = 0.0;
+        // La distance a la limite des deux eaux, en metres. Un coin qui joint les deux ne compte pas.
+        let d = mouilles().map(|m| poids[m] * (joints(k, m) as i32 - joints(q, m) as i32) as f64).sum::<f64>().max(0.0) * 15.0;
+        let (haut, bas) = (c[k].niveau.max(c[q].niveau), c[k].niveau.min(c[q].niveau));
+        if c[k].n.eau == RIVIERE && c[q].n.eau == RIVIERE {
+            // Une chute : en haut, le lit remonte jusqu'au seuil, ou l'eau est mince.
+            if c[k].niveau > c[q].niveau {
+                n.seuil = n.seuil.max(n.niveau - 1.0 - 0.3 * d);
+            } else {
+                n.bassin = n.bassin.max(BASSIN - d);
+            }
+        } else {
+            // Une digue : au plus haut a la limite, elle descend des deux cotes.
+            n.digue = n.digue.max(haut + 1.0 - (d - 2.5).max(0.0) * ((haut - bas + 2.0) / 10.0).max(1.2));
+        }
+    }
+    let s: f64 = n.sol.iter().sum();
+    n.sol = if s > 0.0 { n.sol.map(|v| v / s) } else { *sol };
+    Some(n)
+}
+
 /// La chaine du Jura, plus etroite que les cases de la carte des roches : du Rhone au Rhin, a l'ouest du Plateau suisse.
 fn jura(lat: f64, lon: f64) -> bool {
     // Le long de la chaine (0 au Rhone, 1 au Rhin) et en travers, en kilometres vers le nord-ouest.
@@ -893,6 +1143,36 @@ fn banquise(lat: f64, lon: f64, bord: f64) -> bool {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    /// L'eau d'une case, entre ses coins : un lac plat, une riviere en pente douce, une digue entre deux lacs inegaux, un
+    /// seuil mince en haut d'une chute.
+    #[test]
+    fn les_eaux_d_une_case_se_tiennent() {
+        let coin = |eau: u32, niveau: f64| {
+            let h = if eau == 0 { niveau } else { niveau - 4.0 };
+            let n = Noeud { h: h as f32, eau, niveau: niveau as f32, glace: 0.0, pli: 0, milieu: milieu::ALPES_SUBALPINES, pile: milieu::CARBONATES, eaux: [(0.0, 0, 0.0); 2] };
+            Coin { h, niveau: if eau == 0 { 0.0 } else { niveau }, sec: eau == 0, n }
+        };
+        let p = |x: f64| [(1.0 - x) * 0.5, x * 0.5, (1.0 - x) * 0.5, x * 0.5];
+        let en = |ouest: (u32, f64), est: (u32, f64), x: f64| nappe(&[coin(ouest.0, ouest.1), coin(est.0, est.1), coin(ouest.0, ouest.1), coin(est.0, est.1)], &p(x), &p(x)).unwrap();
+        for k in 0..=30 {
+            let x = k as f64 / 30.0;
+            assert_eq!(en((7, 372.0), (7, 372.0), x).niveau, 372.0);
+            // La riviere : trois metres en trente, jamais plus d'un metre par marche.
+            let n = en((RIVIERE, 375.0), (RIVIERE, 372.0), x);
+            assert!((n.niveau - (375.0 - 3.0 * x)).abs() < 1e-9 && n.digue == f64::MIN && n.seuil == f64::MIN);
+            // Deux lacs : chacun son niveau, et une digue plus haute que les deux a la limite.
+            let n = en((7, 380.0), (8, 372.0), x);
+            assert_eq!(n.niveau, if x < 0.5 { 380.0 } else { 372.0 });
+            assert!(if (x - 0.5).abs() < 0.06 { n.digue > 380.5 } else { (x - 0.5).abs() < 0.4 || n.digue < 379.0 }, "{x} : {}", n.digue);
+            // Une chute : l'eau d'en haut mince au bord, et le sol d'en bas qui ne la tire pas.
+            let n = en((RIVIERE, 400.0), (RIVIERE, 360.0), x);
+            assert_eq!((n.niveau, n.seuil > f64::MIN), if x < 0.5 { (400.0, true) } else { (360.0, false) });
+            assert!(x >= 0.5 || (n.seuil - (399.0 - 0.3 * (1.0 - 2.0 * x) * 15.0)).abs() < 1e-9 && n.sol[1] == 0.0 && n.sol[3] == 0.0);
+            // A son pied, son bassin.
+            assert_eq!(n.bassin > 0.0, x >= 0.5 && (2.0 * x - 1.0) * 15.0 < BASSIN - 1e-9, "{x} : {}", n.bassin);
+        }
+    }
 
     #[test]
     fn les_couches_descendent() {

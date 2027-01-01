@@ -74,6 +74,11 @@ fn eau_a_corail(lat: f64, lon: f64) -> bool {
     lat.abs() < 30.0 && !((-28.0..-2.0).contains(&lat) && (-90.0..-69.0).contains(&lon) || (8.0..30.0).contains(&lat) && (-32.0..-8.0).contains(&lon) || (-30.0..-4.0).contains(&lat) && (5.0..20.0).contains(&lon))
 }
 
+/// Les laminaires meurent dans une eau a plus de vingt et un degres : il n'y en a ni en Mediterranee, ni dans la mer Noire.
+pub(super) fn eau_a_laminaires(lat: f64, lon: f64) -> bool {
+    (0..12).all(|m| shared::planete::air::normales(lat, lon, (m as f64 + 0.5) / 12.0).mer < 21.5)
+}
+
 /// Le bloc d'une matiere. La recette et le jeu lisent le meme fichier (`milieu.rs`), chacun de son cote : un rang pour
 /// passer de l'un a l'autre.
 fn bloc(m: Matiere) -> B {
@@ -120,7 +125,7 @@ impl Service {
         let dessous = bloc(c.dessus());
         let forme = choisir(sortes, hash(gx, 0x72, gz, SEL))?;
         // Un palmier vient aussi sur le sable, comme les buissons des deserts.
-        if !(is_dirt(dessous) || matches!(dessous, GRASS | MOSS) || matches!(dessous, SAND | AKASUNA) && matches!(tr::essence(forme), shared::woods::PALMIER | shared::woods::SAXAOUL | shared::woods::TAMARIS)) {
+        if !(is_dirt(dessous) || matches!(dessous, GRASS | MOSS) || matches!(dessous, SAND | AKASUNA | ap::SABLE_CORAIL) && matches!(tr::essence(forme), shared::woods::PALMIER | shared::woods::SAXAOUL | shared::woods::TAMARIS)) {
             return None;
         }
         // Rien ne pousse sur les maisons ni contre leurs murs.
@@ -245,7 +250,9 @@ impl Service {
         let (lat, lon) = globe::latlon_de(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0);
         let corail = eau_a_corail(lat, lon);
         // Les vraies plantes de l'ecoregion ; les parties d'avant gardent celles du milieu.
-        let neuves = self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= 2;
+        let regles = self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0);
+        let neuves = regles >= 2;
+        let laminaires = regles < editions::TENUES || ici.c.iter().any(|c| matches!(c.milieu, MER_TEMPEREE | MER_FROIDE)) && eau_a_laminaires(lat, lon);
         for (k, c) in ici.c.iter().enumerate() {
             let (x, z) = (k as i32 % 16, k as i32 / 16);
             let mut poser = |y: i32, b: B, m: u8| {
@@ -257,7 +264,7 @@ impl Service {
                 continue;
             }
             if c.dessus().eau() {
-                sous_l_eau(c, (gx, gz), corail, &mut poser);
+                sous_l_eau(c, (gx, gz), corail, laminaires, &mut poser);
                 continue;
             }
             let herbier = neuves.then(|| ecoregions::herbier(ecoregions::melee(lat, lon, hash(gx, 0x83, gz, SEL)), c.milieu)).flatten();
@@ -274,6 +281,11 @@ impl Service {
                 let c = Case { b, y: (c.haut + i) as i16, x: x as i8, z: z as i8, m: if i == 1 && shared::kusa::double(b) { shared::flowers::UPPER } else { m }, force: HERBE };
                 t.entry((c.y, c.z, c.x)).or_insert(c);
             }
+        }
+        if regles >= editions::TENUES {
+            self.chutes(&ici, cx, cz, &mut |x, y, z| {
+                t.insert((y as i16, z, x), Case { b: WATER, y: y as i16, x, z, m: shared::liquide::CHUTE, force: BATI });
+            });
         }
         let mut toit: [i32; 256] = std::array::from_fn(|k| ici.c[k].haut - 1);
         for c in t.values() {
@@ -312,6 +324,21 @@ impl Service {
             }
         }
         self.verts.garder((cx, cz), Vert { cases: t.into_values().collect(), toit, textes })
+    }
+
+    /// Le rideau des chutes : devant chaque riviere dont l'eau arrive au moins deux metres au-dessus de la colonne d'a cote.
+    fn chutes(&self, ici: &Carre, cx: i32, cz: i32, poser: &mut dyn FnMut(i8, i32, i8)) {
+        for (k, c) in ici.c.iter().enumerate() {
+            let (x, z) = (k as i32 % 16, k as i32 / 16);
+            let haut = [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().filter_map(|(i, j)| {
+                let (a, b) = (x + i, z + j);
+                let lire = |c: &Colonne| (c.dessus() == Matiere::Lac && c.haut >= ici.c[k].haut + 2).then_some(c.haut);
+                if (0..16).contains(&a) && (0..16).contains(&b) { lire(&ici.c[(b * 16 + a) as usize]) } else { lire(&self.carre(cx + (a >> 4), cz + (b >> 4)).c[((b & 15) * 16 + (a & 15)) as usize]) }
+            }).max();
+            for y in haut.into_iter().flat_map(|h| c.haut..h) {
+                poser(x as i8, y, z as i8);
+            }
+        }
     }
 
     /// Un cube de la Terre, arbres, grottes et minerais compris.
@@ -581,7 +608,7 @@ fn plante(c: &Colonne, x: i32, z: i32, herbier: Option<&ecoregions::Herbier>) ->
     let dessous = bloc(c.dessus());
     let (part, sortes) = match (c.couvert, dessous) {
         (Couvert::Mangrove, _) => return None,
-        (_, SAND | AKASUNA | GRAVEL) if c.couvert != Couvert::Rien => f.sec,
+        (_, SAND | AKASUNA | GRAVEL | ap::SABLE_CORAIL) if c.couvert != Couvert::Rien => f.sec,
         (Couvert::Foret, _) => f.sousbois,
         (Couvert::Fourre, _) => f.buissons,
         // Ni roseaux ni massettes dans les tourbieres du froid : de l'herbe rase.
@@ -625,7 +652,7 @@ fn plante(c: &Colonne, x: i32, z: i32, herbier: Option<&ecoregions::Herbier>) ->
 }
 
 /// Ce qui vit dans l'eau : les recifs des mers chaudes, les forets de varech des mers froides, les herbiers, les lotus.
-fn sous_l_eau(c: &Colonne, (x, z): (i32, i32), corail: bool, poser: &mut dyn FnMut(i32, B, u8)) {
+fn sous_l_eau(c: &Colonne, (x, z): (i32, i32), corail: bool, laminaires: bool, poser: &mut dyn FnMut(i32, B, u8)) {
     use shared::sango::{block, place, Coral, Form};
     let (sol, fond) = (c.sol(), c.haut - c.sol());
     let (r, r2) = (hash(x, 0x91, z, SEL), hash(x, 0x92, z, SEL));
@@ -651,7 +678,7 @@ fn sous_l_eau(c: &Colonne, (x, z): (i32, i32), corail: bool, poser: &mut dyn FnM
                 poser(sol + n, b, m);
             }
         }
-        MER_TEMPEREE | MER_FROIDE if (5..=30).contains(&fond) && r % 5 == 0 && bruit(61.0, 9) > 0.2 => {
+        MER_TEMPEREE | MER_FROIDE if laminaires && (5..=30).contains(&fond) && r % 5 == 0 && bruit(61.0, 9) > 0.2 => {
             let haut = c.haut - 1 - (r2 % 3) as i32;
             for y in sol..=haut {
                 poser(y, WATER, KELP + if y == haut { 20 } else { (r2 % 20) as u8 });

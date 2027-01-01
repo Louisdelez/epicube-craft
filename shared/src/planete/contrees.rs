@@ -16,23 +16,24 @@ use crate::woods as w;
 const PREMIER: u32 = PAYS + 200;
 
 const fn c(k: u32, mot: &'static str, nom: &'static str, famille: Biome, temperature: f32, humidite: f32, herbe: u32, feuillage: u32) -> Contree {
-    Contree { numero: PREMIER + k, mot, nom, famille, temperature, humidite, pluie: humidite > 0.2, mer: false, herbe, feuillage, eau: 0x3F78CC, fond: 0x0A2540 }
+    Contree { numero: PREMIER + k, mot, nom, famille, temperature, humidite, pluie: humidite > 0.2, mer: false, herbe, feuillage, eau: 0x3F78CC }
 }
-const fn eau(eau: u32, fond: u32, x: Contree) -> Contree {
-    Contree { eau, fond, ..x }
+const fn eau(eau: u32, x: Contree) -> Contree {
+    Contree { eau, ..x }
 }
-const fn mer(eau: u32, fond: u32, x: Contree) -> Contree {
-    Contree { mer: true, eau, fond, ..x }
+const fn mer(eau: u32, x: Contree) -> Contree {
+    Contree { mer: true, eau, ..x }
 }
 
 pub static CONTREES: [Contree; MILIEUX] = [
-    mer(0x3A64B8, 0x0C2A40, c(0, "mer_polaire", "Mer polaire", Biome::Plains, -0.3, 0.6, 0x80A46C, 0x5E8A54)),
-    mer(0x3068BC, 0x0A2238, c(1, "mer_froide", "Mer froide", Biome::Plains, 0.3, 0.8, 0x7CA04E, 0x5C8E44)),
-    mer(0x3474D0, 0x0A2844, c(2, "mer_temperee", "Mer tempérée", Biome::Plains, 0.6, 0.8, 0x8CAC4E, 0x669644)),
-    mer(0x3098FF, 0x0A4252, c(3, "mer_chaude", "Mer chaude", Biome::Plains, 0.95, 0.8, 0x9CB052, 0x6E9E44)),
-    eau(0x5C7A4C, 0x1C2A16, c(4, "amazonie", "Forêt amazonienne", Biome::Forest, 0.95, 1.0, 0x4FAE34, 0x33962A)),
-    eau(0x5E7448, 0x1C2614, c(5, "foret_du_congo", "Forêt du Congo", Biome::Forest, 0.95, 1.0, 0x58A838, 0x3A8E2C)),
-    eau(0x4A8E7C, 0x14342E, c(6, "jungle_d_asie", "Jungle d'Asie", Biome::Bamboo, 0.95, 1.0, 0x52B43C, 0x369A30)),
+    // Le large n'a presque rien dans son eau : elle est d'un bleu profond, un peu plus verte ou la vie foisonne (Jerlov).
+    mer(0x2151C2, c(0, "mer_polaire", "Mer polaire", Biome::Plains, -0.3, 0.6, 0x80A46C, 0x5E8A54)),
+    mer(0x2255B8, c(1, "mer_froide", "Mer froide", Biome::Plains, 0.3, 0.8, 0x7CA04E, 0x5C8E44)),
+    mer(0x1E4BCB, c(2, "mer_temperee", "Mer tempérée", Biome::Plains, 0.6, 0.8, 0x8CAC4E, 0x669644)),
+    mer(0x193DD8, c(3, "mer_chaude", "Mer chaude", Biome::Plains, 0.95, 0.8, 0x9CB052, 0x6E9E44)),
+    eau(0x5C7A4C, c(4, "amazonie", "Forêt amazonienne", Biome::Forest, 0.95, 1.0, 0x4FAE34, 0x33962A)),
+    eau(0x5E7448, c(5, "foret_du_congo", "Forêt du Congo", Biome::Forest, 0.95, 1.0, 0x58A838, 0x3A8E2C)),
+    eau(0x4A8E7C, c(6, "jungle_d_asie", "Jungle d'Asie", Biome::Bamboo, 0.95, 1.0, 0x52B43C, 0x369A30)),
     c(7, "cerrado", "Cerrado", Biome::Plains, 0.95, 0.5, 0xB0B24C, 0x86A03E),
     c(8, "savane_d_afrique", "Savane d'Afrique", Biome::Plains, 1.2, 0.35, 0xC6B650, 0x98A244),
     c(9, "foret_de_mousson", "Forêt de mousson", Biome::Forest, 0.95, 0.7, 0x94B446, 0x6C9E38),
@@ -98,6 +99,7 @@ pub fn bloc(m: Matiere) -> B {
         Roche => STONE,
         Terre => DIRT,
         Sable => SAND,
+        SableCorail => SABLE_CORAIL,
         Gravier => GRAVEL,
         Neige => SNOW_BLOCK,
         Glace => crate::kori::ASSHUKU,

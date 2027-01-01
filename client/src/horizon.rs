@@ -7,9 +7,10 @@
 //! sont dessines.
 //!
 //! La precision : tout se place en `f64` depuis le centre de la Terre, puis se dessine en `f32` depuis l'oeil.
+use crate::nuages::{Bruit, Nuages};
 use glam::{DMat3, DVec3, Mat4, Vec3};
 use shared::planete::astres::Ciel;
-use shared::planete::globe;
+use shared::planete::{atmosphere, globe};
 use shared::planete::horizon::{pi, Donnees, Tuile, N};
 use std::collections::HashMap;
 use std::sync::{mpsc, Arc};
@@ -42,6 +43,8 @@ struct Sommet {
     /// L'aspect de la tuile puis celui de la tuile du dessus : les deux plus presents, et la part du premier.
     m: [u8; 4],
     m_gros: [u8; 4],
+    /// La surface des eaux et leur fond (voir `nappe`), pour l'une et pour l'autre.
+    eau: [i16; 4],
 }
 const SOMMET: u64 = std::mem::size_of::<Sommet>() as u64;
 
@@ -67,6 +70,18 @@ struct Reglages {
     temps: [f32; 4],
     /// Les nuages : 1 s'ils se dessinent, de combien le ciel est au moins couvert, l'horloge, la part cachee du soleil.
     nuages: [f32; 4],
+    /// La suite sert a `ciel.wgsl` (voir `HU`).
+    lune: [f32; 4],
+    lune_nord: [f32; 4],
+    galaxie: [[f32; 4]; 3],
+    lueur: [f32; 4],
+    couche: [f32; 4],
+    derive: [f32; 4],
+    derive_haut: [f32; 4],
+    jet: [f32; 4],
+    ambiant: [f32; 4],
+    /// Les quatre cyclones les plus proches (`air::Oeil`) : vers leur oeil et leur rayon ; puis leur phase, leur sens, leur etalement, s'ils ont un oeil.
+    cyclones: [[f32; 4]; 8],
     aspects: Aspects,
 }
 
@@ -86,6 +101,7 @@ struct Prete {
     centre: DVec3,
     axes: DMat3,
     rayon: f64,
+    eau: bool,
     vue: u64,
 }
 
@@ -103,6 +119,7 @@ struct Faite {
     centre: DVec3,
     axes: DMat3,
     rayon: f64,
+    eau: bool,
 }
 
 /// Le joueur sur la boule : sa place, ses axes, et ce qui relie le monde plat a l'espace.
@@ -150,13 +167,22 @@ pub struct Vue {
     pub ciel: Ciel,
     /// Les nuages d'ici : la part du temps ou il pleut, de combien le ciel est au moins couvert, et l'horloge ; None : sans.
     pub nuages: Option<[f32; 3]>,
-    /// La part du soleil que la lune cache.
-    pub eclipse: f32,
+    /// La part du soleil que la lune cache, et la part de la lune dans l'ombre de la Terre.
+    pub eclipse: [f32; 2],
+    /// Les nuages et l'air d'ici, et ce qu'un orage laisse de jour.
+    pub couches: Nuages,
+    pub assombri: f32,
+    /// De combien une averse est tout pres.
+    pub averse: f32,
+    /// Un eclair, a l'instant (0 a 1) : il allume les nuages du dedans.
+    pub eclair: f32,
     /// La portee des vrais chunks.
     pub vue: i32,
     /// Combien de fois plus fin que d'ordinaire : le globe de la carte du monde, vu de loin par un champ etroit. Il se passe
     /// alors de l'eclat du soleil sur la mer.
     pub finesse: f64,
+    /// L'eau se dessine a part, par-dessus la scene, et en renvoie les rives.
+    pub mer: bool,
     pub aspects: Box<Aspects>,
 }
 
@@ -169,12 +195,29 @@ pub struct Horizon {
     n_indices: u32,
     instances: wgpu::Buffer,
     reglages: wgpu::Buffer,
-    groupe: wgpu::BindGroup,
+    /// Le groupe de la scene, celui de la voute et celui des nuages (chacun sans la texture ou il ecrit), et de quoi les refaire quand
+    /// l'ecran change de taille.
+    groupes: [wgpu::BindGroup; 4],
+    layout: wgpu::BindGroupLayout,
+    fixes: [wgpu::TextureView; 5],
+    sampler: wgpu::Sampler,
+    faits: [wgpu::TextureView; 2],
+    taille: (u32, u32),
+    pub bruit: Arc<Bruit>,
+    avant: [wgpu::RenderPipeline; 4],
+    /// Le ciel que l'eau renvoie (voir `reflets`), et la tranche a refaire (aucune encore : tout).
+    reflets: [wgpu::TextureView; 3],
+    tranche: Option<u32>,
     /// (la place dans la carte) des tuiles a dessiner, dans l'ordre des instances.
     dessin: Vec<usize>,
+    /// Lesquelles ont de l'eau.
+    mouillees: Vec<bool>,
     nuages: bool,
-    pipes: [wgpu::RenderPipeline; 3],
-    pipes_ms: Option<[wgpu::RenderPipeline; 3]>,
+    /// Assez bas pour que l'eau renvoie les rives.
+    mer: bool,
+    /// Le sol, l'air, les nuages, et la mer reprise par-dessus.
+    pipes: [wgpu::RenderPipeline; 4],
+    pipes_ms: Option<[wgpu::RenderPipeline; 4]>,
     image: u64,
     /// Les tuiles a demander au serveur, a la prochaine occasion.
     demandes: Vec<Tuile>,
@@ -184,22 +227,156 @@ pub struct Horizon {
 /// Le materiel et les groupes du moteur dont l'horizon se sert.
 pub struct Moteur<'a> {
     pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
     pub scene: &'a wgpu::BindGroupLayout,
     pub deja: &'a wgpu::BindGroupLayout,
     pub format: wgpu::TextureFormat,
     pub profondeur: wgpu::TextureFormat,
     pub quatre: bool,
-    pub vrais_chunks: &'a wgpu::TextureView,
+    pub vrais_chunks: &'a wgpu::Texture,
     pub cache: Option<&'a wgpu::PipelineCache>,
 }
 
 pub fn source() -> String {
-    format!("{}\n{}", include_str!("shader.wgsl"), include_str!("horizon.wgsl"))
+    use crate::gfx::shader;
+    format!("{}\n{}\n{}", shader("shader.wgsl", include_str!("shader.wgsl")), shader("horizon.wgsl", include_str!("horizon.wgsl")), shader("ciel.wgsl", include_str!("ciel.wgsl")))
+}
+
+/// La taille de la voute calculee d'avance, et le format de ce qui garde de vraies lumieres.
+const VOUTE: (u32, u32) = (256, 160);
+/// Le ciel que l'eau renvoie, et en combien d'images il se refait.
+const REFLETS: (u32, u32) = (512, 320);
+const TRANCHES: u32 = 8;
+const LUMIERE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const DISTANCE: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+
+fn toile(device: &wgpu::Device, nom: &str, format: wgpu::TextureFormat, (w, h): (u32, u32)) -> wgpu::TextureView {
+    let t = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(nom),
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    t.create_view(&Default::default())
+}
+/// Le ciel que l'eau renvoie : en entier, net, et fondu (huit fois plus petit : ce que mille petites rides en renvoient ensemble).
+fn reflets(device: &wgpu::Device) -> [wgpu::TextureView; 3] {
+    let t = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("reflets"),
+        size: wgpu::Extent3d { width: REFLETS.0, height: REFLETS.1, depth_or_array_layers: 1 },
+        mip_level_count: 4,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: LUMIERE,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let etage = |k: u32, n: Option<u32>| t.create_view(&wgpu::TextureViewDescriptor { base_mip_level: k, mip_level_count: n, ..Default::default() });
+    [etage(0, None), etage(0, Some(1)), etage(3, Some(1))]
+}
+/// Le bruit des nuages, dans la carte.
+fn relief(device: &wgpu::Device, queue: &wgpu::Queue, b: &Bruit) -> wgpu::TextureView {
+    let cube = |n: usize| wgpu::Extent3d { width: n as u32, height: n as u32, depth_or_array_layers: n as u32 };
+    let t = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("nuages : bruit"),
+        size: cube(b.niveaux[0].0),
+        mip_level_count: b.niveaux.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D3,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    for (k, (n, v)) in b.niveaux.iter().enumerate() {
+        queue.write_texture(
+            wgpu::ImageCopyTexture { texture: &t, mip_level: k as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            v,
+            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(*n as u32 * 4), rows_per_image: Some(*n as u32) },
+            cube(*n),
+        );
+    }
+    t.create_view(&Default::default())
+}
+/// Un nombre sur seize bits (un infime y vaut zero).
+fn demi(x: f32) -> u16 {
+    let b = x.to_bits();
+    let e = (b >> 23 & 0xFF) as i32 - 112;
+    if e <= 0 { 0 } else { (b >> 16 & 0x8000) as u16 | (e.min(30) as u16) << 10 | (b >> 13 & 0x3FF) as u16 }
+}
+/// La table de la lumiere qui a deja rebondi dans l'air, dans la carte (voir `atmosphere::diffus`).
+fn rebonds(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+    use shared::planete::atmosphere::{diffus, DIFFUS};
+    let taille = wgpu::Extent3d { width: DIFFUS[0] as u32, height: DIFFUS[1] as u32, depth_or_array_layers: 1 };
+    let t = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("ciel : rebonds"),
+        size: taille,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: LUMIERE,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let v: Vec<u16> = diffus().iter().flat_map(|c| [c[0], c[1], c[2], 1.0].map(demi)).collect();
+    queue.write_texture(
+        wgpu::ImageCopyTexture { texture: &t, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        bytemuck::cast_slice(&v),
+        wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(DIFFUS[0] as u32 * 8), rows_per_image: Some(DIFFUS[1] as u32) },
+        taille,
+    );
+    t.create_view(&Default::default())
+}
+/// Les quatre groupes : la scene lit tout ; la voute ne lit ni elle-meme ni les nuages ; les nuages lisent la voute ; et pour fondre les
+/// reflets, eux a la place de la voute (`net`). `fixes` : les vrais
+/// chunks, le bruit, la voute, une toile vide, et la lumiere qui a deja rebondi.
+fn groupes(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, reglages: &wgpu::Buffer, fixes: &[wgpu::TextureView; 5], sampler: &wgpu::Sampler, faits: &[wgpu::TextureView; 2], net: &wgpu::TextureView) -> [wgpu::BindGroup; 4] {
+    let [chunks, bruit, voute, vide, diffus] = fixes;
+    let un = |voute: &wgpu::TextureView, couleur: &wgpu::TextureView, loin: &wgpu::TextureView| {
+        let t = |binding: u32, v| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(v) };
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("horizon"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 1, resource: reglages.as_entire_binding() },
+                t(2, chunks),
+                t(3, voute),
+                t(4, bruit),
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(sampler) },
+                t(6, couleur),
+                t(7, loin),
+                t(8, diffus),
+            ],
+        })
+    };
+    [un(voute, &faits[0], &faits[1]), un(vide, vide, vide), un(voute, vide, vide), un(net, vide, vide)]
+}
+
+/// Les quatre cyclones les plus proches, pour `tourbillons`.
+fn cyclones(ici: DVec3, jd: f64) -> [[f32; 4]; 8] {
+    let mut v: Vec<_> = shared::planete::air::cyclones(jd).iter().copied().collect();
+    v.sort_by(|a, b| b.d.dot(ici).total_cmp(&a.d.dot(ici)));
+    let mut r = [[0.0; 4]; 8];
+    for (o, r) in v.iter().zip(r.chunks_exact_mut(2)) {
+        let (phase, sens) = o.phase(jd);
+        r[0] = o.d.as_vec3().extend(o.rayon as f32).to_array();
+        r[1] = [phase as f32, sens as f32, o.etale() as f32, o.ouvert() as u8 as f32];
+    }
+    r
 }
 
 impl Horizon {
     pub fn new(m: &Moteur) -> Horizon {
         let module = m.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("horizon"), source: wgpu::ShaderSource::Wgsl(source().into()) });
+        let image = |binding: u32, filterable: bool, view_dimension| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable }, view_dimension, multisampled: false },
+            count: None,
+        };
         let layout = m.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("horizon"),
             entries: &[
@@ -209,16 +386,17 @@ impl Horizon {
                     ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
-                    count: None,
-                },
+                image(2, false, wgpu::TextureViewDimension::D2),
+                image(3, true, wgpu::TextureViewDimension::D2),
+                image(4, true, wgpu::TextureViewDimension::D3),
+                wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+                image(6, true, wgpu::TextureViewDimension::D2),
+                image(7, false, wgpu::TextureViewDimension::D2),
+                image(8, true, wgpu::TextureViewDimension::D2),
             ],
         });
         let pl = m.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("horizon"), bind_group_layouts: &[m.scene, m.deja, &layout], push_constant_ranges: &[] });
-        const SOMMETS_ATTRS: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Snorm8x4, 3 => Snorm8x4, 4 => Uint8x4, 9 => Uint8x4];
+        const SOMMETS_ATTRS: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Snorm8x4, 3 => Snorm8x4, 4 => Uint8x4, 9 => Uint8x4, 10 => Sint16x4];
         const INSTANCE_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4];
         let pipe = |label: &str, vs: &str, fs: &str, sol: bool, n: u32| {
             let tampons = [
@@ -232,7 +410,7 @@ impl Horizon {
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
                     entry_point: fs,
-                    targets: &[Some(if fs == "fs_nuages" {
+                    targets: &[Some(if matches!(fs, "fs_nuages" | "fs_mer") {
                         wgpu::ColorTargetState { format: m.format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::COLOR }
                     } else {
                         wgpu::ColorTargetState { format: m.format, blend: None, write_mask: wgpu::ColorWrites::ALL }
@@ -242,7 +420,7 @@ impl Horizon {
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: m.profondeur,
-                    depth_write_enabled: sol,
+                    depth_write_enabled: fs == "fs_horizon",
                     depth_compare: wgpu::CompareFunction::GreaterEqual,
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -252,14 +430,39 @@ impl Horizon {
                 cache: m.cache,
             })
         };
-        let deux = |n| [pipe("horizon", "vs_horizon", "fs_horizon", true, n), pipe("l'air", "vs_air", "fs_air", false, n), pipe("les nuages", "vs_air", "fs_nuages", false, n)];
+        let deux = |n| [pipe("horizon", "vs_horizon", "fs_horizon", true, n), pipe("l'air", "vs_air", "fs_air", false, n), pipe("les nuages", "vs_air", "fs_nuages", false, n), pipe("la mer", "vs_mer", "fs_mer", true, n)];
+        // D'avance : la voute, puis les nuages et leur distance.
+        let pipe_avant = |fs: &str, cibles: &[wgpu::TextureFormat]| {
+            let cibles: Vec<_> = cibles.iter().map(|f| Some(wgpu::ColorTargetState { format: *f, blend: None, write_mask: wgpu::ColorWrites::ALL })).collect();
+            m.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(fs),
+                layout: Some(&pl),
+                vertex: wgpu::VertexState { module: &module, entry_point: "vs_plein", buffers: &[], compilation_options: Default::default() },
+                fragment: Some(wgpu::FragmentState { module: &module, entry_point: fs, targets: &cibles, compilation_options: Default::default() }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview: None,
+                cache: m.cache,
+            })
+        };
+        let avant = [pipe_avant("fs_voute", &[LUMIERE]), pipe_avant("fs_couches", &[LUMIERE, DISTANCE]), pipe_avant("fs_reflets", &[LUMIERE]), pipe_avant("fs_flou", &[LUMIERE])];
+        let reflets = reflets(m.device);
+        let bruit = Arc::new(Bruit::nouveau());
+        let sampler = m.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("ciel"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            address_mode_w: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let fixes = [m.vrais_chunks.create_view(&Default::default()), relief(m.device, m.queue, &bruit), toile(m.device, "voute", LUMIERE, VOUTE), toile(m.device, "vide", LUMIERE, (1, 1)), rebonds(m.device, m.queue)];
+        let faits = [toile(m.device, "nuages", LUMIERE, (1, 1)), toile(m.device, "nuages : distance", DISTANCE, (1, 1))];
         let ix = indices();
         let reglages = m.device.create_buffer(&wgpu::BufferDescriptor { label: Some("horizon : reglages"), size: std::mem::size_of::<Reglages>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let groupe = m.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("horizon"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry { binding: 1, resource: reglages.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(m.vrais_chunks) }],
-        });
         Horizon {
             tuiles: HashMap::new(),
             faites: mpsc::channel(),
@@ -268,10 +471,21 @@ impl Horizon {
             n_indices: ix.len() as u32,
             indices: wgpu::util::DeviceExt::create_buffer_init(m.device, &wgpu::util::BufferInitDescriptor { label: Some("horizon : indices"), contents: bytemuck::cast_slice(&ix), usage: wgpu::BufferUsages::INDEX }),
             instances: m.device.create_buffer(&wgpu::BufferDescriptor { label: Some("horizon : places"), size: GARDEES as u64 * 64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
+            groupes: groupes(m.device, &layout, &reglages, &fixes, &sampler, &faits, &reflets[1]),
             reglages,
-            groupe,
+            layout,
+            fixes,
+            sampler,
+            faits,
+            taille: (1, 1),
+            reflets,
+            tranche: None,
+            bruit,
+            avant,
             dessin: Vec::new(),
+            mouillees: Vec::new(),
             nuages: false,
+            mer: false,
             pipes: deux(1),
             pipes_ms: m.quatre.then(|| deux(4)),
             image: 0,
@@ -341,8 +555,10 @@ impl Horizon {
     /// Choisit les tuiles de cette image, et range tout dans la carte.
     pub fn image(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, vue: Option<Vue>) {
         self.dessin.clear();
+        self.mouillees.clear();
         self.actif = vue.is_some();
         self.nuages = vue.as_ref().is_some_and(|v| v.nuages.is_some());
+        self.mer = vue.as_ref().is_some_and(|v| v.mer && v.finesse <= 1.0 && (-0.5..6000.0).contains(&v.lieu.altitude));
         let Some(vue) = vue else {
             if !self.tuiles.is_empty() {
                 // Hors de la Terre, tout s'oublie.
@@ -365,7 +581,7 @@ impl Horizon {
                 continue;
             };
             queue.write_buffer(&self.tampons[place / PAR], (place % PAR) as u64 * SOMMETS as u64 * SOMMET, bytemuck::cast_slice(&f.sommets));
-            self.tuiles.insert(f.t, Etat::Prete(Prete { d: f.d, place, centre: f.centre, axes: f.axes, rayon: f.rayon, vue: self.image }));
+            self.tuiles.insert(f.t, Etat::Prete(Prete { d: f.d, place, centre: f.centre, axes: f.axes, rayon: f.rayon, eau: f.eau, vue: self.image }));
         }
         let maintenant = Instant::now();
         self.tuiles.retain(|_, e| !matches!(e, Etat::Demandee(t) if maintenant.duration_since(*t) > Duration::from_secs(15)));
@@ -447,30 +663,41 @@ impl Horizon {
             let w = |v: Vec3, k: f32| [v.x, v.y, v.z, k];
             inst.push(Instance([w(m.x_axis, o.x), w(m.y_axis, o.y), w(m.z_axis, o.z), [(loin * 0.72) as f32, (loin * 0.98) as f32, (t.pas() * 1.5).clamp(4.0, 60_000.0) as f32, baisse]]));
             self.dessin.push(p.place);
+            self.mouillees.push(p.eau);
             if o.length() - (p.rayon as f32) < TOUT_PRES {
                 dessous.push((inst[inst.len() - 1], p.place));
             }
         }
         // Le lointain compte la hauteur des arbres : au bord des vrais chunks, il passe au-dessus de leur sol, et l'on
-        // verrait le vide entre les deux. Une copie plus basse des tuiles proches ferme ce jour.
+        // verrait le vide entre les deux. Une copie plus basse des tuiles proches ferme ce jour ; sous l'eau, elle passe juste sous le fond
+        // (`au_loin` la reconnait a son signe).
         for (mut i, place) in dessous.into_iter().take(GARDEES.saturating_sub(inst.len())) {
-            i.0[3][3] += ABAISSE;
+            // (Une tuile deja descendue sous les pieds n'a pas son fond a sa place.)
+            i.0[3][3] = if i.0[3][3] > 0.0 { i.0[3][3] + ABAISSE } else { -ABAISSE };
             inst.push(i);
             self.dessin.push(place);
+            // (L'eau, elle, n'a qu'une surface.)
+            self.mouillees.push(false);
         }
         queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&inst));
         // Du repere du joueur au monde plat de l'affichage : la grille est droite sur quelques centaines de metres.
         let plat = Mat4::from_translation(vue.oeil_plat) * Mat4::from_mat3(l.s.inverse().as_mat3());
         let soleil = (versmoi * vue.ciel.vers_le_soleil()).as_vec3();
+        let au_ciel = |d: DVec3, w: f32| (versmoi * d).as_vec3().extend(w).to_array();
+        let c = &vue.couches;
+        let astres = c.astres(l, &vue.ciel, vue.eclipse);
+        let etoiles = globe_des_etoiles(&vue.ciel);
+        let [bas, haut_] = c.origine(l.oeil).map(|o| o.as_vec3());
+        let ambiant = atmosphere::moyenne(l.altitude.clamp(0.0, 6000.0), &astres, c.couche.brume as f64).as_vec3() + Vec3::new(0.030, 0.032, 0.040) * vue.eclair / c.expo;
         let centre = (versmoi * -l.oeil).as_vec3();
         let r = Reglages {
             vp: vp.to_cols_array_2d(),
             plat: plat.to_cols_array_2d(),
             centre: [centre.x, centre.y, centre.z, (l.oeil.length() - l.altitude) as f32],
             soleil: [soleil.x, soleil.y, soleil.z, l.altitude as f32],
-            chunk: [(vue.oeil_plat.x / 16.0).floor() as i32, (vue.oeil_plat.z / 16.0).floor() as i32, vue.vue + 1, 0],
+            chunk: [(vue.oeil_plat.x / 16.0).floor() as i32, (vue.oeil_plat.z / 16.0).floor() as i32, vue.vue + 1, if self.mer { (1000.0 * ((3000.0 - l.altitude) / 1000.0).clamp(0.0, 1.0)) as i32 } else { 0 }],
             droite: (droite * vue.champ[0]).extend(0.0).to_array(),
-            haut: (haut * vue.champ[1]).extend(0.0).to_array(),
+            haut: (haut * vue.champ[1]).extend(vue.averse).to_array(),
             avant: avant.extend((vue.finesse > 1.0) as u8 as f32).to_array(),
             espace: colonnes(l.axes),
             // Le vent pousse les nuages vers l'est, d'une dizaine de metres par seconde.
@@ -479,7 +706,17 @@ impl Horizon {
                 let (a, t) = shared::planete::climat::derive(vue.ciel.jd);
                 [a.cos() as f32, a.sin() as f32, t as f32, vue.nuages.map_or(0.0, |n| n[0])]
             },
-            nuages: [vue.nuages.is_some() as u8 as f32, vue.nuages.map_or(0.0, |n| n[1]), vue.nuages.map_or(0.0, |n| n[2]), vue.eclipse],
+            nuages: [vue.nuages.is_some() as u8 as f32, vue.nuages.map_or(0.0, |n| n[1]), vue.nuages.map_or(0.0, |n| n[2]), vue.eclipse[0]],
+            lune: au_ciel(vue.ciel.vers_la_lune(l.oeil), astres[1].force as f32),
+            lune_nord: au_ciel(etoiles * DVec3::new(0.0, -0.3978, 0.9175), (shared::planete::astres::R_LUNE / (vue.ciel.lune - l.oeil).length()) as f32),
+            galaxie: colonnes(GALAXIE.transpose() * etoiles.transpose() * l.axes),
+            lueur: [c.expo, c.couche.brume, nuit(&astres, l), astres[0].force as f32],
+            couche: [c.couche.bas, c.couche.haut, c.couche.tas, vue.nuages.map_or(0.0, |n| n[1])],
+            derive: bas.extend(c.couche.couvert).to_array(),
+            derive_haut: haut_.extend(c.couche.voile).to_array(),
+            jet: c.jet().as_vec3().extend(vue.assombri).to_array(),
+            ambiant: ambiant.extend(vue.eclipse[1]).to_array(),
+            cyclones: cyclones(l.oeil.normalize(), vue.ciel.jd),
             aspects: *vue.aspects,
         };
         queue.write_buffer(&self.reglages, 0, bytemuck::bytes_of(&r));
@@ -527,14 +764,29 @@ impl Horizon {
         if !self.actif {
             return;
         }
-        let [sol, air, _] = if quatre { self.pipes_ms.as_ref().unwrap_or(&self.pipes) } else { &self.pipes };
-        pass.set_bind_group(2, &self.groupe, &[]);
+        let [sol, air, ..] = if quatre { self.pipes_ms.as_ref().unwrap_or(&self.pipes) } else { &self.pipes };
+        pass.set_bind_group(2, &self.groupes[0], &[]);
+        self.tuiles_dans(pass, sol, false);
+        // Le ciel derriere, la ou rien n'est dessine.
+        pass.set_pipeline(air);
+        pass.draw(0..3, 0..1);
+    }
+
+    /// La mer et les lacs, une fois la scene dessinee (voir `fs_mer`).
+    pub fn dessiner_mer<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, quatre: bool) {
+        if self.actif && self.mer {
+            pass.set_bind_group(2, &self.groupes[0], &[]);
+            self.tuiles_dans(pass, &if quatre { self.pipes_ms.as_ref().unwrap_or(&self.pipes) } else { &self.pipes }[3], true);
+        }
+    }
+
+    fn tuiles_dans<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, pipe: &'a wgpu::RenderPipeline, eau: bool) {
         if !self.dessin.is_empty() {
-            pass.set_pipeline(sol);
+            pass.set_pipeline(pipe);
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
             pass.set_vertex_buffer(1, self.instances.slice(..));
             let mut tampon = usize::MAX;
-            for (k, &place) in self.dessin.iter().enumerate() {
+            for (k, &place) in self.dessin.iter().enumerate().filter(|(k, _)| !eau || self.mouillees[*k]) {
                 if place / PAR != tampon {
                     tampon = place / PAR;
                     pass.set_vertex_buffer(0, self.tampons[tampon].slice(..));
@@ -542,19 +794,82 @@ impl Horizon {
                 pass.draw_indexed(0..self.n_indices, ((place % PAR) * SOMMETS) as i32, k as u32..k as u32 + 1);
             }
         }
-        // Le ciel derriere, la ou rien n'est dessine.
-        pass.set_pipeline(air);
-        pass.draw(0..3, 0..1);
+    }
+
+    /// Tout le ciel d'ici, nuages compris, pour ce que l'eau en renvoie.
+    pub fn reflets(&self) -> &wgpu::TextureView {
+        &self.reflets[0]
+    }
+
+    /// Avant la scene : la lumiere de toute la voute, puis les nuages, a la moitie de sa taille.
+    pub fn preparer(&mut self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, scene: [&wgpu::BindGroup; 2], taille: (u32, u32)) {
+        if !self.actif {
+            return;
+        }
+        let taille = (taille.0.div_ceil(2).max(1), taille.1.div_ceil(2).max(1));
+        if taille != self.taille {
+            self.taille = taille;
+            self.faits = [toile(device, "nuages", LUMIERE, taille), toile(device, "nuages : distance", DISTANCE, taille)];
+            self.groupes = groupes(device, &self.layout, &self.reglages, &self.fixes, &self.sampler, &self.faits, &self.reflets[1]);
+        }
+        // `tranche` : celle-la seulement, le reste demeure.
+        let mut passe = |pipe: &wgpu::RenderPipeline, cibles: &[&wgpu::TextureView], groupe: &wgpu::BindGroup, tranche: Option<u32>| {
+            let load = if tranche.is_some() { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) };
+            let cibles: Vec<_> = cibles.iter().map(|view| Some(wgpu::RenderPassColorAttachment { view, resolve_target: None, ops: wgpu::Operations { load, store: wgpu::StoreOp::Store } })).collect();
+            let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("ciel"), color_attachments: &cibles, depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None });
+            p.set_pipeline(pipe);
+            p.set_bind_group(0, scene[0], &[]);
+            p.set_bind_group(1, scene[1], &[]);
+            p.set_bind_group(2, groupe, &[]);
+            if let Some(k) = tranche {
+                p.set_scissor_rect(0, REFLETS.1 / TRANCHES * k, REFLETS.0, REFLETS.1 / TRANCHES);
+            }
+            p.draw(0..3, 0..1);
+        };
+        passe(&self.avant[0], &[&self.fixes[2]], &self.groupes[1], None);
+        if self.nuages {
+            passe(&self.avant[1], &[&self.faits[0], &self.faits[1]], &self.groupes[2], None);
+        }
+        // Le ciel que l'eau renvoie change peu d'une image a l'autre : une tranche a la fois.
+        passe(&self.avant[2], &[&self.reflets[1]], &self.groupes[2], self.tranche);
+        passe(&self.avant[3], &[&self.reflets[2]], &self.groupes[3], None);
+        self.tranche = Some(self.tranche.map_or(0, |k| (k + 1) % TRANCHES));
     }
 
     /// Les nuages, apres les astres et avant ce qui est translucide : les montagnes les percent.
     pub fn dessiner_nuages<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, quatre: bool) {
         if self.actif && self.nuages {
             pass.set_pipeline(&if quatre { self.pipes_ms.as_ref().unwrap_or(&self.pipes) } else { &self.pipes }[2]);
-            pass.set_bind_group(2, &self.groupe, &[]);
+            pass.set_bind_group(2, &self.groupes[0], &[]);
             pass.draw(0..3, 0..1);
         }
     }
+}
+
+/// Du repere des etoiles (celui de la Terre en l'an 2000) a l'espace.
+fn globe_des_etoiles(c: &Ciel) -> DMat3 {
+    shared::planete::astres::tourne(c.jd)
+}
+/// Du repere des etoiles a celui de la Voie lactee (Hipparcos, 1997) : x vers son centre, z vers son pole nord ; par lignes.
+const GALAXIE: DMat3 = DMat3::from_cols(
+    DVec3::new(-0.054_875_560_4, -0.873_437_090_2, -0.483_835_015_5),
+    DVec3::new(0.494_109_427_9, -0.444_829_630_0, 0.746_982_244_5),
+    DVec3::new(-0.867_666_149_0, -0.198_076_373_4, 0.455_983_776_2),
+);
+/// Combien la nuit est noire (1 : on voit la Voie lactee) : le soleil a dix-huit degres sous l'horizon, et pas de lune, ou peu.
+pub fn nuit(astres: &[atmosphere::Astre; 2], l: &Lieu) -> f32 {
+    // Hors de l'air, le ciel est toujours noir.
+    let espace = ((l.altitude - 12_000.0) / 40_000.0).clamp(0.0, 1.0);
+    let t = ((-astres[0].vers.y - l.creux().sin() - 0.07) / 0.22).clamp(0.0, 1.0);
+    let lune = astres[1].force / atmosphere::LUNE * (astres[1].vers.y * 3.0).clamp(0.0, 1.0);
+    ((t * t * (3.0 - 2.0 * t)).max(espace) * (1.0 - 0.7 * lune.min(1.0))) as f32
+}
+/// Combien les etoiles se voient : les plus brillantes des que le soleil est a quatre degres sous l'horizon, toutes a douze ; et
+/// quelques-unes pendant une eclipse totale.
+pub fn etoiles(astres: &[atmosphere::Astre; 2], l: &Lieu) -> f32 {
+    let t = ((-astres[0].vers.y - l.creux().sin() - 0.07) / 0.14).clamp(0.0, 1.0);
+    let totale = ((0.02 - astres[0].force) / 0.02).clamp(0.0, 1.0) * 0.6;
+    (t * t * (3.0 - 2.0 * t)).max(totale) as f32
 }
 
 /// De combien abaisser cette tuile pour qu'elle passe sous l'oeil, la ou il se trouve : 0 si elle y passe deja.
@@ -612,6 +927,29 @@ fn indices() -> Vec<u16> {
     v
 }
 
+/// L'eau en un point d'une tuile : la hauteur de sa surface et celle de son fond, comptees depuis celle du point, en demi-metres. Sur une
+/// rive, la surface est celle des eaux d'a cote, qui passe sous la terre ; loin de toute eau, elle est bien plus bas.
+fn nappe(d: &Donnees, i: i32, j: i32) -> [i16; 2] {
+    let mouille = |i: i32, j: i32| {
+        let m = d.m[pi(i, j)];
+        if m[2] >= 128 { m[0] < 2 } else { m[1] < 2 }
+    };
+    let h = d.h[pi(i, j)] as f32;
+    if mouille(i, j) {
+        // Une eau seule dit sa profondeur, ou qu'on ne la sait pas ; melee a autre chose, elle n'est guere profonde.
+        let m = d.m[pi(i, j)];
+        return [0, -match m { [0..=1, 2..=255, 254..=255] => (m[1] as i16 - 2).max(1), [0..=1, _, 254..=255] | [0..=1, 0..=1, _] => 160, _ => 6 }];
+    }
+    // (Les six points avec qui il fait des triangles, voir `indices`.)
+    let (mut s, mut n) = (0.0f32, 0.0f32);
+    for (x, z) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)] {
+        if mouille(i + x, j + z) {
+            (s, n) = (s + d.h[pi(i + x, j + z)] as f32, n + 1.0);
+        }
+    }
+    [if n > 0.0 { ((s / n - h) * 2.0).round().clamp(-32_000.0, -1.0) as i16 } else { -60 }, 0]
+}
+
 /// Les sommets d'une tuile : chaque point a sa vraie place, la hauteur qui le separe de la tuile du dessus (`gros`), la
 /// pente et la matiere de l'une et de l'autre.
 fn faire(t: Tuile, d: Arc<Donnees>, gros: Option<&Donnees>) -> Faite {
@@ -637,10 +975,10 @@ fn faire(t: Tuile, d: Arc<Donnees>, gros: Option<&Donnees>) -> Faite {
     for j in 0..=n {
         for i in 0..=n {
             let p = place(t, i, j, d.h[pi(i, j)]);
-            rayon = rayon.max(p.length());
             let np = pente(&d, i, j, pas);
-            let m = d.m[pi(i, j)];
-            let (mut hausse, mut ng, mut mg) = (0.0, np, m);
+            let (m, e) = (d.m[pi(i, j)], nappe(&d, i, j));
+            rayon = rayon.max(p.length() - e[1] as f64 * 0.5);
+            let (mut hausse, mut ng, mut mg, mut eg) = (0.0, np, m, e);
             if let (Some(g), Some(tg)) = (gros, t.parent()) {
                 // Les deux points de la grosse grille entre lesquels on tombe, le long de ses aretes et de sa diagonale.
                 let (a, b) = ((quart(i / 2, t.x), quart((j + 1) / 2, t.z)), (quart((i + 1) / 2, t.x), quart(j / 2, t.z)));
@@ -649,8 +987,10 @@ fn faire(t: Tuile, d: Arc<Donnees>, gros: Option<&Donnees>) -> Faite {
                 hausse = (q - p).dot(haut) as f32;
                 ng = (pente(g, a.0, a.1, pas * 2.0) + pente(g, b.0, b.1, pas * 2.0)).normalize();
                 mg = g.m[pi(a.0, a.1)];
+                let (ea, eb) = (nappe(g, a.0, a.1), nappe(g, b.0, b.1));
+                eg = [0, 1].map(|k| ((ea[k] as i32 + eb[k] as i32) / 2) as i16);
             }
-            s.push(Sommet { pos: p.as_vec3().to_array(), hausse, n: court(np, 0), n_gros: court(ng, 0), m: [m[0], m[1], m[2], 0], m_gros: [mg[0], mg[1], mg[2], 0] });
+            s.push(Sommet { pos: p.as_vec3().to_array(), hausse, n: court(np, 0), n_gros: court(ng, 0), m: [m[0], m[1], m[2], 0], m_gros: [mg[0], mg[1], mg[2], 0], eau: [e[0], e[1], eg[0], eg[1]] });
         }
     }
     for b in 0..4 {
@@ -666,7 +1006,8 @@ fn faire(t: Tuile, d: Arc<Donnees>, gros: Option<&Donnees>) -> Faite {
             s.push(v);
         }
     }
-    Faite { t, d, sommets: s, centre, axes, rayon: rayon * 1.02 + 60.0 }
+    let eau = s.iter().any(|v| [v.m, v.m_gros].iter().any(|m| m[0] < 2 || m[1] < 2));
+    Faite { t, d, sommets: s, centre, axes, rayon: rayon * 1.02 + 60.0, eau }
 }
 
 #[cfg(test)]
@@ -721,6 +1062,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Un lac est plat jusque sous sa rive, qui le perce la ou elle en sort ; de plus loin (la tuile du dessus), de meme.
+    #[test]
+    fn l_eau_ne_monte_pas_sur_la_rive() {
+        let pose = |bord: i32| {
+            let mut d = plate(372);
+            for j in -1..=N as i32 + 1 {
+                for i in -1..=N as i32 + 1 {
+                    // Dix metres d'eau ; puis la terre monte de sept metres par point.
+                    (d.h[pi(i, j)], d.m[pi(i, j)]) = if i + j / 3 <= bord { (372, [1, 22, 255]) } else { (372 + 7 * (i + j / 3 - bord) as i16, [8, 8, 255]) };
+                }
+            }
+            d
+        };
+        let t = Tuile { face: 2, niveau: 12, x: 2048, z: 1200 };
+        let f = faire(t, Arc::new(pose(30)), Some(&pose(18)));
+        let (mut eaux, mut rives) = (0, 0);
+        for j in 0..=N {
+            for i in 0..=N {
+                let s = f.sommets[j * COTE + i];
+                let h = f.d.h[pi(i as i32, j as i32)] as f32;
+                if i + j / 3 <= 30 {
+                    assert_eq!(s.eau[..2], [0, -20]);
+                    eaux += 1;
+                } else if s.eau[0] != -60 {
+                    assert_eq!((h + s.eau[0] as f32 * 0.5, s.eau[1]), (372.0, 0), "{i} {j}");
+                    rives += 1;
+                }
+                // La meme surface, une fois la tuile du dessus rejointe (a un demi-metre pres, les pas de `eau`, et l'arrondi de la Terre).
+                if s.eau[3] < 0 {
+                    assert!((h + s.hausse + s.eau[2] as f32 * 0.5 - 372.0).abs() < 1.0, "{i} {j} : {}", h + s.hausse + s.eau[2] as f32 * 0.5);
+                }
+            }
+        }
+        assert!(eaux > 1000 && rives > 60, "{eaux} {rives}");
+        // Une profondeur inconnue est celle du large ; une riviere plus etroite que la maille n'est guere profonde.
+        let mut d = plate(0);
+        assert_eq!(nappe(&d, 3, 3), [0, -160]);
+        d.m[pi(3, 3)] = [1, 9, 180];
+        assert_eq!(nappe(&d, 3, 3), [0, -6]);
+        d.m[pi(3, 3)] = [9, 1, 180];
+        assert_eq!(nappe(&d, 3, 3), [-1, 0]);
     }
 
     /// A midi a Greenwich, le soleil est presque au-dessus du meridien zero ; Tokyo est neuf heures plus tard.

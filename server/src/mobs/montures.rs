@@ -386,15 +386,17 @@ pub(crate) fn ridden_step(world: &World, m: &mut Mob, yaw: f64, keys: u8, wet: b
     // Le saut prepare part du sol (executeRidersJump) ; celui du rakuda est un elan, qui s'ajoute.
     if on_ground {
         if s.jump > 0.0 && camel && !still {
-            v.x += sn * 22.2222 * s.jump * s.stats[1];
-            v.z += cs * 22.2222 * s.jump * s.stats[1];
-            v.y += 1.4285 * s.jump * s.stats[2];
+            // (Un dromadaire lance fait ses soixante-cinq kilometres a l'heure, pas plus.)
+            v.x += sn * 8.0 * s.jump * s.stats[1];
+            v.z += cs * 8.0 * s.jump * s.stats[1];
+            v.y += 0.45 * s.jump * s.stats[2];
             s.dash = mk::DASH_COOLDOWN;
         } else if s.jump > 0.0 && !pig && !camel && !wet {
-            v.y = s.stats[2] * s.jump;
+            // Le meilleur sauteur passe deux metres ; un cheval ordinaire, un metre et quart.
+            v.y = 0.31 * s.stats[2] * s.jump;
             if fwd > 0.0 {
-                v.x += sn * 0.4 * s.jump;
-                v.z += cs * 0.4 * s.jump;
+                v.x += sn * 0.08 * s.jump;
+                v.z += cs * 0.08 * s.jump;
             }
         }
         s.jump = 0.0;
@@ -435,13 +437,13 @@ pub(crate) fn ridden_step(world: &World, m: &mut Mob, yaw: f64, keys: u8, wet: b
         // doucement (la pesanteur au seizieme).
         v.x *= 0.96;
         v.z *= 0.96;
-        v.y = v.y * 0.8 - 0.08 / 16.0;
+        v.y = v.y * 0.8 - shared::physics::G * DT * DT / 5.0;
     } else if wet {
         v.x *= 0.8;
         v.z *= 0.8;
         v.y = (v.y + 0.035).min(0.1);
     } else {
-        v.y = (v.y - 0.08) * 0.98;
+        v.y -= shared::physics::G * DT * DT;
         let drag = if on_ground { f * 0.91 } else { 0.91 };
         v.x *= drag;
         v.z *= drag;
@@ -1166,7 +1168,7 @@ impl crate::tour::Tour<'_> {
                 // par bloc (Llama.spit, LlamaSpit).
                 let from = m.pos + dir * (2.0 * mk::size(mk::KAMOSHIKA).0 + 1.0) * 0.5 + Vec3::Y * (h * 0.85 - 0.1);
                 let mut aim = Vec3::new(at.x - from.x, at.y + th / 3.0 - from.y, at.z - from.z);
-                aim.y += (aim.x * aim.x + aim.z * aim.z).sqrt() * 0.2;
+                aim.y += (aim.x * aim.x + aim.z * aim.z).sqrt() * 0.1;
                 let w = 0.0172275 * SPIT_SPREAD;
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * w;
                 acts.push(Act::Spit(from, (aim.normalize_or_zero() + noise) * SPIT_SPEED, m.id));
@@ -1368,7 +1370,7 @@ mod tests {
         let pace = mob(&srv, v).pos.z - z1;
         assert!(z1 > z0 + 5.0);
         assert!((pace - 9.9).abs() < 0.6, "un uma moyen file a ~9,9 blocs par seconde : {pace}");
-        // Le saut a pleine preparation : 0,7 bloc par tick, assez pour franchir plus de 2 blocs.
+        // Le saut a pleine preparation : un cheval ordinaire passe un metre, sous la vraie pesanteur.
         srv.clients.get_mut(&1).unwrap().steer = 0;
         run(&mut srv, 30);
         let y0 = mob(&srv, v).pos.y;
@@ -1379,7 +1381,7 @@ mod tests {
             run(&mut srv, 1);
             top = top.max(mob(&srv, v).pos.y);
         }
-        assert!(top - y0 > 2.0 && top - y0 < 3.5, "hauteur du saut : {}", top - y0);
+        assert!((0.9..1.5).contains(&(top - y0)), "hauteur du saut : {}", top - y0);
         // Maj + clic droit, a terre : le harnachement s'ouvre.
         srv.set_ride(1, None);
         let p = mob(&srv, v).pos;
@@ -1653,12 +1655,12 @@ mod tests {
         south(&mut srv);
         srv.clients.get_mut(&1).unwrap().yaw = 0.0;
         run(&mut srv, 10);
-        // L'elan : 22,2222 x 0,09 = 2 blocs par tick en avant, 0,6 en hauteur ; 55 ticks avant le suivant.
+        // L'elan : 8 x 0,09 = 0,72 metre par tick en avant (cinquante-deux kilometres a l'heure) ; 55 ticks avant le suivant.
         let z0 = mob(&srv, v).pos.z;
         srv.ride_jump(1, 100);
         run(&mut srv, 30);
         let dashed = mob(&srv, v).pos.z - z0;
-        assert!(dashed > 10.0, "l'elan porte loin : {dashed}");
+        assert!((3.0..8.0).contains(&dashed), "l'elan porte loin : {dashed}");
         srv.ride_jump(1, 100);
         assert_eq!(mob(&srv, v).steed.jump, 0.0, "il reprend son souffle");
         // Le passager ne mene pas.

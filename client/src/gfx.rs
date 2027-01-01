@@ -401,13 +401,30 @@ pub struct Uniforms {
     pub plan_x: [f32; 4],
     pub plan_y: [f32; 4],
     pub plan_z: [f32; 4],
-    /// Sur la Terre : vers la lune, et le rouge de son eclipse ; puis ou la lune passe devant le soleil (agrandi comme
-    /// lui), et sa taille (0 : pas d'eclipse).
+    /// Sur la Terre : vers la lune, dans le repere des etoiles, que la voute tourne.
     pub plan_lune: [f32; 4],
-    pub plan_ombre: [f32; 4],
-    /// Le soleil et le haut d'ici ; tous les quatre dans le repere des etoiles, que la voute tourne.
-    pub plan_astre: [f32; 4],
-    pub plan_haut: [f32; 4],
+    /// La couleur d'une eau sans fond, et le vent (m/s), qui la ride.
+    pub eau: [f32; 4],
+    /// Vers ou il souffle, dans le monde plat ; 1 si la voute du ciel de la Terre se lit (`Horizon::voute`).
+    pub vent: [f32; 4],
+    /// Du monde plat au repere du joueur : les images des trois axes ; w du deuxieme : de combien l'horizon baisse.
+    pub vers: [[f32; 4]; 3],
+    /// Ce que renvoie un ciel couvert, et sa part.
+    pub gris: [f32; 4],
+    /// Ce qu'un metre de l'eau ou l'on est retient de chaque couleur ; et la hauteur de l'image, en pixels.
+    pub boit: [f32; 4],
+}
+
+/// La couleur d'une eau claire sans fond, sous la lumiere de midi : elle ne rend que 1 % du rouge, 3 % du vert et 5 % du bleu.
+pub const EAU: [f32; 3] = [0.12, 0.215, 0.26];
+
+/// `light.w` d'une bouffee de fumee ou de vapeur : sa texture est calculee (`bouffee`), sa teinte porte un hasard.
+pub const BOUFFEE: u8 = 47;
+
+/// Un shader du jeu. Le materiel de l'atelier : `EPICUBE_SHADERS` les relit d'un dossier, pour les regler sans rien recompiler.
+pub fn shader(nom: &str, dedans: &'static str) -> std::borrow::Cow<'static, str> {
+    let d = std::env::var("EPICUBE_SHADERS").ok();
+    d.and_then(|d| std::fs::read_to_string(format!("{d}/{nom}")).ok()).map_or(dedans.into(), |s| s.into())
 }
 
 impl Default for Uniforms {
@@ -437,9 +454,11 @@ impl Default for Uniforms {
             plan_y: [0.0, 1.0, 0.0, 0.0],
             plan_z: [0.0, 0.0, 1.0, 0.0],
             plan_lune: [0.0, -1.0, 0.0, 0.0],
-            plan_ombre: [0.0; 4],
-            plan_astre: [0.0; 4],
-            plan_haut: [0.0; 4],
+            eau: [EAU[0], EAU[1], EAU[2], 3.0],
+            vent: [0.8, 0.6, 0.0, 0.0],
+            vers: [[0.0; 4]; 3],
+            gris: [0.0; 4],
+            boit: [0.42, 0.11, 0.10, 0.0],
         }
     }
 }
@@ -549,6 +568,9 @@ pub const SHADOW_REACH: f32 = 72.0;
 /// 67 millions de blocs) ; la profondeur inversee, en nombres a virgule, garde la precision.
 pub const FAR: f32 = 1.0e8;
 
+/// Le pied d'une chute, d'ou montent ses embruns.
+pub type Pied = ([f32; 3], f32, [f32; 2]);
+
 #[derive(Default)]
 pub struct MeshData {
     pub ov: Vec<Vtx>,
@@ -568,6 +590,8 @@ pub struct MeshData {
     pub links: [u64; SECTIONS],
     /// Le meme maillage pret pour la carte, fait par le fil de maillage (sinon a l'envoi).
     pub packed: Option<Packed>,
+    /// Ou s'abattent les grandes chutes du chunk, de combien de metres, et de quel cote est l'air ; None : on n'a pas regarde.
+    pub pieds: Option<Vec<Pied>>,
 }
 
 /// Tranches de 16 couches d'un chunk.
@@ -1199,11 +1223,14 @@ fn in_frustum(planes: &[glam::Vec4; 6], lo: Vec3, hi: Vec3) -> bool {
 
 /// Cibles hors ecran, recreees a chaque changement de taille.
 struct Targets {
+    color_tex: wgpu::Texture,
     color: wgpu::TextureView,
     depth_tex: wgpu::Texture,
     depth: wgpu::TextureView,
     /// La profondeur des blocs opaques, copiee avant l'eau : elle y lit sa profondeur (ordinateur seulement).
     depth_copy: Option<wgpu::Texture>,
+    /// Et leur image : l'eau la montre au travers, et la renvoie.
+    color_copy: Option<wgpu::Texture>,
     /// Ce que les blocs translucides lisent de la scene deja dessinee (groupe 1 du shader).
     scene_bind: wgpu::BindGroup,
     post_bind: wgpu::BindGroup,
@@ -1239,6 +1266,8 @@ struct TargetCtx {
     pbuf: wgpu::Buffer,
     nearest: wgpu::Sampler,
     linear: wgpu::Sampler,
+    /// Lisse, et qui fait le tour de l'horizon.
+    tourne: wgpu::Sampler,
     /// Une image d'un pixel, pour les places vides des groupes.
     dummy: wgpu::TextureView,
     /// Un ordinateur avec une vraie carte : les effets lourds y sont permis.
@@ -1351,6 +1380,8 @@ pub struct Gfx {
     couverts: Vec<(i32, i32)>,
     pipe_trans_depth: wgpu::RenderPipeline,
     ctx: TargetCtx,
+    /// Le groupe 1 de l'eau : la scene dessinee, son image, et le ciel entier (refait quand l'un d'eux change).
+    eau_bind: Option<wgpu::BindGroup>,
     ubuf: wgpu::Buffer,
     /// Le groupe 0 du shader, et de quoi le refaire quand la carte des ombres change de taille.
     layout: wgpu::BindGroupLayout,
@@ -2091,6 +2122,17 @@ fn post_group(device: &wgpu::Device, c: &TargetCtx, label: &str, input: &wgpu::T
     })
 }
 
+/// Le groupe 1 du shader : ce que les blocs translucides lisent de la scene deja dessinee.
+fn scene_deja(device: &wgpu::Device, c: &TargetCtx, profondeur: &wgpu::TextureView, image: &wgpu::TextureView, voute: &wgpu::TextureView) -> wgpu::BindGroup {
+    let vue = |binding, v| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(v) };
+    let lire = |binding, s| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::Sampler(s) };
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("scene deja dessinee"),
+        layout: &c.scene_layout,
+        entries: &[vue(0, profondeur), lire(1, &c.nearest), vue(2, image), lire(3, &c.linear), vue(4, voute), lire(5, &c.tourne)],
+    })
+}
+
 fn make_targets(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, size: (u32, u32), c: &TargetCtx) -> Targets {
     let tex = |label: &str, format: wgpu::TextureFormat, size: (u32, u32), extra: wgpu::TextureUsages| {
         let t = device.create_texture(&wgpu::TextureDescriptor {
@@ -2107,29 +2149,26 @@ fn make_targets(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, size
         (t, v)
     };
     let none = wgpu::TextureUsages::empty();
-    let color = tex("scene", config.format, size, none).1;
+    let (color_tex, color) = tex("scene", config.format, size, if c.rich { wgpu::TextureUsages::COPY_SRC } else { none });
     let (depth_tex, depth) = tex("profondeur", DEPTH_FORMAT, size, if c.rich { wgpu::TextureUsages::COPY_SRC } else { none });
-    let depth_copy = c.rich.then(|| {
-        device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("profondeur des blocs"),
-            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: DEPTH_FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
+    let copie = |label: &str, format: wgpu::TextureFormat| {
+        c.rich.then(|| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
         })
-    });
+    };
+    let (depth_copy, color_copy) = (copie("profondeur des blocs", DEPTH_FORMAT), copie("image des blocs", config.format));
     let copy_view = depth_copy.as_ref().map(|t| t.create_view(&Default::default()));
-    let scene_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("scene deja dessinee"),
-        layout: &c.scene_layout,
-        entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(copy_view.as_ref().unwrap_or(&c.dummy)) },
-            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&c.nearest) },
-        ],
-    });
+    // Sans l'image ni la voute : les passes qui les dessinent se servent aussi de ce groupe (voir `eau_bind`).
+    let scene_bind = scene_deja(device, c, copy_view.as_ref().unwrap_or(&c.dummy), &c.dummy, &c.dummy);
     let d = &c.dummy;
     let fx = c.rich.then(|| {
         let q = ((size.0 / 4).max(1), (size.1 / 4).max(1));
@@ -2181,7 +2220,7 @@ fn make_targets(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, size
         });
         MsTargets { color, depth, bind }
     });
-    Targets { color, depth_tex, depth, depth_copy, scene_bind, post_bind, ink, blit_bind, fx, ms }
+    Targets { color_tex, color, color_copy, depth_tex, depth, depth_copy, scene_bind, post_bind, ink, blit_bind, fx, ms }
 }
 
 impl Gfx {
@@ -2489,6 +2528,7 @@ impl Gfx {
             ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
             count: None,
         };
+        let lisse_entry = |binding: u32| wgpu::BindGroupLayoutEntry { ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), ..nearest_entry(binding) };
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("passe finale"),
             entries: &[
@@ -2512,7 +2552,14 @@ impl Gfx {
         // Groupe 1 : ce que les blocs translucides lisent de la scene deja dessinee (la profondeur des blocs).
         let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene deja dessinee"),
-            entries: &[texture_entry(0, wgpu::TextureSampleType::Float { filterable: false }), nearest_entry(1)],
+            entries: &[
+                texture_entry(0, wgpu::TextureSampleType::Float { filterable: false }),
+                nearest_entry(1),
+                texture_entry(2, wgpu::TextureSampleType::Float { filterable: true }),
+                lisse_entry(3),
+                texture_entry(4, wgpu::TextureSampleType::Float { filterable: true }),
+                lisse_entry(5),
+            ],
         });
         // La carte des ombres se dessine avec les seuls uniformes et l'atlas (pour les trous des feuilles).
         let shadow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -2541,11 +2588,11 @@ impl Gfx {
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(self::shader("shader.wgsl", include_str!("shader.wgsl"))),
         });
         let post_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("passe finale"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("post.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(self::shader("post.wgsl", include_str!("post.wgsl"))),
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
@@ -2902,7 +2949,14 @@ impl Gfx {
                 view_formats: &[],
             })
             .create_view(&Default::default());
-        let ctx = TargetCtx { post_layout, scene_layout, pbuf, nearest, linear, dummy, rich, msaa: false, ms_layout };
+        let tourne = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("tour d'horizon"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let ctx = TargetCtx { post_layout, scene_layout, pbuf, nearest, linear, tourne, dummy, rich, msaa: false, ms_layout };
         let targets = make_targets(&device, &config, (w, h), &ctx);
         let queue = Arc::new(queue);
         // Le fil d'envoi, en priorite haute comme celui de l'image.
@@ -3020,6 +3074,7 @@ impl Gfx {
             improved: false,
             pipe_trans_depth,
             ctx,
+            eau_bind: None,
             ubuf,
             layout,
             views,
@@ -3305,7 +3360,7 @@ impl Gfx {
     }
 
     /// Taille, en pixels, de l'image de la scene avant agrandissement.
-    fn scene_size(&self) -> (u32, u32) {
+    pub fn scene_size(&self) -> (u32, u32) {
         (((self.config.width as f32 * self.scale).round() as u32).max(1), ((self.config.height as f32 * self.scale).round() as u32).max(1))
     }
 
@@ -3463,6 +3518,7 @@ impl Gfx {
             return false;
         }
         self.targets = targets;
+        self.eau_bind = None;
         self.pano = Some(Pano { tex, factor: 1, saved, ui, shown: Some((saved.0, saved.1)), msaa });
         true
     }
@@ -3729,6 +3785,7 @@ impl Gfx {
     /// Refait les images de la scene a sa taille. n° 33 de l'audit Horizon : si la memoire de la carte est pleine, les
     /// effets lourds (halo, rayons, nuages en volume, eau profonde) sautent au lieu de faire planter le jeu.
     fn remake_targets(&mut self) {
+        self.eau_bind = None;
         self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let t = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
         if pollster::block_on(self.device.pop_error_scope()).is_some() && self.ctx.rich {
@@ -4141,18 +4198,22 @@ impl Gfx {
         if vue.is_none() && self.horizon.is_none() {
             return;
         }
-        let Some(view) = &self.near_view else { return };
+        let Some(grille) = &self.near_tex else { return };
+        // Sans copie de la scene, l'eau se dessine avec elle.
+        let vue = vue.map(|v| crate::horizon::Vue { mer: v.mer && self.targets.depth_copy.is_some(), ..v });
         if self.horizon.is_none() {
             self.horizon = Some(Box::new(crate::horizon::Horizon::new(&crate::horizon::Moteur {
                 device: &self.device,
+                queue: &self.queue,
                 scene: &self.layout,
                 deja: &self.ctx.scene_layout,
                 format: self.config.format,
                 profondeur: DEPTH_FORMAT,
                 quatre: self.ms_pipes.is_some(),
-                vrais_chunks: view,
+                vrais_chunks: grille,
                 cache: None,
             })));
+            self.eau_bind = None;
         }
         if vue.is_some() {
             let mut couverts: Vec<(i32, i32)> = self.meshes.keys().copied().filter(|k| a_jour(*k)).collect();
@@ -4497,7 +4558,7 @@ impl Gfx {
     /// `under` : la camera est sous les nuages. Les nuages en cubes sont alors derriere les voiles, les verres et l'eau,
     /// et se dessinent avant eux ; vus d'au-dessus, ils passent devant la mer, et se dessinent apres.
     #[allow(clippy::too_many_arguments)]
-    fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], trans: std::ops::Range<usize>, over_n: u32, through_n: u32, glow_n: u32, under: bool, planes: &[glam::Vec4; 6]) {
+    fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], trans: std::ops::Range<usize>, over_n: [u32; 2], through_n: u32, glow_n: u32, under: bool, planes: &[glam::Vec4; 6]) {
         let ms = self.ms();
         if !self.improved && under {
             pass.set_pipeline(ms.map_or(&self.pipe_trans, |m| &m.trans));
@@ -4507,14 +4568,19 @@ impl Gfx {
         self.draw_kind_with(pass, cmds, trans, &self.trans_ib.buf);
         pass.set_pipeline(ms.map_or(&self.pipe_trans, |m| &m.trans));
         if !self.improved {
-            if over_n > 0 {
+            if over_n[0] > 0 {
                 pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
-                pass.draw(0..over_n, 0..1);
+                pass.draw(0..over_n[0], 0..1);
             }
             if !under {
                 self.draw_kept(pass, Kept::Clouds, planes);
             }
             self.draw_kept(pass, Kept::Weather, planes);
+        }
+        // Les fumees et les vapeurs, par-dessus.
+        if over_n[1] > over_n[0] {
+            pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
+            pass.draw(over_n[0]..over_n[1], 0..1);
         }
         // G23 : le texte vu a travers les murs (Font.DisplayMode.SEE_THROUGH).
         if through_n > 0 {
@@ -4563,7 +4629,7 @@ impl Gfx {
         ents: &[Vtx],
         ent_boxes: &[BoxInst],
         ent_quads: &[QuadInst],
-        overlay: &[Vtx],
+        (overlay, fumees): (&[Vtx], u32),
         masks: &[Vtx],
         glow: &[Vtx],
         through: &[Vtx],
@@ -4891,6 +4957,7 @@ impl Gfx {
         let box_n = self.box_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ent_boxes);
         let quad_n = self.quad_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ent_quads);
         let over_n = self.over_buf.fill_belt(&self.device, &mut self.belt, &mut enc, overlay);
+        let over_n = [over_n - fumees.min(over_n), over_n];
         let mask_n = self.mask_buf.fill_belt(&self.device, &mut self.belt, &mut enc, masks);
         let glow_n = self.glow_buf.fill_belt(&self.device, &mut self.belt, &mut enc, glow);
         let through_n = self.through_buf.fill_belt(&self.device, &mut self.belt, &mut enc, through);
@@ -4977,9 +5044,20 @@ impl Gfx {
         if let Some(fx) = self.targets.fx.as_ref().filter(|_| clouds_on) {
             fx_pass(&mut enc, &fx.clouds, &self.pipe_clouds, &fx.clouds_bind);
         }
+        // Le ciel et les nuages de la Terre, de meme.
+        let taille = self.scene_size();
+        if let Some(h) = self.horizon.as_mut().filter(|_| self.pano.as_ref().is_none_or(|p| p.shown.is_some())) {
+            h.preparer(&self.device, &mut enc, [&self.bind, &self.targets.scene_bind], taille);
+        }
         // L'eau profonde lit la profondeur des blocs deja dessines : la scene se fait alors en deux passes, avec une
         // copie de la profondeur entre les deux. Sinon (telephones surtout), une seule passe.
         let split = u.fx[3] > 1.5 && self.targets.depth_copy.is_some();
+        if split && self.eau_bind.is_none() {
+            let vue = |t: &Option<wgpu::Texture>| t.as_ref().map(|t| t.create_view(&Default::default()));
+            let (p, i) = (vue(&self.targets.depth_copy), vue(&self.targets.color_copy));
+            let d = &self.ctx.dummy;
+            self.eau_bind = Some(scene_deja(&self.device, &self.ctx, p.as_ref().unwrap_or(d), i.as_ref().unwrap_or(d), self.horizon.as_ref().map_or(d, |h| h.reflets())));
+        }
         {
             // Passe 1 : la scene, hors ecran. L'alpha de l'image garde la lueur des blocs (le halo de la passe finale).
             let bg = wgpu::Color { a: 0.0, ..color(clear) };
@@ -5069,9 +5147,9 @@ impl Gfx {
             // profondeur : l'eau passe devant ce qui est derriere elle, et derriere ce qui est devant.
             if self.improved {
                 pass.set_pipeline(ms.map_or(&self.pipe_trans_depth, |m| &m.trans_depth));
-                if over_n > 0 {
+                if over_n[0] > 0 {
                     pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
-                    pass.draw(0..over_n, 0..1);
+                    pass.draw(0..over_n[0], 0..1);
                 }
                 self.draw_kept(&mut pass, Kept::Clouds, &planes);
                 self.draw_kept(&mut pass, Kept::Weather, &planes);
@@ -5087,11 +5165,19 @@ impl Gfx {
             occ.prev = Some((Mat4::from_cols_array_2d(&u.view_proj), cam));
         }
         if split {
-            if let Some(copy) = &self.targets.depth_copy {
-                enc.copy_texture_to_texture(self.targets.depth_tex.as_image_copy(), copy.as_image_copy(), copy.size());
+            for (de, copy) in [(&self.targets.depth_tex, &self.targets.depth_copy), (&self.targets.color_tex, &self.targets.color_copy)] {
+                if let Some(copy) = copy {
+                    enc.copy_texture_to_texture(de.as_image_copy(), copy.as_image_copy(), copy.size());
+                }
             }
-            // La scene reprend (a quatre echantillons en MSAA), pour les blocs translucides.
+            // La scene reprend (a quatre echantillons en MSAA), pour la mer et les blocs translucides.
             let mut pass = self.scene_pass(&mut enc, None);
+            if let Some(b) = &self.eau_bind {
+                pass.set_bind_group(1, b, &[]);
+            }
+            if let Some(h) = self.horizon.as_ref().filter(|_| self.pano.as_ref().is_none_or(|p| p.shown.is_some())) {
+                h.dessiner_mer(&mut pass, self.ms().is_some());
+            }
             self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, f.eye[1] < f.cloud_y, &planes);
         }
         stamp(&mut enc, &self.timer, 6);

@@ -76,7 +76,7 @@ impl Server {
             // La charge amorcee : la pesanteur, l'air, un rebond amorti au sol (PrimedTnt.tick) ; sa meche brule.
             if let Some(fuse) = f.fuse.as_mut() {
                 *fuse -= DT;
-                f.vel.y -= 0.04 * 20.0 * 20.0 * DT;
+                f.vel.y -= shared::physics::G * DT;
                 // Le courant l'emporte, comme tout ce qui flotte (0,014 bloc par tick a chaque tick).
                 f.vel += shared::physics::fluid_flow(&self.world, f.pos.x.floor() as i32, (f.pos.y + 0.1).floor() as i32, f.pos.z.floor() as i32) * 5.6 * DT;
                 let before = f.pos;
@@ -94,7 +94,7 @@ impl Server {
                 }
                 continue;
             }
-            f.vel.y -= 0.04 * 20.0 * 20.0 * DT;
+            f.vel.y -= shared::physics::G * DT;
             f.vel *= 0.98f64.powf(DT * 20.0);
             let from = f.pos.y;
             let r = move_body(&self.world, &mut f.pos, &mut f.vel, 0.49, 0.98, 0.0, DT);
@@ -164,7 +164,7 @@ impl Server {
                 // La poudre de shikkui qui se pose dans l'eau, ou contre elle, durcit (ConcretePowderBlock.onLand).
                 let hard = shared::dyes::powder_color(b).filter(|_| self.world.get(cell).is_some_and(|x| x.0 == blocks::WATER) || self.powder_wet(cell));
                 // Tombe dans une source, ce qui peut garder l'eau s'en gorge (FallingBlockEntity).
-                let source = self.world.get(cell) == Some((blocks::WATER, 0));
+                let source = self.world.get(cell).is_some_and(shared::liquide::pleine);
                 match hard {
                     Some(c) => self.world.set(cell, shared::dyes::concrete(c), 0),
                     None => self.world.set(cell, b, m),

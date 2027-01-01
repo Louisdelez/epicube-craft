@@ -79,7 +79,6 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("sons_pour_tous", 7, "Certains sons s'entendent partout", "Les grands événements s'entendent de tout le monde."),
     ("reapparition_immediate", 4, "Réapparition immédiate", "On revient aussitôt, sans l'écran de mort."),
     ("garder_inventaire", 4, "Garder son inventaire à la mort", "On garde ses objets et son expérience en mourant."),
-    ("sources_de_lave", 7, "La lave forme des sources", "Deux sources de lave en créent une troisième."),
     ("fabrication_limitee", 4, "Fabriquer selon les schémas", "Seuls les objets du jeu se fabriquent, d'après leur schéma : pas de formes libres."),
     ("barre_de_reperage", 4, "Barre de repérage", "La barre qui montre la direction des autres joueurs."),
     ("journal_des_commandes", 9, "Annoncer les commandes aux opérateurs", "Les opérateurs voient les commandes des autres."),
@@ -117,7 +116,6 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("explosifs_actifs", 8, "Les explosifs explosent", "Un explosif allumé explose ; sinon il fait long feu."),
     ("perte_explosion_explosifs", 8, "Explosifs : butin perdu", "Une partie de ce qu'un explosif fait sauter se perd."),
     ("colere_universelle", 6, "Colère contre tous", "Une créature en colère s'en prend à tous les joueurs."),
-    ("sources_d_eau", 7, "L'eau forme des sources", "Deux sources d'eau en créent une troisième."),
     ("rayon_des_chunks_d_apparition", 7, "Chunks gardés au point d'apparition", "Chunks toujours chargés autour du point du monde."),
     ("pousse_lianes", 7, "Les lianes poussent", "Les lianes s'étendent d'elles-mêmes."),
     ("extensions_agissantes", 4, "Extensions qui agissent", "Les extensions des joueurs peuvent trier, poser, pêcher à leur place ; sinon, elles et celles qui trichent sont coupées."),
@@ -129,6 +127,7 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("vivres_perissables", 7, "Les vivres se gâtent", "La viande, le lait, le pain et les fruits se perdent avec le temps, moins vite au froid : une cave, la neige, un coffre contre de la glace. Sec, salé ou gelé, cela se garde."),
     ("vie_hors_jeu", 7, "Le monde vit sans vous", "La partie fermée, le temps passe quand même, au temps réel : on retrouve ses champs plus hauts et ses fromages plus vieux. Ni les bêtes ni les joueurs n'ont faim pendant ce temps."),
     ("vrai_sac", 7, "Le vrai sac", "Trente-cinq kilos dans le sac, soixante sur soi : ce qui est trop lourd se porte par morceaux, à la brouette ou à la charrette. Sinon, tout tient dans la poche."),
+    ("vrais_gestes", 7, "Les vrais gestes", "Un tronc veut une hache et la roche une pioche ; l'arbre coupé tombe en entier ; un feu s'allume avec une flamme et mange son bois ; le courant électrique blesse. Sinon, comme avant."),
 ];
 
 /// Une rangee de la page : quoi, ou, et son reglage.

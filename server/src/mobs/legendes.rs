@@ -423,7 +423,7 @@ impl crate::tour::Tour<'_> {
             }
             (m.am.faune.but, m.am.faune.repos) = (None, 2400);
             self.plus(move |s| s.fendre(q));
-            m.vel = -face.normalize_or_zero() * 5.0 + Vec3::Y * 4.0;
+            m.vel = -face.normalize_or_zero() * 2.8 + Vec3::Y * 2.2;
             return Some((Vec3::ZERO, Some(face.normalize_or_zero())));
         }
         if m.am.faune.repos <= 0 && (self.srv.tick + m.id as u64).is_multiple_of(40) && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
@@ -465,7 +465,7 @@ impl crate::tour::Tour<'_> {
                 m.am.faune.but = None;
                 let a = self.srv.tick as f64 * 0.16;
                 if m.on_ground && self.srv.tick % 16 == 0 {
-                    m.vel.y = 5.0;
+                    m.vel.y = 2.7;
                 }
                 return Some((Vec3::new(a.sin(), 0.0, a.cos()) * 1.2, Some(Vec3::new((a * 2.0).sin(), 0.0, (a * 2.0).cos()))));
             }
@@ -559,15 +559,15 @@ impl crate::tour::Tour<'_> {
         if m.on_ground {
             m.am.faune.garde = 0;
             if (3.0..8.0).contains(&d) && m.am.faune.repos <= 0 {
-                (m.vel, m.am.faune.garde, m.am.faune.repos) = (dir * 9.0 + Vec3::Y * 8.0, 1, 50);
+                (m.vel, m.am.faune.garde, m.am.faune.repos) = (dir * 6.5 + Vec3::Y * 4.4, 1, 50);
                 self.voix(m, son::BETE_MIAULE);
             }
         } else if m.am.faune.garde > 0 {
             if m.am.faune.garde == 1 && m.vel.y < 0.0 && d > 1.6 {
-                (m.vel, m.am.faune.garde) = (dir * 11.0 + Vec3::Y * 8.0, 2);
+                (m.vel, m.am.faune.garde) = (dir * 8.0 + Vec3::Y * 4.4, 2);
                 acts.push(Act::Send(ServerMsg::Particles { kind: 14, pos: m.pos.to_array(), delta: [0.2, 0.0, 0.2], speed: 0.05, count: 8 }));
             }
-            return Some((dir * if m.am.faune.garde == 2 { 11.0 } else { 9.0 }, Some(dir)));
+            return Some((dir * if m.am.faune.garde == 2 { 8.0 } else { 6.5 }, Some(dir)));
         }
         Some((if d > 1.0 { steer(&self.srv.world, m, p, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO }, Some(dir)))
     }

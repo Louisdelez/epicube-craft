@@ -283,7 +283,7 @@ impl crate::tour::Tour<'_> {
         let wet = body == WATER;
         m.vel.x *= 0.5;
         m.vel.z *= 0.5;
-        m.vel.y = if wet { (m.vel.y - 4.0 * DT).max(-2.0) } else { (m.vel.y - 28.0 * DT).max(-50.0) };
+        m.vel.y = if wet { (m.vel.y - 4.0 * DT).max(-2.0) } else { (m.vel.y - shared::physics::G * DT).max(-50.0) };
         let (hw, h) = m.dims();
         let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
         m.on_ground = r.on_ground;

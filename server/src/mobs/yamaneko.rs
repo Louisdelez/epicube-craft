@@ -121,7 +121,7 @@ impl crate::tour::Tour<'_> {
             let (flat, dir) = (to.length(), to.normalize_or_zero());
             // LeapAtTargetGoal (0,3) : de 2 a 4 blocs, une fois sur cinq.
             if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
-                m.vel = dir * 6.0 + Vec3::Y * 6.0;
+                m.vel = dir * 4.4 + Vec3::Y * 3.3;
             }
             let reach = m.dims().0 * 2.0 + b.hw;
             if flat < reach && (b.pos.y - m.pos.y).abs() < 1.5 && m.atk_cd <= 0.0 {

@@ -5,7 +5,8 @@
 //! eclairait ou laissait passer, puis on rallume depuis les bords de la zone eteinte et les sources (l'algorithme de
 //! Minecraft). Le resultat est le meme que le calcul de zero de `mesh` : chaque case a la plus forte des lumieres
 //! qui lui arrivent, moins un par pas et moins l'opacite de la case ou elle entre.
-use shared::blocks::{emit, opacity, AIR, B};
+use crate::mesh::opacite;
+use shared::blocks::{emit, AIR, B};
 use shared::chunk::{idx, Chunk, H};
 use std::collections::{HashMap, VecDeque};
 
@@ -48,8 +49,8 @@ impl Area<'_> {
     }
 
     /// La premiere case au-dessus du dernier obstacle de la colonne : le ciel en plein, de la jusqu'en haut.
-    /// `swap` : la case (y, opacite) a lire autrement (le bloc d'avant).
-    fn top(&self, x: i32, z: i32, swap: Option<(i32, u8)>) -> i32 {
+    /// `swap` : la case (y, bloc) a lire autrement (le bloc d'avant).
+    fn top(&self, x: i32, z: i32, swap: Option<(i32, B)>) -> i32 {
         // Lot C5 : une colonne de monde cubique sait son toit, qui peut etre au-dessus de ce que le joueur a (ou dans un
         // cube qu'il n'a pas) : le ciel ne commence pas plus bas.
         let toit = Area::at(x, 0, z).and_then(|(k, _)| {
@@ -57,18 +58,16 @@ impl Area<'_> {
             Some((t[(z.rem_euclid(16) * 16 + x.rem_euclid(16)) as usize].saturating_add(1)).clamp(0, H as i32))
         });
         for y in (0..H as i32).rev() {
-            if toit.is_some_and(|t| y < t) {
-                return toit.unwrap();
-            }
-            let op = match swap {
-                Some((sy, op)) if sy == y => op,
-                _ => Area::at(x, y, z).map_or(0, |c| opacity(self.block(c).0)),
+            let b = match swap {
+                Some((sy, b)) if sy == y => b,
+                _ => Area::at(x, y, z).map_or(AIR, |c| self.block(c).0),
             };
-            if op != 0 {
+            // (Sous son toit, elle ne s'eclaire qu'a travers l'eau claire qui le fait.)
+            if opacite(b) != 0 || b == AIR && toit.is_some_and(|t| y < t) {
                 return y + 1;
             }
         }
-        toit.unwrap_or(0)
+        0
     }
 
     /// La lumiere que la case donne d'elle-meme (les blocs sont deja ceux d'apres) ; `tops` garde la hauteur du
@@ -94,14 +93,14 @@ const DIRS: [(i32, i32, i32); 6] = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)
 pub fn relight(a: &mut Area, (x, y, z): (i32, i32, i32), old: (B, u8)) -> Vec<(i32, i32, i32)> {
     let Some(here) = Area::at(x, y, z) else { return Vec::new() };
     let (b, m) = a.block(here);
-    let (op_old, op_new) = (opacity(old.0), opacity(b));
+    let (op_old, op_new) = (opacite(old.0), opacite(b));
     let emit_old = if old.0 == AIR { 0 } else { emit(old.0, old.1) };
     let emit_new = if b == AIR { 0 } else { emit(b, m) };
     if op_old == op_new && emit_old == emit_new {
         return Vec::new();
     }
     // La hauteur du ciel de la colonne, avant et apres : les cases entre les deux changent de source.
-    let (t_old, t_new) = (a.top(x, z, Some((y, op_old))), a.top(x, z, None));
+    let (t_old, t_new) = (a.top(x, z, Some((y, old.0))), a.top(x, z, None));
     let mut tops: HashMap<(i32, i32), i32> = HashMap::from([((x, z), t_new)]);
     let mut first: HashMap<(usize, usize), (u8, (i32, i32, i32))> = HashMap::new();
     fn touch(a: &Area, c: (usize, usize), p: (i32, i32, i32), first: &mut HashMap<(usize, usize), (u8, (i32, i32, i32))>) {
@@ -170,7 +169,7 @@ pub fn relight(a: &mut Area, (x, y, z): (i32, i32, i32), old: (B, u8)) -> Vec<(i
             for d in DIRS {
                 let n = (p.0 + d.0, p.1 + d.1, p.2 + d.2);
                 let Some(cn) = Area::at(n.0, n.1, n.2) else { continue };
-                let op = opacity(a.block(cn).0);
+                let op = opacite(a.block(cn).0);
                 if op >= 15 {
                     continue;
                 }
@@ -190,6 +189,32 @@ pub fn relight(a: &mut Area, (x, y, z): (i32, i32, i32), old: (B, u8)) -> Vec<(i
 mod tests {
     use super::*;
     use shared::blocks::*;
+
+    /// Le jour traverse la mer jusqu'au fond, toit ou non ; il n'entre pas sous un toit que l'on n'a pas encore recu.
+    #[test]
+    fn le_jour_traverse_l_eau() {
+        let mut chunks: HashMap<(i32, i32), Chunk> = HashMap::new();
+        for k in 0..9 {
+            let mut c = Chunk::new();
+            for i in 0..256 {
+                for y in 0..60 {
+                    c.set(i % 16, y, i / 16, if y < 40 { STONE } else { WATER });
+                }
+            }
+            c.toit = Some(std::sync::Arc::new([59; 256]));
+            chunks.insert((k % 3 - 1, k / 3 - 1), c);
+        }
+        let la = |chunks: &HashMap<(i32, i32), Chunk>, y: usize| crate::mesh::mesh_chunk(chunks, 0, 0, None).unwrap().light.get(idx(8, y, 8)) >> 4;
+        assert_eq!((la(&chunks, 40), la(&chunks, 59), la(&chunks, 39)), (15, 15, 0));
+        for c in chunks.values_mut() {
+            c.toit = Some(std::sync::Arc::new([150; 256]));
+            for i in 0..256 {
+                c.set(i % 16, 59, i / 16, STONE);
+                c.set(i % 16, 62, i / 16, WATER);
+            }
+        }
+        assert_eq!((la(&chunks, 40), la(&chunks, 70)), (0, 0));
+    }
 
     /// La lumiere gardee puis mise a jour bloc par bloc est la meme que celle calculee de zero.
     #[test]

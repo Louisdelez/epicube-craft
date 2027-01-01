@@ -84,7 +84,7 @@ pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
 
 /// Le sable : la ou les oeufs eclosent et ou elle pond.
 fn sandy(b: B) -> bool {
-    matches!(b, SAND | AKASUNA)
+    matches!(b, SAND | AKASUNA | shared::apport::SABLE_CORAIL)
 }
 
 impl Server {

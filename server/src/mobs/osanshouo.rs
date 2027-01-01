@@ -253,7 +253,7 @@ impl crate::tour::Tour<'_> {
             o.seen_hp = m.hp;
             m.vel.x *= 0.8;
             m.vel.z *= 0.8;
-            m.vel.y = if wet { (m.vel.y - 2.0 * DT).max(-1.0) } else { (m.vel.y - 32.0 * DT).max(-60.0) };
+            m.vel.y = if wet { (m.vel.y - 2.0 * DT).max(-1.0) } else { (m.vel.y - shared::physics::G * DT).max(-50.0) };
             let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
             m.on_ground = r.on_ground;
             return;
@@ -375,7 +375,7 @@ impl crate::tour::Tour<'_> {
         let pace = mk::speed(m.kind) * WALK;
         m.vel.x = dir.x * pace;
         m.vel.z = dir.z * pace;
-        m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+        m.vel.y = (m.vel.y - shared::physics::G * DT).max(-50.0);
         if dir.length_squared() > 0.0 {
             m.yaw = dir.x.atan2(dir.z);
         }

@@ -197,7 +197,7 @@ impl Server {
 pub(super) fn steer(world: &World, rng: &mut Rng, pos: Vec3, vel: &mut Vec3, aim: &mut Homing, goal: Option<Vec3>) {
     let Some(goal) = goal else {
         aim.target = None;
-        vel.y -= 0.04 * 400.0 * DT;
+        vel.y -= shared::physics::G * DT;
         return;
     };
     // L'axe : il en change au bout de ses pas, contre un bloc, ou dans l'axe de sa proie.

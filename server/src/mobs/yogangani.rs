@@ -35,14 +35,13 @@ pub(crate) fn warm(world: &World, pos: Vec3) -> bool {
     lava(world, cell(pos + Vec3::Y * 0.05)) || lava(world, cell(pos - Vec3::Y * 0.1))
 }
 
-/// La surface de lave qui le porte : une source sans lave au-dessus, a mi-hauteur de sa case
-/// (LiquidBlock.getCollisionShape avec canStandOnFluid : la forme STABLE_SHAPE).
+/// La surface de lave qui le porte : a sa vraie hauteur, moins ce qu'il y enfonce.
 fn floor_at(world: &World, pos: Vec3) -> Option<f64> {
     let c = cell(pos);
     [c, [c[0], c[1] - 1, c[2]]].into_iter().find_map(|p| {
-        let source = world.get(p).is_some_and(|(b, m)| b == LAVA && blocks::fluid_source(b, m));
-        let top = p[1] as f64 + 0.5;
-        (source && !lava(world, [p[0], p[1] + 1, p[2]]) && pos.y <= top + 1e-3 && pos.y > top - 0.6).then_some(top)
+        let haute = world.get(p).filter(|x| x.0 == LAVA).map_or(0.0, |(b, m)| shared::liquide::hauteur(b, m));
+        let top = p[1] as f64 + (haute - 0.375).max(0.0);
+        (haute > 0.05 && !lava(world, [p[0], p[1] + 1, p[2]]) && pos.y <= top + 1e-3 && pos.y > top - 0.6).then_some(top)
     })
 }
 

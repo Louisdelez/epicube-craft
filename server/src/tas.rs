@@ -78,12 +78,25 @@ impl Server {
     fn sac_libre(&self) -> bool {
         !self.game.on(shared::gamerules::VRAI_SAC) || self.mods.as_ref().is_some_and(|m| m.mini_jeu())
     }
+    /// La regle `vrais_gestes` ; un mini-jeu s'en passe aussi.
+    pub(crate) fn vrais_gestes(&self) -> bool {
+        self.game.on(shared::gamerules::VRAIS_GESTES) && self.mods.as_ref().is_none_or(|m| !m.mini_jeu())
+    }
+    /// Les chocs suivent-ils les poids ? Sur la Terre, oui ; dans l'Astral, les creatures de legende gardent leurs coups de legende.
+    pub(crate) fn vrais_chocs(&self) -> bool {
+        self.vrais_gestes() && shared::terre::globe(self.dim)
+    }
     /// Ce joueur (ou chacun) sait si son sac est un vrai sac.
     pub(crate) fn regler_les_sacs(&mut self, qui: Option<u32>) {
         let libre = self.sac_libre();
         for (_, c) in self.clients.iter_mut().filter(|(id, c)| c.sac_libre != libre && qui.is_none_or(|q| q == **id)) {
             c.sac_libre = libre;
             c.send(ServerMsg::SacLibre { on: libre });
+        }
+        let vrais = self.vrais_gestes();
+        for (_, c) in self.clients.iter_mut().filter(|(id, c)| c.vrais_gestes != vrais && qui.is_none_or(|q| q == **id)) {
+            c.vrais_gestes = vrais;
+            c.send(ServerMsg::VraisGestes { on: vrais });
         }
     }
     /// Tout ce que l'on peut employer en travaillant la : ce que l'on porte, puis les tas, les coffres et les charrettes alentour.

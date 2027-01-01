@@ -20,7 +20,7 @@ pub(crate) fn pas(world: &World, m: &mut Mob) {
     let (hw, h) = mk::size(m.kind);
     let mut v = m.vel * DT;
     (v.x, v.z) = (v.x * 0.6, v.z * 0.6);
-    v.y = (v.y - 0.04) * if world.get([m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32]).is_some_and(|b| b.0 == blocks::WATER) { 0.6 } else { 0.98 };
+    v.y = (v.y - shared::physics::G_TICK) * if world.get([m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32]).is_some_and(|b| b.0 == blocks::WATER) { 0.6 } else { 0.98 };
     m.vel = v / DT;
     m.on_ground = move_body(world, &mut m.pos, &mut m.vel, hw, h, 0.6, DT).on_ground;
 }
@@ -158,7 +158,7 @@ impl Server {
             // (Un demi-bloc par tick au plus : elle ne saute pas a sa place.)
             let mut d = Vec3::new(x - m.pos.x, 0.0, z - m.pos.z);
             d *= (0.55 / d.length().max(1e-9)).min(1.0);
-            let chute = (m.vel.y * DT - 0.04) * 0.98;
+            let chute = m.vel.y * DT - shared::physics::G_TICK;
             m.vel = (d + Vec3::Y * chute) / DT;
             let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 1.05, DT);
             (m.on_ground, m.yaw) = (r.on_ground, yaw);

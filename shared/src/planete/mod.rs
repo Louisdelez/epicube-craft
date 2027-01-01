@@ -3,6 +3,7 @@
 pub mod air;
 pub mod astral;
 pub mod astres;
+pub mod atmosphere;
 pub mod bourgs;
 pub mod climat;
 pub mod contrees;

@@ -635,6 +635,8 @@ const MIN_TICKING: usize = 256;
 /// Les parts de la boucle, quand elle se partage : autant que de fils au plus, toujours autant quel que soit le nombre
 /// de fils de la machine (le resultat ne doit pas en dependre).
 const PARTS: usize = 8;
+/// L'elan d'une bete qui franchit un bloc (m/s) : un metre et vingt centimetres.
+pub(crate) const BOND: f64 = 4.9;
 
 pub(crate) fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng: &mut Rng, budget: &mut u32) -> Vec3 {
     let (hw, h) = m.dims();
@@ -2409,7 +2411,7 @@ impl Server {
                                 // Vise le tiers de la hauteur, releve de 0,2 par bloc, avec un jeu de 14 - 4 x difficulte.
                                 let from = m.pos + Vec3::Y * 1.5;
                                 let mut aim = *ppos + Vec3::Y * 0.6 - from;
-                                aim.y += flat * 0.2;
+                                aim.y += flat * 0.1;
                                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                                 let noise = Vec3::new(ile.rng.d() - ile.rng.d(), ile.rng.d() - ile.rng.d(), ile.rng.d() - ile.rng.d()) * spread;
                                 // G35 : l'arc qu'il tient donne ses enchantements a la fleche (ProjectileUtil.getMobArrow) :
@@ -2461,7 +2463,7 @@ impl Server {
                         }
                         // La tsuchigumo et l'okami bondissent sur leur proie a 2 a 4 blocs (LeapAtTargetGoal, 0,4 bloc par tick).
                         if (mk::spider_kind(m.kind) || m.kind == mk::OKAMI) && m.on_ground && (2.0..4.0).contains(&flat) && ile.rng.range(0, 5) == 0 {
-                            m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
+                            m.vel = dir * 5.5 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 4.0;
                         }
                         let reach = (ppos.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0;
                         if reach && m.atk_cd <= 0.0 && !kuraoni::busy(m) {
@@ -2718,7 +2720,12 @@ impl Server {
                 (m.vel.x, m.vel.z) = (0.0, 0.0);
             }
             // Physique.
-            let body = ile.srv.world.liquid([c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]]).map(|x| x.0).unwrap_or(AIR);
+            let mi = [c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]];
+            let body = match ile.srv.world.liquid(mi).map(|x| x.0).unwrap_or(AIR) {
+                // Un liquide compte a sa vraie hauteur.
+                b @ (WATER | LAVA) => if ile.srv.world.bain([m.pos.x, m.pos.y + h * 0.5, m.pos.z]) == Some(b) { b } else { AIR },
+                b => b,
+            };
             let k = (8.0 * DT).min(1.0);
             // Le courant les emporte comme les joueurs : 0,014 bloc par tick a chaque tick, sous le frein de l'eau
             // (0,8 par tick), soit 0,07 bloc par tick de plus vers l'aval (Entity.updateFluidHeightAndDoFluidPushing).
@@ -2761,7 +2768,7 @@ impl Server {
                     if ile.rng.d() < 0.8 {
                         m.vel.y = 4.4 + m.size.max(1) as f64;
                     } else {
-                        m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
+                        m.vel.y = (m.vel.y - shared::physics::G * DT).max(-50.0);
                     }
                 } else {
                     m.vel.y = kusuri::fall(m, m.vel.y);
@@ -2899,11 +2906,11 @@ impl Server {
                 // La tsuchigumo grimpe aux murs (0,2 bloc par tick).
                 m.vel.y = 4.0;
             } else if m.on_ground && want.length_squared() > 0.01 && (r.hit_wall || m.leap) {
-                m.vel.y = 8.2;
+                // De quoi franchir un bloc, et pas plus.
+                m.vel.y = BOND;
             } else if (body == WATER || ile.srv.world.water(cell(m.pos + Vec3::Y * 0.1))) && r.hit_wall && want.length_squared() > 0.01 && !overlaps(&ile.srv.world, m.pos + Vec3::new(want.x, 0.0, want.z).normalize_or_zero() * 0.1 + Vec3::Y * 0.6, hw, h) {
-                // Dans l'eau, contre un bord qu'il peut franchir, il s'en hisse (LivingEntity.travelInFluid : 0,3 bloc
-                // par tick).
-                m.vel.y = 6.0;
+                // Dans l'eau, contre un bord qu'il peut franchir, il s'en hisse.
+                m.vel.y = BOND;
             }
             // Coincee : elle veut avancer mais ne bouge pas.
             let moved = Vec3::new(m.pos.x - before.x, 0.0, m.pos.z - before.z).length();
@@ -3363,6 +3370,8 @@ impl Server {
                     let bonus = self.mobs.iter().find(|m| m.id == mob).map_or(0.0, |m| m.fx.melee_bonus());
                     let dmg = if dmg > 0.0 { (dmg + bonus).max(0.0) } else { dmg };
                     let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
+                    let kg = self.mobs.iter().find(|m| m.id == mob).filter(|_| self.vrais_chocs()).map(|m| crate::gibier::poids(m.kind) * if m.age < 0.0 { 0.25 } else { 1.0 });
+                    let knock = kg.map_or(knock, |kg| knock * shared::physics::choc(kg, shared::physics::HOMME));
                     let struck = if dmg > 0.0 { self.strike(id, dmg, knock, axe, shared::proto::blow::PLAIN) } else { Struck::Missed };
                     // L'ushi-oni pare au bouclier (voir `ushioni`).
                     if struck == Struck::Blocked {
@@ -3697,6 +3706,8 @@ impl Server {
         let mut hung_hits: Vec<u32> = Vec::new();
         // Ce que les harpons ont accroche (voir `gestes`).
         let mut prises: Vec<(u32, gestes::Prise)> = Vec::new();
+        // Une fleche pese trente grammes : elle perce, elle ne pousse pas.
+        let trait_k = if self.vrais_chocs() { 0.02 } else { shared::physics::ELAN };
         for p in self.projs.iter_mut() {
             // Les cranes d'Orochi vont a part (voir `orochi`).
             if orochi::is_skull(p.kind) {
@@ -3986,7 +3997,7 @@ impl Server {
                                     m.nob.foe = Some(compagnons::Foe::Mob(by));
                                 }
                                 if p.kind != 9 {
-                                    m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 5.0 + Vec3::Y * 3.0;
+                                    m.vel += (Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 5.0 + Vec3::Y * 3.0) * trait_k;
                                 }
                                 done = true;
                                 break;
@@ -4116,7 +4127,7 @@ impl Server {
                                 Self::provoke_bee(m, owner, (m.id as f64 * 0.618).fract());
                             }
                             let push = 5.0 + 12.0 * p.ench.level(shared::ench::PUNCH) as f64;
-                            m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * push + Vec3::Y * 3.0;
+                            m.vel += (Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * push + Vec3::Y * 3.0) * trait_k;
                             // Flamme : la cible brule cinq secondes ; Canalisation : la foudre tombe sur elle pendant l'orage.
                             if (p.ench.level(shared::ench::FLAME) > 0 || p.kind == 1) && !mk::fire_immune(m.kind) {
                                 m.fire = m.fire.max(100);
@@ -4203,7 +4214,9 @@ impl Server {
             self.bullet_hits_player(id, knock);
         }
         // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
+        let leger = if self.vrais_chocs() { 0.04 } else { 1.0 };
         for (id, dmg, knock, tireur, kind, owner) in hits {
+            let knock = knock * leger;
             // Le tir d'un coequipier, sans tir ami, ne blesse pas (G12).
             if owner.is_some_and(|o| self.friendly_spared(o, id)) {
                 continue;
@@ -4671,7 +4684,7 @@ impl Server {
             }
             // G22 : la resistance au souffle retient sa part (ServerExplosion : EXPLOSION_KNOCKBACK_RESISTANCE).
             let brace = (1.0 - m.attrs.value(shared::zokusei::EXPLOSION_KNOCKBACK_RESISTANCE, 0.0)).max(0.0);
-            m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0 * brace;
+            m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0 * brace * shared::physics::ELAN;
             hurt_mobs.push(m.id);
         }
         for at in roses {
@@ -4834,6 +4847,7 @@ impl Server {
         if self.mobs.iter().any(|m| m.id == mob_id && self.kesaran_spares(m, id)) {
             return;
         }
+        let chocs = self.vrais_chocs();
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         let (reach, h) = m.dims();
@@ -4902,7 +4916,8 @@ impl Server {
         let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
         // G22 : le recul des coups de l'attribut (ATTACK_KNOCKBACK) compte comme des niveaux de Recul.
         let kb = ench.level(shared::ench::KNOCKBACK) as f64 + c.attrs.value(shared::zokusei::ATTACK_KNOCKBACK, 0.0);
-        m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * kb) + Vec3::Y * 5.0) * w.knock * m.knock_k() * (1.0 - m.horde.steady);
+        let choc = |e: shared::mobs::Espece| shared::physics::ELAN * if chocs { shared::physics::choc(shared::physics::BRAS, crate::gibier::poids(e)) } else { 1.0 };
+        m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * kb) + Vec3::Y * 5.0) * w.knock * m.knock_k() * (1.0 - m.horde.steady) * choc(m.kind);
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
         // L'okami ne fuit pas : il se fache (voir `compagnons`) ; le panda non plus : il riposte (voir `panda`).
         // Un monstre ne fuit pas non plus : il s'en prend a qui l'a frappe (voir `oni::monster_struck`).
@@ -4943,7 +4958,7 @@ impl Server {
                     let d = taken(o, side);
                     o.hp -= d;
                     o.hurt_cd = 0.35;
-                    o.vel += Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0;
+                    o.vel += (Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0) * choc(o.kind);
                     swept.push(o.id);
                 }
             }

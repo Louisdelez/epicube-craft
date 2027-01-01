@@ -96,7 +96,7 @@ mod tests {
         use crate::ench::{Ench, FORTUNE, SILK_TOUCH};
         use crate::items::{drops_with, FLINT};
         let mut rng = crate::util::Rng::new(5);
-        let flint = |rng: &mut crate::util::Rng, lv: u8| (0..20_000).filter(|_| drops_with(GRAVEL, 0, rng, Ench::NONE.with(FORTUNE, lv))[0].id == FLINT).count() as f64 / 20_000.0;
+        let flint = |rng: &mut crate::util::Rng, lv: u8| (0..20_000).filter(|_| drops_with(GRAVEL, 0, rng, Ench::NONE.with(FORTUNE, lv)).iter().any(|s| s.id == FLINT)).count() as f64 / 20_000.0;
         let (f0, f1, f2, f3) = (flint(&mut rng, 0), flint(&mut rng, 1), flint(&mut rng, 2), flint(&mut rng, 3));
         assert!((f0 - 0.1).abs() < 0.01 && (f1 - 1.0 / 7.0).abs() < 0.012 && (f2 - 0.25).abs() < 0.012 && f3 == 1.0, "{f0} {f1} {f2} {f3}");
         for _ in 0..500 {

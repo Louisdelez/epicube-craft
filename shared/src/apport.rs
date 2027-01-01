@@ -612,6 +612,8 @@ pub static NEUFS: &[Neuf] = &[
     globe(engin("fonderie", "Fonderie")),
     globe(engin("chantier_naval", "Chantier naval")),
     globe(Neuf { textures: 1, genre: Genre::Cube, ..fer("chassis", "Châssis de machine", 1) }),
+    // Des debris de coraux et de coquilles : le fond des lagons, les plages des iles chaudes.
+    globe(Neuf { genre: Genre::Sable, ..cube("sable_de_corail", "Sable de corail", 0.5, T_PELLE) }),
 ];
 
 /// Une machine d'atelier : un bati d'acier, sa facade.
@@ -700,6 +702,8 @@ suite! { IMMORTELLE + 1; CRISTAUX_BLANCS CRISTAUX_JAUNES CRISTAUX_ROUGES CRISTAU
 suite! { LABORATOIRE + 1; ATELIER PIECE TRINGLERIE }
 // Les machines de l'atelier.
 suite! { TRINGLERIE + 1; TOUR_HORLOGER CENTRE_USINAGE GRAVEUSE_CARTES ALIGNEUR SCANNER_DUV SCANNER_EUV PRESSE_PNEUS FONDERIE CHANTIER_NAVAL CHASSIS }
+// Les sols de la vraie Terre.
+suite! { CHASSIS + 1; SABLE_CORAIL }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -1573,7 +1577,7 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, CHASSIS + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, SABLE_CORAIL + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
         assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, CHARRETTE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));

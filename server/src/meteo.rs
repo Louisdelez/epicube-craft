@@ -300,7 +300,7 @@ impl Server {
         if terre && under < 0 && shared::planete::climat::air_ici(p[0] as f64, 0.0, p[2] as f64, &self.ciel_terre()).glace < 50.0 {
             return;
         }
-        if self.world.get(p) == Some((WATER, 0)) && self.sky_kind(x, under, z) == Precip::Snow && !self.block_lit(p, 10) {
+        if self.world.get(p).is_some_and(shared::liquide::pleine) && self.sky_kind(x, under, z) == Precip::Snow && !self.block_lit(p, 10) {
             let edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], under, z + d[1]]).is_some_and(|(b, _)| b != WATER));
             // (Ailleurs que sur la Terre, l'hiver des contes est a cinq degres sous zero.)
             if edge {
@@ -316,15 +316,16 @@ impl Server {
         }
     }
 
-    /// a de lui-meme, restent. Vrai si le bloc a fondu.
+    /// Au-dessus d'un degre, la neige et la glace venues avec le froid fondent ; celles que le lieu a de lui-meme restent. Vrai
+    /// si le bloc a fondu.
     fn degeler(&mut self, p: [i32; 3], pas: f64) -> bool {
         let Some((b, m)) = self.world.get(p).filter(|(b, _)| matches!(*b, blocks::SNOW_LAYER | blocks::ICE)) else { return false };
         let degres = self.temps_terre(p).degres as f64;
         if degres < 1.0 {
             return false;
         }
-        let ne = self.world.cube_genere(p.map(|v| v >> 4)).get((p[0] & 15) as usize, (p[1] & 15) as usize, (p[2] & 15) as usize);
-        if ne.0 == b {
+        // (Les couches de neige, la Terre n'en a pas d'elle-meme.)
+        if b == blocks::ICE && self.world.cube_genere(p.map(|v| v >> 4)).get((p[0] & 15) as usize, (p[1] & 15) as usize, (p[2] & 15) as usize).0 == b {
             return false;
         }
         let duree = if b == blocks::ICE { shared::temps::prise_de_glace(degres) } else { shared::temps::fonte_de_neige(degres) };
@@ -334,7 +335,8 @@ impl Server {
         match n {
             0 => {}
             _ if b == blocks::ICE => {
-                self.world.set(p, WATER, 0);
+                let (e, em) = self.eau_de_fonte(p);
+                self.world.set(p, e, em);
             }
             n if m & 7 >= n => {
                 self.world.set(p, b, m - n);
@@ -473,7 +475,7 @@ impl Server {
                         continue;
                     }
                     let q = [x0 + dx, y, z0 + dz];
-                    if self.world.get(q) == Some((WATER, 0)) && self.world.get([q[0], y + 1, q[2]]).is_some_and(|(b, _)| b == AIR) {
+                    if self.world.get(q).is_some_and(shared::liquide::pleine) && self.world.get([q[0], y + 1, q[2]]).is_some_and(|(b, _)| b == AIR) {
                         self.world.set(q, blocks::ICE, 1);
                         let delay = 60 + self.rng.range(0, 61) as u64;
                         self.world.schedule(q, blocks::ICE, delay, 0);
@@ -493,7 +495,8 @@ impl Server {
             .count();
         if self.rng.range(0, 3) == 0 || near < 4 {
             if m >= 4 {
-                self.world.set(p, WATER, 0);
+                let (e, em) = self.eau_de_fonte(p);
+                self.world.set(p, e, em);
                 return;
             }
             self.world.set(p, blocks::ICE, m + 1);

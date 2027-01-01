@@ -283,7 +283,8 @@ impl crate::tour::Tour<'_> {
             let dir = to.normalize_or_zero();
             // Il bondit sur sa proie, de 2 a 4 blocs.
             if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
-                m.vel = dir * 8.0 + Vec3::Y * 8.0;
+                // (Le mulotage du renard : un metre de haut, quatre metres de long.)
+                m.vel = dir * 4.4 + Vec3::Y * 4.4;
                 self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_POUNCE);
             }
             let (hw, h) = m.dims();

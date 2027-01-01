@@ -60,7 +60,7 @@ pub(crate) fn sol(b: blocks::B) -> Option<f64> {
         AIR => return None,
         WATER => 30.0,
         GRASS | DIRT => 80.0,
-        SAND | GRAVEL => 1500.0,
+        SAND | GRAVEL | shared::apport::SABLE_CORAIL => 1500.0,
         _ if matches!(shape(b), Shape::Cube) => match items::best_tool(b)? {
             items::SHOVEL => 120.0,
             items::PICK if !sc::masse(b) && !sc::electrique(b) => 5000.0,

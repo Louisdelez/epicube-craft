@@ -359,7 +359,7 @@ impl crate::tour::Tour<'_> {
     fn iruka_ashore(&mut self, m: &mut Mob, hw: f64, h: f64) {
         m.vel.x *= 0.8;
         m.vel.z *= 0.8;
-        m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+        m.vel.y = (m.vel.y - shared::physics::G * DT).max(-50.0);
         if m.on_ground && self.rng.range(0, 10) == 0 {
             let c = cell(m.pos);
             let mut best: Option<(Vec3, f64)> = None;
@@ -381,7 +381,7 @@ impl crate::tour::Tour<'_> {
                     Vec3::new(a.sin(), 0.0, a.cos())
                 }
             };
-            m.vel = dir * 4.0 + Vec3::Y * 6.0;
+            m.vel = dir * 2.4 + Vec3::Y * 3.0;
             m.yaw = dir.x.atan2(dir.z);
         }
         let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);

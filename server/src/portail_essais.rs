@@ -1018,7 +1018,7 @@ fn au_centre_de_la_terre_on_flotte() {
     let noyau = chute(&mut srv, [x, -2_890_900, z]);
     let croute = chute(&mut srv, [x, -20_000, z]);
     assert!(centre.abs() < 0.8, "au centre : {centre}");
-    assert!(noyau > croute * 1.03 && croute > 3.0, "au bord du noyau {noyau}, dans la croute {croute}");
+    assert!(noyau > croute * 1.03 && (1.7..2.2).contains(&croute), "au bord du noyau {noyau}, dans la croute {croute}");
     // La chaleur.
     srv.sur_terre(1, 46.3, 8.0, Some(-20_000.0)).unwrap();
     assert!(srv.chaleur().is_empty(), "rien en mode creatif");

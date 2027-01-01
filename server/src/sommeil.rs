@@ -203,6 +203,7 @@ fn msg_id(c: &Cause) -> &'static str {
         Dmg::Freeze => "freeze",
         Dmg::Chaleur => "earthHeat",
         Dmg::Canicule => "heatStroke",
+        Dmg::Courant => "electrocution",
         Dmg::Soif => "thirst",
         Dmg::Altitude => "thinAir",
         Dmg::Border => "outsideBorder",
@@ -281,6 +282,7 @@ fn say(id: &str, form: u8, n: &str, w: &str, i: &str) -> Option<String> {
         ("hail", 1) => format!("{n} meurt sous la grêle en fuyant {w}"),
         ("earthHeat", 0) => format!("{n} a cuit dans les profondeurs de la Terre"),
         ("earthHeat", 1) => format!("{n} a cuit dans les profondeurs de la Terre en fuyant {w}"),
+        ("electrocution", _) => format!("{n} meurt électrocuté"),
         ("heatStroke", 0) => format!("{n} meurt de chaud"),
         ("heatStroke", 1) => format!("{n} meurt de chaud en fuyant {w}"),
         ("thirst", 0) => format!("{n} meurt de soif"),
@@ -944,12 +946,13 @@ mod tests {
             srv.on_pos(1, [x, y, z], 0.0, 0.0, true);
             20.0 - srv.clients[&1].hp
         };
-        assert_eq!(fall(&mut srv, 0.5625), 1.0);
+        // Neuf metres : neuf points sur une natte, trois sur un futon.
+        assert_eq!(fall(&mut srv, 0.5625), 3.0);
         futon(&mut srv, foot, 2, blocks::GOZA);
-        assert_eq!(fall(&mut srv, 0.25), 6.0);
+        assert_eq!(fall(&mut srv, 0.25), 9.0);
         // Le saru-no-koshikake retient la moitie de la chute, comme le futon.
         srv.world.set(foot, blocks::SARU, shared::saru::meta(0, false));
-        assert_eq!(fall(&mut srv, 0.625), 1.0);
+        assert_eq!(fall(&mut srv, 0.625), 3.0);
     }
 
     #[test]

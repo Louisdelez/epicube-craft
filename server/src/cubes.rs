@@ -505,6 +505,17 @@ impl World {
         let fenetre = (0..cube::CUBES_PAYS).contains(&k[1]) && !shared::terre::globe(self.dim);
         let col = self.chunks.entry((k[0], k[2])).or_insert_with(|| SChunk { c: if fenetre { shared::chunk::Chunk::fenetre_vide() } else { shared::chunk::Chunk::vide() }, modified: false, top });
         col.c.poser_cube(k[1], &c);
+        if let Cube::Plein(p) = &c {
+            if !copie && p.m.palette(|m| m > shared::liquide::CM) && p.b.palette(shared::liquide::liquide) {
+                for i in 0..4096usize {
+                    let (x, z, y) = (i % 16, (i / 16) % 16, i / 256);
+                    self.reveiller_case(c.get(x, y, z), [k[0] * 16 + x as i32, k[1] * 16 + y as i32, k[2] * 16 + z as i32], (y < 15).then(|| c.get(x, y + 1, z)));
+                }
+            }
+        }
+        if !copie {
+            self.reveiller_le_bord(k);
+        }
         // Les circuits et les lieux du cube (comme `ensure` pour une colonne) ; dans une copie, aucun : ils n'ont qu'une
         // adresse, la vraie.
         let a_voir = match &c {
@@ -718,6 +729,10 @@ impl World {
         self.cubes.toits_prets.retain(|c, _| attendues.contains(c));
         if partir.is_empty() {
             return;
+        }
+        if !self.eaux_dorment() {
+            let partis: HashSet<Cle> = partir.iter().copied().collect();
+            self.eaux_rendre(|p| partis.contains(&cle_de(p)));
         }
         // Ceux qui partent changes seulement : les autres attendent la sauvegarde du monde.
         let a_sauver: Vec<Cle> = partir.iter().filter(|k| self.cubes.changes.remove(*k)).copied().collect();

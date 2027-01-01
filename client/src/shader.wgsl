@@ -27,10 +27,15 @@ struct U {
     plan_x: vec4<f32>,
     plan_y: vec4<f32>,
     plan_z: vec4<f32>,
-    plan_lune: vec4<f32>,  // sur la Terre : vers la lune ; w = le rouge de son eclipse
-    plan_ombre: vec4<f32>, // la lune devant le soleil ; w = sa taille a cote de lui (0 : pas d'eclipse)
-    plan_astre: vec4<f32>, // le soleil, et le haut d'ici : comme les deux precedents, dans le repere des etoiles
-    plan_haut: vec4<f32>,
+    plan_lune: vec4<f32>,  // sur la Terre : vers la lune, dans le repere des etoiles
+    eau: vec4<f32>,        // rgb = la couleur d'une eau sans fond ; w = le vent (m/s)
+    vent: vec4<f32>,       // xy = vers ou il souffle, dans le monde plat ; z = 1 si la voute du ciel de la Terre se lit ; w = ce qu'il
+                           // y a d'eau au-dessus de l'oeil (m ; 0 : il est dehors)
+    vers_x: vec4<f32>,     // du monde plat au repere du joueur : les images des trois axes
+    vers_y: vec4<f32>,     // w = de combien l'horizon baisse
+    vers_z: vec4<f32>,
+    gris: vec4<f32>,       // ce que renvoie un ciel couvert ; w = sa part
+    boit: vec4<f32>,       // rgb = ce qu'un metre de l'eau ou l'on est retient ; w = la hauteur de l'image (pixels)
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -50,6 +55,11 @@ struct U {
 // La profondeur des blocs opaques, pour l'eau (groupe 1, ordinateur seulement).
 @group(1) @binding(0) var scene_depth: texture_2d<f32>;
 @group(1) @binding(1) var near_samp: sampler;
+// Et leur image, que l'eau montre au travers et renvoie ; le ciel entier de la Terre (`fs_voute`), pour ce qui n'est pas a l'ecran.
+@group(1) @binding(2) var scene_vue: texture_2d<f32>;
+@group(1) @binding(3) var scene_lisse: sampler;
+@group(1) @binding(4) var ciel_entier: texture_2d<f32>;
+@group(1) @binding(5) var ciel_tourne: sampler;
 
 // Le ciel est deja autour de la camera, dans l'espace : `vertex` ne le courbe pas.
 var<private> sans_courbe: bool = false;
@@ -127,7 +137,8 @@ struct VO {
     @location(4) wpos: vec3<f32>,
     // n° 72 : `uv` au centre du pixel (xy), pour la taille du pixel dans la texture (ses derivees) : au centroide,
     // elles sauteraient le long des aretes et la mipmap avec. z : la distance a la camera.
-    @location(5) uvd: vec3<f32>,
+    // w : 1 = lave. (`light.w` ne le dirait pas : d'un bout a l'autre d'une herbe qui balance, il passe par toutes les valeurs.)
+    @location(5) uvd: vec4<f32>,
 };
 
 // light.w : 1 = surface d'eau (vagues), 0.5 = vegetation (balancement).
@@ -219,7 +230,7 @@ fn tw_code(t0: u32, t1: u32, k: u32) -> u32 {
 }
 
 fn tw_light(sky: u32, block: u32, shade: u32, mov: u32) -> u32 {
-    return ((sky * 17u) >> 2u) | (((block * 17u) >> 2u) << 8u) | (tw_code(0x3C230A00u, 0x0000FF55u, shade) << 16u) | (tw_code(0x60401000u, 0x00FFFA80u, mov) << 24u);
+    return ((sky * 17u) >> 2u) | (((block * 17u) >> 2u) << 8u) | (tw_code(0x3C230A00u, 0x0000FF55u, shade) << 16u) | (tw_code(0x60401000u, 0x3CFFFA80u, mov) << 24u);
 }
 
 // La teinte, et sa marque (`faces::TINT_MARKS`) en alpha.
@@ -314,11 +325,13 @@ fn vs_terrain_packed(@builtin(vertex_index) index: u32, @location(5) origin: vec
 // Les sommets animes par le shader (light.w, en 255e), gardes sur la carte d'une image a l'autre (gfx::Kept) :
 const DOME_LOW: u32 = 40u;  // voute, couleur de l'horizon
 const DOME_HIGH: u32 = 41u; // voute, couleur du zenith
+const LAVE: u32 = 60u;      // lave (`liquides::LAVE`)
 const STAR: u32 = 42u;      // etoile (tint.rg = son numero, pour le scintillement)
 const ORB: u32 = 43u;       // soleil ou lune
 const CLOUD: u32 = 44u;     // nuage : pos = son centre sans la derive ; tint = rayon x 8, coin (x, y), a plat
-const RAIN: u32 = 45u;      // goutte : pos.xz = sa colonne, pos.y = le sol ; tint = graine, haut ou bas du coin
+const RAIN: u32 = 45u;      // goutte : pos.xz = sa colonne, pos.y = le sol ; uv = le coin ; tint : voir `precipitation`
 const SNOW: u32 = 46u;      // flocon, de meme
+const BOUFFEE: u32 = 47u;   // bouffee de fumee ou de vapeur ; tint.r = un hasard
 
 fn anim_code(light: vec4<f32>) -> u32 {
     return u32(round(light.w * 255.0));
@@ -357,28 +370,7 @@ fn vs_sky(
         }
     } else if (code == STAR || code == ORB) {
         p = vec3<f32>(pos.x * u.sky.x - pos.y * u.sky.y, pos.x * u.sky.y + pos.y * u.sky.x, pos.z);
-        if (u.planete.w > 0.5 && code == ORB) {
-            // Les astres de la Terre, chacun a sa place : x et y dans le plan de l'image, z dit lequel.
-            var au = u.plan_astre.xyz;
-            var cote = u.plan_haut.xyz;
-            var k = 1.0;
-            if (pos.z > 1.5 && pos.z < 2.5) {
-                // La lune, son cote eclaire vers le soleil ; elle palit le jour, et rougit dans l'ombre de la Terre.
-                au = u.plan_lune.xyz;
-                cote = u.plan_astre.xyz;
-                c = vec4<f32>(c.rgb * mix(vec3<f32>(1.0), vec3<f32>(0.80, 0.30, 0.18), u.plan_lune.w), c.a * mix(0.45, 1.0, max(u.sky.z, u.planete.z)) * f32(u.plan_ombre.w == 0.0));
-            } else if (pos.z > 2.5) {
-                // La lune devant le soleil : de la couleur du ciel, on ne la voit que la ou elle le cache.
-                au = u.plan_ombre.xyz;
-                k = u.plan_ombre.w;
-                c = vec4<f32>(mix(u.zenith.rgb, u.horizon.rgb, 0.25) * 0.8 * (1.0 - u.planete.z), 1.0);
-                if (k == 0.0) {
-                    c.a = 0.0;
-                }
-            }
-            let droite = normalize(cote - au * dot(cote, au) + vec3<f32>(1e-5, 0.0, 0.0));
-            p = au * 90.0 + (droite * pos.x + cross(droite, au) * pos.y) * k;
-        } else if (u.planete.w > 0.5) {
+        if (u.planete.w > 0.5) {
             p = pos;
         }
         if (u.planete.w > 0.5) {
@@ -387,7 +379,17 @@ fn vs_sky(
         }
         if (code == STAR) {
             let i = tint.r * 255.0 + tint.g * 255.0 * 256.0;
-            let tw = 0.75 + 0.25 * sin(u.cam.w * 2.0 + i);
+            var tw = 0.75 + 0.25 * sin(u.cam.w * 2.0 + i);
+            if (u.planete.w > 0.5) {
+                // L'air qui tremble les fait scintiller, d'autant plus qu'elles sont basses, et les voile ; une planete, non ; et la
+                // lune les cache.
+                let bas = clamp(1.0 - normalize(p).y, 0.0, 1.0) * (1.0 - u.planete.z);
+                let gigue = sin(u.cam.w * (7.0 + 5.0 * fract(i * 0.37)) + i) * sin(u.cam.w * 3.1 + i * 1.7);
+                tw = (1.0 + (0.10 + 0.40 * bas * bas) * gigue * (1.0 - tint.b)) * mix(1.0, 0.25, smoothstep(0.75, 1.0, bas));
+                if (dot(normalize(pos), u.plan_lune.xyz) > 0.99999) {
+                    tw = 0.0;
+                }
+            }
             // Sur la Terre, planete.z dit combien on est deja dans l'espace : les etoiles y brillent en plein jour.
             c.a = c.a * max(u.sky.z, u.planete.z * u.planete.w) * tw;
             // Sous l'horizon, l'etoile ne se voit pas.
@@ -409,6 +411,100 @@ fn vs_sky(
     // Au plan le plus lointain (0 en profondeur inversee).
     o.pos.z = o.pos.w * 1e-12;
     return o;
+}
+
+// Une goutte ou un flocon, a sa vraie taille. Beaucoup de petites gouttes et peu de grosses (Marshall et Palmer, 1948) ; chacune tombe a la
+// vitesse ou l'air la retient autant que la pesanteur la tire (Atlas, 1973 : 4 m/s pour un millimetre, 9 pour quatre) ; l'oeil en garde la
+// trace, un filet couche par le vent. Au sol, elle eclate ; sur l'eau, elle fait un rond. `tint` : ou elle en est de sa chute, sa grosseur,
+// et la force d'averse qu'il lui faut ; `light.z` : elle tombe dans l'eau.
+fn precipitation(pos: vec3<f32>, coin: vec2<f32>, light: vec4<f32>, tint: vec4<f32>, pluie: bool) -> VO {
+    var o: VO;
+    o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    if (tint.b >= u.sky.w) {
+        return o;
+    }
+    let q = coin * 2.0 - 1.0;
+    let t = u.cam.w;
+    let gros = tint.g * tint.g;
+    let d = select(4.0 + 9.0 * gros, 1.0 + 3.5 * gros, pluie);
+    let v = select(0.9 + 0.5 * tint.g, 9.65 - 10.3 * exp(-0.6 * d), pluie);
+    // (Sur dix-huit metres, dont neuf au-dessus de l'oeil.)
+    let haut = u.cam.y + 9.0;
+    let y = haut - fract((haut + tint.r * 18.0 + t * v) / 18.0) * 18.0;
+    let vent = u.vent.xy * u.eau.w * 0.7;
+    let penche = vent * min(1.0 / v, 1.1 / max(length(vent), 0.01));
+    var c = vec3<f32>(pos.x, max(y, pos.y), pos.z);
+    c.x -= penche.x * (c.y - u.cam.y);
+    c.z -= penche.y * (c.y - u.cam.y);
+    let dist = distance(c, u.cam.xyz);
+    let pixel = 2.0 * dist / (max(u.boit.w, 1.0) * length(vec3<f32>(u.view_proj[0].y, u.view_proj[1].y, u.view_proj[2].y)));
+    var genre = 0.0;
+    var a = smoothstep(0.25, 0.8, dist) * (1.0 - smoothstep(7.0, 10.0, distance(c.xz, u.cam.xz)));
+    var p: vec3<f32>;
+    if (y < pos.y) {
+        let depuis = (pos.y - y) / v;
+        let eau = light.z > 0.5;
+        let duree = select(0.10, 0.55, eau);
+        let r = select(0.010 + 0.25 * depuis, 0.02 + 0.30 * depuis, eau) * (0.6 + 0.2 * d);
+        if (!pluie || depuis > duree || r < 0.8 * pixel) {
+            return o;
+        }
+        genre = select(1.0, 0.5, eau);
+        a *= 1.0 - depuis / duree;
+        p = c + vec3<f32>(q.x * r, 0.008, q.y * r);
+    } else if (pluie) {
+        let chute = vec3<f32>(penche.x * v, -v, penche.y * v);
+        let axe = normalize(chute);
+        let demi = 0.0005 * d;
+        let large = max(demi, 0.6 * pixel);
+        p = c + normalize(cross(axe, c - u.cam.xyz)) * (q.x * large) + axe * (q.y * length(chute) * 0.014);
+        a *= 0.5 * clamp(demi / large, 0.14, 1.0);
+    } else {
+        c.x += sin(t * 1.3 + tint.r * 40.0) * 0.3;
+        c.z += cos(t * 1.1 + tint.r * 57.0) * 0.3;
+        let demi = 0.0005 * d;
+        let large = max(demi, 0.7 * pixel);
+        p = c + (u.right.xyz * q.x + u.up.xyz * q.y) * large;
+        a *= 0.95 * clamp(demi / large, 0.2, 1.0);
+    }
+    if (u.planete.x > 0.5 && u.planete.w < 0.5) {
+        p = courbe(p);
+    }
+    o.pos = u.view_proj * vec4<f32>(p, 1.0);
+    o.uv = coin;
+    o.uvd = vec4<f32>(coin, dist, 0.0);
+    o.color = vec4<f32>(genre, 0.0, 0.0, a);
+    o.light = vec4<f32>(light.xy, 0.0, light.w);
+    o.tint = vec4<f32>(1.0);
+    o.wpos = p;
+    return o;
+}
+// Un filet de pluie, plus clair en son milieu (une goutte montre tout le ciel, renverse) ; le rond qu'elle fait dans l'eau, dont la pente
+// renvoie le ciel d'un cote et le fond de l'autre ; son eclat au sol ; ou un flocon.
+fn goutte(i0: VO, neige: bool) -> vec4<f32> {
+    var i = i0;
+    let q = i.uvd.xy * 2.0 - 1.0;
+    let genre = i.color.r;
+    var a = i.color.a;
+    var clair = 0.8;
+    i.color = vec4<f32>(1.0);
+    if (neige) {
+        a *= smoothstep(1.0, 0.4, length(q));
+        clair = 0.97;
+    } else if (genre < 0.25) {
+        a *= (1.0 - q.y * q.y) * (1.0 - 0.6 * q.x * q.x);
+    } else {
+        let s = (length(q) - 0.78) / 0.14;
+        if (genre < 0.75) {
+            let pente = -2.33 * s * exp(-s * s) * dot(normalize(q + 1e-4), normalize(u.cam.xz - i.wpos.xz + 1e-4));
+            a *= 0.6 * abs(pente);
+            clair = select(0.10, 0.95, pente > 0.0);
+        } else {
+            a *= 0.5 * exp(-s * s);
+        }
+    }
+    // (Dans l'air, la lumiere du ciel la traverse : sombre sur un nuage clair, claire sur un bois sombre.)
+    return vec4<f32>(max(shade(i, vec4<f32>(vec3<f32>(clair), 1.0), 1.0), u.fog.rgb * select(0.0, 0.84, genre < 0.25)), a);
 }
 
 fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, tint_in: vec4<f32>) -> VO {
@@ -437,29 +533,15 @@ fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, 
         light.w = 0.0;
         tint = NEUTRAL;
     } else if (code == RAIN || code == SNOW) {
-        // La goutte tombe de 12 blocs au-dessus de la camera, sur 24, a sa vitesse ; sous le premier toit, rien.
-        let seed = tint.r;
-        let rain = code == RAIN;
-        let speed = select(1.6 + seed, 14.0 + seed * 6.0, rain);
-        let span = 24.0;
-        let y = u.cam.y + 12.0 - (seed * span + t * speed) % span;
-        var o: VO;
-        if (y < pos.y || u.sky.w <= 0.0) {
-            o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
-            return o;
-        }
-        let half = select(0.035, 0.38, rain);
-        p = vec3<f32>(pos.x, y + (tint.g * 2.0 - 1.0) * half, pos.z);
-        if (!rain) {
-            p.x += sin(t * 1.3 + seed * 6.0) * 0.35;
-            p.z += cos(t * 1.1 + seed * 9.0) * 0.35;
-        }
-        color_out.a = u.sky.w * 200.0 / 255.0;
-        light.w = 0.0;
-        tint = NEUTRAL;
+        return precipitation(pos, uv, light, tint, code == RAIN);
     } else if (light.w > 0.9) {
-        p.y += sin(t * 1.7 + pos.x * 0.9 + pos.z * 0.6) * 0.035 + sin(t * 1.1 + pos.z * 1.3) * 0.025 - 0.03;
-    } else if (light.w > 0.3) {
+        // Une flaque n'ondule pas ; une eau profonde d'un demi-metre, pleinement.
+        // Entre les coins d'une case, la houle est droite : ses voisines, decoupees autrement, gardent le meme bord.
+        let q = floor(pos.xz + 1e-3);
+        let f = clamp(pos.xz - q, vec2<f32>(0.0), vec2<f32>(1.0));
+        let dos = mix(mix(houle(q), houle(q + vec2<f32>(1.0, 0.0)), f.x), mix(houle(q + vec2<f32>(0.0, 1.0)), houle(q + 1.0), f.x), f.y);
+        p.y += dos * clamp((light.w * 255.0 - 231.0) / 24.0, 0.0, 1.0);
+    } else if (light.w > 0.3 && light.w < 0.7) {
         p.x += sin(t * 1.6 + pos.x * 1.3 + pos.z * 1.7 + pos.y) * 0.05;
         p.z += sin(t * 1.3 + pos.x * 1.1 - pos.z * 1.5) * 0.05;
     }
@@ -475,7 +557,7 @@ fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, 
     var o: VO;
     o.pos = u.view_proj * vec4<f32>(p, 1.0);
     o.uv = uv;
-    o.uvd = vec3<f32>(uv, distance(p, u.cam.xyz));
+    o.uvd = vec4<f32>(uv, distance(p, u.cam.xyz), f32(code == LAVE));
     o.color = color_out;
     o.light = light;
     // La teinte du pays : 128/255 laisse la couleur telle quelle.
@@ -766,8 +848,17 @@ fn gamma(v: f32) -> f32 {
 }
 
 // La part du brouillard en ce point (0 pres, 1 au loin).
+// L'oeil sous l'eau : combien d'eau jusqu'a un point (`d`, depuis l'oeil), qui peut etre dehors.
+fn dans_l_eau(d: vec3<f32>, dist: f32) -> f32 {
+    return select(dist, dist * u.vent.w / max(d.y, 1e-4), d.y > u.vent.w);
+}
+// Ce qui s'en voit encore : le rouge se perd d'abord.
+fn vu_dans_l_eau(col: vec3<f32>, eau: f32) -> vec3<f32> {
+    return mix(u.fog.rgb, col, exp(-u.boit.rgb * eau / 2.2 * 24.0 / u.params.y));
+}
 fn fog_of(i: VO) -> f32 {
-    let f = clamp((i.uvd.z - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
+    let dist = select(i.uvd.z, dans_l_eau(i.wpos - u.cam.xyz, i.uvd.z), u.vent.w > 0.0);
+    let f = clamp((dist - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
     return f * f * (3.0 - 2.0 * f);
 }
 
@@ -784,6 +875,12 @@ fn portee(p: vec3<f32>) -> f32 {
 
 // light.x = lumiere du ciel, light.y = lumiere des blocs, light.z = 1 pour ignorer eclairage et brouillard.
 // `sunlit` : la part de la lumiere du ciel qui arrive ici (1 au soleil, moins a l'ombre d'un arbre ou d'une falaise).
+// Ce qu'il reste d'une ombre sur un bloc de cette couleur. Les blocs clairs vont par etendues (la neige, le sel, le sable, un mur blanc) : la
+// lumiere y rebondit de l'un a l'autre, et leurs ombres sont claires.
+fn rebond(base: vec3<f32>) -> f32 {
+    return 1.0 - 0.42 * dot(base * base, vec3<f32>(0.3333)) * u.light.w;
+}
+
 fn shade(i: VO, t: vec4<f32>, sunlit: f32) -> vec3<f32> {
     let base = t.rgb * i.color.rgb * i.tint.rgb;
     if (i.light.z > 0.5) {
@@ -791,8 +888,12 @@ fn shade(i: VO, t: vec4<f32>, sunlit: f32) -> vec3<f32> {
     }
     // Le ciel eclaire avec sa propre teinte (bleutee la nuit), les torches en orange chaud.
     var sky = gamma(pow(0.8, 15.0 * (1.0 - i.light.x * jour_ici(i.wpos)))) * u.sun.rgb;
-    // Les ombres du soleil n'otent que sa part directe : le ciel eclaire encore l'ombre.
-    sky *= 1.0 - u.fx.z * 0.5 * (1.0 - sunlit);
+    // Sous l'eau, elle en a deja traverse : il n'en reste vite que le bleu.
+    if (u.vent.w > 0.0 && u.fx.w > 1.5) {
+        sky *= exp(-u.boit.rgb * (0.8 / 2.2 * max(u.vent.w + u.cam.y - i.wpos.y, 0.0)));
+    }
+    // Les ombres du soleil n'otent que sa part directe : le ciel eclaire encore l'ombre, et ce que renvoient les blocs d'a cote.
+    sky *= 1.0 - u.fx.z * 0.5 * (1.0 - sunlit) * rebond(base);
     let blk = gamma(pow(0.8, 15.0 * (1.0 - max(i.light.y, portee(i.wpos))))) * vec3<f32>(1.0, 0.85, 0.62);
     var lit = max(sky, blk);
     // Ombres en paliers, comme sur un celluloid.
@@ -804,11 +905,15 @@ fn shade(i: VO, t: vec4<f32>, sunlit: f32) -> vec3<f32> {
     // Ombres des coins : les sommets du terrain portent le nombre de blocs pleins autour d'eux (voir mesh::TERRAIN).
     if (i.light.z > 0.02) {
         let occ = clamp((i.light.z * 255.0 - 10.0) / 75.0, 0.0, 1.0);
-        lit *= 1.0 - u.look.y * 0.5 * occ;
+        // (Un coin ne cache que du ciel : en plein soleil, il se voit a peine.)
+        lit *= 1.0 - u.look.y * 0.5 * occ * mix(1.0, 0.35, sunlit * u.light.w);
     }
     lit = max(lit, vec3<f32>(u.params.w));
     // Sans terrain lointain, le chunk qui apparait sort du brouillard (G21) ; avec, il apparait en trame par-dessus
     // (`chunk_faded`).
+    if (u.vent.w > 0.0) {
+        return vu_dans_l_eau(base * lit, dans_l_eau(i.wpos - u.cam.xyz, i.uvd.z));
+    }
     let f = select(fade(i), 1.0, u.up.w > 0.5);
     return mix(u.fog.rgb, mix(base * lit, u.fog.rgb, fog_of(i)), f);
 }
@@ -1045,9 +1150,110 @@ fn tangents(n: vec3<f32>, d: Deriv) -> array<vec3<f32>, 2> {
     return array<vec3<f32>, 2>(normalize(tg * k), normalize(bt * k));
 }
 
+// La pente d'un liquide qui coule, lissee d'un sommet a l'autre (voir `liquides::code_pente`).
+fn coule_la(c: vec2<f32>) -> vec2<f32> {
+    let e = (c * 255.0 - 128.0) / 127.0;
+    return sign(e) * e * e * 2.0;
+}
+
+// ---- La lave : sa lumiere vient de sa chaleur, et sa croute se dechire ou elle coule.
+
+// Ce que rayonne une matiere chauffee a `k` kelvins (Planck), en parts d'un papier blanc au soleil : du rouge, du vert, pas de bleu.
+fn braise(k: f32) -> vec3<f32> {
+    return vec3<f32>(exp(15.03 - 22932.0 / k), exp(17.03 - 28586.0 / k), 0.0);
+}
+
+fn deux_hasards(c: vec2<f32>) -> vec2<f32> {
+    let q = vec2<u32>(vec2<i32>(c));
+    var h = q.x * 374761393u + q.y * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    h = h ^ (h >> 16u);
+    return vec2<f32>(f32(h & 65535u), f32(h >> 16u)) / 65535.0;
+}
+
+// Les plaques d'une croute : x = ce qui separe du joint le plus proche (en parts de plaque), y = un hasard propre a la plaque.
+fn plaques(p: vec2<f32>) -> vec2<f32> {
+    let c = floor(p);
+    var a = 9.0;
+    var b = 9.0;
+    var qui = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let g = c + vec2<f32>(f32(x), f32(y));
+            let h = deux_hasards(g);
+            let r = g + 0.15 + 0.7 * h - p;
+            let d = dot(r, r);
+            if (d < a) {
+                b = a;
+                a = d;
+                qui = fract(h.x * 7.13 + h.y * 3.71);
+            } else if (d < b) {
+                b = d;
+            }
+        }
+    }
+    return vec2<f32>(sqrt(b) - sqrt(a), qui);
+}
+
+// La chaleur d'une lave en un point (°C), et le hasard de sa plaque. `c` : sa croute, de 0 (vive) a 4 (presque figee). Une lave jeune est
+// toute fendillee ; en vieillissant, elle ne garde que ses grands joints.
+fn chaleur(p: vec2<f32>, c: f32) -> vec2<f32> {
+    var joints = array<vec3<f32>, 5>(vec3<f32>(1150.0, 1020.0, 0.34), vec3<f32>(1130.0, 880.0, 0.20), vec3<f32>(1080.0, 740.0, 0.13), vec3<f32>(980.0, 580.0, 0.09), vec3<f32>(800.0, 360.0, 0.05));
+    let k = i32(c);
+    let j = mix(joints[k], joints[min(k + 1, 4)], c - f32(k));
+    let q = p + 0.10 * sin(p.yx * 5.1 + vec2<f32>(0.0, 1.7));
+    let g = plaques(q * 1.5);
+    let f = plaques(q * 4.7 + 31.0);
+    let loin = min(g.x / j.z, f.x / 0.24 + 0.35 + 0.22 * c);
+    return vec2<f32>(mix(j.x, j.y + 130.0 * (fract(g.y + 0.37 * f.y) - 0.5), smoothstep(0.0, 1.0, loin)), fract(g.y + f.y));
+}
+
+fn est_lave(i: VO) -> bool {
+    return i.uvd.w > 0.999 && !(u.planete.w > 0.5 && u.planete.y > 0.5);
+}
+
+fn lave_vue(i0: VO, n: vec3<f32>) -> vec4<f32> {
+    var i = i0;
+    let incline = i.color.a < 0.998;
+    let c = clamp((250.0 - select(i.color.r, i.color.b, incline) * 255.0) / 50.0, 0.0, 3.999);
+    // Sur trente-deux points par metre, comme les textures des blocs. Elle descend la pente ; a plat, elle derive a peine.
+    var p = i.wpos.xz;
+    var v = vec2<f32>(0.0);
+    if (abs(n.y) < 0.12) {
+        p = vec2<f32>(i.wpos.x + i.wpos.z, i.wpos.y);
+        v = vec2<f32>(0.0, -0.5);
+    } else if (incline) {
+        v = -1.3 * coule_la(i.color.rg);
+    }
+    p = (floor(p * 32.0) + 0.5) / 32.0;
+    v *= 1.0 - 0.22 * c;
+    var h = vec2<f32>(0.0);
+    let t = u.cam.w;
+    if (dot(v, v) > 1e-6) {
+        // Deux copies decalees se relaient, pour que le courant n'etire pas les plaques sans fin.
+        let a = fract(t / 6.0);
+        let b = fract(t / 6.0 + 0.5);
+        h = mix(chaleur(p - v * 6.0 * (a - 0.5), c), chaleur(p - v * 6.0 * (b - 0.5) + 17.0, c), abs(2.0 * a - 1.0));
+    } else {
+        h = chaleur(p - vec2<f32>(0.021, 0.013) * t * clamp(3.0 - c, 0.0, 1.0), c);
+    }
+    // L'oeil s'ouvre la ou il fait sombre.
+    let jour = clamp((jour_ici(i.wpos) - 0.3) / 0.7, 0.0, 1.0) * i.light.x;
+    let feu = 1.0 - exp(-braise(h.x + 273.0) * exp2(mix(4.8, 2.3, jour)));
+    // La croute, entre les joints : une pierre noire et luisante.
+    i.color = vec4<f32>(1.0);
+    i.light.y *= 0.3;
+    let pierre = shade(i, vec4<f32>(vec3<f32>(0.23, 0.22, 0.23) * (0.75 + 0.5 * h.y), 1.0), sun_shadow(i.wpos, n, true));
+    let col = pow(pow(pierre, vec3<f32>(2.2)) + feu * (1.0 - fog_of(i)), vec3<f32>(1.0 / 2.2));
+    return vec4<f32>(col, clamp(feu.r * 1.2 - 0.1, 0.0, 1.0));
+}
+
 @fragment
 fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     let d = deriv(i);
+    if (est_lave(i)) {
+        return lave_vue(i, face_normal(i, d));
+    }
     let wdx = dpdx(i.wpos);
     let wdy = dpdy(i.wpos);
     if (chunk_faded(i, wdx, wdy)) {
@@ -1079,6 +1285,9 @@ fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
 @fragment
 fn fs_solid(i: VO) -> @location(0) vec4<f32> {
     let d = deriv(i);
+    if (est_lave(i)) {
+        return lave_vue(i, face_normal(i, d));
+    }
     let s = surface(i, d);
     let t = tex_d(s.uv, d.du1, d.du2);
     var j = i;
@@ -1106,7 +1315,8 @@ fn waves(p: vec2<f32>, t: f32) -> vec3<f32> {
     var dirs = array<vec2<f32>, 5>(vec2<f32>(0.8, 0.6), vec2<f32>(-0.4, 0.92), vec2<f32>(0.95, -0.3), vec2<f32>(-0.7, -0.71), vec2<f32>(0.2, -0.98));
     var freq = array<f32, 5>(0.9, 1.7, 3.1, 5.3, 8.7);
     var amp = array<f32, 5>(0.05, 0.03, 0.016, 0.009, 0.005);
-    var speed = array<f32, 5>(1.1, 1.6, 2.3, 3.1, 4.2);
+    // ω² = g k
+    var speed = array<f32, 5>(2.97, 4.08, 5.51, 7.21, 9.24);
     for (var k = 0; k < 5; k++) {
         let c = cos(dot(dirs[k], p) * freq[k] + t * speed[k]) * amp[k] * freq[k];
         dx += dirs[k].x * c;
@@ -1115,13 +1325,522 @@ fn waves(p: vec2<f32>, t: f32) -> vec3<f32> {
     return normalize(vec3<f32>(-dx, 1.0, -dz));
 }
 
+// Ce que la houle souleve en un point (m) : elle grandit avec le vent, et court comme le veut sa longueur.
+fn houle(p: vec2<f32>) -> f32 {
+    let t = u.cam.w;
+    let h = min(0.25 + u.eau.w * 0.09, 1.0);
+    return (sin(t * 3.26 - p.x * 0.9 - p.y * 0.6) * 0.035 + sin(t * 3.57 - p.y * 1.3) * 0.025 - 0.03) * h;
+}
+
 // La distance d'une profondeur (inversee : 1 tout pres, 0 au loin).
 fn lin_depth(z: f32) -> f32 {
     return NEAR * FAR / (NEAR + z * (FAR - NEAR));
 }
 
+// ---- L'eau telle qu'elle est : ce qu'on voit au travers (elle boit le rouge d'abord), ce qui s'y reflete (d'autant plus qu'on la regarde
+// de biais), et le soleil qui y scintille. De pres (`eau_vue`), et au large (`fs_mer`).
+
+// Ce qu'un metre d'eau claire retient (un lac propre : on y voit a une dizaine de metres).
+const EAU_BOIT: vec3<f32> = vec3<f32>(0.42, 0.11, 0.10);
+
+// Les rides du vent. La variance de leurs pentes croit avec lui (Cox et Munk, 1954), et se partage entre les longueurs d'onde, de
+// celles que sa force permet (k > 0,77 g / U², Pierson et Moskowitz) aux plus fines. Chacune court comme le veut la sienne (ω² = g k
+// en eau profonde), porte les plus courtes (ses cretes s'aiguisent), et va par groupes. `dx`, `dy` : ce que couvre un pixel, dans les
+// deux sens de l'ecran (m) ; `i0`, `i1` : de quelle onde a quelle autre. xy = la pente ici ; z = la variance de celles qu'un pixel ne
+// distingue plus ; w = le creux ou la bosse, qui etale ou rassemble la lumiere sur le fond.
+fn rides(p: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, calme: f32, i0: i32, i1: i32) -> vec4<f32> {
+    let t = u.cam.w;
+    let vent = max(u.eau.w, 1.0);
+    // Le vent n'est jamais egal : des risees courent sur l'eau.
+    let risee = 0.62 + 0.76 * bruit_plat(p * 0.019 - u.vent.xy * (t * vent * 0.011));
+    let groupe = 0.9 * bruit_plat(p * 0.13 - u.vent.xy * (t * 0.17) + 31.0) - 0.45;
+    let total = (0.003 + 0.00512 * u.eau.w + 0.02 * u.sky.w) * calme * calme * risee * risee;
+    let part = total * 0.585 / log2(53.0 * vent * vent);
+    let pente = sqrt(2.0 * part);
+    var r = vec4<f32>(0.0, 0.0, total, 0.0);
+    // Aucune ne court droit : sans cela, vues de haut, les plus longues feraient un quadrillage.
+    var q = p + 8.0 * vec2<f32>(sin(p.y * 0.041 + 1.7 * sin(p.x * 0.017)), sin(p.x * 0.036 + 1.9 * sin(p.y * 0.013)));
+    var k = 0.11 * pow(1.5, f32(i0));
+    // Leurs axes sont fixes (le vent qui tourne ne fait que changer leur part) : chacun a 111° du precedent.
+    let axe = 0.262 + 1.9416 * f32(i0);
+    var d = vec2<f32>(cos(axe), sin(axe));
+    let serre = min(length(dx), length(dy));
+    for (var i = i0; i < i1 && k * serre < 2.4; i++) {
+        let face = dot(d, u.vent.xy);
+        let pixel = k * (abs(dot(d, dx)) + abs(dot(d, dy)));
+        let net = (1.0 - smoothstep(0.6, 2.4, pixel)) * smoothstep(0.35, 1.2, k * vent * vent / 7.55);
+        if (net > 0.0) {
+            let sens = select(-d, d, face > 0.0);
+            let de_face = 0.35 + 1.3 * face * face;
+            // Une crete n'est longue que de trois ou quatre ondes : elle se courbe, et le groupe ou elle court a sa propre allure, la
+            // moitie de la sienne. Sans cela, deux trains qui se croisent font un quadrillage.
+            let court = sqrt(9.81 * k + 7.4e-5 * k * k * k) * t;
+            let le_long = k * dot(sens, q) - court;
+            let du_groupe = le_long + 0.5 * court;
+            let travers = k * (sens.x * q.y - sens.y * q.x);
+            let m1 = sin(0.17 * travers + 0.07 * du_groupe + f32(i) * 2.4);
+            let m2 = sin(0.11 * du_groupe - 0.083 * travers + f32(i) * 4.1);
+            let m3 = sin(0.31 * travers - 0.13 * du_groupe + 1.9 * m2 + f32(i) * 1.3);
+            let a = le_long + f32(i) * 1.7 + 1.4 * m1 + 1.5 * m2;
+            let g = pente * sqrt(de_face) * net * (1.0 + select(-groupe, groupe, (i & 1) == 0)) * (0.84 + 0.76 * m3);
+            let c = cos(a);
+            let s = sin(a);
+            r += vec4<f32>(sens * c * g, -part * de_face * net * net, -s * g * k);
+            q += sens * (s * g * 1.5 / k);
+        }
+        d = vec2<f32>(-0.36237 * d.x - 0.93203 * d.y, 0.93203 * d.x - 0.36237 * d.y);
+        k *= 1.5;
+    }
+    r.z = max(r.z, total * 0.12);
+    return r;
+}
+
+// Les moutons : la part de l'eau que le vent couvre d'ecume (Monahan et O'Muircheartaigh, 1980 : 1 % a 10 m/s, un dixieme a 20). De loin,
+// un pixel n'en voit que la moyenne.
+fn moutons(p: vec2<f32>, pas: f32, calme: f32) -> f32 {
+    let part = min(3.84e-6 * pow(max(u.eau.w, 0.01), 3.41), 0.8) * calme * calme;
+    if (part < 4e-4) {
+        return 0.0;
+    }
+    let t = u.cam.w;
+    // Au-dessus de quel seuil se tient cette part-la d'un bruit en cloche (Abramowitz et Stegun, 26.2.22).
+    let l = sqrt(-2.0 * log(min(part, 0.5)));
+    let seuil = 0.5 + 0.138 * (l - (2.30753 + 0.27061 * l) / (1.0 + 0.99229 * l + 0.04481 * l * l)) - 0.5 * max(part - 0.5, 0.0);
+    let n = 0.55 * bruit_plat(p * 0.21 - u.vent.xy * (t * 0.5)) + 0.3 * bruit_plat(p * 0.63 - u.vent.xy * (t * 0.9) + 17.0) + 0.15 * bruit_plat(p * 2.9 - u.vent.xy * (t * 2.2));
+    let bulles = 0.55 + 0.45 * bruit_plat(p * 8.0 + vec2<f32>(t * 0.9, 0.0));
+    return mix(smoothstep(seuil - 0.03, seuil + 0.06, n) * bulles, part * 0.75, smoothstep(0.7, 2.5, pas));
+}
+
+// La part renvoyee par la surface, selon le cosinus de l'angle ou on la voit.
+fn fresnel(c: f32) -> f32 {
+    let x = 1.0 - clamp(c, 0.0, 1.0);
+    return 0.02 + 0.98 * x * x * x * x * x;
+}
+
+fn a_l_ecran(c: vec4<f32>) -> vec2<f32> {
+    return vec2<f32>(0.5 + 0.5 * c.x / c.w, 0.5 - 0.5 * c.y / c.w);
+}
+fn dans_l_ecran(q: vec2<f32>) -> bool {
+    return all(q > vec2<f32>(0.0)) && all(q < vec2<f32>(1.0));
+}
+// A quelle distance (le long du regard central) est ce que l'ecran montre la.
+fn loin_en(q: vec2<f32>) -> f32 {
+    let taille = vec2<f32>(textureDimensions(scene_depth));
+    return lin_depth(textureLoad(scene_depth, vec2<i32>(clamp(q, vec2<f32>(0.0), vec2<f32>(0.9999)) * taille), 0).r);
+}
+
+// Le ciel dans une direction (dans le repere du joueur ; `plat` : dans le monde plat), quand elle n'est pas a l'ecran : sa lumiere, et
+// (alpha) la part de ce qu'il a de noir. Elles se melangent ; `ciel_vu` en fait une couleur de l'ecran. `etage` : 0 net, 3 fondu.
+fn ciel_brut(r: vec3<f32>, plat: bool, etage: f32) -> vec4<f32> {
+    if (u.vent.z < 0.5) {
+        return vec4<f32>(pow(mix(u.fog.rgb, u.zenith.rgb, clamp(r.y * 1.6, 0.0, 1.0)), GAMMA), 0.0);
+    }
+    var d = r;
+    if (plat) {
+        d = normalize(u.vers_x.xyz * r.x + u.vers_y.xyz * r.y + u.vers_z.xyz * r.z);
+    }
+    // (Comme `vers_voute`.)
+    let c = u.vers_y.w;
+    let e = asin(clamp(d.y, -1.0, 1.0)) + c;
+    let k = sqrt(abs(e) / select(1.5707963 - c, 1.5707963 + c, e > 0.0));
+    let q = vec2<f32>(atan2(d.x, d.z) / 6.2831853, clamp(0.5 + 0.5 * sign(e) * k, 0.003, 0.997));
+    let l = textureSampleLevel(ciel_entier, ciel_tourne, q, etage);
+    return vec4<f32>(1.0 - exp(-max(l.rgb, vec3<f32>(0.0))), 1.0 - l.a);
+}
+fn ciel_vu(l: vec4<f32>) -> vec3<f32> {
+    let clair = pow(l.rgb, 1.0 / GAMMA);
+    if (u.vent.z < 0.5) {
+        return clair;
+    }
+    return mix(clair + vec3<f32>(0.010, 0.014, 0.030) * l.a, u.gris.rgb, u.gris.w);
+}
+
+// A combien de metres un rayon rencontre quelque chose de ce qui est a l'ecran (x ; 0 : rien), et la distance (y) au-dela de laquelle ce que
+// l'ecran montre dans sa direction est bien ce qu'il verrait. `c0` : d'ou il part, `cr` : vers ou, tous deux a l'ecran. `rasant` : le
+// cosinus de l'angle ou l'on voit la surface ; de biais, un pixel y couvre des metres, et le fond tout proche ne doit pas l'arreter.
+// `foulee` : de combien chaque pas s'allonge.
+fn butee(vp: mat4x4<f32>, c0: vec4<f32>, cr: vec4<f32>, dist: f32, rasant: f32, foulee: f32) -> vec2<f32> {
+    let pixels = length(vec3<f32>(vp[0].y, vp[1].y, vp[2].y)) * f32(textureDimensions(scene_depth).y) * 0.5;
+    // (Deux pixels, vus de biais ; des que le rayon a monte d'un et demi, il ne frole plus rien.)
+    let marge = 2.0 / (pixels * max(rasant, 0.004));
+    // A quatre cents fois la hauteur de l'oeil, l'eau et l'oeil voient la meme chose dans la meme direction, a trois pixels pres.
+    let loin = max(400.0 * dist * rasant, dist);
+    var t = max(0.2, dist * 0.012);
+    var avant = 0.0;
+    var fin = c0.w;
+    // (Passe vingt kilometres, le regard et le rayon ne se quittent plus.)
+    for (var k = 0; k < 22 && t < 20000.0 + dist; k++) {
+        let c = c0 + cr * t;
+        if (c.w <= 0.05 || (foulee > 2.0 && fin > loin * 1.3)) {
+            break;
+        }
+        let q = au_bord(a_l_ecran(c));
+        if (!dans_l_ecran(q)) {
+            break;
+        }
+        let z = loin_en(q);
+        let m = select(marge, 0.01, t * rasant * pixels > 1.5 * c.w);
+        if (z < c.w * (1.0 - m) && c.w - z < (t - avant) * 1.5 + 0.3 + c.w * m) {
+            // Quelque chose l'arrete entre les deux derniers pas.
+            var a = avant;
+            var b = t;
+            for (var j = 0; j < 5; j++) {
+                let g = (a + b) * 0.5;
+                let cm = c0 + cr * g;
+                if (loin_en(au_bord(a_l_ecran(cm))) < cm.w * (1.0 - select(marge, 0.01, g * rasant * pixels > 1.5 * cm.w))) {
+                    b = g;
+                } else {
+                    a = g;
+                }
+            }
+            return vec2<f32>(b, loin);
+        }
+        fin = c.w;
+        avant = t;
+        t *= foulee;
+    }
+    return vec2<f32>(0.0, min(fin * 1.2, loin));
+}
+// Un rayon qui sort a peine par le cote de l'image y montre ce qui est au bord : mieux qu'un pan de ciel a la place d'une montagne.
+fn au_bord(q: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(select(q.x, clamp(q.x, 0.003, 0.997), abs(q.x - 0.5) < 0.75), q.y);
+}
+
+// Ce que l'ecran montre en ce point : rien pres du haut, ou l'image s'arrete.
+fn a_cette_place(q: vec2<f32>) -> vec4<f32> {
+    return vec4<f32>(pow(textureSampleLevel(scene_vue, scene_lisse, q, 0.0).rgb, GAMMA), smoothstep(0.0, 0.05, min(q.y, 1.0 - q.y)));
+}
+// Ce que l'ecran montre au bout d'un rayon : la ou `butee` l'arrete, ou elle a arrete son voisin ; sinon a l'infini. Alpha : 0 quand il n'y
+// a rien. `net` : meme un nuage, ou un astre (un reflet brouille n'en a que faire : `ciel_brut` les a deja, fondus).
+fn montre(c0: vec4<f32>, cr: vec4<f32>, ou_: vec2<f32>, net: bool) -> vec4<f32> {
+    if (ou_.x > 0.0) {
+        var c = c0 + cr * ou_.x;
+        var q = au_bord(a_l_ecran(c));
+        if (c.w > 1e-3 && dans_l_ecran(q)) {
+            if (net) {
+                return a_cette_place(q);
+            }
+            // Il passe par-dessus ce qui a arrete son voisin, et va jusqu'a ce qu'on voit derriere.
+            var z = loin_en(q);
+            if (z > c.w * 1.5) {
+                c = c0 + cr * (ou_.x * z / c.w);
+                let q1 = au_bord(a_l_ecran(c));
+                if (dans_l_ecran(q1)) {
+                    q = q1;
+                    z = loin_en(q1);
+                }
+            }
+            if (z > c.w * 0.5 && z < FAR * 0.9) {
+                return a_cette_place(q);
+            }
+        } else if (net) {
+            return vec4<f32>(0.0);
+        }
+    }
+    if (cr.w < 1e-3) {
+        return vec4<f32>(0.0);
+    }
+    let q = au_bord(a_l_ecran(cr));
+    if (!dans_l_ecran(q)) {
+        return vec4<f32>(0.0);
+    }
+    // (Plus pres que l'eau elle-meme, c'est une branche ou un pont au-dessus d'elle.)
+    let z = loin_en(q);
+    if (z < select(c0.w, ou_.y, net) || (!net && z > FAR * 0.9)) {
+        return vec4<f32>(0.0);
+    }
+    return a_cette_place(q);
+}
+// Les deux a la fois, pour un rayon seul.
+fn rencontre(vp: mat4x4<f32>, p: vec3<f32>, r: vec3<f32>, dist: f32, rasant: f32) -> vec4<f32> {
+    let c0 = vp * vec4<f32>(p, 1.0);
+    let cr = vp * vec4<f32>(r, 0.0);
+    let m = montre(c0, cr, butee(vp, c0, cr, dist, rasant, 1.55), true);
+    return vec4<f32>(pow(m.rgb, 1.0 / GAMMA), m.a);
+}
+// Ou un petit miroir `w` de l'eau renvoie le regard : s'il repart vers le bas, il rencontre une autre ride, qui le releve.
+fn renvoie(v: vec3<f32>, haut: vec3<f32>, w: vec3<f32>) -> vec3<f32> {
+    let r = reflect(-v, w);
+    return normalize(r + haut * max(0.015 - dot(r, haut), 0.0) * 2.0);
+}
+
+const GAMMA: vec3<f32> = vec3<f32>(2.2);
+
+// Ce que renvoie l'eau vue d'en haut : `dessous` (une vraie lumiere) vient de sous la surface. `haut` : la surface au repos, `w0` : avec ses
+// rides, `flou` : la variance de celles qu'on ne distingue pas ; `l` : vers le soleil, `eclat` : ses rayons droits.
+fn surface_de_l_eau(vp: mat4x4<f32>, p: vec3<f32>, v: vec3<f32>, dist: f32, haut: vec3<f32>, w0: vec3<f32>, flou: f32, dessous: vec3<f32>, l: vec3<f32>, eclat: vec3<f32>, plat: bool, ouvert: f32) -> vec3<f32> {
+    let cv = dot(v, haut);
+    let vers = (v - haut * cv) / max(sqrt(max(1.0 - cv * cv, 0.0)), 1e-3);
+    // Une ride qui tourne le dos est cachee par celle de devant.
+    let w1 = normalize(w0 + v * max(0.04 - dot(w0, v), 0.0) * 1.2);
+    // Au loin, un pixel porte mille petites pentes : autant de miroirs, chacun tourne vers un autre coin du ciel. De biais, on voit
+    // surtout ceux qui font face : ils renvoient un ciel plus haut, et les reflets s'etirent debout.
+    let ecart = sqrt(flou * 0.5);
+    let n = select(min(i32(ecart * 80.0) + 2, 8), 1, ecart < 0.01);
+    let c0 = vp * vec4<f32>(p, 1.0);
+    let pixel = floor(a_l_ecran(c0) * vec2<f32>(textureDimensions(scene_depth)));
+    let grain = fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
+    // (Des miroirs bien ecartes voient chacun tout un pan de ciel.)
+    let etage = select(0.0, 3.0, n > 1 && 7.2 * ecart > f32(n) * (0.03 + 0.05 * grain));
+    // Ce que l'ecran a deja (une rive, une montagne) : deux rayons disent a quelle distance, et chaque miroir y regarde a sa place.
+    var butees = array<vec2<f32>, 2>(vec2<f32>(0.0), vec2<f32>(0.0));
+    let paire = ecart > 0.03;
+    for (var k = 0; k < select(1, 2, paire); k++) {
+        let e = select(0.0, f32(k) * 1.8 - 0.9, paire);
+        let r = renvoie(v, haut, normalize(w1 + vers * (e * ecart)));
+        butees[k] = butee(vp, c0, vp * vec4<f32>(r, 0.0), dist, cv, select(2.3, 1.55, n == 1));
+    }
+    if (!paire) {
+        butees[1] = butees[0];
+    }
+    var ciel = vec4<f32>(0.0);
+    var du_ciel = 0.0;
+    var renvoi = vec3<f32>(0.0);
+    var rendu = 0.0;
+    var tout = 0.0;
+    for (var j = 0; j < n; j++) {
+        let e = select(3.6 * (f32(j) + grain) / f32(n) - 1.8, 0.0, n == 1);
+        let w = normalize(w1 + vers * (e * ecart));
+        let c = dot(w, v);
+        if (c < 0.01 && n > 1) {
+            continue;
+        }
+        let f = fresnel(max(c, 0.0));
+        let r = renvoie(v, haut, w);
+        var la = butees[select(0, 1, e > 0.0)];
+        if (la.x <= 0.0) {
+            la = butees[select(1, 0, e > 0.0)];
+        }
+        let rive = montre(c0, vp * vec4<f32>(r, 0.0), la, n == 1);
+        let g = exp(-0.5 * e * e) * max(c, 0.01);
+        let part = g * f * (1.0 - rive.a);
+        if (part > 0.0) {
+            ciel += part * ciel_brut(r, plat, etage);
+            du_ciel += part;
+        }
+        renvoi += g * f * rive.a * rive.rgb;
+        rendu += g * f;
+        tout += g;
+    }
+    if (du_ciel > 0.0) {
+        renvoi += du_ciel * mix(dessous * 0.2176, pow(ciel_vu(ciel / du_ciel), GAMMA), ouvert);
+    }
+    tout = max(tout, 1e-5);
+    // Le soleil, renvoye par toutes les petites rides bien tournees.
+    let h = normalize(v + l);
+    let ch = max(dot(h, w0), 0.05);
+    let var_ = max(flou, 6e-4);
+    let c2 = ch * ch;
+    let brille = exp(-(1.0 - c2) / (c2 * var_)) / (var_ * c2 * c2) * fresnel(dot(h, v)) / (4.0 * max(cv, 0.08));
+    return pow(dessous * (1.0 - rendu / tout) + renvoi / tout + eclat * min(brille, 40.0) * f32(dot(l, haut) > 0.0), 1.0 / GAMMA);
+}
+
+// Ce que porte une eau, d'apres sa couleur : 0 pour un lac clair, davantage pour un marais (elle boit surtout le bleu, et l'on n'y voit pas
+// loin), moins pour la mer, plus pure (les types d'eau de Jerlov).
+fn charge_de_l_eau(t: vec3<f32>) -> f32 {
+    let x = t.r / max(t.b, 0.05) - 1.0;
+    return clamp(x * select(0.36, 0.5, x > 0.0), -0.21, 6.0);
+}
+
+// L'eau des blocs. `dx`, `dy` : ce que couvre un pixel, sur la surface.
+fn eau_vue(i0: VO, n: vec3<f32>, dx: vec2<f32>, dy: vec2<f32>, sunlit: f32) -> vec3<f32> {
+    let pas = sqrt(length(dx) * length(dy)) * 1.2;
+    var i = i0;
+    var coule = vec2<f32>(0.0);
+    // Une chute s'y abat : elle y fait bouillonner l'air qu'elle entraine.
+    var remous = 0.0;
+    if (i.color.b < 0.5) {
+        coule = coule_la(i.color.rg);
+        remous = i.color.b * 2.125;
+    }
+    i.color = vec4<f32>(1.0);
+    let v = normalize(u.cam.xyz - i.wpos);
+    let dist = i.uvd.z;
+    let calme = clamp((i.light.w * 255.0 - 231.0) / 24.0, 0.0, 1.0);
+    let r = rides(i.wpos.xz, dx, dy, calme, 0, 16);
+    var haut = n;
+    var w0 = n;
+    if (abs(n.y) > 0.35) {
+        haut = normalize(vec3<f32>(-coule.x, 1.0, -coule.y));
+        w0 = normalize(vec3<f32>(-coule.x - r.x, 1.0, -coule.y - r.y));
+    }
+    let corps = shade(i, vec4<f32>(u.eau.rgb, 1.0), 1.0);
+    let ouvert = smoothstep(0.45, 1.0, i.light.x);
+    var blanche = i;
+    blanche.tint = vec4<f32>(1.0);
+    let jour = shade(blanche, vec4<f32>(1.0), sunlit);
+    let zs = (u.view_proj * vec4<f32>(i.wpos, 1.0)).w;
+    if (dot(v, haut) < 0.0) {
+        // Vue du dessous : le ciel entier tient dans une fenetre ronde (Snell), et au-dela la surface est un miroir.
+        let k = dot(v, w0);
+        let t = refract(-v, -w0, 1.333);
+        var f = 1.0;
+        var dehors = vec3<f32>(0.0);
+        if (dot(t, t) > 0.5) {
+            f = fresnel(sqrt(max(1.0 - 1.777 * (1.0 - k * k), 0.0)));
+            let la = rencontre(u.view_proj, i.wpos, t, dist, abs(k));
+            dehors = mix(ciel_vu(ciel_brut(t, true, 0.0)), la.rgb, la.a);
+        }
+        // (Ce qui est dehors porte deja le voile de l'eau.)
+        let la = rencontre(u.view_proj, i.wpos, reflect(-v, -w0), dist, abs(k));
+        let fond = vu_dans_l_eau(mix(u.fog.rgb, la.rgb, la.a), dist);
+        return mix(dehors, fond, f);
+    }
+    // Au travers : le fond, que chaque ride deplace.
+    var sous = pow(corps, GAMMA);
+    let q0 = a_l_ecran(u.view_proj * vec4<f32>(i.wpos, 1.0));
+    var q = q0;
+    var s = max(loin_en(q0) / zs - 1.0, 0.0) * dist;
+    let casse = refract(-v, w0, 0.75) - refract(-v, haut, 0.75);
+    let b = i.wpos + (casse - v) * min(s, 6.0);
+    let q1 = a_l_ecran(u.view_proj * vec4<f32>(b, 1.0));
+    if (dans_l_ecran(q1)) {
+        let z1 = loin_en(q1);
+        if (z1 > zs) {
+            q = q1;
+            s = (z1 / zs - 1.0) * dist;
+        }
+    }
+    let boit = EAU_BOIT + vec3<f32>(0.06, 0.14, 0.34) * charge_de_l_eau(i.tint.rgb);
+    // (La lumiere qui arrive au fond a deja traverse l'eau, tout droit ou presque.)
+    let passe = exp(-boit * (s + 0.8 * s * max(dot(v, haut), 0.05)));
+    if (passe.g > 0.01) {
+        var fond = pow(textureSampleLevel(scene_vue, scene_lisse, q, 0.0).rgb, GAMMA);
+        // Mouille, un fond est plus sombre : la surface lui renvoie la moitie de sa lumiere, qu'il reboit.
+        fond *= mix(vec3<f32>(1.0), 0.5 / (1.0 - 0.47 * min(fond, vec3<f32>(1.0))), smoothstep(0.0, 0.01, s));
+        // Les rides rassemblent le soleil en un filet de lumiere sur le fond.
+        let h = s * max(dot(v, haut), 0.05);
+        if (h > 0.05 && h < 14.0 && u.light.w * sunlit * ouvert > 0.02) {
+            let ls = refract(-u.light.xyz, haut, 0.75);
+            let o = i.wpos.xz - v.xz * s - ls.xz * (h / max(-ls.y, 0.3));
+            let fin = max(pas, 0.02 * h);
+            let bosse = rides(o, vec2<f32>(fin, 0.0), vec2<f32>(0.0, fin), calme, 4, 13).w;
+            let foyer = clamp(1.0 / max(abs(1.0 + 0.25 * h * bosse), 0.28), 0.5, 3.2);
+            fond *= mix(1.0, foyer, 0.75 * u.light.w * sunlit * ouvert * exp(-0.12 * h));
+        }
+        sous = mix(sous, fond, passe);
+    }
+    let eclat = pow(u.sun.rgb, GAMMA) * u.light.w * ouvert * sunlit;
+    var col = surface_de_l_eau(u.view_proj, i.wpos, v, dist, haut, w0, r.z, sous, u.light.xyz, eclat, true, ouvert);
+    // L'eau vive entraine de l'air, et blanchit.
+    let vive = eau_vive(i.wpos.xz, coule, pas);
+    let bulles = mix(0.5 * bruit_plat(i.wpos.xz * 4.0 + vec2<f32>(u.cam.w * 1.1, 0.0)) + 0.5 * bruit_plat(i.wpos.xz * 9.0 - vec2<f32>(0.0, u.cam.w * 1.7)), 0.5, smoothstep(0.1, 0.35, pas));
+    let ecume = max(max(vive, smoothstep(0.0, 0.25, remous * 1.25 - bulles) * 0.9), moutons(i.wpos.xz, pas, calme) * 0.85 * ouvert);
+    col = mix(col, vec3<f32>(0.90, 0.94, 0.97) * jour, ecume);
+    return mix(col, u.fog.rgb, fog_of(i));
+}
+
+// La part d'ecume d'une eau qui devale : des veines d'air couchees dans le sens ou elle coule, d'autant plus serrees que la pente est
+// forte. `pente` : vers le haut.
+fn eau_vive(p: vec2<f32>, pente: vec2<f32>, pas: f32) -> f32 {
+    let raide = length(pente);
+    if (raide < 0.1) {
+        return 0.0;
+    }
+    let aval = -pente / raide;
+    let part = smoothstep(0.1, 1.3, raide);
+    // Deux dessins emportes par le courant se relaient : aucun ne s'etire.
+    let vite = 1.5 + 2.0 * min(raide, 1.5);
+    var s = 0.0;
+    for (var j = 0; j < 2; j++) {
+        let f = fract(u.cam.w * 0.7 + f32(j) * 0.5);
+        let o = p - aval * ((f - 0.5) * vite / 0.7) + f32(j) * 13.7;
+        var m = 0.0;
+        for (var k = -3; k <= 3; k++) {
+            let q = o + aval * (f32(k) * 0.1);
+            m += 0.6 * bruit_plat(q * 7.5) + 0.4 * bruit_plat(q * 18.0);
+        }
+        s += m / 7.0 * (1.0 - abs(2.0 * f - 1.0));
+    }
+    let seuil = 0.66 - 0.28 * part;
+    let veine = smoothstep(seuil - 0.1, seuil + 0.16, s);
+    return mix(veine, part * 0.6, smoothstep(0.12, 0.5, pas)) * (0.45 + 0.4 * part);
+}
+
+fn bruit_plat(p: vec2<f32>) -> f32 {
+    let c = floor(p);
+    let f = p - c;
+    let s = f * f * (3.0 - 2.0 * f);
+    return mix(mix(deux_hasards(c).x, deux_hasards(c + vec2<f32>(1.0, 0.0)).x, s.x), mix(deux_hasards(c + vec2<f32>(0.0, 1.0)).x, deux_hasards(c + 1.0).x, s.x), s.y);
+}
+
+// Une bouffee de fumee ou de vapeur : ronde, moutonnee, plus claire du cote du ciel, et qui s'efface contre ce qu'elle touche.
+fn bouffee(i0: VO) -> vec4<f32> {
+    var i = i0;
+    let q = i.uvd.xy * 2.0 - 1.0;
+    let g = i.tint.r * 128.0;
+    i.tint = vec4<f32>(1.0);
+    let m = q * 1.7 + vec2<f32>(g * 1.37, g * 0.71 + u.cam.w * 0.25);
+    let n = bruit_plat(m) * 0.6 + bruit_plat(m * 2.3 + 9.0) * 0.4;
+    let d = length(q) + (n - 0.5) * 0.75;
+    var a = i.color.a * smoothstep(1.0, 0.1, d) * smoothstep(1.0, 0.8, length(q));
+    if (u.fx.w > 1.5) {
+        a *= clamp((lin_depth(textureLoad(scene_depth, vec2<i32>(i.pos.xy), 0).r) - lin_depth(i.pos.z)) * 4.0, 0.0, 1.0);
+    }
+    return vec4<f32>(shade(i, vec4<f32>(vec3<f32>(0.86 - 0.14 * q.y + 0.2 * (n - 0.5)), 1.0), 1.0), a);
+}
+
+// L'eau qui tombe : un jet clair a la levre, a la fois loupe et miroir ; puis l'air qu'elle entraine la blanchit et la dechire en brins.
+// `color.r` : cet air ; `color.g` : depuis combien de temps elle tombe (sur quatre secondes) : ses brins la suivent, et s'etirent a mesure
+// qu'elle accelere.
+fn eau_qui_tombe(i0: VO, n0: vec3<f32>, sunlit: f32, pas: f32) -> vec4<f32> {
+    var i = i0;
+    let air = i.color.r;
+    let nourri = i.color.b * i.color.b;
+    let y = u.cam.w - i.color.g * 4.0;
+    i.color = vec4<f32>(1.0);
+    // (Quel que soit son cote, un jet montre des brins debout, de la meme largeur.)
+    let long = normalize(vec2<f32>(1e-4 - n0.z, n0.x));
+    let x = i.wpos.x * 0.94 + i.wpos.z * select(0.77, -0.77, abs(long.x * 0.94 + long.y * 0.77) < 0.5);
+    // De loin, les brins les plus fins se fondent ; restent les paquets d'eau, qui tombent d'un seul tenant.
+    let net = 1.0 - smoothstep(vec3<f32>(0.35), vec3<f32>(1.1), pas * vec3<f32>(6.0, 17.0, 41.0));
+    let a = mix(0.5, bruit_plat(vec2<f32>(x * 6.0, y * 2.2)), net.x);
+    let b = mix(0.5, bruit_plat(vec2<f32>(x * 17.0 + 40.0, y * 5.0)), net.y);
+    let c = mix(0.5, bruit_plat(vec2<f32>(x * 41.0 + 80.0, y * 11.0)), net.z);
+    let paquets = 0.6 * bruit_plat(vec2<f32>(x * 1.9 + 20.0, y * 1.1)) + 0.4 * bruit_plat(vec2<f32>(x * 0.6 + 60.0, y * 0.5));
+    let brins = 0.45 * a + 0.35 * b + 0.2 * c;
+    let blanc = smoothstep(0.74 - 0.58 * air, 0.96 - 0.44 * air, brins + 0.15 * air * nourri);
+    let v = normalize(u.cam.xyz - i.wpos);
+    // Il s'effiloche par les bords d'abord.
+    let flanc = 1.0 - abs(dot(n0.xz, v.xz)) / max(length(v.xz), 0.2);
+    let plein = smoothstep(0.40 * air - 0.14, 0.40 * air + 0.05, brins - 0.22 * air * flanc + 0.25 * nourri);
+    let n = n0 * select(-1.0, 1.0, dot(n0, v) > 0.0);
+    let bord = normalize(vec3<f32>(1e-4 - n.z, 0.0, n.x));
+    let w = normalize(n + bord * ((a - 0.5) * 1.1 + (b - 0.5) * 0.9) + vec3<f32>(0.0, (c - 0.5) * 0.4, 0.0));
+    let ouvert = smoothstep(0.45, 1.0, i.light.x);
+    // A l'ombre, c'est le ciel qui l'eclaire. (L'ecume est blanche, quelle que soit la teinte de l'eau.)
+    i.tint = vec4<f32>(1.0);
+    let jour = shade(i, vec4<f32>(1.0), max(sunlit, 0.4)) * mix(vec3<f32>(0.88, 0.97, 1.12), vec3<f32>(1.0), sunlit);
+    let ecume = min(vec3<f32>(0.93, 0.96, 0.98) * jour * (0.72 + 0.42 * smoothstep(0.25, 0.75, 0.6 * b + 0.4 * c) + 0.55 * (paquets - 0.5) * nourri), vec3<f32>(1.0));
+    if (u.fx.w < 1.5) {
+        let clair = mix(u.fog.rgb, u.zenith.rgb, 0.4) * max(ouvert, 0.1);
+        return vec4<f32>(mix(mix(clair, ecume, blanc), u.fog.rgb, fog_of(i)), mix(0.35, 0.93, blanc) * plein);
+    }
+    // Ce qui est derriere, que le jet tord.
+    let dist = i.uvd.z;
+    let zs = (u.view_proj * vec4<f32>(i.wpos, 1.0)).w;
+    var q = a_l_ecran(u.view_proj * vec4<f32>(i.wpos, 1.0));
+    let loin = clamp(loin_en(q) / zs - 1.0, 0.0, 0.5) * dist;
+    let q1 = a_l_ecran(u.view_proj * vec4<f32>(i.wpos + (refract(-v, w, 0.75) * 1.0) * min(loin, 3.0), 1.0));
+    if (dans_l_ecran(q1) && loin_en(q1) > zs) {
+        q = q1;
+    }
+    let fond = pow(textureSampleLevel(scene_vue, scene_lisse, q, 0.0).rgb, GAMMA) * exp(-EAU_BOIT * 0.4);
+    let eclat = pow(u.sun.rgb, GAMMA) * u.light.w * ouvert * sunlit;
+    let clair = surface_de_l_eau(u.view_proj, i.wpos, v, dist, n, w, 0.02, fond, u.light.xyz, eclat, true, ouvert);
+    return vec4<f32>(mix(mix(clair, ecume, blanc * 0.95), u.fog.rgb, fog_of(i)), plein);
+}
+
 @fragment
-fn fs_trans(i: VO) -> @location(0) vec4<f32> {
+fn fs_trans(i0: VO) -> @location(0) vec4<f32> {
+    let quoi = anim_code(i0.light);
+    if (quoi == BOUFFEE) {
+        return bouffee(i0);
+    }
+    if (quoi == RAIN || quoi == SNOW) {
+        return goutte(i0, quoi == SNOW);
+    }
+    var i = i0;
     let d = deriv(i);
     let wdx = dpdx(i.wpos);
     let wdy = dpdy(i.wpos);
@@ -1154,12 +1873,25 @@ fn fs_trans(i: VO) -> @location(0) vec4<f32> {
     if (!unlit) {
         sunlit = sun_shadow(i.wpos, n, true);
     }
+    if (i.light.w > 0.7 && i.light.w < 0.85 && !unlit) {
+        return eau_qui_tombe(i, n, sunlit, max(length(wdx.xz), length(wdy.xz)));
+    }
+    if (i.light.w > 0.9 && !unlit) {
+        if (u.fx.w > 1.5) {
+            return vec4<f32>(eau_vue(i, n, wdx.xz, wdy.xz, sunlit), 1.0);
+        }
+        // (Sa couleur porte sa pente.)
+        i.color = vec4<f32>(vec3<f32>(max(i.color.b, step(i.color.b, 0.5))), i.color.a);
+    }
     var col = shade(i, t, sunlit);
-    // L'eau (Parametres > Textures) : des vagues qui bougent, le ciel qui s'y reflete (plus fort vu de biais), l'eclat
-    // du soleil ; profonde, plus sombre et plus opaque a mesure que le fond s'eloigne, une ecume claire au bord.
+    // L'eau sans sa vraie optique (Parametres > Textures, et les petites cartes) : des vagues qui bougent, le ciel qui s'y reflete
+    // (plus fort vu de biais), l'eclat du soleil.
     if (u.fx.w > 0.5 && i.light.w > 0.9 && n.y > 0.5 && !unlit) {
         let v = normalize(u.cam.xyz - i.wpos);
-        let w = waves(i.wpos.xz, u.cam.w);
+        // Les rides d'une flaque sont faibles ; une surface en pente penche les siennes.
+        let calme = clamp((i.light.w * 255.0 - 231.0) / 24.0, 0.12, 1.0);
+        let w0 = waves(i.wpos.xz, u.cam.w);
+        let w = normalize(vec3<f32>(w0.x * calme + n.x, w0.y * n.y, w0.z * calme + n.z));
         let fres = 0.02 + 0.98 * pow(1.0 - max(dot(w, v), 0.0), 5.0);
         let r = reflect(-v, w);
         let sky = mix(u.fog.rgb, u.zenith.rgb, clamp(r.y * 1.6, 0.0, 1.0));
@@ -1169,17 +1901,10 @@ fn fs_trans(i: VO) -> @location(0) vec4<f32> {
         let glint = pow(max(dot(reflect(-u.light.xyz, w), v), 0.0), 280.0) * 3.5 * u.light.w * open * sunlit;
         col += glint * u.sun.rgb * (1.0 - fg);
         a = mix(a, 1.0, fres * 0.55);
-        if (u.fx.w > 1.5) {
-            let floor_z = lin_depth(textureLoad(scene_depth, vec2<i32>(i.pos.xy), 0).r);
-            let deep = max(floor_z - lin_depth(i.pos.z), 0.0);
-            let k = 1.0 - exp(-deep * 0.16);
-            col = mix(col, col * vec3<f32>(0.3, 0.5, 0.62), k * 0.65 * (1.0 - fg));
-            a = clamp(mix(0.3, 0.96, k), a * 0.6, 1.0);
-            // L'ecume : la ou l'eau est a peine profonde, des bulles qui vont et viennent.
-            let foam = (1.0 - smoothstep(0.0, 0.3, deep)) * (0.55 + 0.45 * sin(u.cam.w * 2.0 + i.wpos.x * 3.0 + i.wpos.z * 2.3));
-            col = mix(col, vec3<f32>(0.92, 0.95, 0.97) * max(jour_ici(i.wpos), 0.25), foam * 0.45 * (1.0 - fg));
-            a = max(a, foam * 0.7);
-        }
+        // L'eau vive, en pente, blanchit.
+        let vive = smoothstep(0.03, 0.3, 1.0 - n.y) * (0.6 + 0.4 * sin(u.cam.w * 6.0 + i.wpos.x * 9.0 + i.wpos.z * 7.0)) * calme;
+        col = mix(col, vec3<f32>(0.9, 0.94, 0.97) * max(jour_ici(i.wpos), 0.25) * max(i.light.x, i.light.y), vive * 0.5 * (1.0 - fg));
+        a = max(a, vive * 0.75);
     }
     return vec4<f32>(col, a);
 }

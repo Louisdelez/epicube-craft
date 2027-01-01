@@ -116,8 +116,9 @@ impl Bourg {
 }
 
 /// Les aspects du bati, vu de loin : la tuile, l'ardoise, le bois et le chaume, le crepi et la pierre (voir
-/// `milieu::Aspect` : ils sont juste avant les herbes).
-pub const TOITS: [u8; 4] = [36, 37, 38, 39];
+/// `milieu::Aspect` : ils sont les tout derniers, apres les matieres et les milieux).
+pub const TOITS: [u8; 4] = [252, 253, 254, 255];
+const _: () = assert!(super::milieu::ASPECTS as usize + super::milieu::MILIEUX * 2 <= TOITS[0] as usize);
 pub fn bloc_du_toit(k: usize) -> B {
     use crate::ishi;
     [ishi::block(ishi::TUILE_PLATE), ishi::block(ishi::ARDOISE_NOIRE), PLANKS, ishi::block(ishi::MOLASSE)][k]

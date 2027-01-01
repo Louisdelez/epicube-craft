@@ -753,19 +753,14 @@ pub fn jet(id: Id) -> bool {
     matches!(id, YARI | KUNAI | crate::apport::TOMAHAWK | crate::apport::HARPON | crate::apport::FER_BALEINE | crate::apport::BALLE | crate::apport::FER_LANCER | crate::apport::PALET | crate::apport::PIERRE_BERGER)
 }
 
-/// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
-/// lances, kunai et fioles, 0,03 pour les boules de neige, oeufs et perles, 0,07 pour la fiole d'experience ;
-/// aucune pour la boule de feu (genre 1) et la lance qui revient (4).
+/// Pesanteur d'un projectile (m/s2) : celle de tout ce qui tombe ; aucune pour la boule de feu (genre 1) et la lance qui revient
+/// (4), qui ne sont pas de ce monde.
 pub fn proj_gravity(kind: crate::mobs::Espece) -> f64 {
     match kind {
         // La boule de feu, la lance qui revient, le kazedama (11), la rafale du kamaitachi (12) et la boule de feu de
         // l'okubi (13) vont droit.
         1 | 4 | 11 | 12 | 13 => 0.0,
-        6..=8 => 12.0,
-        9 => 28.0,
-        // Le crachat de la kamoshika : 0,06 bloc par tick.
-        10 => 24.0,
-        _ => 20.0,
+        _ => crate::physics::G,
     }
 }
 /// Emplacements d'equipement.
@@ -1787,6 +1782,27 @@ pub fn can_harvest_at(b: B, m: u8, held: Option<Id>) -> bool {
     }
 }
 
+/// Ce qu'une main nue peut defaire : la terre, le sable, le gravier, les feuilles, ce qu'on a pose sans l'attacher ; ni un tronc, ni la
+/// roche, ni le metal.
+pub fn a_mains_nues(b: B, m: u8) -> bool {
+    !crate::woods::is_log(b) && can_harvest_at(b, m, None)
+}
+/// Cet outil vient-il a bout de ce bloc ? (La regle `vrais_gestes`.) Un tronc veut une hache ; la roche, une pioche assez dure.
+pub fn vient_a_bout(b: B, m: u8, held: Option<Id>) -> bool {
+    a_mains_nues(b, m) || if crate::woods::is_log(b) { held.and_then(tool).is_some_and(|t| t.0 == AXE) } else { can_harvest_at(b, m, held) }
+}
+
+/// Ce que trouve qui fouille le sol a mains nues : des pierres grosses comme le poing, de quoi tailler son premier outil. Il y en a
+/// toujours dans le gravier, parfois dans la terre ; qui creuse a la pelle les laisse dans son tas.
+pub fn cailloux(b: B, rng: &mut crate::util::Rng) -> Option<Stack> {
+    let part = match b {
+        GRAVEL => 1.0,
+        DIRT | GRASS => 0.3,
+        _ => return None,
+    };
+    rng.chance(part).then(|| crate::sortes::en_chute(COBBLE as Id, 0.8 + 1.2 * rng.f() as f64)).flatten()
+}
+
 pub fn break_time(b: B, held: Option<Id>) -> Option<f64> {
     break_time_with(b, held, 0)
 }
@@ -1910,7 +1926,8 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     }
     if b == GRAVEL {
         let chance = [0.1, 0.142_857_15, 0.25, 1.0][fortune.clamp(0, 3) as usize];
-        return vec![if rng.chance(chance) { Stack::new(FLINT, 1) } else { Stack::new(GRAVEL as Id, 1) }];
+        // (Le gravier reste du gravier : le silex est en plus.)
+        return std::iter::once(Stack::new(GRAVEL as Id, 1)).chain(rng.chance(chance).then(|| Stack::new(FLINT, 1))).collect();
     }
     if matches!(b, EMBER | VOLT_ORE | VOLT_ORE_LIT) {
         let mut out = drops(b, m, rng);
@@ -2122,7 +2139,8 @@ pub fn leaf_drops(b: B, essence: crate::woods::Essence, rng: &mut Rng, fortune: 
     if rng.chance(sapling) {
         v.push(Stack::new(satsuki.unwrap_or(w::sapling(essence)) as Id, 1));
     }
-    if rng.chance(at(&[0.02, 0.022222223, 0.025, 0.033333335, 0.1])) {
+    // Un metre cube de feuillage tient toujours quelques branches.
+    if rng.chance(at(&[0.35, 0.4, 0.45, 0.5, 0.6])) {
         v.push(Stack::new(STICK, rng.range(1, 3) as u8));
     }
     // V7 : le mikan se cache parmi les kusu, les arbres du Japon chaud.
@@ -2323,12 +2341,13 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
             v
         }
+        // Le silex se trouve dans le gravier ; il ne le remplace pas.
         GRAVEL => {
+            let mut v = one(GRAVEL as Id, 1);
             if rng.chance(0.1) {
-                one(FLINT, 1)
-            } else {
-                one(GRAVEL as Id, 1)
+                v.push(Stack::new(FLINT, 1));
             }
+            v
         }
         // La porte et la grande fleur se ramassent par leur moitie basse.
         _ if (shape(b) == Shape::Door || crate::kusa::double(b) || crate::usa::meubles::double(b)) && m & DOOR_UPPER != 0 => vec![],

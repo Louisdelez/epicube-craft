@@ -2334,6 +2334,10 @@ impl Fluides {
                 let t = x.temperature;
                 let r = if gaz { let (g, u) = du_dehors(x, m); (g, 0.0, u, 0.0) } else { ([0.0; NG], m, m * (eau::eau(t).ul + x.pression / x.densite), pave() * (self.exterieurs[e].0[1] as f64 + 0.5)) };
                 self.bilan.souffle(&r.0, 1.0);
+                if r.1 > 0.0 {
+                    // Ce qu'on prend a la riviere lui manque.
+                    self.sorties.entry(self.exterieurs[e].0).or_default().eau -= r.1;
+                }
                 self.bilan.eau += r.1;
                 self.bilan.energie += r.2;
                 r

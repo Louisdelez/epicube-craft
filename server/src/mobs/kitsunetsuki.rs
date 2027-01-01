@@ -112,7 +112,7 @@ impl crate::tour::Tour<'_> {
                 let difficulty = self.srv.rules.difficulty;
                 let from = m.pos + Vec3::Y * 1.5;
                 let mut aim = goal + Vec3::Y * h / 3.0 - from;
-                aim.y += dist * 0.2;
+                aim.y += dist * 0.1;
                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
                 let base = bushi::arrow_base(&mut self.rng, difficulty);

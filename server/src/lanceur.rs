@@ -80,8 +80,9 @@ impl Server {
         // Ce que devient la case : (objet consomme ?, objet qui le remplace dans la case).
         let (used, back): (bool, Option<Stack>) = match st.id {
             items::ARROW | items::TIPPED_ARROW | items::HOTARU_YA | items::KUNAI => {
-                let jitter = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.2;
-                let vel = (dv + Vec3::Y * 0.1 + jitter).normalize_or_zero() * 22.0;
+                // (Une arbalete fixee vise juste ; et l'on vise moins haut quand la fleche tombe moins vite.)
+                let jitter = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.1;
+                let vel = (dv + Vec3::Y * 0.04 + jitter).normalize_or_zero() * 22.0;
                 if st.id == items::KUNAI {
                     self.spawn_shot(mouth, vel, 3, 4.0, None, Some(Stack { n: 1, ..st }));
                 } else {
@@ -113,7 +114,7 @@ impl Server {
                 let ok = self.world.get(front).is_some_and(|(b, fm)| items::replaceable(b) && !is_kelp(b, fm));
                 if ok {
                     if !(st.id == items::WATER_BUCKET && shared::terre::chaud(self.dim)) {
-                        self.world.set(front, if st.id == items::WATER_BUCKET { WATER } else { LAVA }, 0);
+                        self.world.verser(front, if st.id == items::WATER_BUCKET { WATER } else { LAVA }, shared::liquide::SEAU);
                     }
                     (true, Some(Stack::new(items::BUCKET, 1)))
                 } else {
@@ -122,8 +123,7 @@ impl Server {
                 }
             }
             items::BUCKET => match self.world.get(front) {
-                Some((b @ (WATER | LAVA), 0)) if !self.fer_liquide(front) => {
-                    self.world.set(front, AIR, 0);
+                Some((b @ (WATER | LAVA), _)) if !self.fer_liquide(front) && self.world.puiser(front, b, shared::liquide::SEAU) > shared::liquide::SEAU * 0.5 => {
                     (true, Some(Stack::new(if b == WATER { items::WATER_BUCKET } else { items::LAVA_BUCKET }, 1)))
                 }
                 _ => {
@@ -673,12 +673,18 @@ mod tests {
         // Un seau d'eau : verse devant, le seau vide reste ; puis le seau vide reprend l'eau.
         let (mut srv, p) = lab(DISPENSER);
         fill(&mut srv, p, Stack::new(items::WATER_BUCKET, 1));
+        for q in [[9, 300, 8], [10, 301, 8], [9, 301, 7], [9, 301, 9]] {
+            srv.world.set(q, blocks::STONE, 0);
+        }
         srv.dispense(p, 0);
-        assert_eq!(srv.world.get([9, 301, 8]), Some((WATER, 0)));
         assert_eq!(srv.world.chests[&p][4].map(|s| s.id), Some(items::BUCKET));
+        srv.run_updates(40);
+        let h = srv.world.profondeur([9, 301, 8]);
+        assert!((h - 0.01).abs() < 0.005, "dix litres : {h}");
         srv.dispense(p, 0);
-        assert_eq!(srv.world.get([9, 301, 8]).map(|x| x.0), Some(AIR));
         assert_eq!(srv.world.chests[&p][4].map(|s| s.id), Some(items::WATER_BUCKET));
+        srv.run_updates(40);
+        assert!(srv.world.profondeur([9, 301, 8]) < 0.005);
 
         // L'engrais fait pousser la culture devant ; sans rien a faire pousser, il reste.
         let (mut srv, p) = lab(DISPENSER);

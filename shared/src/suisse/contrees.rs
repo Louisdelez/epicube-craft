@@ -22,11 +22,11 @@ pub const PREMIERE: u32 = 48;
 
 #[allow(clippy::too_many_arguments)]
 const fn c(k: u32, mot: &'static str, nom: &'static str, famille: Biome, temperature: f32, humidite: f32, herbe: u32, feuillage: u32) -> Contree {
-    Contree { numero: PAYS + k, mot, nom, famille, temperature, humidite, pluie: true, mer: false, herbe, feuillage, eau: 0x3A7AA8, fond: 0x0C2A44 }
+    Contree { numero: PAYS + k, mot, nom, famille, temperature, humidite, pluie: true, mer: false, herbe, feuillage, eau: 0x3A7AA8 }
 }
 
-const fn eau(eau: u32, fond: u32, x: Contree) -> Contree {
-    Contree { eau, fond, ..x }
+const fn eau(eau: u32, x: Contree) -> Contree {
+    Contree { eau, ..x }
 }
 
 macro_rules! rangs {
@@ -48,23 +48,23 @@ pub static CONTREES: &[Contree] = &[
     c(48, "collines_cultivees", "Collines cultivées", Biome::Plains, 0.6, 0.7, 0x7CB04C, 0x5E9A40),
     c(49, "vergers_a_hautes_tiges", "Vergers à hautes tiges", Biome::Plains, 0.6, 0.7, 0x84B450, 0x62A044),
     c(50, "hetraie", "Hêtraie", Biome::Forest, 0.55, 0.8, 0x6EA44A, 0x4E8E3A),
-    eau(0x3E7EA0, 0x0E2C3C, c(51, "rive_de_roseaux", "Rive de roseaux", Biome::Swamp, 0.6, 0.9, 0x8AA650, 0x6A9244)),
-    eau(0x2F72A8, 0x0A2440, c(52, "grand_lac", "Grand Lac", Biome::Plains, 0.6, 0.8, 0x7CAC50, 0x5E9642)),
+    eau(0x3E7EA0, c(51, "rive_de_roseaux", "Rive de roseaux", Biome::Swamp, 0.6, 0.9, 0x8AA650, 0x6A9244)),
+    eau(0x2F72A8, c(52, "grand_lac", "Grand Lac", Biome::Plains, 0.6, 0.8, 0x7CAC50, 0x5E9642)),
     c(53, "coteau_de_vignes", "Coteau de vignes", Biome::Plains, 0.7, 0.55, 0x94B04C, 0x78A040),
     c(54, "plaine_noire", "Plaine noire", Biome::Plains, 0.6, 0.75, 0x8AAE4E, 0x6A9A42),
     c(55, "collines_de_l_emmental", "Collines de l'Emmental", Biome::Plains, 0.55, 0.8, 0x72B04A, 0x56963C),
     // Le Jura.
     c(56, "cretes_de_sapins", "Crêtes de sapins", Biome::Cedar, 0.45, 0.8, 0x6C9E4C, 0x3E7040),
     c(57, "paturage_boise", "Pâturage boisé", Biome::Plains, 0.45, 0.75, 0x7EAA50, 0x4E7E42),
-    eau(0x5A6E50, 0x1C2418, c(58, "haute_tourbiere", "Haute tourbière", Biome::Swamp, 0.4, 0.9, 0x8C9A54, 0x5E7A44)),
+    eau(0x5A6E50, c(58, "haute_tourbiere", "Haute tourbière", Biome::Swamp, 0.4, 0.9, 0x8C9A54, 0x5E7A44)),
     c(59, "combe_aux_dolines", "Combe aux dolines", Biome::Plains, 0.45, 0.75, 0x80A852, 0x5C8A44),
     c(60, "falaises_blanches", "Falaises blanches", Biome::Mountain, 0.45, 0.7, 0x7AA252, 0x52803E),
     // Les Prealpes.
     c(61, "pres_a_narcisses", "Prés à narcisses", Biome::Plains, 0.5, 0.85, 0x6EB250, 0x58983E),
     c(62, "sapins_et_epiceas", "Forêt de sapins et d'épicéas", Biome::Cedar, 0.4, 0.85, 0x5E9248, 0x34603A),
-    eau(0x546C4C, 0x1A2618, c(63, "marais_d_altitude", "Marais d'altitude", Biome::Swamp, 0.4, 0.9, 0x86A052, 0x5C8044)),
+    eau(0x546C4C, c(63, "marais_d_altitude", "Marais d'altitude", Biome::Swamp, 0.4, 0.9, 0x86A052, 0x5C8044)),
     c(64, "cretes_calcaires", "Crêtes calcaires", Biome::Mountain, 0.36, 0.7, 0x7CA456, 0x587E44),
-    eau(0x2E8494, 0x0A2C34, c(65, "lac_des_falaises", "Lac des falaises", Biome::Cedar, 0.5, 0.8, 0x6EA24C, 0x4C8040)),
+    eau(0x2E8494, c(65, "lac_des_falaises", "Lac des falaises", Biome::Cedar, 0.5, 0.8, 0x6EA24C, 0x4C8040)),
     // Les Hautes Alpes.
     c(66, "vallee_glaciaire", "Vallée glaciaire", Biome::Plains, 0.45, 0.8, 0x72A84E, 0x4C7E40),
     c(67, "pessiere_de_montagne", "Pessière de montagne", Biome::Cedar, 0.35, 0.8, 0x5E8E4A, 0x2E5636),
@@ -74,7 +74,7 @@ pub static CONTREES: &[Contree] = &[
     c(71, "grand_glacier", "Grand Glacier", Biome::Snow, -0.5, 0.8, 0x8CA67A, 0x6A8A60),
     c(72, "cimes_eternelles", "Cimes éternelles", Biome::Snow, -0.5, 0.8, 0x8CA67A, 0x6A8A60),
     // Les Grandes vallees.
-    eau(0x4E8C9C, 0x123038, c(73, "plaine_du_fleuve", "Plaine du fleuve", Biome::Plains, 0.75, 0.5, 0x96AE52, 0x74983E)),
+    eau(0x4E8C9C, c(73, "plaine_du_fleuve", "Plaine du fleuve", Biome::Plains, 0.75, 0.5, 0x96AE52, 0x74983E)),
     c(74, "steppe_rocheuse", "Steppe rocheuse", Biome::Plains, 0.85, 0.25, 0xB0AA5E, 0x8A9A4E),
     c(75, "vignes_en_murs_secs", "Vignes en murs secs", Biome::Plains, 0.85, 0.35, 0xA2AC56, 0x84A046),
     c(76, "pinede_claire", "Pinède claire", Biome::Cedar, 0.7, 0.4, 0x9AA856, 0x5E8448),
@@ -82,12 +82,12 @@ pub static CONTREES: &[Contree] = &[
     // Les Alpes du Sud.
     c(78, "melezin", "Mélézin", Biome::Maple, 0.35, 0.7, 0x86A44E, 0x9CB040),
     c(79, "foret_d_aroles", "Forêt d'aroles", Biome::Cedar, 0.33, 0.7, 0x6E9450, 0x3A6040),
-    eau(0x2A7C9C, 0x082A38, c(80, "haute_vallee_aux_lacs", "Haute vallée aux lacs", Biome::Plains, 0.35, 0.75, 0x7EA852, 0x5A8846)),
+    eau(0x2A7C9C, c(80, "haute_vallee_aux_lacs", "Haute vallée aux lacs", Biome::Plains, 0.35, 0.75, 0x7EA852, 0x5A8846)),
     c(81, "vallee_de_granit", "Vallée de granit", Biome::Mountain, 0.36, 0.6, 0x86A05C, 0x5E7E4A),
     // Le Tessin.
     c(82, "chataigneraie", "Châtaigneraie", Biome::Forest, 0.8, 0.85, 0x6AA644, 0x4C8E38),
     c(83, "collines_aux_camelias", "Collines aux camélias", Biome::Forest, 0.85, 0.85, 0x6EAC48, 0x4E9238),
-    eau(0x2A88B4, 0x0A2E48, c(84, "lac_du_sud", "Lac du Sud", Biome::Plains, 0.85, 0.8, 0x7AB04C, 0x58983E)),
+    eau(0x2A88B4, c(84, "lac_du_sud", "Lac du Sud", Biome::Plains, 0.85, 0.8, 0x7AB04C, 0x58983E)),
     c(85, "plaine_du_sud", "Plaine du Sud", Biome::Plains, 0.85, 0.7, 0x8CB44E, 0x6CA042),
 ];
 

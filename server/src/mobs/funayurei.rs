@@ -118,7 +118,7 @@ impl crate::tour::Tour<'_> {
                 // Le yari part des yeux, vise le tiers de la hauteur, releve de 0,2 par bloc, a 1,6 bloc par tick.
                 let from = eye - Vec3::Y * 0.1;
                 let mut aim = ppos + Vec3::Y * 0.6 - from;
-                aim.y += Vec3::new(aim.x, 0.0, aim.z).length() * 0.2;
+                aim.y += Vec3::new(aim.x, 0.0, aim.z).length() * 0.1;
                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
                 acts.push(Act::Lance(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, m.id));

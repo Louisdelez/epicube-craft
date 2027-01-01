@@ -87,7 +87,7 @@ pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
 
 /// Une source d'eau ou pondre : de l'air au-dessus, de la terre ferme a cote.
 fn nest_spot(world: &World, p: [i32; 3]) -> bool {
-    world.get(p) == Some((WATER, 0))
+    world.get(p).is_some_and(shared::liquide::pleine)
         && world.get([p[0], p[1] + 1, p[2]]).is_some_and(|(b, _)| b == AIR)
         && [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| world.get([p[0] + d[0], p[1], p[2] + d[1]]).is_some_and(|(b, m)| blocks::solid(b, m) && b != WATER))
 }
@@ -323,7 +323,7 @@ impl crate::tour::Tour<'_> {
         let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
         let d = flat.length();
         let t = 0.45 + 0.08 * d;
-        let g = 28.0;
+        let g = shared::physics::G;
         let vy = ((goal.y - m.pos.y) + 0.5 * g * t * t) / t;
         let vh = flat.normalize_or_zero() * (d / t);
         m.vel = Vec3::new(vh.x, vy, vh.z);

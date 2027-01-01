@@ -631,23 +631,9 @@ impl App {
                 ui.transform_since(mark, w / 2.0, h / 2.0, self.clock * speed, 1.0 + 0.05 * (self.clock * 1.3 + k).sin());
             }
         }
-        if self.underwater {
-            ui.rect(0.0, 0.0, w, h, [0.05, 0.2, 0.55, 0.28]);
-        }
         if self.underlava {
             ui.rect(0.0, 0.0, w, h, [0.75, 0.2, 0.02, 0.55]);
         }
-        // La vignette assombrit d'autant plus les bords que l'on est dans le noir (Gui.renderVignette) : la lumiere du
-        // ciel, selon l'heure, ou celle des blocs.
-        let l = self.light_at(self.pos + Vec3::Y * 1.6);
-        let day = (((self.time - 12.0) / 24.0 * std::f32::consts::TAU).cos() * 1.5 + 0.5).clamp(0.2, 1.0);
-        let bright = (l[0] as f32 / 255.0 * if shared::terre::jour(self.dim) { day } else { 1.0 }).max(l[1] as f32 / 255.0);
-        let (e, c) = ([0.0, 0.0, 0.0, 0.16 + 0.3 * (1.0 - bright)], [0.0, 0.0, 0.0, 0.0]);
-        let (bx, by) = (w * 0.2, h * 0.24);
-        ui.gradient(0.0, 0.0, bx, h, [e, c, c, e]);
-        ui.gradient(w - bx, 0.0, bx, h, [c, e, e, c]);
-        ui.gradient(0.0, 0.0, w, by, [e, e, c, c]);
-        ui.gradient(0.0, h - by, w, by, [c, c, e, e]);
         // La kabocha sculptee sur la tete : on voit par ses yeux, le reste est d'une ecorce orangee.
         let masked = self.armor.first().copied().flatten().is_some_and(|st| st.id == shared::blocks::CARVED_KABOCHA as shared::items::Id);
         if masked && self.cam == 0 {
@@ -954,14 +940,14 @@ impl App {
         } else if !self.waypoints.is_empty() && self.clock - self.xp_seen > shared::repere::XP_TICKS as f32 / shared::TPS as f32 {
             // G20 : la barre de reperage prend la place de l'experience (son niveau reste ecrit au-dessus).
             self.locator_bar(ui, bx, by - 5.0 * s, 9.0 * cell, s);
-            if self.xp_level > 0 && !shared::rules::invulnerable(self.mode) {
+            if self.xp_level > 0 && !shared::terre::globe(self.dim) && !shared::rules::invulnerable(self.mode) {
                 let text = self.xp_level.to_string();
                 let tx = (bx + (9.0 * cell - Ui::text_width(&text, s)) / 2.0).floor();
                 let xy = by - 5.0 * s;
                 ui.text(tx + s, xy - 9.0 * s + s, s, &text, [0.0, 0.0, 0.0, 0.6]);
                 ui.gras(tx, xy - 9.0 * s, s, &text, crate::theme::VERT);
             }
-        } else if !shared::rules::invulnerable(self.mode) && (self.xp_level > 0 || self.xp_progress > 0.0) && !self.ext_hides(hide::XP) {
+        } else if !shared::terre::globe(self.dim) && !shared::rules::invulnerable(self.mode) && (self.xp_level > 0 || self.xp_progress > 0.0) && !self.ext_hides(hide::XP) {
             let (xw, xy) = (9.0 * cell, by - 5.0 * s);
             ui.rond(bx, xy, xw, 2.0 * s, s, crate::theme::voile(crate::theme::NUIT, 0.72));
             ui.rond(bx, xy, (xw * self.xp_progress.clamp(0.0, 1.0)).floor(), 2.0 * s, s, crate::theme::VERT);

@@ -91,18 +91,17 @@ fn une_riviere_detournee_coule_d_une_face_a_l_autre() {
         }
     }
     srv.world.updates.clear();
-    let source = [C - 3, Y + 1, Z - 1];
-    srv.world.set(source, WATER, 0);
-    let mut calme = 0;
-    for _ in 0..600 {
-        srv.tick += 1;
-        srv.tick_updates();
-        calme = if srv.world.ticks.is_empty() && srv.world.updates.is_empty() { calme + 1 } else { 0 };
-        if calme > 3 {
+    // Trente metres cubes au bout du canal.
+    for k in 0..30 {
+        srv.world.verser([C - 11 + k % 6, Y + 1, Z + (k % 6 - 11) / 3], WATER, 1.0);
+    }
+    for _ in 0..6000 {
+        srv.run_updates(1);
+        if srv.world.eaux_dorment() {
             break;
         }
     }
-    assert!(calme > 3, "l'eau travaille encore : {:?}", srv.world.ticks.values().take(8).collect::<Vec<_>>());
+    assert!(srv.world.eaux_dorment(), "l'eau travaille encore : {}", srv.world.eaux_actives());
     let eau = |srv: &Server, x: i32| (-24..24).any(|z| srv.world.get([C + x, Y + 1, Z + z]).unwrap().0 == WATER);
     assert!(eau(&srv, -4) && eau(&srv, 0) && eau(&srv, 2), "elle a passe l'arete");
     // La meme eau, lue sur l'autre face.
@@ -206,27 +205,59 @@ fn une_digue_ouverte_ne_fait_pas_couler_la_mer() {
         }
     }
     // Le toit de la mer est a -1 : le mur depasse d'un bloc.
-    for _ in 0..200 {
-        srv.tick += 1;
-        srv.tick_updates();
-    }
+    srv.run_updates(200);
     assert!(srv.world.get([x, -7, z]).unwrap().0 == AIR, "le caisson est etanche");
     srv.world.set([x + 6, -2, z], AIR, 0);
-    let mut faits = 0;
-    let mut fini = false;
-    for _ in 0..4000 {
-        srv.tick += 1;
-        faits += srv.world.ticks.len();
-        srv.tick_updates();
-        if srv.world.ticks.is_empty() && srv.world.updates.is_empty() {
-            fini = true;
-            break;
-        }
+    let mut secondes = 0;
+    while secondes < 900 && !(secondes > 5 && srv.world.eaux_dorment()) {
+        srv.run_updates(20);
+        secondes += 1;
     }
-    assert!(fini, "l'eau travaille encore");
-    assert!(srv.world.get([x, -7, z]).unwrap().0 == WATER, "le caisson s'est rempli");
-    assert!(faits < 2_000_000, "{faits}");
+    println!("le caisson : {secondes} s, {:.2} m d'eau", srv.world.fond_total([x, -7, z]));
+    assert!(srv.world.eaux_dorment(), "l'eau travaille encore : {} a {secondes} s", srv.world.eaux_actives());
+    // Huit cents metres cubes par un trou d'un metre carre : des minutes, pas un instant.
+    assert!((60..800).contains(&secondes), "{secondes} s");
+    assert!((srv.world.fond_total([x, -7, z]) - 6.875).abs() < 0.1, "le caisson s'est rempli");
     assert!(srv.world.get([x + 20, -1, z]).unwrap().0 == WATER);
+}
+
+/// Une cuve perchee, a cheval sur deux cubes, que l'on perce a son pied : le jet tombe de dix metres.
+#[test]
+fn une_cuve_perchee_se_vide_sur_la_terre() {
+    let Some((mut srv, _rx)) = arete() else { return };
+    let (x, z) = globe::colonne_de(-20.3, -67.45);
+    let (x, y, z) = (x.floor() as i32, 3653, z.floor() as i32);
+    srv.clients.get_mut(&1).unwrap().pos = [x as f64 + 0.5, y as f64, z as f64 + 0.5];
+    for i in 0..5 * 5 * 5 {
+        srv.world.charger_cube([(x >> 4) + i % 5 - 2, (y >> 4) + i / 25 - 1, (z >> 4) + i / 5 % 5 - 2]);
+    }
+    let boite = |srv: &mut Server, a: [i32; 3], b: [i32; 3], quoi: B| {
+        for i in a[0]..=b[0] {
+            for j in a[1]..=b[1] {
+                for k in a[2]..=b[2] {
+                    srv.world.set([x + i, y + j, z + k], quoi, 0);
+                }
+            }
+        }
+    };
+    boite(&mut srv, [-14, 0, 2], [14, 20, 24], AIR);
+    boite(&mut srv, [-5, -1, 10], [5, 13, 20], STONE);
+    boite(&mut srv, [-4, 10, 11], [4, 13, 19], AIR);
+    boite(&mut srv, [-4, 10, 11], [4, 12, 19], WATER);
+    srv.run_updates(40);
+    srv.world.set([x, y + 10, z + 10], AIR, 0);
+    for s in 1..=6 {
+        srv.run_updates(20);
+        // Des cubes de la meme colonne, loin dessous, viennent et s'en vont : l'eau d'en haut n'en sait rien.
+        for i in 0..9 {
+            srv.world.charger_cube([(x >> 4) + i % 3 - 1, (y >> 4) - 6, (z >> 4) + i / 3]);
+        }
+        srv.world.decharger_cubes(|k| k[1] >= (y >> 4) - 3);
+        let vu = |dy: i32| srv.world.get([x, y + dy, z + 9]);
+        println!("a {s} s : le trou {:?}, devant {:?} {:?} {:?}, au sol {:?} ; {} en mouvement", srv.world.get([x, y + 10, z + 10]), vu(10), vu(9), vu(5), vu(0), srv.world.eaux_actives());
+    }
+    let sol: f64 = (-14..=14).flat_map(|i| (-4..10).map(move |k| [x + i, y, z + k])).map(|p| srv.world.fond_total(p)).sum();
+    assert!(sol > 5.0, "{sol} m3 au pied");
 }
 
 /// J2 : une explosion a deux pas d'une arete creuse des deux cotes, et souffle qui se tient sur l'autre face.
@@ -377,4 +408,21 @@ fn la_vie_va_au_meme_rythme_a_beaucoup() {
         boites.push(rx);
     }
     assert_eq!(temps(&mut srv), seul);
+}
+
+/// Sur la Terre, la neige s'epaissit tant qu'il neige, jusqu'au metre d'une case.
+#[test]
+fn la_neige_s_epaissit() {
+    let Some((mut srv, _rx)) = arete() else { return };
+    let (x, z) = (C - 5, Z);
+    srv.weather.clear_t = 1000;
+    srv.precipitate(x, Y, z, 1e9);
+    assert_eq!(srv.world.get([x, Y + 1, z]).unwrap().0, AIR, "il fait beau");
+    (srv.weather.clear_t, srv.weather.rain) = (0, true);
+    srv.precipitate(x, Y, z, 1e9);
+    assert_eq!(srv.world.get([x, Y + 1, z]), Some((SNOW_LAYER, 0)), "a neuf kilometres, il neige");
+    for _ in 0..12 {
+        srv.precipitate(x, Y + 1, z, 1e9);
+    }
+    assert_eq!(srv.world.get([x, Y + 1, z]), Some((SNOW_LAYER, 7)));
 }

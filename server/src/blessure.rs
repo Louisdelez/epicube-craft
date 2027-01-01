@@ -64,6 +64,8 @@ pub(crate) enum Dmg {
     Chaleur,
     /// La canicule, et l'air trop rare des sommets (`air`) : l'armure ne les retient pas.
     Canicule,
+    /// Le courant electrique.
+    Courant,
     /// La soif (voir `organisme`).
     Soif,
     Altitude,
@@ -78,13 +80,13 @@ pub(crate) enum Dmg {
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::Canicule | Dmg::Soif | Dmg::Altitude | Dmg::InWall | Dmg::Cramming)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::Canicule | Dmg::Courant | Dmg::Soif | Dmg::Altitude | Dmg::InWall | Dmg::Cramming)
     }
 
     /// La fatigue que coute la blessure (`exhaustion` des damage_type) : 0,1, sauf ce qui vient de soi ou du monde
     /// sans coup porte.
     fn exhaustion(self) -> f64 {
-        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::Canicule | Dmg::Soif | Dmg::Altitude | Dmg::InWall | Dmg::Cramming) {
+        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::Chaleur | Dmg::Canicule | Dmg::Courant | Dmg::Soif | Dmg::Altitude | Dmg::InWall | Dmg::Cramming) {
             0.0
         } else {
             0.1
@@ -241,7 +243,7 @@ impl Server {
             // L'armure (sa robustesse au recul) et l'attribut de resistance au recul amortissent la poussee ; pas
             // celle d'une explosion, que retient la resistance au souffle (G22).
             let steady = if kind == Dmg::Explosion { 0.0 } else { (items::defense(&c.plain_armor()).2 + c.attrs.value(shared::zokusei::KNOCKBACK_RESISTANCE, 0.0)).min(1.0) };
-            let push = knock * (1.0 - steady).max(0.0);
+            let push = knock * shared::physics::ELAN * (1.0 - steady).max(0.0);
             // Le recul s'ajoute a l'elan (LivingEntity.knockback) : la moitie de l'elan au sol reste, plus la poussee ;
             // en l'air, l'elan vertical ne change pas. Le souffle d'une explosion, lui, s'ajoute tout entier.
             let was = c.known;

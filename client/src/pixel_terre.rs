@@ -84,6 +84,7 @@ pub fn bloc(b: u32, f: Tile) -> Option<Art> {
         GRES_GAZIER => bulles(graine),
         SABLE_BITUMINEUX => impregne(0x4A3C2E, [0x0E0C0A, 0x1E1812], graine),
         SCHISTE_BITUMINEUX => feuillets(graine),
+        SABLE_CORAIL => art::sand(&crate::pixel_usa::trois([0xD9D2C2, 0xEAE4D5, 0xF8F4E9]), N, graine),
         HYDRATE_DE_METHANE => art::packed_ice(&[0xBCD0D8, 0xD0E2E8, 0xE4F2F6, 0xF8FEFF], 0x8AA8B4, N, graine),
         _ => return None,
     })

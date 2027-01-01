@@ -127,7 +127,7 @@ impl Server {
     /// 1. chaque bloc qui vient de changer previent ses six voisins, toujours dans le meme ordre (ouest, est,
     ///    bas, haut, nord, sud) ; ce qu'ils changent a leur tour previent les leurs, dans le meme tick ;
     /// 2. puis les ticks planifies arrives a echeance passent, dans l'ordre (echeance, priorite, arrivee) :
-    ///    l'eau toutes les 5 ticks, la lave toutes les 30 (10 dans l'Abime), le sable apres 2.
+    ///    le sable apres 2 (l'eau et la lave ont leur propre moteur, voir `eaux`).
     pub(crate) fn tick_updates(&mut self) {
         self.world.now = self.tick;
         let mut budget = MAX_UPDATES;
@@ -161,9 +161,6 @@ impl Server {
                 self.scheduled_tick(p, now, m);
                 // Ce que le tick a change previent ses voisins tout de suite.
                 self.drain_updates(&mut budget);
-            } else if b == WATER && self.world.wet(p) {
-                self.fluid_out(p, WATER, 0, 7);
-                self.drain_updates(&mut budget);
             }
         }
     }
@@ -188,10 +185,6 @@ impl Server {
     /// suite ; les fluides et le sable planifient leur prochain tick.
     pub(crate) fn react(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p).filter(|_| self.world.vit(p)) else { return };
-        // L'eau gardee dans un bloc coule comme une source (voir `shared::mizu`).
-        if self.world.wet(p) {
-            self.world.schedule(p, WATER, 5, 0);
-        }
         match b {
             SAND | AKASUNA | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
             // La poudre de shikkui durcit des que l'eau la touche, dessus ou sur un cote (ConcretePowderBlock.updateShape) ;
@@ -218,7 +211,6 @@ impl Server {
                 }
                 // Une source d'eau bouillonne, ou cesse, selon son pied (voir `awa`).
                 self.awa_react(p, m);
-                self.world.schedule(p, b, 5, 0);
             }
             // Un feu sans appui s'eteint ; sinon il repasse dans 30 a 39 ticks.
             FIRE => {
@@ -229,13 +221,7 @@ impl Server {
                     self.world.set(p, AIR, 0);
                 }
             }
-            LAVA => {
-                // Comme Minecraft, la lave fige des que l'eau la touche (dessus ou sur un cote) ; sur la terre des
-                // ames, l'aogori qui la touche en fait du basalte.
-                if !self.lava_sets(p, m) {
-                    self.world.schedule(p, b, if shared::terre::chaud(self.dim) { 10 } else { 30 }, 0);
-                }
-            }
+            LAVA => self.lava_sets(p),
             // Voile de torii : il lui faut son cadre.
             ABYSS_PORTAL if m & 2 != 0 => {
                 if !self.veil_holds(p, m) {
@@ -496,7 +482,8 @@ impl Server {
                     self.start_fall(p, b, m);
                 }
             }
-            WATER | LAVA => self.fluid(p, b, m),
+            // (Un tick de liquide d'une ancienne partie.)
+            WATER | LAVA => self.world.eaux.brut.push(p),
             // Le compost du septieme cran est mur (ComposterBlock.tick).
             COMPOSTER if m == 7 => {
                 self.world.set(p, COMPOSTER, 8);
@@ -530,220 +517,19 @@ impl Server {
         for _ in 0..ticks {
             self.tick += 1;
             self.tick_updates();
+            self.tick_eaux();
             self.tick_falling();
         }
     }
 
-    /// Metadonnee d'un fluide : 0 = source, 1..=7 = distance a la source, 8 = chute. Un tick de fluide, comme
-    /// FlowingFluid de Minecraft :
-    /// 1. la lave touchee par l'eau (dessus ou sur un cote) fige : obsidienne pour une source, pierre taillee
-    ///    sinon ;
-    /// 2. un fluide qui coule recalcule son niveau d'apres ses voisins (deux sources d'eau voisines au-dessus
-    ///    d'un sol plein en font une nouvelle ; un fluide au-dessus le fait tomber) ;
-    /// 3. il coule d'abord vers le bas (la lave qui tombe dans l'eau en fait de la pierre lisse) ; sinon, une
-    ///    source, ou un fluide qui n'est pas au-dessus d'un trou, coule sur les cotes : seulement vers le trou
-    ///    le plus proche (cherche a 4 blocs, 2 pour la lave hors de l'Abime), ou partout sur un sol plat.
-    fn fluid(&mut self, p: [i32; 3], b: B, m: u8) {
-        let abyss = shared::terre::chaud(self.dim);
-        let max = if b == WATER || abyss { 7 } else { 3 };
-        // Un bloc gorge d'eau compte pour une source d'eau, sauf du cote ou sa forme ferme la face.
-        let get = |w: &World, q: [i32; 3]| w.liquid(q).unwrap_or((BEDROCK, 0));
-        let from = |w: &World, p: [i32; 3], d: [i32; 3]| {
-            let q = add(p, d);
-            if w.wet(q) && w.get(q).is_some_and(|(nb, nm)| shared::mizu::closed(nb, nm, [-d[0], -d[1], -d[2]])) {
-                w.get(q).unwrap_or((BEDROCK, 0))
-            } else {
-                get(w, q)
-            }
-        };
-
-        if b == LAVA && self.lava_sets(p, m) {
+    /// Posee sur la terre des ames, la lave qui touche l'aogori devient du basalte. (Ce que l'eau lui fait : voir `eaux`.)
+    pub(crate) fn lava_sets(&mut self, p: [i32; 3]) {
+        if !self.world.get(add(p, [0, -1, 0])).is_some_and(|(u, _)| u == shared::yomi::TAMA_TSUCHI) {
             return;
         }
-
-        // L'eau qui porte du kombu est une source.
-        let mut d = if blocks::fluid_source(b, m) { 0 } else { m };
-        if !blocks::fluid_source(b, m) {
-            let ici = self.world.autour(p);
-            let sides: Vec<u8> = ici.iter().flat_map(|a| DIRS4.iter().map(|q| from(&self.world, *a, *q))).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
-            // Deux sources, vues d'une meme grille : la meme, lue deux fois, n'en fait pas deux.
-            let sources = ici.iter().map(|a| DIRS4.iter().filter(|q| matches!(from(&self.world, *a, **q), (nb, nm) if nb == b && nm == 0)).count()).max().unwrap_or(0);
-            let (under, under_m) = get(&self.world, add(p, [0, -1, 0]));
-            // Les regles sources_d_eau (vraie) et sources_de_lave (fausse).
-            let converts = if b == WATER { self.game.on(shared::gamerules::WATER_SOURCE_CONVERSION) } else { self.game.on(shared::gamerules::LAVA_SOURCE_CONVERSION) };
-            let new = if converts && sources >= 2 && (blocks::solid(under, under_m) || (under == b && under_m == 0)) {
-                0
-            } else if ici.iter().any(|a| from(&self.world, *a, [0, 1, 0]).0 == b) {
-                8
-            } else {
-                match sides.iter().min() {
-                    Some(&best) if best < max => best + 1,
-                    _ => {
-                        self.world.set(p, AIR, 0);
-                        return;
-                    }
-                }
-            };
-            if new != m {
-                // La lave qui monte se fait attendre : trois fois sur quatre, quatre fois plus longtemps.
-                if b == LAVA && new < m && m < 8 && new != 8 && self.rng.range(0, 4) != 0 {
-                    let delay = if abyss { 10 } else { 30 };
-                    self.world.schedule(p, LAVA, delay * 4, 0);
-                }
-                self.world.set(p, b, new);
-                d = new;
-            }
+        if [[0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]].iter().any(|d| self.world.get(add(p, *d)).is_some_and(|(b, _)| b == shared::kori::AOGORI)) {
+            self.world.set(p, blocks::BASALT, 0);
         }
-
-        self.fluid_out(p, b, d, max);
-    }
-
-    /// Le fluide `b` de niveau `d` en `p` coule : vers le bas d'abord, sinon sur les cotes (voir `fluid`). L'eau
-    /// gardee dans un bloc (voir `shared::mizu`) coule ainsi comme une source, sauf par les faces que sa forme ferme.
-    pub(crate) fn fluid_out(&mut self, p: [i32; 3], b: B, d: u8, max: u8) {
-        let get = |w: &World, q: [i32; 3]| w.liquid(q).unwrap_or((BEDROCK, 0));
-        let below = add(p, [0, -1, 0]);
-        if self.shut(p, [0, -1, 0]) {
-            self.spread_sides(p, b, d, max);
-            return;
-        }
-        let (under, under_m) = get(&self.world, below);
-        if holds_fluid(under) && !(under == b && blocks::fluid_source(under, under_m)) {
-            if b == LAVA && under == WATER {
-                // La lave qui tombe sur de l'eau libre la fige ; sur l'eau gardee dans un bloc, elle grésille seulement.
-                if !self.world.wet(below) {
-                    self.world.set(below, STONE, 0);
-                }
-                self.sound(below, shared::proto::sound::BLOC, shared::proto::sound::BLOC_LAVE_ETEINTE);
-                return;
-            }
-            if !(under == b && under_m == 8) && !(b == WATER && under == LAVA) {
-                self.flow_into(below, b, 8);
-            }
-            let sources = DIRS4.iter().filter(|q| get(&self.world, add(p, **q)) == (b, 0)).count();
-            if sources >= 3 {
-                self.spread_sides(p, b, d, max);
-            }
-            return;
-        }
-        if d == 0 || !self.fluid_hole(below, b) {
-            self.spread_sides(p, b, d, max);
-        }
-    }
-
-    /// La lave en `p` touche l'eau (dessus ou un cote) : obsidienne pour une source, pierre taillee sinon ; posee sur
-    /// la terre des ames, elle touche l'aogori : basalte (LiquidBlock.shouldSpreadLiquid, dans son ordre : dessus,
-    /// nord, sud, ouest, est). Vrai si elle a fige.
-    pub(crate) fn lava_sets(&mut self, p: [i32; 3], m: u8) -> bool {
-        let soul = self.world.get(add(p, [0, -1, 0])).is_some_and(|(u, _)| u == shared::yomi::TAMA_TSUCHI);
-        for d in [[0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]] {
-            let q = add(p, d);
-            if self.world.water(q) {
-                self.world.set(p, if m == 0 { OBSIDIAN } else { COBBLE }, 0);
-                self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_LAVE_ETEINTE);
-                return true;
-            }
-            if soul && self.world.get(q).is_some_and(|(b, _)| b == shared::kori::AOGORI) {
-                self.world.set(p, blocks::BASALT, 0);
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Un trou pour le fluide `b` : une case ou il peut couler, ou deja de ce fluide (l'eau gardee dans un bloc
-    /// compte).
-    fn fluid_hole(&self, q: [i32; 3], b: B) -> bool {
-        self.world.liquid(q).is_some_and(|(nb, _)| nb == b || holds_fluid(nb))
-    }
-
-    /// L'eau gardee dans le bloc en `p` ne passe pas par sa face `d`, que sa forme ferme (canPassThroughWall).
-    fn shut(&self, p: [i32; 3], d: [i32; 3]) -> bool {
-        self.world.wet(p) && self.world.get(p).is_some_and(|(b, m)| shared::mizu::closed(b, m, d))
-    }
-
-    /// Une case ou le fluide `b` peut passer : ou il peut couler, sauf une source du meme.
-    fn fluid_passes(&self, q: [i32; 3], b: B) -> bool {
-        self.world.get(q).is_some_and(|(nb, nm)| holds_fluid(nb) && !(nb == b && blocks::fluid_source(nb, nm)))
-    }
-
-    /// Distance au trou le plus proche en partant de `q` (1000 s'il n'y en a pas a portee).
-    fn slope(&self, q: [i32; 3], pass: u32, from: [i32; 3], b: B, limit: u32) -> u32 {
-        let mut lowest = 1000;
-        for d in DIRS4 {
-            if d == from {
-                continue;
-            }
-            let t = add(q, d);
-            if !self.fluid_passes(t, b) {
-                continue;
-            }
-            if self.fluid_hole(add(t, [0, -1, 0]), b) {
-                return pass;
-            }
-            if pass < limit {
-                lowest = lowest.min(self.slope(t, pass + 1, [-d[0], 0, -d[2]], b, limit));
-            }
-        }
-        lowest
-    }
-
-    /// Coule sur les cotes, vers le trou le plus proche (toutes les directions a egalite sur un sol plat).
-    fn spread_sides(&mut self, p: [i32; 3], b: B, d: u8, max: u8) {
-        let next = if d >= 8 { 1 } else { d + 1 };
-        if next > max {
-            return;
-        }
-        let limit = if b == WATER || shared::terre::chaud(self.dim) { 4 } else { 2 };
-        let mut best = u32::MAX;
-        let mut dirs = Vec::new();
-        for q in DIRS4 {
-            let t = add(p, q);
-            if !self.fluid_passes(t, b) || self.shut(p, q) {
-                continue;
-            }
-            let dist = if self.fluid_hole(add(t, [0, -1, 0]), b) { 0 } else { self.slope(t, 1, [-q[0], 0, -q[2]], b, limit) };
-            if dist < best {
-                best = dist;
-                dirs.clear();
-            }
-            if dist == best {
-                dirs.push(t);
-            }
-        }
-        for t in dirs {
-            let Some((tb, tm)) = self.world.get(t) else { continue };
-            // Une case du meme fluide se regle d'elle-meme ; la lave ne coule pas dans l'eau sur le cote ; l'eau
-            // ne remplace qu'une lave assez haute (elle la fige alors).
-            if tb == b || (b == LAVA && tb == WATER) {
-                continue;
-            }
-            if b == WATER && tb == LAVA {
-                let height = if tm == 0 || tm >= 8 { 8 } else if shared::terre::chaud(self.dim) { 8 - tm } else { 8 - 2 * tm };
-                if height < 4 {
-                    continue;
-                }
-            }
-            self.flow_into(t, b, next);
-        }
-    }
-
-    /// Le fluide `b` prend la case `q` : l'eau emporte ce qui s'y trouve en laissant tomber ses objets, la lave
-    /// le brule.
-    fn flow_into(&mut self, q: [i32; 3], b: B, m: u8) {
-        if let Some((old, _)) = self.world.get(q) {
-            if old != AIR && old != WATER && old != LAVA && blocks::washed_away(old) {
-                if b == WATER && old == blocks::FIRE {
-                    self.sound(q, shared::proto::sound::BLOC, shared::proto::sound::BLOC_FEU_ETEINT);
-                }
-                if b == WATER {
-                    self.break_block(q, true);
-                } else {
-                    self.world.set(q, AIR, 0);
-                }
-            }
-        }
-        self.world.set(q, b, m);
     }
 
     /// Quelques blocs tires au hasard dans chaque chunk proche d'un joueur.
@@ -788,7 +574,7 @@ impl Server {
             let Some(sc) = self.world.chunks.get(&key) else { continue };
             // n° 120 et 123, comme Minecraft (LevelChunkSection.isRandomlyTicking) : les tranches sans aucun bloc qui
             // reagisse au hasard (`ticks_randomly`, ou de l'eau qui porte du kombu) sont sautees ; leur palette suffit.
-            let lively = |s: usize| sc.c.b.may_hold(s, ticks_randomly) || (sc.c.b.may_hold(s, |b| b == WATER) && sc.c.m.may_hold(s, |m| (blocks::KELP..=blocks::KELP + 25).contains(&m)));
+            let lively = |s: usize| sc.c.b.may_hold(s, ticks_randomly) || (sc.c.b.may_hold(s, |b| b == WATER) && sc.c.m.may_hold(s, |m| (blocks::KELP..=blocks::KELP + 25).contains(&m) || (shared::liquide::CM + 1..=shared::liquide::CM + 100).contains(&m)));
             // Les cubes de la colonne qui vivent (lot C3 : une colonne de monde cubique n'a que ceux qu'on a charges).
             let vivants = sc.c.cubes().filter(|&cy| lively((cy - sc.c.bas) as usize));
             let borne = !self.world.cubique;
@@ -852,6 +638,9 @@ impl Server {
         // sautee (test `ticks_randomly_names_every_block_that_reacts`).
         if b == LAVA {
             return self.lava_ignites(p);
+        }
+        if shared::liquide::mesure(b, m) {
+            return self.flaque_vit(p, m);
         }
         if b == shared::apport::EMPREINTE {
             return self.efface_empreinte(p);

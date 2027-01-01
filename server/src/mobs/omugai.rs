@@ -399,7 +399,7 @@ impl crate::tour::Tour<'_> {
             let want = if wet { w * FOLLOW * 1.6 } else { Vec3::new(w.x, 0.0, w.z) * LAND_MAX * 1.1 };
             m.vel += (want - m.vel) * if wet { 0.25 } else { 0.5 };
             if !wet {
-                m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+                m.vel.y = (m.vel.y - shared::physics::G * DT).max(-50.0);
             }
             if let Some(f) = f.filter(|f| f.length() > 0.1) {
                 m.yaw = f.x.atan2(f.z);
@@ -415,7 +415,7 @@ impl crate::tour::Tour<'_> {
             // A terre, il ne bouge plus (il tombe).
             m.vel.x *= 0.5;
             m.vel.z *= 0.5;
-            m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+            m.vel.y = (m.vel.y - shared::physics::G * DT).max(-50.0);
             let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
             m.on_ground = r.on_ground;
             return;
@@ -550,7 +550,7 @@ impl crate::tour::Tour<'_> {
             let want = Vec3::new(dir.x, 0.0, dir.z) * LAND_MAX * if mk::kusare_omugai(m.kind) { 1.1 } else { 1.0 };
             m.vel.x += (want.x - m.vel.x) * 0.5;
             m.vel.z += (want.z - m.vel.z) * 0.5;
-            m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+            m.vel.y = (m.vel.y - shared::physics::G * DT).max(-50.0);
         }
         let res = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
         m.on_ground = res.on_ground;

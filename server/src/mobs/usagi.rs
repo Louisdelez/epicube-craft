@@ -254,8 +254,8 @@ impl crate::tour::Tour<'_> {
             return;
         }
         if want.length_squared() > 0.01 {
-            // 0,3 bloc par tick ; 0,5 pour gravir une marche.
-            m.vel.y = if m.leap || m.stuck > 0.0 { 10.0 } else { 6.0 };
+            // Trente centimetres ; un metre et vingt pour gravir une marche.
+            m.vel.y = if m.leap || m.stuck > 0.0 { super::BOND } else { 2.4 };
             u.delay = if fast { 1 } else { 10 };
             self.sound(cell(m.pos), shared::proto::sound::HOP, S_HOP);
         }

@@ -115,6 +115,7 @@ Les niveaux des rivières sont sur le SSD, à côté de la recette : `planete/li
 
 - **La roche vient d'une carte à un demi-degré** (une cinquantaine de kilomètres). Ses bords sont brouillés, et deux règles la corrigent : pas de sol meuble dans une montagne, et le Jura est en calcaire. Ailleurs, une petite région peut avoir la roche de sa voisine.
 - **Les rivières** : 8,5 millions de tronçons, aucun ne remonte. Sur 0,1 % des bouts, l'eau se trouve à plus de 100 m sous le fond de vallée que donne le relief : une petite rivière y disparaît sous terre, une grande y taille une gorge.
+- **Les eaux se tiennent** depuis le 1er janvier 2027 (règles 6) : un seul niveau pour une même eau, de vraies chutes, une digue entre deux eaux inégales. Voir [le réalisme](../plan-realisme.md), partie 2.
 - **Les récifs** poussent dans toutes les mers chaudes peu profondes, sauf le long des côtes à eau froide (Pérou, Mauritanie, Namibie) : aucune carte des récifs n'est dans la recette.
 - **Les arbres à cheval sur une arête** du cube ne poussent pas : ils se verraient coupés.
 - **Les grottes et les minerais** s'arrêtent à 300 m sous le sol. Plus bas, la roche est pleine jusqu'à l'étape du dessous de la Terre.
@@ -138,5 +139,5 @@ Les niveaux des rivières sont sur le SSD, à côté de la recette : `planete/li
 | Lacs | Léman 372 m, Titicaca 3 812 m, Caspienne −28 m, Baïkal 456 m, Supérieur 183 m : à leur niveau, à quelques mètres près |
 | Roches | plus de 70 % de calcaire sous le Jura, plus de 70 % de basalte sous l'Islande |
 | Part de creux sous le sol | 7 % dans le calcaire du Jura, 1 % dans le basalte d'Islande, rien dans les sols meubles |
-| Empreinte de mille cubes | `bb49cc578c56edde` sur Mac ; pas encore comparée sur Linux |
+| Empreinte de mille cubes | `7acd3dbebdbfac5a` sur Mac avec les règles 5, `9189ac53b2789c9b` avec les règles 6 ; pas encore comparée sur Linux |
 | Arrivée en survie | sans dégât en Amazonie, dans les Alpes, au Sahara, en Antarctique, en plein océan et dans une mangrove |

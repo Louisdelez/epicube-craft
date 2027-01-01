@@ -1050,7 +1050,7 @@ impl Server {
                 }
                 if let Some(f) = from {
                     let away = Vec3::new(x.pos.x - f.x, 0.0, x.pos.z - f.z).normalize_or_zero();
-                    x.vel += away * 7.0 + Vec3::Y * 5.0;
+                    x.vel += (away * 7.0 + Vec3::Y * 5.0) * shared::physics::ELAN;
                 }
                 self.broadcast(ServerMsg::MobHurt { id: m }, None);
             }

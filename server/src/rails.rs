@@ -71,8 +71,8 @@ fn cardinal(v: Vec3) -> Vec3 {
 /// Un chariot et ce qu'il porte (kg).
 const CART_KG: f64 = 150.0;
 
-/// Pente d'un rail : la gravite y tire le chariot de 0,0078125 bloc par tick a chaque tick, vers le bas.
-const SLOPE_PULL: f64 = 0.0078125 * 20.0 * 20.0;
+/// Pente d'un rail, a quarante-cinq degres : ce que la pesanteur y tire a plat (m/s2), moins ce que les roues frottent.
+const SLOPE_PULL: f64 = shared::physics::G * 0.5 * 0.96;
 
 /// La case du rail que suit un chariot : celle de ses roues, ou celle d'en dessous s'il est sur le haut d'une
 /// pente.
@@ -91,7 +91,7 @@ fn off_rail(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, roll: 
     let mut moved = Moved { off: true, ..Default::default() };
     let top = roll.top * DT;
     let mut v = *vel * DT;
-    v.y -= if roll.wet { 0.005 } else { 0.04 };
+    v.y -= if roll.wet { 0.005 } else { shared::physics::G * DT * DT };
     v.x = v.x.clamp(-top, top);
     v.z = v.z.clamp(-top, top);
     if loose.grounded {

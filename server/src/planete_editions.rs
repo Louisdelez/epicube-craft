@@ -13,8 +13,12 @@ use std::collections::BTreeMap;
 /// 1 : les arbres et les minerais selon le milieu et la roche (etape 5) ; 2 : les vrais arbres de chaque ecoregion et les
 /// vrais gisements (`docs/plan-terre/08-richesses-et-vie.md`) ; 3 : les villes, les villages et les lieux du Japon, des
 /// Etats-Unis et de la Suisse (`docs/plan-terre/09-pays-et-astral.md`) ; 4 : leurs vrais chemins de fer
-/// (`docs/plan-terre/10-trains.md`) ; 5 : les poches de cristaux dans la roche (`docs/plan-terre/11-tout-sur-terre.md`).
-pub(crate) const REGLES: u16 = 5;
+/// (`docs/plan-terre/10-trains.md`) ; 5 : les poches de cristaux dans la roche (`docs/plan-terre/11-tout-sur-terre.md`) ;
+/// 6 : les eaux qui se tiennent (`docs/plan-realisme.md`) : un seul niveau pour une meme eau, des rivieres en pente douce,
+/// de vraies chutes, une digue entre deux eaux inegales.
+pub(crate) const REGLES: u16 = 6;
+/// Celles a partir desquelles les eaux se tiennent.
+pub(super) const TENUES: u16 = 6;
 /// L'ancien terrain, entier, jusqu'a cette distance d'une colonne changee ; puis la bande ou il passe au nouveau.
 pub(super) const MARGE: f64 = 48.0;
 pub(super) const BANDE: f64 = 64.0;

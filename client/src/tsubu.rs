@@ -102,7 +102,7 @@ pub const MORE: [([u8; 3], [f32; 3], bool, f32, f32); (COUNT - 23) as usize] = [
     ([150, 120, 150], [0.015, 0.015, 0.015], false, 1.0, 0.0), // spore_mycelium
     ([80, 220, 80], [0.05, 0.06, 0.015], true, 1.0, -0.3), // note
     ([240, 240, 240], [0.08, 0.08, 0.08], false, 0.6, -0.4), // bouffee
-    ([120, 150, 255], [0.012, 0.025, 0.012], false, 0.5, 12.0), // pluie
+    ([200, 212, 224], [0.007, 0.012, 0.007], false, 0.4, 12.0), // pluie
     ([235, 235, 235], [0.06, 0.06, 0.06], false, 1.0, -0.4), // fumee_blanche
     ([120, 200, 80], [0.04, 0.04, 0.04], false, 0.8, 0.0), // eternuement
     ([245, 245, 240], [0.05, 0.05, 0.05], false, 0.6, 6.0), // crachat
@@ -160,8 +160,8 @@ pub const MORE: [([u8; 3], [f32; 3], bool, f32, f32); (COUNT - 23) as usize] = [
 /// La duree et la pesanteur d'une tsubu lancee par /particule.
 pub fn defaults(tile: shared::blocks::Tile) -> (f32, f32) {
     match tile {
-        SMOKE => (1.0, -0.4),
-        BIG_SMOKE | CLOUD => (1.2, -0.4),
+        SMOKE => (1.5, -0.4),
+        BIG_SMOKE | CLOUD => (2.6, -0.4),
         FLAME | SOUL_FLAME | GREEN_FLAME => (0.6, -0.05),
         DRIP_WATER | DRIP_LAVA => (1.5, 10.0),
         LAVA => (1.2, 9.0),
@@ -176,6 +176,31 @@ pub fn defaults(tile: shared::blocks::Tile) -> (f32, f32) {
         }
         _ => (1.0, 0.0),
     }
+}
+
+/// Les fumees, les vapeurs et les poussieres en l'air : leur rayon a la naissance (m), et ce qu'elles cachent alors. Elles se dessinent
+/// en bouffees souples, qui montent, suivent le vent, gonflent et se diluent. `None` : ce n'en est pas une.
+pub fn bouffee(tile: shared::blocks::Tile) -> Option<(f32, f32)> {
+    static TOUTES: std::sync::OnceLock<Vec<Option<(f32, f32)>>> = std::sync::OnceLock::new();
+    if tile == shared::blocks::t::BASALT {
+        // La cheminee d'un kikansha.
+        return Some((0.22, 0.5));
+    }
+    let l = TOUTES.get_or_init(|| {
+        NAMES.iter().map(|n| match *n {
+            "fumee" => Some((0.07, 0.4)),
+            "grande_fumee" => Some((0.16, 0.5)),
+            "nuage" | "fumee_blanche" | "bouffee" => Some((0.2, 0.42)),
+            "fumee_irori" => Some((0.2, 0.35)),
+            "fumee_signal" => Some((0.3, 0.5)),
+            "gaz_nocif" | "nuage_nocif" => Some((0.25, 0.3)),
+            "geyser_base" | "geyser_bouffee" | "geyser_panache" => Some((0.25, 0.45)),
+            "explosion" | "grande_explosion" => Some((0.5, 0.6)),
+            "panache_poussiere" => Some((0.15, 0.35)),
+            _ => None,
+        }).collect()
+    });
+    tile.checked_sub(BASE).and_then(|k| l.get(k as usize).copied()).flatten()
 }
 
 /// Une particule a faire naitre : ou, sa vitesse, sa duree, sa tuile (ou son numero de tsubu), sa pesanteur.
@@ -417,6 +442,18 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
             puff(f.pos, f.vel, f.life, f.tile, f.grav);
             if r() < 0.3 {
                 puff(c + Vec3::Y * 0.1, Vec3::ZERO, 0.8, SMOKE, -0.4);
+            }
+        }
+        // Le pied d'une chute : plus elle tombe de haut et plus il y passe d'eau, plus elle leve d'embruns.
+        bk::WATER if shared::liquide::filet(b, m).is_some() => {
+            let filet = |y: i32| Some((a.get)(p.x, y, p.z)).filter(|c| c.0 == bk::WATER).and_then(|c| shared::liquide::filet(c.0, c.1));
+            let haut = (1..40).take_while(|k| filet(p.y + k).is_some()).count() as f32 + 1.0;
+            let force = (haut / 12.0).min(1.0) * (filet(p.y).unwrap_or(0) as f32 / 6.0).min(1.0);
+            if filet(p.y - 1).is_none() && haut > 2.5 && force > 0.1 {
+                for _ in 0..2 + (force * 5.0) as i32 {
+                    let d = Vec3::new(r() - 0.5, 0.0, r() - 0.5);
+                    puff(c + d * 0.9 - Vec3::Y * 0.3, d * (1.5 + 4.0 * force) + Vec3::Y * (0.4 + 1.6 * r() * force), 0.7 + r() * (0.5 + force), CLOUD, 0.9);
+                }
             }
         }
         bk::FIRE => {

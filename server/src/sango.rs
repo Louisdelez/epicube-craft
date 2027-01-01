@@ -61,7 +61,7 @@ impl Server {
     /// Un corail ou un eventail pose dans une source d'eau : l'eau le porte (et le garde en vie).
     pub(crate) fn place_wet_sango(&mut self, cell: [i32; 3], nb: B, meta: u8) -> bool {
         let Some(c) = sango::of(nb, meta).filter(|c| c.form != Form::Block) else { return false };
-        if self.world.get(cell) != Some((WATER, 0)) {
+        if !self.world.get(cell).is_some_and(shared::liquide::pleine) {
             return false;
         }
         let (b, m) = sango::place(Coral { wet: true, ..c });
@@ -172,6 +172,9 @@ mod tests {
         let at = [0, 200, 4];
         let (b, m) = sango::place(fan);
         srv.world.set(at, b, m);
+        for q in [[-1, 200, 4], [1, 200, 4], [0, 200, 5], [0, 199, 4]] {
+            srv.world.set(q, blocks::STONE, 0);
+        }
         srv.run_updates(120);
         assert_eq!(srv.world.get(at), Some((b, m)), "dans l'eau, il vit");
         srv.world.set(wall, AIR, 0);

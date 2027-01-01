@@ -189,7 +189,7 @@ impl Server {
             if let Some(v) = self.mobs.iter_mut().find(|v| v.id == id & !MOB && v.hp > 0.0) {
                 let d = taken(v, SONIC_DAMAGE);
                 v.hp -= d;
-                v.vel += knock * v.knock_k();
+                v.vel += knock * v.knock_k() * shared::physics::ELAN;
                 self.broadcast(ServerMsg::MobHurt { id: id & !MOB }, None);
             }
             return;

@@ -203,18 +203,6 @@ impl World {
         let r = globe::reflets(v);
         r.iter().copied().filter(vue).min().or_else(|| self.cube_charge(cle(v)).then_some(v)).or_else(|| r.into_iter().filter(|q| self.cube_charge(cle(*q))).min())
     }
-
-    /// Les cases autour de `p` dans toutes les grilles ou on la lit, `d` plus loin : l'eau qui vient d'une grille compte
-    /// dans l'autre, sinon elle s'y tarirait et reviendrait sans fin.
-    pub(crate) fn autour(&self, p: [i32; 3]) -> Vec<[i32; 3]> {
-        if !shared::terre::globe(self.dim) || !globe::pres_du_bord(cle(p)) {
-            return vec![p];
-        }
-        let Some(v) = globe::bloc(p) else { return vec![p] };
-        let mut l = vec![p];
-        l.extend(std::iter::once(v).chain(globe::reflets(v)).filter(|q| *q != p && self.cube_charge(cle(*q))));
-        l
-    }
 }
 
 /// Jusqu'ou un joueur tient dans sa grille ce qui l'entoure, en blocs.

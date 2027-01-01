@@ -134,7 +134,7 @@ impl Server {
             match h.state {
                 HookState::Flying => {
                     h.vel *= 0.92;
-                    h.vel.y -= 0.03 * 20.0;
+                    h.vel.y -= shared::physics::G * DT;
                     let next = h.pos + h.vel * DT;
                     let cell = [next.x.floor() as i32, next.y.floor() as i32, next.z.floor() as i32];
                     let hit = self.mobs.iter().find(|m| {

@@ -55,7 +55,7 @@ impl Server {
             m.ushi.stun = STUN;
             self.sound(cell(from), shared::proto::sound::USHI_ONI, 2);
         } else if let Some(c) = self.clients.get(&player) {
-            c.send(ServerMsg::Knock { vel: strong_knock(from, Vec3::from(c.pos)).to_array() });
+            c.send(ServerMsg::Knock { vel: (strong_knock(from, Vec3::from(c.pos)) * shared::physics::ELAN).to_array() });
         }
     }
 
@@ -80,7 +80,7 @@ impl Server {
                 o.hurt_cd = 0.5;
                 hurt.push(o.id);
             }
-            o.vel += strong_knock(at, o.pos) * o.knock_k();
+            o.vel += strong_knock(at, o.pos) * o.knock_k() * shared::physics::ELAN;
         }
         for id in hurt {
             self.broadcast(ServerMsg::MobHurt { id }, None);

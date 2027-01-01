@@ -210,6 +210,7 @@ fn premieres() -> HashMap<Id, Fiche> {
     met(it::FLINT, 0.5, &[("silice", 1.0)]);
     met(ap::GYPSE as Id, 2320.0, &[("gypse", 1.0)]);
     met(ap::SABLE_GYPSE as Id, 1500.0, &[("gypse", 1.0)]);
+    met(ap::SABLE_CORAIL as Id, 1300.0, &[("calcaire", 1.0)]);
     met(ishi::block(ishi::PLATRE) as Id, 1200.0, &[("anhydrite", 1.0)]);
     met(crate::yomi::SEKIEI, 5.0, &[("silice", 1.0)]);
     met(ap::CRISTAL_ROCHE, 5.0, &[("silice", 1.0)]);

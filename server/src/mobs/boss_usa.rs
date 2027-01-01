@@ -210,7 +210,7 @@ impl crate::tour::Tour<'_> {
                 let vise = p - Vec3::Y * 9.0;
                 if d.length() < 2.6 || fini {
                     (m.am.faune.phase, m.am.faune.temps) = (SAUTE, 60);
-                    m.vel = Vec3::new(m.vel.x * 0.3, 18.0, m.vel.z * 0.3);
+                    m.vel = Vec3::new(m.vel.x * 0.3, 11.5, m.vel.z * 0.3);
                     self.sound(cell(m.pos), son::BETE, son::BETE_GEANTE);
                     m.vel
                 } else {
@@ -234,7 +234,7 @@ impl crate::tour::Tour<'_> {
                     self.vague(m, players, surface, 9.0, acts);
                     (m.am.faune.phase, m.am.faune.temps, m.am.faune.repos) = (A_BOUT, 150, 0);
                 }
-                m.vel + Vec3::new(0.0, if mouillee { 8.0 * DT } else { -24.0 * DT }, 0.0)
+                m.vel + Vec3::new(0.0, if mouillee { 3.3 * DT } else { -shared::physics::G * DT }, 0.0)
             }
             FRAPPE => {
                 let haut = surface - h * 0.75;
@@ -275,7 +275,7 @@ impl crate::tour::Tour<'_> {
         } else if mouillee {
             m.vel += (veut - m.vel) * 0.14;
         } else {
-            m.vel.y = (m.vel.y - 24.0 * DT).max(-40.0);
+            m.vel.y = (m.vel.y - shared::physics::G * DT).max(-40.0);
         }
         (m.fire, m.burn_t) = (0, 0.0);
         let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
@@ -296,7 +296,7 @@ impl crate::tour::Tour<'_> {
         acts.push(Act::Eject(v));
         self.plus(move |s| {
             if let Some(b) = s.mobs.iter_mut().find(|b| b.id == v && mk::is_boat(b.kind)) {
-                b.vel.y = 8.0;
+                b.vel.y = 4.4;
             }
         });
     }
@@ -314,7 +314,7 @@ impl crate::tour::Tour<'_> {
         self.plus(move |s| {
             for b in s.mobs.iter_mut().filter(|b| mk::is_boat(b.kind) && b.pos.distance(la) < rayon) {
                 let e = plat(b.pos - la);
-                b.vel += e.normalize_or(Vec3::X) * 9.0 + Vec3::Y * 3.0;
+                b.vel += e.normalize_or(Vec3::X) * 9.0 + Vec3::Y * 1.6;
             }
         });
     }

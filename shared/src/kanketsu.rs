@@ -9,7 +9,7 @@
 //!   en geyser (cinq fois la hauteur de l'eau au-dessus de la surface) ; sur de la lave, le geyser ne s'arrete pas.
 //!
 //! Meta de la funki-ishi : bit 0, elle jaillit. Meta de l'iō-toge : celle d'une concretion (`shonyu::meta`).
-use crate::blocks::{self, B, AIR, LAVA, WATER};
+use crate::blocks::{B, AIR, LAVA, WATER};
 
 /// L'iō-toge, apres la sasayaki-suji.
 pub const TOGE: B = crate::goke::END;
@@ -47,7 +47,7 @@ pub enum Heat {
 pub fn heat(below: (B, u8)) -> Heat {
     match below {
         (crate::awa::ARDENT, _) => Heat::Periodic,
-        (LAVA, 0) => Heat::Continuous,
+        (LAVA, m) if crate::liquide::croute(LAVA, m) < 3 && crate::liquide::hauteur(LAVA, m) > 0.5 => Heat::Continuous,
         _ => Heat::None,
     }
 }
@@ -56,7 +56,7 @@ pub fn heat(below: (B, u8)) -> Heat {
 pub fn depth(p: [i32; 3], get: impl Fn([i32; 3]) -> (B, u8)) -> Option<i32> {
     for h in 1..=MAX_DEPTH + 1 {
         let (b, m) = get([p[0], p[1] + h, p[2]]);
-        if b == WATER && blocks::fluid_source(b, m) {
+        if b == WATER && crate::liquide::hauteur(b, m) > 0.5 {
             continue;
         }
         return (b == AIR && h > 1).then_some(h - 1);
@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn the_sulfur_spikes_and_geysers() {
         let io = (io_block(), 0);
-        let one = [([0, 10, 0], io), ([0, 9, 0], (TOGE, meta(true, TIP))), ([0, 3, 0], (blocks::STONE, 0))];
+        let one = [([0, 10, 0], io), ([0, 9, 0], (TOGE, meta(true, TIP))), ([0, 3, 0], (crate::blocks::STONE, 0))];
         assert_eq!(growth([0, 9, 0], true, world(&one)), vec![([0, 8, 0], meta(true, TIP))]);
         assert_eq!(growth([0, 9, 0], false, world(&one)), vec![([0, 4, 0], meta(false, TIP))]);
         // Sous la roche de shōnyū, rien ; a trois cases, plus rien.
@@ -131,11 +131,13 @@ mod tests {
         assert_eq!(depth([0, 0, 0], pool(4)), Some(4));
         assert_eq!(depth([0, 0, 0], pool(5)), None);
         assert_eq!(depth([0, 0, 0], pool(0)), None);
-        let flowing = |q: [i32; 3]| if q[1] == 1 { (WATER, 3) } else { (AIR, 0) };
+        let flowing = |q: [i32; 3]| if q[1] == 1 { (WATER, crate::liquide::eau(20)) } else { (AIR, 0) };
         assert_eq!(depth([0, 0, 0], flowing), None);
         assert_eq!(heat((crate::awa::ARDENT, 0)), Heat::Periodic);
         assert_eq!(heat((LAVA, 0)), Heat::Continuous);
-        assert_eq!(heat((LAVA, 2)), Heat::None);
+        // Une flaque, ou une lave sous une grosse croute, ne chauffe plus assez.
+        assert_eq!(heat((LAVA, crate::liquide::lave(20, 1.0))), Heat::None);
+        assert_eq!(heat((LAVA, crate::liquide::lave(90, 0.2))), Heat::None);
         assert_eq!((dormant_ticks(1, 0.0), dormant_ticks(4, 1.0)), (300, 1200));
         assert_eq!((erupt_ticks(1, 0.0), erupt_ticks(4, 1.0)), (20, 100));
         assert_eq!(jet_top([0, 10, 0], 2), 22);

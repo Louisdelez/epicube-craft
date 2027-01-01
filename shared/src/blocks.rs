@@ -2869,6 +2869,8 @@ pub fn emit(b: B, m: u8) -> u8 {
     }
     match b {
         FURNACE | SMOKER | TATARA | LAMP | SIGTORCH if m & 1 == 0 => 0,
+        // Sous sa croute, la lave luit de moins en moins.
+        LAVA => [15, 13, 10, 7, 4][crate::liquide::croute(b, m) as usize],
         // Le foyer irori n'eclaire qu'allume (CampfireBlock.LIT) ; le tōrō de rappel selon sa charge.
         IRORI if m & 1 == 0 => 0,
         // Une piece eclaire de ce que rayonnent ses parties chaudes (voir `science`).

@@ -55,7 +55,8 @@ pub fn pi(i: i32, j: i32) -> usize {
 }
 
 /// Ce que dit une tuile en chaque point : la hauteur (metres), et de quoi il est fait : deux aspects
-/// (`milieu::Aspect` : une matiere, ou l'herbe ou la foret d'un milieu) et la part du premier (sur 255).
+/// (`milieu::Aspect` : une matiere, ou l'herbe ou la foret d'un milieu) et la part du premier (sur 255). Une eau seule dit sa
+/// profondeur a la place du second : deux, plus deux par metre (moins de deux : on ne la sait pas).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Donnees {
     pub h: Vec<i16>,

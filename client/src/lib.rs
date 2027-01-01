@@ -59,6 +59,8 @@ mod theme;
 mod accueil;
 mod jouer;
 mod parametres;
+mod liquides;
+mod nuages;
 mod lisse;
 mod peau;
 mod bureau;
@@ -391,17 +393,48 @@ impl World {
         self.block(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32).0
     }
 
-    /// De l'eau en ce point : libre, ou gardee dans un bloc (voir `shared::mizu`).
+    /// De l'eau en ce point, a sa vraie hauteur : libre, ou gardee dans un bloc (voir `shared::mizu`).
     fn water_at(&self, p: Vec3) -> bool {
+        self.liquide_en(p) == Some(WATER)
+    }
+    /// Ce qu'il y a d'eau au-dessus d'un point qui y trempe (m).
+    fn eau_sur(&self, p: Vec3) -> f32 {
         let (x, y, z) = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
+        let haut = (0..200).map_while(|k| self.haut_liquide(x, y + k, z).filter(|h| h.0 == WATER).map(|h| (k, h.1))).last();
+        haut.map_or(0.0, |(k, h)| (y + k) as f32 + h - p.y)
+    }
+    /// Le liquide ou trempe ce point : il compte a sa vraie hauteur.
+    fn liquide_en(&self, p: Vec3) -> Option<B> {
+        let y = p.y.floor();
+        self.haut_liquide(p.x.floor() as i32, y as i32, p.z.floor() as i32).filter(|x| p.y - y < x.1).map(|x| x.0)
+    }
+    /// Le liquide de cette case et la hauteur qu'il y prend (0 a 1).
+    fn haut_liquide(&self, x: i32, y: i32, z: i32) -> Option<(B, f32)> {
         if y < 0 || y >= H as i32 {
-            return false;
+            return None;
         }
-        let Some((x, y, z)) = self.vraie(x, y, z) else { return false };
-        self.chunks.get(&(x >> 4, z >> 4)).is_some_and(|c| {
-            let i = idx((x & 15) as usize, y as usize, (z & 15) as usize);
-            c.b[i] == WATER || c.wet_i(i)
-        })
+        let (rx, ry, rz) = self.vraie(x, y, z)?;
+        let c = self.chunks.get(&(rx >> 4, rz >> 4))?;
+        let i = idx((rx & 15) as usize, ry as usize, (rz & 15) as usize);
+        if c.wet_i(i) {
+            return Some((WATER, 1.0));
+        }
+        shared::liquide::haut_en(self, x, y, z).map(|(b, h)| (b, h as f32)).filter(|x| x.1 > 0.0)
+    }
+    /// Le liquide ou l'on a les pieds, et de combien sa surface est au-dessus d'eux (m, jusqu'a `max`).
+    fn bain(&self, p: Vec3, max: f32) -> Option<(B, f32)> {
+        let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
+        let mut y = p.y.floor() as i32;
+        let (b, mut h) = self.haut_liquide(x, y, z)?;
+        let mut haut = y as f32 + h;
+        while h >= 1.0 && haut < p.y + max {
+            y += 1;
+            match self.haut_liquide(x, y, z).filter(|k| k.0 == b) {
+                Some((_, k)) => (h, haut) = (k, y as f32 + k),
+                None => break,
+            }
+        }
+        (haut > p.y).then(|| (b, (haut - p.y).min(max)))
     }
 
     /// Le plus haut bloc d'une colonne (ce qui arrete la pluie), -1 s'il n'y en a pas ou pas encore.
@@ -412,7 +445,7 @@ impl World {
     }
 
     /// Premier bloc touche par le rayon : (bloc, case juste avant).
-    /// `fluids` : 0 traverse les fluides, 1 vise les sources, 2 vise toute eau ou lave ; plus 4, on vise aussi les
+    /// `fluids` : 0 traverse les fluides, 1 vise leur surface, 2 vise toute eau ou lave ; plus 4, on vise aussi les
     /// akari (on en tient un).
     fn raycast(&self, o: Vec3, d: Vec3, max: f32, fluids: u8) -> Option<(IVec3, IVec3)> {
         let mut p = o.floor().as_ivec3();
@@ -430,17 +463,23 @@ impl World {
         };
         let mut tm = Vec3::new(first(o.x, p.x, d.x, td.x), first(o.y, p.y, d.y, td.y), first(o.z, p.z, d.z, td.z));
         let mut prev = p;
+        let mut t0 = 0.0f32;
         loop {
             let (b, m) = self.block(p.x, p.y, p.z);
+            // Une flaque ne se vise qu'a sa vraie hauteur.
+            let t1 = tm.min_element().min(max);
+            let bas = (o.y + d.y * if d.y < 0.0 { t1 } else { t0 }) - p.y as f32;
+            let surface = || self.haut_liquide(p.x, p.y, p.z).is_some_and(|k| bas < k.1);
             // Avec un seau vide, on vise aussi les sources de fluide ; le kombu se vise dans son eau.
             let (fl, akari) = (fluids & 3, fluids & 4 != 0);
-            if b != AIR && shared::kekkai::aimed(b, akari) && (shape(b) != Shape::Fluid || (fl == 1 && m == 0) || fl == 2 || blocks::sea_plant(b, m)) {
+            if b != AIR && shared::kekkai::aimed(b, akari) && (shape(b) != Shape::Fluid || fl == 1 && surface() || fl == 2 || blocks::sea_plant(b, m)) {
                 return Some((p, prev));
             }
             prev = p;
             if tm.min_element() > max {
                 return None;
             }
+            t0 = t1;
             if tm.x <= tm.y && tm.x <= tm.z {
                 p.x += step.x;
                 tm.x += td.x;
@@ -2214,11 +2253,26 @@ fn push_sky_quad(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32,
     }
 }
 
+/// Un astre brillant dans le ciel : un point rond, et son eclat qui s'efface tout autour.
+fn push_eclat(out: &mut Vec<Vtx>, dir: Vec3, dist: f32, size: f32, [r, g, b, a]: [u8; 4]) {
+    const PARTS: usize = 12;
+    let droite = dir.cross(Vec3::Z).normalize_or_zero() * size;
+    let haut = droite.cross(dir).normalize_or_zero() * size;
+    let (u, v) = atlas::tile_uv(t::WHITE);
+    let rond = |k: usize, rayon: f32| {
+        let (s, c) = (k as f32 * std::f32::consts::TAU / PARTS as f32).sin_cos();
+        dir * dist + (droite * c + haut * s) * rayon
+    };
+    for k in 0..PARTS {
+        let (p, q, loin, apres) = (rond(k, 0.55), rond(k + 1, 0.55), rond(k, 1.5), rond(k + 1, 1.5));
+        for (p, a) in [(dir * dist, a), (p, a), (q, a), (p, a), (loin, 0), (apres, 0), (p, a), (apres, 0), (q, a)] {
+            out.push(Vtx { pos: p.to_array(), uv: [u + 1.0 / 64.0, v + 1.0 / 64.0], color: [r, g, b, a], light: [0, 0, 255, 0], tint: crate::gfx::NO_TINT });
+        }
+    }
+}
+
 /// Les huit phases de la lune, de la pleine a la nouvelle puis a rebours : leurs tuiles, eclairees a droite.
 const PHASES: [shared::blocks::Tile; 8] = [t::MOON, t::MOON_GIBBOUS, t::MOON_QUARTER, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_QUARTER, t::MOON_GIBBOUS];
-/// Le rayon du disque du soleil dessine, sans son halo, et la distance ou il est pose.
-const SOLEIL: f32 = 6.6;
-const ORBITE: f32 = 90.0;
 
 /// Comme `push_sky_quad`, l'image retournee de gauche a droite si `mirror`.
 fn push_sky_quad_m(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32, color: [u8; 4], tile: shared::items::Id, mirror: bool) {
@@ -2286,6 +2340,8 @@ pub struct FrameOut {
     dir: Vec3,
     ents: Ents,
     overlay: Vec<Vtx>,
+    /// Combien des derniers sommets d'`overlay` sont des bouffees de fumee : elles passent apres l'eau et les vitres.
+    fumees: u32,
     /// Ce qui cache l'eau dans les coques.
     masques: Vec<Vtx>,
     /// Silhouettes lumineuses (effet de lueur), vues a travers les murs.
@@ -2500,6 +2556,10 @@ pub struct App {
     dig_snd: f32,
     scan_t: f32,
     near: [f32; 3],
+    /// Ce qu'il tombe d'eau a portee d'oreille : une vraie chute s'entend de loin.
+    gronde: f32,
+    /// Ou s'abattent les grandes chutes, chunk par chunk.
+    pieds: HashMap<(i32, i32), Vec<gfx::Pied>>,
     projs: HashMap<u32, ProjView>,
     /// Les eclats des hanabi ; les robes poussees par une fusee (secondes restantes) ; le tirage des eclats.
     sparks: Vec<Spark>,
@@ -2539,6 +2599,11 @@ pub struct App {
     /// Le ciel, les nuages et la pluie gardes sur la carte (voir `gfx::Kept`) : ce dont ils dependent, la derniere
     /// fois qu'ils ont ete faits.
     kept_sky: u64,
+    /// Les nuages de la Terre, et la part du soleil qui passe entre eux.
+    nuages: nuages::Nuages,
+    clairiere: f32,
+    /// Et de ses seuls rayons droits.
+    rayons: f32,
     kept_clouds: Option<(i32, i32, u32, bool)>,
     kept_clouds_ver: u64,
     kept_weather: Option<(i32, i32, i32, u64)>,
@@ -2831,6 +2896,9 @@ pub struct App {
     charge: f64,
     /// La regle `vrai_sac` est eteinte ici : on porte ce que l'on veut.
     sac_libre: bool,
+    /// La regle `vrais_gestes` : un tronc veut une hache, la roche une pioche.
+    vrais_gestes: bool,
+    outil_dit: f32,
     /// Ce que l'on tient par les brancards, quand cela a change ; ce que portent les brouettes et les charrettes ; celle que l'on vise.
     brancards: Option<u32>,
     brancards_dit: f32,
@@ -2885,6 +2953,8 @@ pub struct App {
     rain_on: bool,
     thunder_on: bool,
     rain: f32,
+    /// Une averse est tout pres : elle tombe ici, ou vient de partir (l'arc-en-ciel).
+    averse: f32,
     thunder: f32,
     flash: f32,
     /// Haut de chaque colonne autour du joueur (la pluie s'arrete aux toits), et ce qui y tombe (0 rien,
@@ -2917,6 +2987,8 @@ pub struct App {
     /// De combien la tete penche encore apres etre entre dans le coeur de la Terre, en radians.
     penche: f32,
     underwater: bool,
+    /// La couleur de l'eau ou l'on est, sur celle d'un lac.
+    eau_ici: [f32; 3],
     /// La tete dans la neige poudreuse.
     underpowder: bool,
     /// La tete dans la lave : on n'y voit presque rien.
@@ -3070,6 +3142,8 @@ impl App {
             dig_snd: 0.0,
             scan_t: 0.0,
             near: [0.0; 3],
+            gronde: 0.0,
+            pieds: HashMap::new(),
             projs: HashMap::new(),
             sparks: Vec::new(),
             omens: Vec::new(),
@@ -3093,6 +3167,9 @@ impl App {
             spare_quads: Vec::new(),
             noted: 0,
             kept_sky: 0,
+            nuages: Default::default(),
+            clairiere: 1.0,
+            rayons: 1.0,
             kept_clouds: None,
             kept_clouds_ver: 0,
             kept_weather: None,
@@ -3262,6 +3339,8 @@ impl App {
             tas_pris: None,
             charge: 0.0,
             sac_libre: false,
+            vrais_gestes: false,
+            outil_dit: -100.0,
             brancards: None,
             brancards_dit: 0.0,
             chargements: HashMap::new(),
@@ -3298,6 +3377,7 @@ impl App {
             rain_on: false,
             thunder_on: false,
             rain: 0.0,
+            averse: 0.0,
             thunder: 0.0,
             flash: 0.0,
             sky_cols: HashMap::new(),
@@ -3319,6 +3399,7 @@ impl App {
             hurt_t: 0.0,
             penche: 0.0,
             underwater: false,
+            eau_ici: [1.0; 3],
             underpowder: false,
             underlava: false,
             bob: 0.0,
@@ -3526,6 +3607,7 @@ impl App {
                 ServerMsg::Welcome { id: me, spawn, time, dim, seed, gen } => {
                     self.me = me;
                     self.sac_libre = false;
+                    self.vrais_gestes = false;
                     if self.seed_label.is_none() {
                         self.seed_label = Some(seed.to_string());
                     }
@@ -4091,6 +4173,7 @@ impl App {
                 ServerMsg::Facons { list } => shared::portage::recevoir(list),
                 ServerMsg::Autour { list } => self.bureau.commun.autour = list,
                 ServerMsg::SacLibre { on } => self.sac_libre = on,
+                ServerMsg::VraisGestes { on } => self.vrais_gestes = on,
                 ServerMsg::Brancards { id } => (self.brancards, self.brancards_dit) = (id, self.clock),
                 ServerMsg::Chargement { id, de, kg } => {
                     self.chargements.insert(id, (de, kg));
@@ -4869,18 +4952,23 @@ impl App {
             let b = contrees::bloc(*m);
             let c = couleur(b);
             let vu = if b == WATER {
-                // L'eau, telle qu'on la voit de loin au-dessus d'un fond profond (`fs_trans`) : translucide sur du sombre, ou
-                // assombrie par la profondeur. Les derniers facteurs : l'ecart mesure a l'ecran avec les vrais blocs.
+                // L'eau, telle qu'on la voit de loin au-dessus d'un fond profond : sa propre couleur (`eau_vue`), ou translucide sur
+                // du sombre (`fs_trans`). Les derniers facteurs : l'ecart mesure a l'ecran avec les vrais blocs.
                 let o = ezu::opacite_de_l_eau();
-                let fond = [(0.3, 1.24), (0.5, 1.09), (0.62, 1.03)].map(|(f, k): (f32, f32)| if eau > 1 { 0.35 + 0.65 * f } else { (o + (1.0 - o) * f) * k });
+                let fond = [(0.3, 1.24), (0.5, 1.09), (0.62, 1.03)].map(|(f, k): (f32, f32)| (o + (1.0 - o) * f) * k);
                 let p = if shared::terre::globe(self.dim) { self.abs(oeil) } else { [0.0; 3] };
                 let mut t = [0.0f32; 3];
                 for q in 0..9 {
                     let e = contrees::pays(source::milieu_de(p[0].floor() as i32 + (q % 3 - 1) * 24, p[2].floor() as i32 + (q / 3 - 1) * 24)).water_color();
                     t = std::array::from_fn(|k| t[k] + e[k] as f32 / 9.0);
                 }
-                let c = teinter(c, t.map(|v| v as u8), Pays::Plains.water_color());
-                [c[0] * fond[0], c[1] * fond[1], c[2] * fond[2]]
+                let t = t.map(|v| v as u8);
+                if eau > 1 {
+                    teinter(gfx::EAU, t, Pays::Plains.water_color())
+                } else {
+                    let c = teinter(c, t, Pays::Plains.water_color());
+                    [c[0] * fond[0], c[1] * fond[1], c[2] * fond[2]]
+                }
             } else {
                 c
             };
@@ -4936,6 +5024,17 @@ impl App {
     }
 
     /// La force de la gravite en ce point de l'affichage : 1 partout, sauf haut au-dessus de la Terre et dans ses profondeurs.
+    /// Devant soi, un rebord a portee : un mur dont le dessus est au plus a `haut` metres des pieds, et la place de s'y tenir.
+    fn rebord(&self, vers: Vec3, haut: f64) -> bool {
+        let v = Vec3::new(vers.x, 0.0, vers.z).normalize_or_zero();
+        if v == Vec3::ZERO {
+            return false;
+        }
+        let libre = |p: Vec3| !shared::physics::overlaps(&self.world, p, 0.28, 1.5);
+        let la = self.pos + v * 0.45;
+        // (Et rien au-dessus de la tete.)
+        !shared::physics::overlaps(&self.world, self.pos + Vec3::Y * 0.1, 0.28, 1.8) && (1..=12).map(|k| k as f32 * haut as f32 / 12.0).any(|y| libre(la + Vec3::Y * (y + 0.02)))
+    }
     fn pesanteur(&self, p: glam::DVec3) -> f64 {
         shared::planete::profondeur::pesanteur(self.dim, self.abs(p.as_vec3()).into())
     }
@@ -5258,7 +5357,7 @@ impl App {
         // Le chunk touche et ceux qui bordent le bloc tout de suite ; le reste suit, mais seulement si la lumiere peut
         // changer (le bloc arrete ou donne la lumiere autrement) : une pousse de ble, un fil qui s'allume sans
         // briller, un niveau d'eau ne remaillent plus les neuf chunks d'alentour.
-        let light = blocks::opacity(old) != blocks::opacity(b) || blocks::emit(old, old_m) != blocks::emit(b, m);
+        let light = mesh::opacite(old) != mesh::opacite(b) || blocks::emit(old, old_m) != blocks::emit(b, m);
         let done_here = self.relight_here(key, (lx, pos[1], lz), (old, old_m), light);
         for dz in -1..=1 {
             for dx in -1..=1 {
@@ -5372,9 +5471,10 @@ impl App {
         }
     }
 
-    /// La pluie et la neige gardees sur la carte (n° 44) : une goutte (ou un flocon) par colonne a ciel ouvert,
-    /// deux par colonne, refaites seulement quand la camera change de bloc ou que les toits changent ; leur chute,
-    /// le balancement des flocons et la force de l'averse sont calcules par le shader.
+    /// La pluie et la neige gardees sur la carte (n° 44) : des gouttes et des flocons a leur vraie taille, plus serres pres de l'oeil (au-dela
+    /// de dix metres, on n'en voit plus que le voile), sur chaque colonne a ciel ouvert. Refaits seulement quand la camera change de bloc ou
+    /// que les toits changent ; leur chute, le vent qui les couche, ce qu'ils font en touchant le sol et la force de l'averse sont calcules par
+    /// le shader (`precipitation`).
     fn keep_weather(&mut self, gfx: &mut Gfx, eye: Vec3) {
         let (cx, cy, cz) = (eye.x.floor() as i32, eye.y.floor() as i32, eye.z.floor() as i32);
         let key = (cx, cy, cz, self.sky_cols_gen);
@@ -5383,47 +5483,46 @@ impl App {
         }
         self.kept_weather = Some(key);
         let r = 10;
+        // Quatre hasards, d'un octet chacun.
         let hash = |x: i32, z: i32, k: i32| {
             let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (z as u32).wrapping_mul(0x85EB_CA77) ^ (k as u32).wrapping_mul(0xC2B2_AE3D);
             h ^= h >> 15;
             h = h.wrapping_mul(0x2C1B_3C6D);
             h ^= h >> 12;
-            // Sur 8 bits : le shader la relit dans la teinte.
-            ((h >> 8) & 0xFF) as u8
+            h = h.wrapping_mul(0x297A_2D39);
+            (h ^ (h >> 15)).to_le_bytes()
         };
-        let hi = eye.y + 12.0;
         let mut out = Vec::new();
         for dx in -r..=r {
             for dz in -r..=r {
-                if dx * dx + dz * dz > r * r {
+                let d2 = dx * dx + dz * dz;
+                if d2 > r * r {
                     continue;
                 }
                 let (x, z) = (cx + dx, cz + dz);
                 let (floor, kind) = self.sky_col(x, z);
-                if kind == 0 || floor >= hi {
+                if kind == 0 || floor >= eye.y + 10.0 {
                     continue;
                 }
+                // Une goutte touche l'eau a sa vraie hauteur.
+                let (b, m) = self.world.block(x, floor as i32 - 1, z);
+                let eau = b == shared::blocks::WATER;
+                let sol = if eau { floor - 1.0 + shared::liquide::hauteur(b, m) as f32 } else { floor };
                 let l = self.light_at(Vec3::new(x as f32 + 0.5, floor.max(eye.y), z as f32 + 0.5));
-                for k in 0..2 {
-                    let g = hash(x, z, k);
-                    let seed = g as f32 / 255.0;
-                    let (ox, oz) = ((seed * 7.31).fract(), (seed * 13.17).fract());
-                    let at = Vec3::new(x as f32 + ox, 0.0, z as f32 + oz);
-                    let start = out.len();
-                    let code = if kind == 1 {
-                        push_box(&mut out, at, yaw_basis(0.0), Vec3::ZERO, Vec3::new(0.012, 0.38, 0.012), [150, 180, 235, 255], Tex::Flat, l);
-                        gfx::RAIN
-                    } else {
-                        push_box(&mut out, at, yaw_basis(seed * 6.0), Vec3::ZERO, Vec3::splat(0.035), [255, 255, 255, 255], Tex::Flat, l);
-                        gfx::SNOW
+                let code = if kind == 1 { gfx::RAIN } else { gfx::SNOW };
+                for k in 0..if d2 <= 9 { 16 } else if d2 <= 25 { 9 } else { 5 } {
+                    let [a, b, c, _] = hash(x, z, 2 * k);
+                    let [u, v, ..] = hash(x, z, 2 * k + 1);
+                    let coin = |p: f32, q: f32| Vtx {
+                        pos: [x as f32 + u as f32 / 256.0, sol, z as f32 + v as f32 / 256.0],
+                        uv: [p, q],
+                        color: [255; 4],
+                        light: [l[0], l[1], if eau { 255 } else { 0 }, code],
+                        // Ou elle en est de sa chute, sa grosseur, et de quelle force d'averse elle est.
+                        tint: [a, b, c, 255],
                     };
-                    // Chaque sommet garde sa colonne et le sol (en y), sa graine et s'il est en haut ou en bas.
-                    for v in &mut out[start..] {
-                        let top = v.pos[1] > 0.0;
-                        v.pos[1] = floor;
-                        v.light[3] = code;
-                        v.tint = [g, if top { 255 } else { 0 }, 0, 255];
-                    }
+                    let c = [coin(0.0, 0.0), coin(1.0, 0.0), coin(1.0, 1.0), coin(0.0, 1.0)];
+                    out.extend([c[0], c[1], c[2], c[0], c[2], c[3]]);
                 }
             }
         }
@@ -5526,6 +5625,35 @@ impl App {
         self.particles.extend(out.into_iter().map(|p| Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav, tint: None, var: 0, start: 0.0 }));
     }
 
+    /// Les embruns des grandes chutes : l'air qu'elles poussent devant elles leve un nuage de gouttes, qui se voit de loin.
+    fn embruns(&mut self) {
+        let chunks = &self.world.chunks;
+        self.pieds.retain(|k, _| chunks.contains_key(k));
+        let me = self.pos;
+        let l: Vec<gfx::Pied> = self.pieds.values().flatten().filter(|p| Vec3::from(p.0).distance_squared(me) < 240.0 * 240.0).copied().collect();
+        // Une bouffee toutes les quatre secondes par metre de rideau, seize par seconde au plus.
+        if l.is_empty() || self.spark_rand() as f32 > (l.len() as f32 / 4.0).min(16.0) * 0.05 {
+            return;
+        }
+        let (pied, haut, large) = l[(self.spark_rand() * l.len() as f64) as usize % l.len()];
+        let r: [f32; 6] = std::array::from_fn(|_| self.spark_rand() as f32);
+        let force = (haut / 60.0).min(1.0).sqrt();
+        let devant = Vec3::new(large[0], 0.0, large[1]).normalize_or_zero();
+        let life = 3.0 + 9.0 * force * (0.3 + 0.7 * r[0]);
+        let blanc = |a: f32| [246, 249, 252, a as u8];
+        self.particles.push(Particle {
+            pos: Vec3::from(pied) + devant * (0.5 + 7.0 * force * r[1]) + Vec3::Y * (0.3 + 3.0 * force * r[2]),
+            vel: devant * (1.0 + 7.0 * force * r[3]) + Vec3::new(r[4] - 0.5, 1.5 * force, r[5] - 0.5) * 3.0,
+            life,
+            tile: tsubu::CLOUD,
+            // (L'air chasse du bassin remonte devant la chute, et les porte parfois plus haut qu'elle.)
+            grav: -2.2 * force * (0.15 + 0.85 * r[2] * r[2]),
+            tint: Some(Tint { from: blanc(235.0), to: blanc(0.0), size: 3.0 + 30.0 * force * (0.3 + 0.7 * r[5]), start: life, wait: 0.0 }),
+            var: 0,
+            start: life,
+        });
+    }
+
     /// Les tsubu des blocs (ClientLevel.animateTick) : vingt fois par seconde, 667 cases au hasard a 16 blocs et 667
     /// a 32 ; la pluie qui eclabousse le sol autour de soi ; les tourbillons de nos effets.
     fn animate_blocks(&mut self, dt: f32) {
@@ -5550,6 +5678,7 @@ impl App {
                 }
             }
             self.tsubu_tempete();
+            self.embruns();
             for at in splash {
                 self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, 1.2, 0.0), life: 0.25, tile: tsubu::SPLASH, grav: 9.0, tint: None, var: 0, start: 0.0 });
             }
@@ -5569,6 +5698,7 @@ impl App {
             let mut out = Vec::new();
             let mut murmurs = Vec::new();
             let mut bubbling = Vec::new();
+            let mut tombe = 0;
             for reach in [16, 32] {
                 for _ in 0..667 {
                     // ClientLevel.doAnimateTick : nextInt(r) - nextInt(r) sur chaque axe, si bien que les cases proches sont
@@ -5583,11 +5713,13 @@ impl App {
                     }
                     // G41 : la colonne de bulles bouillonne ou tourbillonne, une fois sur 200 (BubbleColumnBlock.animateTick).
                     let (b, bm) = get(p.x, p.y, p.z);
+                    tombe += (b == WATER && shared::liquide::filet(b, bm).is_some()) as i32;
                     if let Some(up) = shared::awa::column(b, bm).filter(|_| r() < 1.0 / 200.0) {
                         bubbling.push((p.as_vec3() + Vec3::splat(0.5), up));
                     }
                 }
             }
+            self.gronde += (tombe as f32 - self.gronde) * 0.05;
             for at in murmurs {
                 crate::sounds::server(shared::proto::sound::GEKKA, 4, at);
             }
@@ -5894,7 +6026,7 @@ impl App {
         audio::ambience("yomi", if self.dim == shared::terre::YOMI { 0.8 } else { 0.0 });
         audio::ambience("sous_eau", if under { 0.8 } else { 0.0 });
         audio::ambience("feu", if under { 0.0 } else { self.near[0] });
-        audio::ambience("eau", if under { 0.0 } else { self.near[1] });
+        audio::ambience("eau", if under { 0.0 } else { self.near[1].max((self.gronde / 5.0).min(1.0) * 0.95) });
         audio::ambience("lave", self.near[2]);
         // La pluie s'entend dehors, et moins sous un toit.
         let rain = if shared::terre::jour(self.dim) && !under { self.rain * (0.35 + sky * 0.65) } else { 0.0 };
@@ -7064,6 +7196,16 @@ impl App {
                         items::break_time_attr(b, meta, held, efficiency, zk(shared::zokusei::MINING_EFFICIENCY, 0.0)).map(|t| (t / factor.max(1e-6)) as f32)
                     }
                     m if !shared::rules::builds(m) => None,
+                    _ if self.vrais_gestes && !items::vient_a_bout(b, meta, held) => {
+                        // La main frappe, et rien ne vient : on dit une fois quel outil il faut.
+                        if self.dig.is_none_or(|d| d.0 != p) && self.clock - self.outil_dit > 20.0 {
+                            self.outil_dit = self.clock;
+                            let dit = shared::usa::dits::dit;
+                            let quoi = if shared::woods::is_log(b) { dit("Un tronc ne cède pas à mains nues : il faut une hache.", &[]) } else { dit("La roche ne cède pas ainsi : il faut une pioche assez dure.", &[]) };
+                            self.info = Some((quoi, 4.0));
+                        }
+                        None
+                    }
                     // La tama du Ryujin saute des qu'on la frappe.
                     _ if b == blocks::RYU_TAMA => Some(0.0),
                     _ => {
@@ -7454,9 +7596,12 @@ impl App {
         }
 
         // Les pieds comptent aussi : on reste "dans l'eau" tant qu'on n'en est pas vraiment sorti.
-        let in_water = self.mouille(0.1) || self.mouille(1.2);
-        // La lave est epaisse : on y avance a peine et l'on s'y enfonce lentement.
-        let in_lava = !in_water && [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == LAVA);
+        // (Sous la taille, on marche dedans ; au-dessus, on nage.)
+        let bain = self.world.bain(self.pos, height).filter(|_| !self.au_sec(self.pos + Vec3::Y * 0.1));
+        let trempe = bain.map_or(0.0, |b| b.1);
+        let in_water = bain.is_some_and(|b| b.0 == WATER && b.1 > if self.on_ground { 1.1 } else { 0.9 });
+        // La lave est epaisse, et deux fois et demie plus dense qu'un corps : on n'y coule pas, on y brule.
+        let in_lava = bain.is_some_and(|b| b.0 == LAVA && b.1 > 0.3);
         let in_fluid = in_water || in_lava;
 
         // Accroupi : a petits pas, sans jamais tomber d'un bord.
@@ -7510,10 +7655,9 @@ impl App {
                 self.vel = target + (self.vel - target) * 0.5f32.powf(dt * 20.0);
             }
         } else {
-            // Le corps bouge comme dans Minecraft : a chaque tick (un vingtieme de seconde) la vitesse est
-            // multipliee par un frottement, puis recoit une poussee. On l'ecrit ici en continu, pour que le
-            // mouvement soit le meme quelle que soit la cadence d'affichage : la vitesse tend vers une
-            // vitesse limite, d'autant plus vite que le frottement est fort.
+            // A plat, le pas tend vers son allure, d'autant plus vite que le pied accroche (un frottement par vingtieme de seconde, ecrit en
+            // continu pour que le mouvement soit le meme quelle que soit la cadence d'affichage). De haut en bas, les vraies lois : voir
+            // `shared::physics`.
             let ticks = dt * 20.0;
             // Vitesse et lenteur : +20 % et -15 % par niveau, comme dans Minecraft.
             let mut speed = if sprint { 5.612 } else { 4.317 } * self.fx_all().speed_factor() as f32;
@@ -7521,6 +7665,10 @@ impl App {
             speed *= self.my_attr_k(shared::zokusei::MOVEMENT_SPEED);
             // Ce que l'on porte pese sur les jambes.
             speed *= shared::portage::allure(self.charge) as f32 * self.allure_attelee();
+            // Dans l'eau jusqu'aux genoux ou a la taille, on n'avance guere.
+            if !in_fluid && trempe > 0.03 {
+                speed *= shared::physics::patauge(trempe as f64) as f32;
+            }
             // Le buisson de kokemomo retient (makeStuckInBlock 0,8 et 0,75) : sans elan d'un tick a l'autre, chaque
             // pas n'avance que de 0,8 de la poussee, soit un gros tiers de la marche ; on y tombe a 1,2 bloc par seconde.
             let bush = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::blocks::KOKEMOMO);
@@ -7600,9 +7748,10 @@ impl App {
                 if self.fx(shared::effects::DOLPHINS_GRACE).is_some() {
                     // La grace de l'iruka : l'eau ne freine presque plus (0,96 au lieu de 0,8), la vitesse
                     // limite en est quintuplee.
-                    (0.96f32, speed * 0.51 * 5.0)
+                    (0.96f32, speed * 0.3 * 5.0)
                 } else {
-                    (0.8f32 + (0.546 - 0.8) * strider, speed * (0.51 + (1.0 - 0.51) * strider))
+                    // Un bon nageur fait un metre trente par seconde, et moins vite encore s'il est charge.
+                    (0.8f32 + (0.546 - 0.8) * strider, speed * (0.3 + (1.0 - 0.3) * strider))
                 }
             } else if self.on_ground {
                 (
@@ -7623,12 +7772,14 @@ impl App {
             };
             // Le courant, comme dans Minecraft : 0,014 bloc par tick a chaque tick dans l'eau (0,0023 dans la
             // lave, 0,007 dans l'Abime). Avec le frottement du fluide, il decale la vitesse visee de a / (1 - f).
-            let drift = if in_fluid {
+            let drift = if in_fluid || trempe > 0.15 {
                 let cells = [0.1f32, 1.2].map(|dy| shared::physics::fluid_flow(&self.world, self.pos.x.floor() as i32, (self.pos.y + dy).floor() as i32, self.pos.z.floor() as i32));
                 let n = cells.iter().filter(|f| f.length_squared() > 0.0).count().max(1) as f64;
                 let flow = (cells[0] + cells[1]) / n;
                 let push = if in_lava { if self.dim == shared::terre::YOMI { 0.007 } else { 0.0023333 } } else { 0.014 };
-                let mut derive = (flow * push / (1.0 - friction as f64) * 20.0).as_vec3();
+                // (Debout, le courant ne pousse que les jambes.)
+                let push = if in_fluid { push } else { push * (trempe as f64 * 0.6).min(0.5) };
+                let mut derive = (flow * push / (1.0 - friction as f64).max(0.2) * 20.0).as_vec3();
                 // La mer emporte le nageur a la vitesse de son vrai courant.
                 if self.dim == shared::terre::GLOBE && !in_lava && !self.on_ground {
                     let p = self.abs(self.pos);
@@ -7656,7 +7807,7 @@ impl App {
             }
             self.in_awa = awa_now.is_some();
             if in_fluid {
-                // On coule doucement ; « sauter » fait remonter. La lave, plus epaisse, va deux fois moins vite.
+                // Archimede : on flotte a peine, plus mal si l'on est charge ; « sauter » nage vers le haut, se baisser, vers le fond.
                 // Dans une colonne de bulles, elles portent (ou tirent au fond), quoi qu'on fasse ; au sommet d'une
                 // colonne montante, sous l'air, elles jettent hors de l'eau (BubbleColumnBlock.entityInside).
                 let column = [1.2f32, 0.1].iter().find_map(|dy| {
@@ -7668,18 +7819,20 @@ impl App {
                     // Dans le jet d'une funki-ishi, on est porte vers le haut.
                     _ if !in_lava && self.in_geyser() => shared::kanketsu::LIFT,
                     Some((up, top)) if !in_lava => shared::awa::push(up, top),
-                    _ => (if in_lava { 0.8 } else { 1.6 }) * if jump { 1.0 } else { -1.0 },
+                    _ => {
+                        let part = trempe as f64 / height as f64;
+                        let lest = if self.mode == shared::rules::CREATIVE { 0.0 } else { self.charge };
+                        shared::physics::flotte(part, if in_lava { 2.6 } else { 1.0 }, lest, jump as i32 as f64 - down as i32 as f64) as f32
+                    }
                 };
                 let (end_y, mid_y) = ease(self.vel.y, rise + drift.y, keep);
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
                 // Contre une berge, un coup de rein permet de se hisser sur le bloc.
-                if jump && self.hit_wall {
-                    (self.vel.y, self.vel_end.y) = (7.0, 7.0);
+                if jump && self.hit_wall && self.rebord(wish, trempe as f64 + 0.3) {
+                    (self.vel.y, self.vel_end.y) = (shared::physics::HISSE as f32, shared::physics::HISSE as f32);
                 }
             } else {
-                // La gravite retire 0,08 bloc par tick a la vitesse, que l'air freine de 2 % : la chute tend
-                // vers 78 blocs par seconde.
-                // Le saut monte d'un bloc et quart, comme dans Minecraft. En courant, il porte plus loin.
+                // La pesanteur, et l'air qui freine (voir `physics::tombe`). Un saut monte d'un demi-metre ; un metre, on s'y hisse.
                 // Espace tenu, on ressaute une demi-seconde apres le saut precedent.
                 self.jump_cd -= dt;
                 if !jump {
@@ -7688,7 +7841,7 @@ impl App {
                 if jump && self.on_ground && self.jump_cd <= 0.0 {
                     // Saut du lievre : 0,1 bloc par tick d'elan en plus par niveau (le saut de base vaut 0,42).
                     let jump = self.attr(false, self.me, shared::zokusei::JUMP_STRENGTH, 0.42) as f32;
-                    self.vel.y = 9.2474 * (jump + self.fx_all().jump_bonus() as f32) / 0.42;
+                    self.vel.y = shared::physics::SAUT as f32 * (jump + self.fx_all().jump_bonus() as f32) / 0.42 * (shared::portage::allure(self.charge) as f32).sqrt();
                     // Le mizuame colle aux pieds : on saute moitie moins haut.
                     if self.world.block_at(self.pos - Vec3::Y * 0.1) == shared::blocks::MIZUAME_BLOCK {
                         self.vel.y *= 0.5;
@@ -7696,9 +7849,9 @@ impl App {
                     self.jump_cd = 0.5;
                     self.net.send(ClientMsg::Jump);
                     if sprint {
-                        self.vel.x += fwd.x * 4.0;
-                        self.vel.z += fwd.z * 4.0;
-                        self.vel_end += Vec3::new(fwd.x, 0.0, fwd.z) * 4.0;
+                        self.vel.x += fwd.x * 0.6;
+                        self.vel.z += fwd.z * 0.6;
+                        self.vel_end += Vec3::new(fwd.x, 0.0, fwd.z) * 0.6;
                     }
                 }
                 // Chute de plume : en descendant, la pesanteur tombe a 0,01 au lieu de 0,08 (on ne depasse
@@ -7708,9 +7861,16 @@ impl App {
                 } else if self.fx(shared::effects::SLOW_FALLING).is_some() && self.vel.y <= 0.0 {
                     ease(self.vel.y, -9.8, fall_keep.powf(ticks))
                 } else {
-                    ease(self.vel.y, -78.4 * self.my_attr_k(shared::zokusei::GRAVITY) * self.pesanteur(self.pos.as_dvec3()) as f32, fall_keep.powf(ticks))
+                    let g = shared::physics::G * self.my_attr_k(shared::zokusei::GRAVITY) as f64 * self.pesanteur(self.pos.as_dvec3());
+                    let (fin, mi) = shared::physics::tombe(self.vel.y as f64, g, shared::physics::LIMITE, dt as f64);
+                    (fin as f32, mi as f32)
                 };
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
+                // Contre un rebord a hauteur de taille, on se hisse : d'autant plus lentement qu'on est charge.
+                if jump && self.hit_wall && self.rebord(wish, shared::physics::REBORD) {
+                    let v = shared::physics::HISSE as f32 * shared::portage::allure(self.charge) as f32;
+                    (self.vel.y, self.vel_end.y) = (v, v);
+                }
                 // Le jet d'une funki-ishi porte jusqu'a son sommet, cinq fois la hauteur de l'eau.
                 if self.in_geyser() {
                     let lift = shared::kanketsu::LIFT;
@@ -7801,7 +7961,7 @@ impl App {
             // Une chute qui fait mal (plus de trois blocs) : le bruit du bloc ou l'on retombe.
             let sol = self.world.block_at(self.pos - Vec3::Y * 0.2);
             let doux = sol == shared::blocks::MOCHI_BLOCK || sol == shared::blocks::SARU || sol == shared::blocks::MIZUAME_BLOCK || shared::dyes::futon_color(sol).is_some();
-            if r.on_ground && !self.on_ground && walking && falling < -13.0 && !doux && !self.world.water_at(self.pos + Vec3::Y * 0.1) {
+            if r.on_ground && !self.on_ground && walking && falling < -7.0 && !doux && !self.world.water_at(self.pos + Vec3::Y * 0.1) {
                 sounds::atterrit(sol, falling);
             }
             self.on_ground = r.on_ground;
@@ -8022,6 +8182,10 @@ impl App {
                     if !self.world.planete || shared::planete::mini::chunk_sur_face(done.key.0, done.key.1) {
                         gfx.upload(done.key, &m);
                     }
+                    match m.pieds.as_ref().filter(|l| !l.is_empty()) {
+                        Some(l) => self.pieds.insert(done.key, l.clone()),
+                        None => self.pieds.remove(&done.key),
+                    };
                     // Des tranches ont change ici pendant ce maillage : on les refait, avec la lumiere d'ici.
                     let redo = self.since.remove(&done.key).unwrap_or(0);
                     if !m.light.is_empty() && (redo == 0 || !self.light.contains_key(&done.key)) {
@@ -8066,6 +8230,9 @@ impl App {
                 let tints = tint(key).map(|(s, w)| mesh::Tints::new(s, w.0, w.1));
                 if let Some(mut m) = mesh::mesh_sections(&chunks, key.0, key.1, tints.as_ref(), Some(lights), mask) {
                     m.packed = Some(gfx::pack(&m, key.0 as f32 * 16.0, key.1 as f32 * 16.0));
+                    if let Some(l) = m.pieds.take() {
+                        self.pieds.insert(key, l);
+                    }
                     // n° 2 : refait plusieurs fois par tranches, le chunk repart en entier (ses sommets en trop s'en vont).
                     let dessine = !self.world.planete || shared::planete::mini::chunk_sur_face(key.0, key.1);
                     if dessine && gfx.upload_sections(key, &m, mask) {
@@ -8199,40 +8366,29 @@ impl App {
             let terre = shared::terre::globe(self.dim);
             // Les etoiles de la Terre : chacune sa place, son eclat et sa couleur.
             let vraies = if terre { shared::planete::etoiles::toutes() } else { Vec::new() };
-            let vraies = vraies.iter().map(|e| {
-                let k = 10f64.powf(-0.12 * e.magnitude);
-                let [r, g, b] = e.couleur;
-                (e.dir.as_vec3(), (0.62 * k) as f32, [r, g, b, (420.0 * k).clamp(70.0, 255.0) as u8])
-            });
-            let autres = self.stars.iter().enumerate().take(if terre { 0 } else { usize::MAX }).map(|(i, d)| (*d, 0.18 + (i % 3) as f32 * 0.08, [255; 4]));
-            for (i, (d, taille, teinte)) in autres.chain(vraies).enumerate() {
+            // Et les planetes qu'on voit a l'oeil nu, ou elles sont ce jour-la : elles ne scintillent pas.
+            let planetes = if terre { shared::planete::astres::planetes(self.ciel_terre().jd).to_vec() } else { Vec::new() };
+            let point = |dir: glam::DVec3, magnitude: f64, [r, g, b]: [u8; 3], fixe: u8| {
+                let k = 10f64.powf(-0.12 * magnitude);
+                (dir.as_vec3(), (0.07 + 0.13 * k) as f32, [r, g, b, (430.0 * k).clamp(55.0, 255.0) as u8], fixe)
+            };
+            let vraies = vraies.iter().map(|e| point(e.dir, e.magnitude, e.couleur, 0)).chain(planetes.iter().map(|p| point(p.dir, p.magnitude, p.couleur, 255)));
+            let autres = self.stars.iter().enumerate().take(if terre { 0 } else { usize::MAX }).map(|(i, d)| (*d, 0.18 + (i % 3) as f32 * 0.08, [255; 4], 0));
+            for (i, (d, taille, teinte, fixe)) in autres.chain(vraies).enumerate() {
                 let start = out.len();
-                push_sky_quad(&mut out, Vec3::ZERO, d, 95.0, taille, teinte, t::WHITE);
+                // (Un carre de deux pixels est un point ; plus gros, on en verrait les coins.)
+                if terre && taille > 0.16 {
+                    push_eclat(&mut out, d, 95.0, taille, teinte);
+                } else {
+                    push_sky_quad(&mut out, Vec3::ZERO, d, 95.0, taille, teinte, t::WHITE);
+                }
                 for v in &mut out[start..] {
                     v.light[3] = gfx::STAR;
-                    v.tint = [(i % 256) as u8, (i / 256) as u8, 0, 255];
+                    v.tint = [(i % 256) as u8, (i / 256) as u8, fixe, 255];
                 }
             }
-            if shared::terre::globe(self.dim) {
-                // Le shader met chacun a sa place : x et y dans le plan de l'image, z dit lequel.
-                let start = out.len();
-                let mut astre = |z: f32, taille: f32, a: u8, tile| {
-                    let k = out.len();
-                    push_sky_quad(&mut out, Vec3::ZERO, Vec3::X, 0.0, taille, [255, 255, 255, a], tile);
-                    // Le carre est dresse face a +X : sa droite va vers -Y, son haut vers +Z ou -Z ; on le recouche.
-                    for (v, c) in out[k..].iter_mut().zip([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, -1.0], [1.0, 1.0], [-1.0, 1.0f32]]) {
-                        v.pos = [c[0] * taille, c[1] * taille, z];
-                    }
-                };
-                astre(1.0, 11.0, 255, t::SUN);
-                let phase = self.ciel_terre().phase();
-                // Le cote eclaire est toujours celui du soleil : le shader y tourne l'image.
-                astre(2.0, 7.0, if phase == 4 { 255 / 8 } else { 255 }, PHASES[phase]);
-                astre(3.0, SOLEIL / 0.56, 255, t::MOON);
-                for v in &mut out[start..] {
-                    v.light[3] = gfx::ORB;
-                }
-            } else if shared::terre::jour(self.dim) {
+            // Le soleil et la lune de la Terre : `ciel.wgsl` les dessine, a leur vraie taille.
+            if !terre && shared::terre::jour(self.dim) {
                 let start = out.len();
                 let sun = Vec3::new(1.0, 0.0, 0.25).normalize();
                 push_sky_quad(&mut out, Vec3::ZERO, sun, 90.0, 11.0, [255, 255, 255, 255], t::SUN);
@@ -8373,6 +8529,8 @@ impl App {
         // La pluie et l'orage viennent et s'en vont en cinq secondes (0,01 par tick, comme Minecraft).
         let step = dt * 0.2;
         self.rain = (self.rain + if self.rain_on { step } else { -step }).clamp(0.0, 1.0);
+        // Une averse qui s'eloigne tombe encore un quart d'heure en face.
+        self.averse = (self.averse - dt * self.echelle as f32 / 900.0).max(self.rain);
         self.thunder = (self.thunder + if self.thunder_on { step } else { -step }).clamp(0.0, 1.0);
         self.flash = (self.flash - dt).max(0.0);
         self.maj_tempete(dt);
@@ -8541,6 +8699,12 @@ impl App {
                 let all: Vec<(i32, i32)> = self.world.chunks.keys().copied().collect();
                 self.dirty.extend(all);
             }
+        }
+        // L'eau claire laisse passer le jour : toute la lumiere est a refaire.
+        if mesh::EAU_CLAIRE.swap(st.water > 1, std::sync::atomic::Ordering::Relaxed) != (st.water > 1) {
+            self.light.clear();
+            let all: Vec<(i32, i32)> = self.world.chunks.keys().copied().collect();
+            self.dirty.extend(all);
         }
         if st.sim_distance != self.sim {
             self.sim = st.sim_distance;
@@ -9301,16 +9465,34 @@ impl App {
             }
             p.pos += p.vel * dt;
         }
-        let world = &self.world;
+        // (Pres du sol, le vent souffle moitie moins que la-haut ; sous un toit, pas du tout.)
+        let (sens, force) = self.vent_ici();
+        let (world, lumiere, vent) = (&self.world, &self.light, sens * force * 0.5);
+        let dehors = |p: Vec3| {
+            let (x, y, z) = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
+            (0..H as i32).contains(&y) && lumiere.get(&(x >> 4, z >> 4)).is_some_and(|l| l.get(idx((x & 15) as usize, y as usize, (z & 15) as usize)) >> 4 > 11)
+        };
         let step = |p: &mut Particle| {
             // Une tsubu qui attend (le cri) ne bouge ni ne vieillit encore.
             if let Some(t) = p.tint.as_mut().filter(|t| t.wait > 0.0) {
                 t.wait -= dt;
                 return;
             }
+            p.life -= dt;
+            if p.grav <= 0.0 && tsubu::bouffee(p.tile).is_some() {
+                // L'air chaud la porte, le vent l'emmene ; sous un plafond, elle s'etale.
+                let air = if dehors(p.pos) { vent } else { Vec3::ZERO };
+                p.vel += (air + Vec3::Y * (p.grav * -2.5) - p.vel) * (1.0 - (-1.6 * dt).exp());
+                let q = p.pos + p.vel * dt;
+                if blocks::opaque(world.block_at(q)) {
+                    p.vel = Vec3::new(p.vel.x * 0.9, 0.0, p.vel.z * 0.9);
+                } else {
+                    p.pos = q;
+                }
+                return;
+            }
             p.vel.y -= p.grav * dt;
             p.pos += p.vel * dt;
-            p.life -= dt;
             // Une bulle creve hors de l'eau.
             if p.tile == t::BUBBLE && !world.water_at(p.pos) {
                 p.life = 0.0;
@@ -9554,6 +9736,37 @@ impl App {
         sun_tint = mix3(sun_tint, [1.0, 0.72, 0.5], dusk * 0.5);
         let mut daylight = 0.3 + 0.7 * day;
         let mut ambient: f32 = 0.04;
+        // La Terre : le ciel est ce que l'air fait de la lumiere (`shared::planete::atmosphere`), et les nuages ce que le temps en fait.
+        let mut etoiles_vues = 0.0;
+        let mut nues = [0.0f32; 4];
+        let assombri = 1.0 - 0.38 * self.thunder * self.rain;
+        if let Some(l) = lieu.as_ref().filter(|_| self.globe.is_none()) {
+            use shared::planete::atmosphere;
+            let d = l.oeil.normalize();
+            let sol = gfx.horizon.as_ref().and_then(|h| h.sol(d)).unwrap_or(0.0).max(0.0) as f32;
+            self.nuages.suivre(dt, d, sol, &ciel, soleil_terre.map_or(0.0, |s| s.y), Some((self.rain_on, self.thunder_on && self.rain_on)));
+            let caches = [cache, eclipse.lune.min(1.0) as f32];
+            let astres = self.nuages.astres(l, &ciel, caches);
+            let c = atmosphere::couleurs(l.altitude, &astres, self.nuages.couche.brume as f64);
+            self.nuages.expo = c.expo;
+            etoiles_vues = horizon::etoiles(&astres, l);
+            // (La nuit, c'est a la lune que les nuages barrent la route.)
+            let astre = if d.dot(ciel.vers_le_soleil()) > 0.03 { ciel.vers_le_soleil() } else { ciel.vers_la_lune(l.oeil) };
+            let passe = gfx.horizon.as_ref().filter(|_| st.clouds).map_or([1.0; 2], |h| self.nuages.passe(&h.bruit, l.oeil, l.altitude, d, astre));
+            let suit = 1.0 - (-dt * 1.5).exp();
+            self.rayons += (passe[0] - self.rayons) * suit;
+            self.clairiere += (passe[1] - self.clairiere) * suit;
+            // Dessous un ciel couvert, tout vient des nuages : gris.
+            let gris = [0.60, 0.64, 0.70].map(|x| x * (0.05 + 0.95 * day) * assombri);
+            let dessous = ((self.nuages.couche.bas - l.altitude as f32) / 200.0).clamp(0.0, 1.0);
+            let couvert = (self.nuages.couche.couvert.max(self.rain) * 1.6 - 0.6).clamp(0.0, 1.0) * dessous;
+            zenith = mix3(c.zenith, gris, 0.85 * couvert);
+            horizon = mix3(c.horizon, gris, 0.6 * couvert);
+            // (Les nuages en volume, eux, sont deja dans ce que l'eau renvoie.)
+            nues = [gris[0], gris[1], gris[2], if st.clouds { 0.0 } else { 0.75 * couvert }];
+            let k = (0.62 + 0.38 * self.clairiere) * assombri;
+            sun_tint = mix3([0.62, 0.72, 1.0], mix3([1.0; 3], c.soleil, 0.6), day).map(|x| x * k);
+        }
         match self.dim {
             _ if self.globe.is_some() => {}
             // Abime : ni ciel ni jour, une lueur rouge permanente.
@@ -9609,9 +9822,11 @@ impl App {
                 out
             };
             let thunder = self.thunder * self.rain;
-            zenith = dull(zenith, self.rain, thunder);
-            horizon = dull(horizon, self.rain, thunder);
-            daylight *= (1.0 - self.rain * 5.0 / 16.0) * (1.0 - thunder * 5.0 / 16.0);
+            if lieu.is_none() {
+                zenith = dull(zenith, self.rain, thunder);
+                horizon = dull(horizon, self.rain, thunder);
+                daylight *= (1.0 - self.rain * 5.0 / 16.0) * (1.0 - thunder * 5.0 / 16.0);
+            }
             // L'eclat de l'eclair, sauf si on l'a masque (accessibilite).
             if self.flash > 0.0 && !st.hide_lightning {
                 let f = (self.flash / 0.35).min(1.0);
@@ -9739,11 +9954,16 @@ impl App {
             champ: [1.0 / proj.x_axis.x, 1.0 / proj.y_axis.y],
             oeil_plat: eye,
             ciel,
-            nuages: (st.clouds && !self.underwater && !self.underlava && self.globe.is_none()).then(|| [self.temps_ici().part, self.rain, self.clock]),
-            eclipse: cache,
+            nuages: (st.clouds && !self.underlava && self.globe.is_none()).then(|| [self.temps_ici().part, self.rain, self.clock]),
+            eclipse: [cache, eclipse.lune.min(1.0) as f32],
+            couches: if self.globe.is_some() { Default::default() } else { self.nuages },
+            assombri,
+            averse: if self.globe.is_none() && self.temps_ici().degres > 0.0 { self.averse } else { 0.0 },
+            eclair: if st.hide_lightning { 0.0 } else { (self.flash / 0.35).clamp(0.0, 1.0) },
             // Du globe, aucun vrai bloc ne perce l'horizon.
             vue: if self.globe.is_some() { -1 } else { st.view },
             finesse: if self.globe.is_some() { 3.0 } else { 1.0 },
+            mer: st.water > 1,
             aspects: self.aspects_de_la_terre(st.water, head),
         });
         if self.recus.back().is_none_or(|d| self.clock - d.0 >= 1.0 || self.clock < d.0) {
@@ -9780,16 +10000,26 @@ impl App {
             fog_end = fog_end.min(16.0 + 10.0 * st.darkness_pulse * (self.clock * 1.6).sin().abs());
             fog[3] = fog[3].min(fog_end * 0.3);
         }
+        let deja = self.underwater;
         self.underwater = self.world.water_at(eye) && !self.au_sec(eye);
+        let mut sous_l_eau = 0.0;
+        let mut boit = [0.42, 0.11, 0.10];
         self.sound_frame(dt, if self.globe.is_some() { head } else { eye }, right);
         if self.underwater {
-            // G60 : le brouillard sous l'eau de la contree (water_fog_color), assombri la nuit comme le ciel.
-            horizon = if shared::terre::jour(self.dim) {
-                let c = if in_io { shared::gen::IO_WATER_FOG } else { shared::gen::pays_at(self.graine(), eye.x.floor() as i32, eye.z.floor() as i32).water_fog() };
-                [(c >> 16) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0].map(|v| v * (0.25 + 0.75 * day))
-            } else {
-                [0.06, 0.2, 0.5]
-            };
+            // Ce que l'eau elle-meme rend de lumiere : elle boit d'abord le rouge, et le jour s'y perd a mesure qu'on descend.
+            sous_l_eau = self.world.eau_sur(eye).max(lieu.as_ref().map_or(0.0, |l| -l.altitude as f32)).max(0.01);
+            // Un lac, un marais et la mer n'ont pas la meme eau : elle se dit par sa couleur (`charge_de_l_eau`).
+            let p = self.abs(eye);
+            let c = shared::gen::pays_at(self.graine(), p[0].floor() as i32, p[2].floor() as i32).water_color();
+            let suit = if deja { 1.0 - (-dt * 1.5).exp() } else { 1.0 };
+            for (t, (c, r)) in self.eau_ici.iter_mut().zip(c.into_iter().zip(shared::gen::Pays::Plains.water_color())) {
+                *t += (c as f32 / r as f32 - *t) * suit;
+            }
+            let x = self.eau_ici[0] / self.eau_ici[2].max(0.05) - 1.0;
+            let charge = (x * if x > 0.0 { 0.5 } else { 0.36 }).clamp(-0.21, 6.0);
+            boit = std::array::from_fn(|k| [0.42, 0.11, 0.10][k] + [0.06, 0.14, 0.34][k] * charge);
+            let jour = 0.8f32.powf(15.0 * (1.0 - daylight));
+            horizon = std::array::from_fn(|k| [0.17, 0.31, 0.33][k] * self.eau_ici[k].min(1.6) * jour * (-0.8 * boit[k] * sous_l_eau / 2.2).exp());
             zenith = horizon;
             fog = [horizon[0], horizon[1], horizon[2], 1.0];
             fog_end = 24.0;
@@ -9807,7 +10037,7 @@ impl App {
             fog = [0.623, 0.734, 0.785, 0.0];
             fog_end = 2.0;
         }
-        self.underlava = self.world.block_at(eye) == LAVA;
+        self.underlava = self.world.liquide_en(eye) == Some(LAVA);
         let noyau = lieu.as_ref().is_some_and(|l| shared::planete::profondeur::fer_liquide(l.altitude));
         if self.underlava {
             // Le fer en fusion du noyau eblouit.
@@ -9840,7 +10070,7 @@ impl App {
         let (light_dir, light_k) = match self.dim {
             d if shared::terre::jour(d) => {
                 let (ks, km) = (rise(sun_dir) * (1.0 - cache), 0.35 * lune_k * rise(lune_dir));
-                let k = if ks >= km { ks } else { km } * (1.0 - self.rain * 0.7);
+                let k = if ks >= km { ks } else { km } * if lieu.is_some() { self.rayons } else { 1.0 - self.rain * 0.7 };
                 (if ks >= km { sun_dir } else { lune_dir }, k)
             }
             shared::terre::TAKAMA => (Vec3::new(0.4, 0.85, 0.35).normalize(), 0.5),
@@ -9869,17 +10099,6 @@ impl App {
         };
         // De l'espace au repere des etoiles.
         let etoiles = shared::planete::astres::tourne(ciel.jd).transpose();
-        // La lune devant le soleil : tout est dessine bien plus grand qu'en vrai, l'ecart entre les deux aussi.
-        let ombre = match &lieu {
-            Some(l) if eclipse.soleil > 0.0 => {
-                let grossi = (SOLEIL / ORBITE) as f64 / (shared::planete::astres::R_SOLEIL / ciel.soleil.length());
-                let taille = (shared::planete::astres::R_LUNE / (ciel.lune - l.oeil).length()) / (shared::planete::astres::R_SOLEIL / ciel.soleil.length());
-                let s = ciel.vers_le_soleil();
-                let d = s + (ciel.vers_la_lune(l.oeil) - s) * grossi;
-                (etoiles * d.normalize()).as_vec3().extend(taille as f32).to_array()
-            }
-            _ => [0.0; 4],
-        };
         // La voute du ciel : tournee avec le joueur sur la mini-planete ; sur la Terre, celle des etoiles, qui tourne autour
         // des poles.
         let voute = match &lieu {
@@ -9890,6 +10109,8 @@ impl App {
             None => repere,
         };
         let rich = gfx.rich;
+        // Le vent, qui ride l'eau. (Ailleurs que sur la Terre, une petite brise.)
+        let souffle = if self.tempete.air.is_some() { self.vent_ici() } else { (Vec3::new(0.8, 0.0, 0.6), 3.0) };
         let shadows = if shadow_side > 0 && rich { 0.8 * light_k } else { 0.0 };
         let u = Uniforms {
             view_proj: (proj * view).to_cols_array_2d(),
@@ -9906,7 +10127,7 @@ impl App {
             shadow_vp: shadow_vp.to_cols_array_2d(),
             // Le ciel garde : l'angle du soleil, les etoiles (seulement la nuit), la pluie.
             sky: [ang.cos(), ang.sin(), {
-                let night = if self.dim == shared::terre::TAKAMA { 1.0 } else { (1.0 - day) * (1.0 - self.rain) };
+                let night = if self.dim == shared::terre::TAKAMA { 1.0 } else if lieu.is_some() { etoiles_vues } else { (1.0 - day) * (1.0 - self.rain) };
                 if night > 0.05 { night } else { 0.0 }
             }, if shared::terre::jour(self.dim) { self.rain } else { 0.0 }],
             horizon: [horizon[0], horizon[1], horizon[2], 0.0],
@@ -9922,10 +10143,15 @@ impl App {
             plan_x: voute[0].extend(0.0).to_array(),
             plan_y: voute[1].extend(0.0).to_array(),
             plan_z: voute[2].extend(0.0).to_array(),
-            plan_lune: lieu.map_or([0.0; 4], |l| (etoiles * ciel.vers_la_lune(l.oeil)).as_vec3().extend(eclipse.lune.min(1.0) as f32).to_array()),
-            plan_astre: (etoiles * ciel.vers_le_soleil()).as_vec3().extend(0.0).to_array(),
-            plan_haut: lieu.map_or([0.0; 4], |l| (etoiles * l.axes.y_axis).as_vec3().extend(0.0).to_array()),
-            plan_ombre: ombre,
+            plan_lune: lieu.map_or([0.0; 4], |l| (etoiles * ciel.vers_la_lune(l.oeil)).as_vec3().extend(0.0).to_array()),
+            eau: [gfx::EAU[0], gfx::EAU[1], gfx::EAU[2], souffle.1],
+            vent: [souffle.0.x, souffle.0.z, if lieu.is_some() && self.globe.is_none() { 1.0 } else { 0.0 }, sous_l_eau],
+            vers: lieu.map_or([[0.0; 4]; 3], |l| {
+                let s = l.s.as_mat3();
+                [s.x_axis.extend(0.0), s.y_axis.extend(l.creux() as f32), s.z_axis.extend(0.0)].map(|v| v.to_array())
+            }),
+            gris: nues,
+            boit: [boit[0], boit[1], boit[2], gfx.scene_size().1 as f32],
             ..Default::default()
         };
         // La passe finale : le soleil a l'ecran (ses rayons), le halo, l'ambiance de la contree, les nuages en volume.
@@ -9981,7 +10207,8 @@ impl App {
         // Le ciel est garde sur la carte : refait seulement quand ce qu'il montre change (la phase de la lune, ou
         // le monde) ; le shader le fait tourner, lui donne ses couleurs et fait scintiller les etoiles (n° 41).
         let celestial = !self.underwater && !self.underlava && !enfoui && (self.dim == shared::terre::TAKAMA || shared::terre::jour(self.dim));
-        let sky_key = 1 + ((self.dim as u64) << 32) + ((celestial as u64) << 4) + ((if lieu.is_some() { ciel.phase() as u64 } else { self.day % 8 }) << 8);
+        // Sur la Terre, les planetes changent de place d'un jour a l'autre.
+        let sky_key = 1 + ((self.dim as u64) << 40) + ((celestial as u64) << 4) + ((if lieu.is_some() { ciel.jd as u64 } else { self.day % 8 }) << 8);
         if self.kept_sky != sky_key {
             self.kept_sky = sky_key;
             gfx.keep(gfx::Kept::Sky, sky_key, &self.build_sky(celestial), &[], 0.0);
@@ -11569,6 +11796,8 @@ impl App {
         // n° 65 : la lumiere de la derniere case lue est gardee : les particules d'un meme jet tombent souvent dans la
         // meme (jusqu'a 16 384 particules par image).
         let mut last_light: Option<([i32; 3], [u8; 4])> = None;
+        // Les fumees et les vapeurs, avec leur distance a l'oeil.
+        let mut fumees: Vec<(f32, [Vtx; 6])> = Vec::new();
         // n° 66 : comme l'option d'Horizon, une particule de moins d'un demi-pixel a l'ecran ne se dessine pas.
         let px = h as f32 / (2.0 * (fov.to_radians() * 0.5).tan());
         let tiny = |pos: Vec3, half: f32| 2.0 * half * px < 0.5 * pos.distance(eye);
@@ -11594,7 +11823,7 @@ impl App {
             if p.tint.is_some_and(|t| t.wait > 0.0) {
                 continue;
             }
-            // Les etincelles d'un coup critique et la fumee du kikansha.
+            // Les etincelles d'un coup critique.
             if p.tile == t::SUN {
                 if tiny(p.pos, 0.06 * p.life.clamp(0.4, 1.0) / 0.75) {
                     continue;
@@ -11602,12 +11831,27 @@ impl App {
                 push_sprite(&mut ents, p.pos, right, up, 0.06 * p.life.clamp(0.4, 1.0) / 0.75, 0.0, [255, 236, 170, 255], sprite_uv(pixels::fx::s::SPARK), [0, 0, 255, 0]);
                 continue;
             }
-            if p.tile == t::BASALT {
-                let k = pixels::fx::s::PUFF + (p.life / 1.4 * 7.0).round().clamp(0.0, 7.0) as shared::items::Id;
-                if tiny(p.pos, 0.16) {
+            if let Some((r0, cache)) = tsubu::bouffee(p.tile) {
+                let (col, _, glow) = tsubu::look(p.tile, p.life).unwrap_or(([96, 96, 100, 255], Vec3::ZERO, false));
+                let (col, taille) = p.tint.map_or((col, 1.0), |t| (t.color(p.life), t.size));
+                // L'air s'y mele a mesure qu'elle monte : elle gonfle, et se dilue.
+                let age = (p.start - p.life).max(0.0);
+                let r = r0 * taille + 0.22 * age;
+                if tiny(p.pos, r) {
                     continue;
                 }
-                push_sprite(&mut ents, p.pos, right, up, 0.16, 0.0, [96, 96, 100, 255], sprite_uv(k), l);
+                // (Une grande bouffee s'ouvre devant les yeux qui y entrent.)
+                let devant = if r > 1.0 { (p.pos.distance(eye) / r * 1.2 - 0.6).clamp(0.0, 1.0) } else { 1.0 };
+                let a = cache * (age / 0.15 + 0.3).min(1.0) * (p.life / 0.7).min(1.0) * (r0 * taille / r).powf(0.7) * devant * col[3] as f32 / 255.0;
+                let coin = |a0: f32, b0: f32| Vtx {
+                    pos: (p.pos + (right * (a0 * 2.0 - 1.0) + up * (1.0 - b0 * 2.0)) * r).to_array(),
+                    uv: [a0, b0],
+                    color: [col[0], col[1], col[2], (a * 255.0) as u8],
+                    light: [l[0], l[1], if glow { 255 } else { 0 }, gfx::BOUFFEE],
+                    tint: [p.var, 128, 128, 255],
+                };
+                let c = [coin(0.0, 1.0), coin(1.0, 1.0), coin(1.0, 0.0), coin(0.0, 0.0)];
+                fumees.push((p.pos.distance_squared(eye), [c[0], c[1], c[2], c[0], c[2], c[3]]));
                 continue;
             }
             if let (Some((col, half, glow)), Some((k, own))) = (tsubu::look(p.tile, p.life), tsubu::sprite(p.tile, p.life)) {
@@ -12094,7 +12338,11 @@ impl App {
                 self.debug_say(&format!("Capture d'écran enregistrée : {}", shared::texte::event(shared::texte::EV_FILE, &folder, &format!("§n{name}§r"))));
             }
         }
-        FrameOut { u, fx, clear: horizon, eye, dir, ents, overlay, masques, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
+        // De la plus loin a la plus proche.
+        fumees.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+        overlay.extend(fumees.iter().flat_map(|f| f.1));
+        let fumees = fumees.len() as u32 * 6;
+        FrameOut { u, fx, clear: horizon, eye, dir, ents, overlay, fumees, masques, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
     }
 }
 
@@ -13304,7 +13552,7 @@ impl Shell {
                 let globe = self.game.as_ref().is_some_and(|g| g.globe.is_some());
                 let blur = if self.screen != Screen::Game && !globe { self.settings.menu_blur as f32 } else { 0.0 };
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx, fxaa: self.settings.fxaa };
-                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.ents.quads, &o.overlay, &o.masques, &o.glow, &o.through, &ui.v)
+                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.ents.quads, (&o.overlay, o.fumees), &o.masques, &o.glow, &o.through, &ui.v)
             }
             // Hors partie, il n'y a que l'interface.
             None => {
@@ -13313,7 +13561,7 @@ impl Shell {
                     gfx.keep(k, 0, &[], &[], 0.0);
                 }
                 gfx.far_frame(None, [0, 0], [0.0; 3], Mat4::IDENTITY);
-                gfx.render(&accueil::vide(gfx.size(), self.t), post, [0.012, 0.018, 0.040], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &[], &[], &[], &ui.v);
+                gfx.render(&accueil::vide(gfx.size(), self.t), post, [0.012, 0.018, 0.040], Vec3::ZERO, Vec3::Z, &[], &[], &[], (&[], 0), &[], &[], &[], &ui.v);
             }
         }
         demarrage::shown();

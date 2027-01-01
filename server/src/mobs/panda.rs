@@ -112,7 +112,7 @@ impl Server {
     /// Un eternuement : les pandas adultes a 10 blocs sursautent.
     pub(super) fn panda_startle(&mut self, at: Vec3) {
         for m in self.mobs.iter_mut().filter(|m| m.kind == mk::PANDA && m.age >= 0.0 && m.on_ground && m.pos.distance(at) < 10.0) {
-            m.vel.y = 8.4;
+            m.vel.y = 2.6;
         }
     }
 

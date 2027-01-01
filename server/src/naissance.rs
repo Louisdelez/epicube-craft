@@ -235,7 +235,7 @@ pub(crate) fn animal_ground(kind: shared::mobs::Espece, b: B) -> bool {
     }
     match mk::base(kind) {
         mk::RAKUDA => b == SAND,
-        mk::UMIGAME => matches!(b, SAND | AKASUNA),
+        mk::UMIGAME => matches!(b, SAND | AKASUNA | shared::apport::SABLE_CORAIL),
         mk::USAGI => matches!(b, GRASS | SNOW | SAND),
         mk::KAMOSHIKA => matches!(b, GRASS | STONE | SNOW),
         mk::YAGI => matches!(b, GRASS | STONE | SNOW | GRAVEL),

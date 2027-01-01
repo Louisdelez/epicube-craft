@@ -176,6 +176,58 @@ pub fn tourne(jd: f64) -> DMat3 {
     DMat3::from_rotation_z(-sideral(jd))
 }
 
+/// Une planete vue de la Terre : sa direction (le repere des etoiles), son eclat et sa couleur.
+#[derive(Clone, Copy, Debug)]
+pub struct Planete {
+    pub nom: &'static str,
+    pub dir: DVec3,
+    pub magnitude: f64,
+    pub couleur: [u8; 3],
+}
+/// Les orbites (JPL, « Approximate Positions of the Planets », de 1800 a 2050) : demi-grand axe (ua), excentricite, inclinaison, longitude
+/// moyenne, longitude du perihelie et du noeud (degres) en l'an 2000, puis ce qu'elles changent par siecle.
+#[rustfmt::skip]
+const ORBITES: [[f64; 12]; 6] = [
+    [0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593, 0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081],
+    [0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255, 0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418],
+    [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0.0, 0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0.0],
+    [1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891, 0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343],
+    [5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909, -0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106],
+    [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448, -0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794],
+];
+/// Autour du soleil, en unites astronomiques, sur l'ecliptique.
+fn autour_du_soleil(k: usize, t: f64) -> DVec3 {
+    let o = &ORBITES[k];
+    let [a, e, i, l, w, n] = [0, 1, 2, 3, 4, 5].map(|j| o[j] + o[j + 6] * t);
+    let m = (l - w).rem_euclid(360.0).to_radians();
+    let mut x = m + e * libm::sin(m);
+    for _ in 0..8 {
+        x -= (x - e * libm::sin(x) - m) / (1.0 - e * libm::cos(x));
+    }
+    let p = DVec3::new(a * (libm::cos(x) - e), a * (1.0 - e * e).sqrt() * libm::sin(x), 0.0);
+    DMat3::from_rotation_z(n.to_radians()) * DMat3::from_rotation_x(i.to_radians()) * DMat3::from_rotation_z((w - n).to_radians()) * p
+}
+/// Les cinq planetes qu'on voit a l'oeil nu, a cet instant.
+pub fn planetes(jd: f64) -> [Planete; 5] {
+    let t = siecles(jd);
+    let terre = autour_du_soleil(2, t);
+    [(0, "Mercure", [255, 236, 214]), (1, "Venus", [255, 250, 232]), (3, "Mars", [255, 176, 120]), (4, "Jupiter", [255, 238, 210]), (5, "Saturne", [250, 226, 176])].map(|(k, nom, couleur)| {
+        let p = autour_du_soleil(k, t);
+        let v = p - terre;
+        let (r, d) = (p.length(), v.length());
+        // L'angle du soleil a la Terre, vu d'elle.
+        let a = (-p).angle_between(-v).to_degrees();
+        let eclat = match k {
+            0 => -0.42 + 0.038 * a - 2.73e-4 * a * a + 2e-6 * a.powi(3),
+            1 => -4.40 + 9e-4 * a + 2.39e-4 * a * a - 6.5e-7 * a.powi(3),
+            3 => -1.52 + 0.016 * a,
+            4 => -9.40 + 0.005 * a,
+            _ => -9.3 + 0.044 * a,
+        };
+        Planete { nom, dir: (DMat3::from_rotation_x(23.439_291f64.to_radians()) * v).normalize(), magnitude: eclat + 5.0 * libm::log10(r * d), couleur }
+    })
+}
+
 /// Le ciel d'un instant, dans l'espace de `globe`, en metres depuis le centre de la Terre.
 #[derive(Clone, Copy, Debug)]
 pub struct Ciel {
@@ -305,6 +357,23 @@ mod tests {
     use crate::planete::globe;
 
     const GENEVE: (f64, f64) = (46.2044, 6.1432);
+
+    /// Les planetes sont la ou on les a vues : Jupiter et Saturne se touchent presque le 21 decembre 2020, Venus passe devant le soleil le
+    /// 6 juin 2012, Mars est au plus pres et au plus brillant fin aout 2003.
+    #[test]
+    fn les_planetes_sont_a_leur_place() {
+        let p = planetes(2_459_205.25);
+        let e = p[3].dir.angle_between(p[4].dir).to_degrees();
+        assert!(e < 0.25, "Jupiter et Saturne : {e:.2} degres");
+        let jd = 2_456_084.56;
+        let e = planetes(jd)[1].dir.angle_between(soleil_equatorial(jd).normalize()).to_degrees();
+        assert!(e < 0.35, "Venus et le soleil : {e:.2} degres");
+        let mars = planetes(2_452_879.9)[2];
+        assert!((-3.1..-2.6).contains(&mars.magnitude), "{mars:?}");
+        for p in planetes(2_461_041.5) {
+            println!("{:8} magnitude {:.1}", p.nom, p.magnitude);
+        }
+    }
 
     /// La verticale d'un lieu : celle de son fil a plomb (l'ellipsoide), pas la direction depuis le centre.
     fn haut(lat: f64, lon: f64) -> DVec3 {

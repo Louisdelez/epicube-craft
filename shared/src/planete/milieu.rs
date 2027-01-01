@@ -46,13 +46,15 @@ pub enum Matiere {
     Gypse = 33,
     Molasse = 34,
     GlaceBleue = 35,
+    /// Des debris de coraux et de coquilles.
+    SableCorail = 36,
 }
 /// Les matieres, a leur rang.
-pub const MATIERES: [Matiere; 36] = {
+pub const MATIERES: [Matiere; 37] = {
     use Matiere::*;
     [
         Mer, Lac, Roche, Terre, Sable, Gravier, Neige, Glace, Herbe, Humus, Mousse, Vase, Argile, Tourbe, TerreRouge, TerreAride, SableRouge, Sel, Calcaire, CalcaireJaune, GresCreme, GresRouge, Basalte, Tuf, Andesite,
-        Granite, GraniteRose, Diorite, Gneiss, ArdoiseNoire, ArdoiseBleue, Marbre, SelGemme, Gypse, Molasse, GlaceBleue,
+        Granite, GraniteRose, Diorite, Gneiss, ArdoiseNoire, ArdoiseBleue, Marbre, SelGemme, Gypse, Molasse, GlaceBleue, SableCorail,
     ]
 };
 
@@ -60,6 +62,23 @@ impl Matiere {
     pub fn eau(self) -> bool {
         matches!(self, Matiere::Mer | Matiere::Lac)
     }
+}
+
+/// La ou le sable est fait de debris de coraux et de coquilles, blanc, et non de quartz : les mers chaudes, loin des cotes ou remonte une
+/// eau froide et de celles ou les grands fleuves versent le sable et la vase des continents.
+pub fn sable_de_corail(lat: f64, lon: f64) -> bool {
+    let dans = |a: f64, b: f64, c: f64, d: f64| lat >= a && lat < b && lon >= c && lon < d;
+    lat > -27.0 && lat < 30.0
+        // Les eaux froides : Perou et Chili, Canaries, Benguela ; et la cote pacifique de l'Amerique centrale.
+        && !(dans(-27.0, -2.0, -90.0, -69.0) || dans(8.0, 30.0, -32.0, -8.0) || dans(-27.0, -4.0, 5.0, 20.0))
+        && !(dans(-2.0, 30.0, -118.0, -77.0) && lat < 15.9 - 0.6 * (lon + 92.0))
+        // Le golfe de Guinee ; l'Amazone et l'Orenoque ; le Bresil du sud ; le Mississippi et la Floride du nord, le golfe du Mexique.
+        && !(dans(-15.0, 15.0, -20.0, 15.0) || dans(-5.0, 10.5, -62.0, -44.0) || dans(-27.0, -15.0, -60.0, -38.0))
+        && !(dans(26.8, 30.0, -98.5, -79.5) || dans(18.0, 26.8, -98.5, -91.5))
+        // L'Inde et le Bengale, l'Irraouaddi, le Mekong et le Vietnam, la Chine du sud, la Sonde, le nord de l'Australie, le Zambeze.
+        && !(dans(8.0, 13.7, 74.7, 81.0) || dans(13.7, 30.0, 68.0, 95.0) || dans(14.5, 18.0, 94.5, 98.5))
+        && !(dans(8.5, 17.0, 99.5, 109.5) || dans(17.0, 30.0, 105.0, 122.0) || dans(-7.0, 3.5, 103.5, 117.5))
+        && !(dans(-18.0, -11.0, 129.0, 142.0) || dans(-10.0, -7.0, 141.0, 146.0) || dans(-21.0, -15.5, 34.0, 41.0))
 }
 
 /// Ce qu'on voit de loin en un point (un octet dans les tuiles d'horizon) : une matiere, ou l'herbe d'un milieu, ou sa

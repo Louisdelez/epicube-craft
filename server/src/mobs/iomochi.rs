@@ -68,7 +68,7 @@ pub(crate) fn launch(m: &mut Mob, from: Vec3, dmg: f64, kb: f64) {
     let v = m.vel / 20.0;
     let up = if m.on_ground { 0.0 } else { v.y * 0.5 };
     let v = Vec3::new(v.x * 0.5 + dir.x * s * ph.push, up + s * ph.lift * 2.5, v.z * 0.5 + dir.z * s * ph.push);
-    m.vel = v * 20.0;
+    m.vel = v * 20.0 * shared::physics::ELAN;
     m.on_ground = false;
 }
 
@@ -245,7 +245,7 @@ impl crate::tour::Tour<'_> {
                     v *= 0.8;
                     v.y += if ph.floats { 0.04 } else { -0.02 };
                 } else {
-                    v.y -= 0.08;
+                    v.y -= shared::physics::G_TICK;
                     if m.on_ground {
                         let keep = (1.0 - 0.454 * ph.friction).max(0.0);
                         v.x *= keep;
@@ -277,18 +277,18 @@ impl crate::tour::Tour<'_> {
                             }
                         };
                         let pace = if big { 0.24 } else { 0.18 };
-                        v = Vec3::new(dir.x * pace, 0.42, dir.z * pace);
+                        v = Vec3::new(dir.x * pace, 0.42, dir.z * pace) * shared::physics::ELAN;
                         if dir != Vec3::ZERO {
                             m.yaw = dir.x.atan2(dir.z);
                         }
                         m.io.hop = if lure.is_some() { self.rng.range(10, 21) } else { self.rng.range(10, 41) };
                         acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: if big { 2 } else { 7 } }));
                     }
-                    v.y -= 0.08;
+                    v.y -= shared::physics::G_TICK;
                 } else {
                     v.x *= 0.91;
                     v.z *= 0.91;
-                    v.y = (v.y - 0.08) * 0.98;
+                    v.y -= shared::physics::G_TICK;
                 }
             }
         }
@@ -304,7 +304,7 @@ impl crate::tour::Tour<'_> {
         // Le rebond : ce qu'il garde de sa chute en touchant le sol.
         if let Some(ph) = m.io.block.and_then(arch).map(phys) {
             let up = -falling * ph.bounce;
-            if r.on_ground && !was && up > 0.08 {
+            if r.on_ground && !was && up > shared::physics::G_TICK * 2.0 {
                 m.vel.y = up * 20.0;
                 m.on_ground = false;
                 if up > 0.15 {

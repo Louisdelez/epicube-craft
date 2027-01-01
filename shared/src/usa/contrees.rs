@@ -14,19 +14,19 @@ use crate::woods as w;
 
 #[allow(clippy::too_many_arguments)]
 const fn c(k: u32, mot: &'static str, nom: &'static str, famille: Biome, temperature: f32, humidite: f32, herbe: u32, feuillage: u32) -> Contree {
-    Contree { numero: PAYS + k, mot, nom, famille, temperature, humidite, pluie: true, mer: false, herbe, feuillage, eau: 0x3F76B4, fond: 0x0A2540 }
+    Contree { numero: PAYS + k, mot, nom, famille, temperature, humidite, pluie: true, mer: false, herbe, feuillage, eau: 0x3F76B4 }
 }
 
 const fn sec(x: Contree) -> Contree {
     Contree { pluie: false, ..x }
 }
 
-const fn eau(eau: u32, fond: u32, x: Contree) -> Contree {
-    Contree { eau, fond, ..x }
+const fn eau(eau: u32, x: Contree) -> Contree {
+    Contree { eau, ..x }
 }
 
-const fn mer(e: u32, f: u32, x: Contree) -> Contree {
-    Contree { mer: true, eau: e, fond: f, ..x }
+const fn mer(e: u32, x: Contree) -> Contree {
+    Contree { mer: true, eau: e, ..x }
 }
 
 macro_rules! rangs {
@@ -50,7 +50,7 @@ pub static CONTREES: &[Contree] = &[
     c(0, "cote_du_maine", "Côte rocheuse du Maine", Biome::Cedar, 0.35, 0.8, 0x6E9A5A, 0x567F4A),
     c(1, "nouvelle_angleterre", "Forêt d'automne de Nouvelle-Angleterre", Biome::Maple, 0.5, 0.8, 0x8A9E4C, 0xC77A2E),
     c(2, "cap_de_sable", "Cap de sable et tourbières", Biome::Plains, 0.6, 0.8, 0x9DA45A, 0x7C8E48),
-    eau(0x4A7A74, 0x16302C, c(3, "marais_sales", "Marais salés", Biome::Swamp, 0.8, 0.9, 0xA3B04E, 0x7A9A44)),
+    eau(0x4A7A74, c(3, "marais_sales", "Marais salés", Biome::Swamp, 0.8, 0.9, 0xA3B04E, 0x7A9A44)),
     c(4, "pinede", "Pinède à longues aiguilles", Biome::Forest, 0.9, 0.7, 0xA8AA54, 0x6E9A44),
     // Les Appalaches.
     c(5, "montagnes_blanches", "Montagnes Blanches", Biome::Mountain, 0.3, 0.8, 0x7C9A58, 0x5C8448),
@@ -58,14 +58,14 @@ pub static CONTREES: &[Contree] = &[
     c(7, "vallee_aux_cornouillers", "Vallée aux cornouillers", Biome::Forest, 0.7, 0.8, 0x78B44E, 0x5E9E42),
     // L'interieur est.
     c(8, "bois_du_nord", "Bois du Nord", Biome::Cedar, 0.28, 0.8, 0x6C9656, 0x4C7A44),
-    eau(0x3A6A92, 0x0E2438, c(9, "lacs_a_manoomin", "Lacs à manoomin", Biome::Swamp, 0.35, 0.85, 0x7CA052, 0x5C8A46)),
-    eau(0x2F6CA8, 0x0A2444, c(10, "grand_lac", "Grand Lac", Biome::Cedar, 0.35, 0.8, 0x74A056, 0x5C8A46)),
+    eau(0x3A6A92, c(9, "lacs_a_manoomin", "Lacs à manoomin", Biome::Swamp, 0.35, 0.85, 0x7CA052, 0x5C8A46)),
+    eau(0x2F6CA8, c(10, "grand_lac", "Grand Lac", Biome::Cedar, 0.35, 0.8, 0x74A056, 0x5C8A46)),
     c(11, "chenes_et_hickorys", "Forêt de chênes et de hickorys", Biome::Forest, 0.7, 0.8, 0x7CB04C, 0x5A983C),
     c(12, "savane_a_chenes", "Savane à chênes", Biome::Plains, 0.75, 0.6, 0xA2B654, 0x76A044),
-    eau(0x5E7048, 0x1C2614, c(13, "bayou", "Bayou", Biome::Swamp, 0.9, 0.95, 0x6E8C3C, 0x5E7C38)),
-    eau(0x6A8260, 0x20301C, c(14, "everglades", "Everglades", Biome::Swamp, 0.95, 0.95, 0xA6A848, 0x7C9A40)),
-    eau(0x3E9A92, 0x103A38, c(15, "mangrove_de_floride", "Mangrove de Floride", Biome::Swamp, 0.95, 0.9, 0x7EA644, 0x4E8C34)),
-    eau(0x3AA6B8, 0x0E4250, c(16, "cote_du_golfe", "Côte du Golfe", Biome::Plains, 0.9, 0.8, 0xA8B858, 0x7CA648)),
+    eau(0x5E7048, c(13, "bayou", "Bayou", Biome::Swamp, 0.9, 0.95, 0x6E8C3C, 0x5E7C38)),
+    eau(0x6A8260, c(14, "everglades", "Everglades", Biome::Swamp, 0.95, 0.95, 0xA6A848, 0x7C9A40)),
+    eau(0x3E9A92, c(15, "mangrove_de_floride", "Mangrove de Floride", Biome::Swamp, 0.95, 0.9, 0x7EA644, 0x4E8C34)),
+    eau(0x3AA6B8, c(16, "cote_du_golfe", "Côte du Golfe", Biome::Plains, 0.9, 0.8, 0xA8B858, 0x7CA648)),
     // Les Grandes Plaines.
     c(17, "herbes_hautes", "Prairie à herbes hautes", Biome::Plains, 0.7, 0.55, 0xB8B04C, 0x8CA044),
     c(18, "herbes_courtes", "Prairie à herbes courtes", Biome::Plains, 0.7, 0.35, 0xC4B866, 0x9AA050),
@@ -78,12 +78,12 @@ pub static CONTREES: &[Contree] = &[
     c(24, "foret_de_pins_tordus", "Forêt de pins tordus", Biome::Cedar, 0.3, 0.6, 0x7C9452, 0x50783E),
     c(25, "prairie_alpine", "Prairie alpine", Biome::Mountain, 0.25, 0.7, 0x84AC58, 0x5E8A48),
     c(26, "sommets", "Sommets", Biome::Mountain, -0.4, 0.6, 0x8CA470, 0x6A8A58),
-    eau(0x2FA7B4, 0x0C4650, c(27, "bassin_des_geysers", "Bassin des geysers", Biome::Volcano, 0.4, 0.5, 0xA4A862, 0x6E8A48)),
+    eau(0x2FA7B4, c(27, "bassin_des_geysers", "Bassin des geysers", Biome::Volcano, 0.4, 0.5, 0xA4A862, 0x6E8A48)),
     // Les deserts.
     sec(c(28, "grand_bassin", "Grand Bassin d'armoise", Biome::Desert, 0.6, 0.2, 0xB4B080, 0x94A06E)),
     sec(c(29, "desert_de_sel", "Désert de sel", Biome::Desert, 0.8, 0.05, 0xC4BE94, 0xA0A478)),
     sec(c(30, "plateau_rouge", "Plateau rouge et ses arches", Biome::Desert, 1.2, 0.15, 0xBCA660, 0x94984E)),
-    eau(0x7A7A4E, 0x2A2A18, sec(c(31, "grand_canyon", "Grand canyon", Biome::Desert, 1.2, 0.15, 0xB4A45C, 0x8E964C))),
+    eau(0x7A7A4E, sec(c(31, "grand_canyon", "Grand canyon", Biome::Desert, 1.2, 0.15, 0xB4A45C, 0x8E964C))),
     sec(c(32, "desert_de_sonora", "Désert de Sonora", Biome::Desert, 1.8, 0.15, 0xBEB268, 0x949C4E)),
     sec(c(33, "dunes_de_gypse", "Dunes de gypse", Biome::Desert, 1.5, 0.05, 0xD0CCA0, 0xA4A870)),
     sec(c(34, "vallee_brulante", "Vallée brûlante", Biome::Desert, 2.0, 0.0, 0xC0AC70, 0x9C9450)),
@@ -93,16 +93,16 @@ pub static CONTREES: &[Contree] = &[
     c(37, "vallee_de_granite", "Vallée de granite", Biome::Mountain, 0.4, 0.6, 0x8AA654, 0x5A8444),
     c(38, "volcans_des_cascades", "Volcans des Cascades", Biome::Volcano, 0.3, 0.8, 0x6E9A50, 0x46743E),
     // La cote pacifique.
-    eau(0x3E7C8E, 0x0E2C36, c(39, "foret_pluviale", "Forêt pluviale tempérée", Biome::Cedar, 0.5, 1.0, 0x4E9444, 0x2E7034)),
+    eau(0x3E7C8E, c(39, "foret_pluviale", "Forêt pluviale tempérée", Biome::Cedar, 0.5, 1.0, 0x4E9444, 0x2E7034)),
     c(40, "cote_des_sequoias", "Côte des séquoias", Biome::Cedar, 0.6, 0.9, 0x5E9A48, 0x3C7438),
     c(41, "collines_dorees", "Collines dorées", Biome::Plains, 0.9, 0.35, 0xD2B454, 0x86984A),
     c(42, "chaparral", "Chaparral", Biome::Desert, 1.0, 0.25, 0xB6A85C, 0x7C8C48),
     c(43, "vallee_centrale", "Vallée centrale", Biome::Plains, 0.9, 0.4, 0xBEB850, 0x8AA046),
     // Les mers.
-    mer(0x2C6494, 0x0A2238, c(44, "atlantique", "Atlantique", Biome::Plains, 0.5, 0.8, 0x7CA04E, 0x5C8E44)),
-    mer(0x2CA8B4, 0x0C4652, c(45, "golfe", "Golfe et son récif", Biome::Plains, 0.9, 0.8, 0x9CB052, 0x6E9E44)),
-    mer(0x2A6A8E, 0x082A3C, c(46, "pacifique", "Pacifique", Biome::Plains, 0.5, 0.8, 0x7CA04E, 0x5C8E44)),
-    mer(0x2E7A7C, 0x0A3030, c(47, "varech_geant", "Forêt de varech géant", Biome::Plains, 0.5, 0.8, 0x7CA04E, 0x5C8E44)),
+    mer(0x2C6494, c(44, "atlantique", "Atlantique", Biome::Plains, 0.5, 0.8, 0x7CA04E, 0x5C8E44)),
+    mer(0x2CA8B4, c(45, "golfe", "Golfe et son récif", Biome::Plains, 0.9, 0.8, 0x9CB052, 0x6E9E44)),
+    mer(0x2A6A8E, c(46, "pacifique", "Pacifique", Biome::Plains, 0.5, 0.8, 0x7CA04E, 0x5C8E44)),
+    mer(0x2E7A7C, c(47, "varech_geant", "Forêt de varech géant", Biome::Plains, 0.5, 0.8, 0x7CA04E, 0x5C8E44)),
 ];
 
 /// Le sol et les plantes d'une contree.

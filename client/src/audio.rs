@@ -327,7 +327,8 @@ struct Clip {
 }
 
 struct Loop {
-    sink: Sink,
+    /// Rien tant que son fichier n'est pas ouvert.
+    sink: Option<Sink>,
     /// Niveau entendu et niveau vise : le premier rejoint le second en douceur.
     cur: f32,
     target: f32,
@@ -500,6 +501,8 @@ struct Audio {
     /// Les morceaux des paquets, par leur nom (celui de `tracks`).
     morceaux: HashMap<PathBuf, Lecteur>,
     loops: HashMap<String, Loop>,
+    /// Les ambiances qu'un fil a part finit d'ouvrir.
+    ouvertes: std::sync::mpsc::Receiver<(String, rodio::decoder::LoopedDecoder<BufReader<File>>)>,
     tracks: HashMap<String, Vec<PathBuf>>,
     music: Option<Sink>,
     mood: Mood,
@@ -654,15 +657,18 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
     }
     clips.entry("exploit".to_string()).or_default().push(Clip { rate: 22_050, data: exploit_samples(false) });
     clips.entry("epreuve".to_string()).or_default().push(Clip { rate: 22_050, data: exploit_samples(true) });
-    let mut loops = HashMap::new();
-    for p in layered(dir, "ambiance") {
-        let Ok(file) = File::open(&p) else { continue };
-        let (Ok(src), Ok(sink)) = (Decoder::new_looped(BufReader::new(file)), Sink::try_new(&handle)) else { continue };
-        sink.set_volume(0.0);
-        sink.append(src);
-        sink.pause();
-        loops.insert(group(&name_of(&p)).to_string(), Loop { sink, cur: 0.0, target: 0.0 });
-    }
+    // Les ambiances s'ouvrent a part : sur un disque lent, le jeu les attendrait avant meme de montrer sa fenetre.
+    let ambiances = layered(dir, "ambiance");
+    let loops: HashMap<String, Loop> = ambiances.iter().map(|p| (group(&name_of(p)).to_string(), Loop { sink: None, cur: 0.0, target: 0.0 })).collect();
+    let (pret, ouvertes) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new().name("ambiances".into()).spawn(move || {
+        for p in ambiances {
+            let Some(src) = File::open(&p).ok().and_then(|f| Decoder::new_looped(BufReader::new(f)).ok()) else { continue };
+            if pret.send((group(&name_of(&p)).to_string(), src)).is_err() {
+                return;
+            }
+        }
+    });
     let mut tracks: HashMap<String, Vec<PathBuf>> = HashMap::new();
     for p in layered(dir, "musique") {
         tracks.entry(group(&name_of(&p)).to_string()).or_default().push(p);
@@ -684,6 +690,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
             clips,
             files,
             loops,
+            ouvertes,
             tracks,
             paquets: HashMap::new(),
             morceaux: HashMap::new(),
@@ -881,17 +888,25 @@ impl Audio {
 
     fn update(&mut self, dt: f32) {
         // Ambiances : chaque boucle glisse vers son niveau, et se tait tout a fait a zero. La pluie est de la meteo.
+        while let Ok((name, src)) = self.ouvertes.try_recv() {
+            let (Some(l), Ok(sink)) = (self.loops.get_mut(&name), Sink::try_new(&self.handle)) else { continue };
+            sink.set_volume(0.0);
+            sink.append(src);
+            sink.pause();
+            l.sink = Some(sink);
+        }
         for (name, l) in self.loops.iter_mut() {
             let k = self.vol.master * self.vol.of(if name == "pluie" { Cat::Weather } else { Cat::Ambient });
             let step = dt / 1.2;
             l.cur = if l.cur < l.target { (l.cur + step).min(l.target) } else { (l.cur - step).max(l.target) };
+            let Some(sink) = &l.sink else { continue };
             if l.cur * k > 0.001 {
-                l.sink.set_volume(l.cur * k);
-                if l.sink.is_paused() {
-                    l.sink.play();
+                sink.set_volume(l.cur * k);
+                if sink.is_paused() {
+                    sink.play();
                 }
-            } else if !l.sink.is_paused() {
-                l.sink.pause();
+            } else if !sink.is_paused() {
+                sink.pause();
             }
         }
         // Musique : fondu de sortie quand le lieu change, puis le morceau du nouveau lieu.

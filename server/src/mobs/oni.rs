@@ -760,7 +760,7 @@ impl crate::tour::Tour<'_> {
                 if flat.length() <= 1.0 && (goal.y - m.pos.y).abs() <= 1.0 {
                     m.horde.egg_t += 1;
                     if m.horde.egg_t % 2 == 0 && m.on_ground {
-                        m.vel.y = 6.0;
+                        m.vel.y = 2.8;
                     }
                     if m.horde.egg_t % 6 == 0 {
                         self.sound(e, shared::proto::sound::ONI, 2);

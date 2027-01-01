@@ -2942,10 +2942,9 @@ pub fn io_band(seed: Seed, x: i32, z: i32) -> Option<(i32, i32)> {
     band
 }
 
-/// G83 : la brume, l'eau et le brouillard sous l'eau des grottes d'iō (les couleurs du biome sulfur_caves).
+/// G83 : la brume et l'eau des grottes d'iō (les couleurs du biome sulfur_caves).
 pub const IO_FOG: [u8; 3] = [0x8c, 0xb8, 0x31];
 pub const IO_WATER: [u8; 3] = [0x34, 0xbf, 0x89];
-pub const IO_WATER_FOG: u32 = 0x17543c;
 
 /// Le meme, la hauteur du sol lue ici.
 pub fn cavern_here(seed: Seed, x: i32, y: i32, z: i32) -> Cavern {

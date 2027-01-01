@@ -309,6 +309,7 @@ fn du_bloc_mot(b: B) -> &'static str {
         bl::BAMBOO => return "bambou",
         bl::VERMILION => return "pin",
         ap::CROUTE_SEL => return "sel",
+        ap::SABLE_CORAIL => return "calcaire",
         ap::GYPSE | ap::SABLE_GYPSE => return "platre",
         _ => {}
     }
@@ -567,6 +568,27 @@ pub fn du_stack(st: &Stack) -> Option<Corps> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Qui arrive les mains vides peut faire sa premiere hache et sa premiere pioche : ce qu'il leur faut se ramasse sans outil.
+    #[test]
+    fn on_commence_a_mains_nues() {
+        let mains: Vec<Stack> = [bl::GRAVEL, bl::DIRT, bl::GRASS, bl::SAND, bl::TALLGRASS, bl::LEAVES]
+            .into_iter()
+            .filter(|b| it::a_mains_nues(*b, 0))
+            .flat_map(|b| {
+                let mut rng = crate::util::Rng::new(5);
+                (0..8).flat_map(move |_| [it::drops(b, 0, &mut rng), it::cailloux(b, &mut rng).into_iter().collect()].concat()).collect::<Vec<_>>()
+            })
+            .collect();
+        for (k, t) in [(it::AXE, 1), (it::PICK, 1)] {
+            let m = crate::modeles::de(it::tool_id(k, t)).expect("un schema");
+            for (s, kg) in &m.cout {
+                let la: f64 = mains.iter().filter_map(|st| Some(vaut(*s, st)? * st.n as f64)).sum();
+                println!("{} : {} {kg:.2} kg ; ramasse {la:.2} kg", m.nom(), s.nom());
+                assert!(la >= *kg, "{} : il manque de quoi trouver {}", m.nom(), s.nom());
+            }
+        }
+    }
 
     /// Du rouge et du jaune font de l'orange, au poids ; et toute fleur rouge donne du rouge.
     #[test]

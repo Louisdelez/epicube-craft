@@ -411,7 +411,7 @@ impl Server {
         let mode = args.get(4).map(|w| cmd::plain(w)).unwrap_or_default();
         let dim = self.clients.get(&id).map_or(0, |c| c.dim);
         self.enter(dim);
-        self.world.ensure((p[0] >> 4, p[2] >> 4));
+        self.world.ouvrir(p[0], p[2], (p[1], p[1]));
         let here = self.world.get(p).unwrap_or((AIR, 0));
         match mode.as_str() {
             "garder" | "keep" if here.0 != AIR => return Err("Il y a déjà un bloc".into()),
@@ -449,7 +449,7 @@ impl Server {
         let mut n = 0;
         for x in lo[0]..=hi[0] {
             for z in lo[2]..=hi[2] {
-                self.world.ensure((x >> 4, z >> 4));
+                self.world.ouvrir(x, z, (lo[1], hi[1]));
                 for y in lo[1]..=hi[1] {
                     let edge = x == lo[0] || x == hi[0] || y == lo[1] || y == hi[1] || z == lo[2] || z == hi[2];
                     let p = [x, y, z];
@@ -544,7 +544,7 @@ impl Server {
         let mut copy = Vec::with_capacity(volume as usize);
         for dx in 0..size[0] {
             for dz in 0..size[2] {
-                self.world.ensure(((lo[0] + dx) >> 4, (lo[2] + dz) >> 4));
+                self.world.ouvrir(lo[0] + dx, lo[2] + dz, (lo[1], hi[1]));
                 for dy in 0..size[1] {
                     let p = [lo[0] + dx, lo[1] + dy, lo[2] + dz];
                     let c = self.world.get(p).unwrap_or((AIR, 0));
@@ -569,7 +569,7 @@ impl Server {
         let mut n = 0;
         for (d, (b, m), chest) in copy {
             let p = [to[0] + d[0], to[1] + d[1], to[2] + d[2]];
-            self.world.ensure((p[0] >> 4, p[2] >> 4));
+            self.world.ouvrir(p[0], p[2], (p[1], p[1]));
             self.world.set(p, b, m);
             let had = match chest {
                 Some(c) => {

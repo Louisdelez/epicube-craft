@@ -100,8 +100,9 @@ fn water_at(world: &World, c: [i32; 3]) -> Option<(f64, bool)> {
         return None;
     }
     let full = world.get([c[0], c[1] + 1, c[2]]).is_some_and(|(a, _)| a == WATER);
-    let amount = if m == 0 || m >= 8 { 8 } else { 8 - m as i32 };
-    Some((if full { 1.0 } else { amount as f64 / 9.0 }, blocks::fluid_source(b, m)))
+    let h = shared::liquide::hauteur(b, m);
+    // Un filet ne porte rien ; une eau mesuree porte autant qu'une autre, si elle est assez profonde.
+    (h > 0.0).then_some((if full { 1.0 } else { h }, blocks::fluid_source(b, m) || shared::liquide::mesure(b, m)))
 }
 
 /// Les colonnes que couvre la barque.
@@ -206,15 +207,16 @@ fn water_above(world: &World, pos: Vec3, last_dy: f64) -> f64 {
 
 /// Le courant sous la barque : la moyenne des sens de l'eau qu'elle touche, ramenee a 0,014 bloc par tick.
 fn current(world: &World, pos: Vec3) -> Vec3 {
-    let mut sum = Vec3::ZERO;
+    let (mut sum, mut n) = (Vec3::ZERO, 0);
     for (x, z) in columns(pos) {
         for y in pos.y.floor() as i32..(pos.y + H).ceil() as i32 {
             if water_at(world, [x, y, z]).is_some_and(|(fh, _)| y as f64 + fh > pos.y) {
+                n += 1;
                 sum += shared::physics::fluid_flow(world, x, y, z);
             }
         }
     }
-    sum.normalize_or_zero() * 0.014
+    sum / n.max(1) as f64 * 0.014
 }
 
 /// Un tick de barque (floatBoat, controlBoat, puis le deplacement). `keys` : les touches du conducteur, s'il y en
@@ -239,7 +241,7 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
         r.last_dy = 0.0;
         r.status = Status::InWater;
     } else {
-        let (mut gravity, mut buoy) = (-0.04, 0.0);
+        let (mut gravity, mut buoy) = (-shared::physics::G * DT * DT, 0.0);
         let keep = match st {
             Status::InWater => {
                 buoy = (level - pos.y) / H;
@@ -260,7 +262,7 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
         d = Vec3::new(d.x * keep, d.y + gravity, d.z * keep);
         r.spin *= keep;
         if buoy > 0.0 {
-            d.y = (d.y + buoy * (0.04 / 0.65)) * 0.75;
+            d.y = (d.y + buoy * (shared::physics::G * DT * DT / 0.65)) * 0.75;
         }
     }
     // G41 : la colonne de bulles sous la barque (BubbleColumnBlock.entityInside, AbstractBoat.tickBubbleColumn).

@@ -73,7 +73,9 @@ impl Server {
         if !tombe {
             return;
         }
-        let max = self.game.get(shared::gamerules::MAX_SNOW_HEIGHT).clamp(0, 8) as u8;
+        // Sur la Terre, elle s'epaissit tant qu'il neige, jusqu'au metre d'une case.
+        let regle = self.game.get(shared::gamerules::MAX_SNOW_HEIGHT).clamp(0, 8) as u8;
+        let max = if regle > 0 && shared::terre::globe(self.dim) { 8 } else { regle };
         if max > 0 && self.should_snow(air) && self.arrive_en(pas, shared::temps::COUCHE_DE_NEIGE) {
             match self.world.get(air) {
                 Some((SNOW_LAYER, m)) => {
@@ -129,7 +131,8 @@ impl Server {
         if shared::terre::chaud(self.dim) {
             self.world.set(p, AIR, 0);
         } else {
-            self.world.set(p, WATER, 0);
+            let (e, em) = self.eau_de_fonte(p);
+            self.world.set(p, e, em);
         }
     }
 
@@ -140,7 +143,9 @@ impl Server {
             return;
         }
         let (b, m) = self.world.get([p[0], p[1] - 1, p[2]]).unwrap_or((AIR, 0));
-        if blocks::solid(b, m) || matches!(b, WATER | LAVA) {
+        // Cassee sur l'eau d'un lac, elle la decouvre ; ailleurs, elle part en morceaux.
+        let _ = (b, m);
+        if let (WATER, 0) = self.eau_de_fonte(p) {
             self.world.set(p, WATER, 0);
         }
     }
@@ -169,10 +174,10 @@ impl Server {
         }
         // (nouvelle meta, objet rendu a la place d'un de ceux tenus, son)
         let (meta, back, sound) = match st.id {
-            items::WATER_BUCKET if !(kind == KAMA_WATER && level == 3) => (kama_meta(KAMA_WATER, 3), Stack::new(items::BUCKET, 1), shared::proto::sound::SPLASH),
-            items::LAVA_BUCKET if level == 0 => (kama_meta(KAMA_LAVA, 3), Stack::new(items::BUCKET, 1), shared::proto::sound::SPLASH),
-            items::BUCKET if level == 3 && kind == KAMA_WATER => (0, Stack::new(items::WATER_BUCKET, 1), shared::proto::sound::SPLASH),
-            items::BUCKET if level == 3 && kind == KAMA_LAVA => (0, Stack::new(items::LAVA_BUCKET, 1), shared::proto::sound::SPLASH),
+            items::WATER_BUCKET if level == 0 || kind == KAMA_WATER && level < 3 => (kama_meta(KAMA_WATER, level + 1), Stack::new(items::BUCKET, 1), shared::proto::sound::SPLASH),
+            items::LAVA_BUCKET if level == 0 || kind == KAMA_LAVA && level < 3 => (kama_meta(KAMA_LAVA, level + 1), Stack::new(items::BUCKET, 1), shared::proto::sound::SPLASH),
+            items::BUCKET if level > 0 && kind == KAMA_WATER => (kama_meta(KAMA_WATER, level - 1), Stack::new(items::WATER_BUCKET, 1), shared::proto::sound::SPLASH),
+            items::BUCKET if level > 0 && kind == KAMA_LAVA => (kama_meta(KAMA_LAVA, level - 1), Stack::new(items::LAVA_BUCKET, 1), shared::proto::sound::SPLASH),
             // La neige poudreuse : un kama plein se vide dans un seau, un seau de konayuki remplit un kama vide.
             items::BUCKET if level == 3 && kind == KAMA_SNOW => (0, Stack::new(shared::kori::KONAYUKI_BUCKET, 1), shared::proto::sound::SPLASH),
             shared::kori::KONAYUKI_BUCKET if level == 0 => (kama_meta(KAMA_SNOW, 3), Stack::new(items::BUCKET, 1), shared::proto::sound::SPLASH),
@@ -245,7 +250,7 @@ impl Server {
         let level = kama_level(m);
         match fluid {
             WATER => level == 0 || (kama_kind(m) == KAMA_WATER && level < 3),
-            LAVA => level == 0,
+            LAVA => level == 0 || (kama_kind(m) == KAMA_LAVA && level < 3),
             _ => false,
         }
     }
@@ -264,7 +269,7 @@ impl Server {
                     if !self.kama_accepts(m, fluid) {
                         return;
                     }
-                    let meta = if fluid == WATER { kama_meta(KAMA_WATER, kama_level(m) + 1) } else { kama_meta(KAMA_LAVA, 3) };
+                    let meta = if fluid == WATER { kama_meta(KAMA_WATER, kama_level(m) + 1) } else { kama_meta(KAMA_LAVA, kama_level(m) + 1) };
                     self.world.set(p, KAMA, meta);
                     let goutte = if fluid == WATER { shared::proto::sound::BLOC_GOUTTE_EAU_KAMA } else { shared::proto::sound::BLOC_GOUTTE_LAVE_KAMA };
                     self.sound(p, shared::proto::sound::BLOC, goutte);
@@ -391,16 +396,14 @@ mod tests {
         srv.world.set(near, ICE, 0);
         srv.world.set(far, ICE, 0);
         srv.tick_melt(near, ICE, 0);
-        assert_eq!(get(&srv, near), (WATER, 0), "12 de lumiere des blocs : la glace fond");
+        let (b, m) = get(&srv, near);
+        assert!(b == WATER && (shared::liquide::hauteur(b, m) - 0.92).abs() < 0.01, "la glace fond : neuf cent vingt litres");
         srv.tick_melt(far, ICE, 0);
         assert_eq!(get(&srv, far).0, ICE, "10 : elle tient");
-        // Cassee sans Toucher de soie : de l'eau si quelque chose la porte, rien au-dessus du vide.
+        // Cassee au sec, elle part en morceaux, sans une goutte.
         srv.world.set(far, AIR, 0);
         srv.ice_broken(far);
-        assert_eq!(get(&srv, far), (WATER, 0));
-        let high = [c[0] + 2, c[1] + 5, c[2]];
-        srv.ice_broken(high);
-        assert_eq!(get(&srv, high).0, AIR);
+        assert_eq!(get(&srv, far).0, AIR);
     }
 
     #[test]
@@ -409,9 +412,13 @@ mod tests {
         srv.world.set(c, KAMA, 0);
         let _rx = player(&mut srv, [c[0] as f64 + 1.5, c[1] as f64, c[2] as f64 + 0.5], Some(Stack::new(items::WATER_BUCKET, 1)));
         let held = |srv: &Server| srv.clients[&1].inv[0];
-        assert!(srv.kama_use(1, c, 0));
-        assert_eq!(get(&srv, c).1, kama_meta(KAMA_WATER, 3));
-        assert_eq!(held(&srv).map(|s| s.id), Some(items::BUCKET));
+        // Le chaudron tient trois seaux.
+        for k in 1..=3 {
+            srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
+            assert!(srv.kama_use(1, c, get(&srv, c).1));
+            assert_eq!(get(&srv, c).1, kama_meta(KAMA_WATER, k));
+            assert_eq!(held(&srv).map(|s| s.id), Some(items::BUCKET));
+        }
         assert_eq!(kama_level(get(&srv, c).1), 3);
         // Un tokkuri y puise un niveau : une fiole d'eau.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::TOKKURI, 2));
@@ -425,19 +432,21 @@ mod tests {
         assert!(srv.kama_use(1, c, get(&srv, c).1));
         assert_eq!(kama_level(get(&srv, c).1), 3);
         assert_eq!(held(&srv).map(|s| s.id), Some(items::TOKKURI));
-        // Le seau vide reprend l'eau d'un kama plein.
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::BUCKET, 1));
-        assert!(srv.kama_use(1, c, get(&srv, c).1));
+        // Le seau vide reprend dix litres, trois fois.
+        for k in [2, 1, 0] {
+            srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::BUCKET, 1));
+            assert!(srv.kama_use(1, c, get(&srv, c).1));
+            assert_eq!(kama_level(get(&srv, c).1), k);
+            assert_eq!(held(&srv).map(|s| s.id), Some(items::WATER_BUCKET));
+        }
         assert_eq!(get(&srv, c), (KAMA, 0));
-        assert_eq!(held(&srv).map(|s| s.id), Some(items::WATER_BUCKET));
         // La lave : seulement dans un kama vide, et il eclaire.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::LAVA_BUCKET, 1));
         assert!(srv.kama_use(1, c, 0));
-        assert_eq!(get(&srv, c).1, kama_meta(KAMA_LAVA, 3));
-        assert_eq!(blocks::emit(KAMA, get(&srv, c).1), 15);
+        assert_eq!(get(&srv, c).1, kama_meta(KAMA_LAVA, 1));
+        assert!(blocks::emit(KAMA, get(&srv, c).1) > 7);
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
-        assert!(srv.kama_use(1, c, get(&srv, c).1), "un seau d'eau remplace la lave");
-        assert_eq!(get(&srv, c).1, kama_meta(KAMA_WATER, 3));
+        assert!(!srv.kama_use(1, c, get(&srv, c).1), "l'eau ne prend pas la place de la lave");
     }
 
     #[test]
@@ -467,6 +476,9 @@ mod tests {
         srv.world.set(c, KAMA, 0);
         srv.world.set([c[0], c[1] + 9, c[2]], STONE, 0);
         srv.world.set([c[0], c[1] + 8, c[2]], STALACTITE, 1);
+        for d in shared::signal::DIRS4 {
+            srv.world.set([c[0] + d[0], c[1] + 10, c[2] + d[2]], STONE, 0);
+        }
         srv.world.set([c[0], c[1] + 10, c[2]], WATER, 0);
         srv.temps.hasard = Some(5.0 * shared::temps::JOUR);
         for _ in 0..200 {
@@ -479,13 +491,17 @@ mod tests {
         srv.world.set(c, KAMA, 0);
         srv.world.set([c[0], c[1] + 9, c[2]], STONE, 0);
         srv.world.set([c[0], c[1] + 8, c[2]], STALACTITE, 1);
+        for d in shared::signal::DIRS4 {
+            srv.world.set([c[0] + d[0], c[1] + 10, c[2] + d[2]], STONE, 0);
+        }
         srv.world.set([c[0], c[1] + 10, c[2]], LAVA, 0);
         srv.temps.hasard = Some(5.0 * shared::temps::JOUR);
         for _ in 0..400 {
             srv.tick_stalactite([c[0], c[1] + 8, c[2]], 1);
         }
         srv.run_updates(70);
-        assert_eq!(get(&srv, c).1, kama_meta(KAMA_LAVA, 3));
+        let m = get(&srv, c).1;
+        assert!(kama_kind(m) == KAMA_LAVA && kama_level(m) >= 1, "goutte a goutte : {m}");
     }
 
     #[test]

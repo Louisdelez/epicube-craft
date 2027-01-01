@@ -307,7 +307,7 @@ impl Server {
                     }
                     if knock {
                         let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
-                        m.vel += away * push + Vec3::Y * 5.0;
+                        m.vel += (away * push + Vec3::Y * 5.0) * shared::physics::ELAN;
                     }
                     let seat = m.seat;
                     if dismount && seat.is_some() {
@@ -346,6 +346,7 @@ impl Server {
                     }
                 } else if knock {
                     if let Some(v) = self.clients.get_mut(&p) {
+                        let kick = kick * shared::physics::ELAN;
                         v.garde.elan(kick.length());
                         v.send(ServerMsg::Knock { vel: kick.to_array() });
                     }
@@ -536,6 +537,7 @@ impl Server {
                     self.hurt_player(p, amount, kick);
                 } else if knock {
                     if let Some(c) = self.clients.get_mut(&p) {
+                        let kick = kick * shared::physics::ELAN;
                         c.garde.elan(kick.length());
                         c.send(ServerMsg::Knock { vel: kick.to_array() });
                     }
@@ -566,7 +568,7 @@ impl Server {
                 }
                 if knock {
                     let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
-                    m.vel += away * 7.0 + Vec3::Y * 5.0;
+                    m.vel += (away * 7.0 + Vec3::Y * 5.0) * shared::physics::ELAN;
                 }
                 let seat = m.seat;
                 if dismount && seat.is_some() {

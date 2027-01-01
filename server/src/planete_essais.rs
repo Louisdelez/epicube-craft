@@ -97,27 +97,42 @@ fn on_nait_en_terre_temperee() {
 #[ignore]
 fn empreinte_et_temps() {
     assert!(prete(), "il faut la recette");
-    let s = source::source().unwrap();
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    let mut temps = std::time::Duration::ZERO;
-    for n in 0..1000u64 {
-        let hz = |k: i32| shared::util::hash(n as i32, k, 3, 99) as f64 / u32::MAX as f64;
-        let (x, z) = globe::colonne_de(hz(0) * 170.0 - 85.0, hz(1) * 360.0 - 180.0);
-        let (x, z) = (x.floor() as i32, z.floor() as i32);
-        let y = s.sol(x, z).0;
-        let t = std::time::Instant::now();
-        let c = s.cube(x >> 4, y.div_euclid(16) - (n % 2) as i32, z >> 4);
-        temps += t.elapsed();
-        for b in shared::cube::emballer(&c) {
-            h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+    let t = editions::Locale::ouvrir(std::path::Path::new(&std::env::var("EPICUBE_RECETTE").unwrap_or_else(|_| RECETTE.into())), HORIZON.into()).unwrap();
+    // Celles du Mac, avec la recette v1. Un autre systeme, ou une regle changee par megarde, en donnerait une autre : une partie d'avant
+    // (regles 1, 5) retrouve son terrain au bloc pres.
+    let mut faux = Vec::new();
+    for (regles, attendue) in [(1, 0x0f81_c5d2_bf65_11a4u64), (5, 0x7acd_3dbe_bdbf_ac5a), (editions::REGLES, 0x9189_ac53_b278_9c9b)] {
+        let s = t.service(&editions::Editions::neuve(editions::Version { recette: 1, regles })).unwrap();
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        let mut temps = std::time::Duration::ZERO;
+        let mut dits = String::new();
+        for n in 0..1000u64 {
+            let hz = |k: i32| shared::util::hash(n as i32, k, 3, 99) as f64 / u32::MAX as f64;
+            let (x, z) = globe::colonne_de(hz(0) * 170.0 - 85.0, hz(1) * 360.0 - 180.0);
+            let (x, z) = (x.floor() as i32, z.floor() as i32);
+            let y = s.sol(x, z).0;
+            let t = std::time::Instant::now();
+            let c = s.cube(x >> 4, y.div_euclid(16) - (n % 2) as i32, z >> 4);
+            temps += t.elapsed();
+            for b in shared::cube::emballer(&c) {
+                h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+            }
+            for t in s.toit(x >> 4, z >> 4) {
+                h = (h ^ t as u32 as u64).wrapping_mul(0x0100_0000_01b3);
+            }
+            let g = globe::latlon_de(x as f64 + 0.5, z as f64 + 0.5);
+            dits += &format!("{n} {:.5} {:.5} {y} {h:016x}\n", g.0, g.1);
         }
-        for t in s.toit(x >> 4, z >> 4) {
-            h = (h ^ t as u32 as u64).wrapping_mul(0x0100_0000_01b3);
+        // (`EPICUBE_DIRE=dossier` : l'empreinte apres chaque cube, pour trouver lequel a change.)
+        if let Ok(d) = std::env::var("EPICUBE_DIRE") {
+            std::fs::write(std::path::Path::new(&d).join(format!("cubes-{regles}.txt")), dits).unwrap();
+        }
+        println!("regles {regles} : empreinte {h:016x} ; un cube : {:.3} ms, tuiles en memoire", temps.as_secs_f64());
+        if h != attendue {
+            faux.push(regles);
         }
     }
-    println!("empreinte {h:016x} ; un cube : {:.3} ms, tuiles en memoire", temps.as_secs_f64());
-    // Celle du Mac, avec la recette v1. Un autre systeme, ou une regle changee par megarde, en donnerait une autre.
-    assert_eq!(h, 0xbb49_cc57_8c56_edde);
+    assert!(faux.is_empty(), "le terrain des regles {faux:?} a change");
 }
 
 /// Le terrain ne se calcule qu'avec des operations exactes d'un systeme a l'autre : les fonctions (sinus, racine
@@ -264,6 +279,17 @@ fn les_recifs_et_le_varech() {
         .sum();
     println!("varech : {varech}");
     assert!(varech > 200, "{varech}");
+}
+
+/// Les forets de laminaires bordent les mers fraiches ; la Mediterranee et la mer Noire, trop chaudes l'ete, n'en ont pas.
+#[test]
+fn les_laminaires_veulent_une_eau_fraiche() {
+    for (nom, lat, lon, oui) in [
+        ("Brest", 48.3, -5.0, true), ("Bergen", 60.3, 4.6, true), ("Monterey", 36.6, -122.2, true), ("Le Cap", -34.2, 18.0, true), ("Hobart", -43.2, 147.6, true),
+        ("Nice", 43.6, 7.3, false), ("Athenes", 37.7, 23.6, false), ("Odessa", 46.3, 31.0, false), ("Shanghai", 31.0, 123.0, false),
+    ] {
+        assert_eq!(vie::eau_a_laminaires(lat, lon), oui, "{nom}");
+    }
 }
 
 /// Le meme cube demande par morceaux ou dans un autre ordre est le meme : aucun arbre ne depend de qui le demande.
@@ -571,6 +597,124 @@ fn une_ville_passe_d_une_version_a_l_autre() {
     assert_eq!(e, Editions(vec![Strate { version: Version { recette: 2, regles: 1 }, gardees: vec![] }]));
     assert_eq!(e.nom(), "2.1");
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Les eaux se tiennent (regles 6) : nulle part un mur d'eau. Entre deux colonnes voisines, l'eau a nu n'a jamais plus de
+/// deux metres d'epaisseur, sauf au seuil des grandes chutes ; et les parties d'avant gardent leur terrain.
+#[test]
+fn aucun_mur_d_eau() {
+    let Some(w) = monde(None) else { return };
+    drop(w);
+    let t = editions::Locale::ouvrir(std::path::Path::new(&std::env::var("EPICUBE_RECETTE").unwrap_or_else(|_| RECETTE.into())), HORIZON.into()).unwrap();
+    let murs = |regles: u16, lat: f64, lon: f64| {
+        let s = t.service(&editions::Editions::neuve(editions::Version { recette: 1, regles })).unwrap();
+        let (x, z) = globe::colonne_de(lat, lon);
+        let mut l = s.loupes();
+        const N: usize = 200;
+        let c: Vec<(i32, i32)> = (0..N * N).map(|k| { let c = s.colonne(&mut l, x.floor() + (k % N) as f64 - 99.5, z.floor() + (k / N) as f64 - 99.5); (c.haut, c.sol()) }).collect();
+        (N..N * N - N).filter(|k| (1..N - 1).contains(&(k % N))).filter(|&k| c[k].0 - [k - 1, k + 1, k - N, k + N].map(|v| c[v].0).into_iter().min().unwrap().max(c[k].1) > 2).count()
+    };
+    // La rive de Montreux, le Rhone a Geneve, la Limmat a Zurich, l'Aar a Berne, un lac de barrage, la Loire.
+    for (lat, lon) in [(46.4298, 6.9098), (46.2051, 6.1509), (47.3673, 8.5430), (46.9502, 7.4563), (46.1967, 8.8486), (47.4002, 0.6996)] {
+        assert_eq!(murs(editions::REGLES, lat, lon), 0, "{lat} {lon}");
+    }
+    assert!(murs(editions::REGLES, -17.9245, 25.8555) < 120, "le seuil des chutes Victoria");
+    assert!(murs(5, 46.4298, 6.9098) > 50, "l'ancien terrain est garde tel quel");
+}
+
+/// Une partie d'avant garde son terrain autour de ce qu'on y a bati ; de la au nouveau, l'eau descend sans faire de mur.
+#[test]
+fn les_eaux_de_la_bande_se_tiennent() {
+    use editions::{Editions, Locale, Strate, Version};
+    if !prete() {
+        return;
+    }
+    let t = Locale::ouvrir(std::path::Path::new(&std::env::var("EPICUBE_RECETTE").unwrap_or_else(|_| RECETTE.into())), HORIZON.into()).unwrap();
+    for (lat, lon) in [(46.4298, 6.9098), (46.2051, 6.1509), (47.3673, 8.5430)] {
+        let (x, z) = globe::colonne_de(lat, lon);
+        let garde = vec![((x.floor() as i32) >> 4, (z.floor() as i32) >> 4)];
+        let v = |regles| Version { recette: 1, regles };
+        let s = t.service(&Editions(vec![Strate { version: v(5), gardees: vec![] }, Strate { version: v(6), gardees: garde }])).unwrap();
+        let mut l = s.loupes();
+        const N: usize = 260;
+        let au = |k: usize| (x.floor() + (k % N) as f64 - 129.5, z.floor() + (k / N) as f64 - 129.5);
+        let c: Vec<(i32, i32, f64)> = (0..N * N).map(|k| { let (x, z) = au(k); let c = s.colonne(&mut l, x, z); (c.haut, c.sol(), s.ancien(1, x, z)) }).collect();
+        let mut murs = 0;
+        for k in (N..N * N - N).filter(|k| (1..N - 1).contains(&(k % N))) {
+            let bas = [k - 1, k + 1, k - N, k + N].map(|v| c[v].0).into_iter().min().unwrap().max(c[k].1);
+            // (Le terrain garde est celui d'avant, avec ses murs.)
+            if c[k].2 < 0.9 && c[k].0 - bas > 2 {
+                murs += 1;
+            }
+        }
+        println!("{lat} {lon} : {murs} murs d'eau dans la bande");
+        // (Un mur de l'ancien terrain qui traverse la bande s'y abaisse peu a peu.)
+        assert!(murs <= 24, "{lat} {lon} : {murs}");
+    }
+}
+
+/// Ce qu'il y a dans une partie qui existe, le long d'une ligne (`EPICUBE_VOIR=dossier,lat,lon,bas,haut,dx,dz` : une copie du dossier).
+#[test]
+#[ignore]
+fn voir_la_partie() {
+    let Some(v) = std::env::var("EPICUBE_VOIR").ok() else { return };
+    let p: Vec<&str> = v.split(',').collect();
+    let f = |k: usize| p[k].parse::<f64>().unwrap();
+    let mut w = monde(Some(PathBuf::from(p[0]))).unwrap();
+    let (x, z) = globe::colonne_de(f(1), f(2));
+    for i in -24..=24 {
+        let (x, z) = ((x.floor() + i as f64 * f(5)) as i32, (z.floor() + i as f64 * f(6)) as i32);
+        let mut c = Vec::new();
+        for y in f(3) as i32..=f(4) as i32 {
+            w.charger_cube(crate::cubes::cle_de([x, y, z]));
+            let (b, m) = w.get([x, y, z]).unwrap();
+            let g = w.cube_genere(crate::cubes::cle_de([x, y, z])).get((x & 15) as usize, (y & 15) as usize, (z & 15) as usize);
+            let nom = |(b, m): (shared::blocks::B, u8)| -> String { if b == AIR { ".".into() } else if b == WATER { if m == 0 { "N".into() } else { format!("e{m}") } } else { format!("{b}") } };
+            c.push(if g == (b, m) { nom((b, m)) } else { format!("{}<{}", nom((b, m)), nom(g)) });
+        }
+        println!("{i:4} {}", c.iter().map(|s| format!("{s:>8}")).collect::<Vec<_>>().join(" "));
+    }
+    // Tout l'endroit, pour le rejouer dans `science/tests/nappe.rs` : chaque colonne, ses cases d'eau (`N` naturelle, sinon des
+    // centimetres) depuis la premiere case ouverte.
+    let Some(carte) = std::env::var("EPICUBE_VOIR_CARTE").ok() else { return };
+    let mut s = String::new();
+    for i in -48..48 {
+        for j in -48..48 {
+            let (x, z) = (x.floor() as i32 + i, z.floor() as i32 + j);
+            let case = |w: &mut World, y: i32| {
+                w.charger_cube(crate::cubes::cle_de([x, y, z]));
+                w.get([x, y, z]).unwrap()
+            };
+            let passe = |b: shared::blocks::B| b == WATER || shared::blocks::holds_fluid(b);
+            let bas = (f(3) as i32..=f(4) as i32 + 16).find(|y| passe(case(&mut w, *y).0)).unwrap_or(f(4) as i32 + 17);
+            let eau: Vec<String> = (bas..=f(4) as i32 + 16).map(|y| case(&mut w, y)).take_while(|c| c.0 == WATER).map(|c| if c.1 == 0 { "N".into() } else { format!("{:.0}", shared::liquide::hauteur(WATER, c.1) * 100.0) }).collect();
+            s += &format!("{i} {j} {bas} {}\n", eau.join(" "));
+        }
+    }
+    std::fs::write(carte, s).unwrap();
+}
+
+/// Le terrain d'une partie qui existe, autour d'un endroit (`EPICUBE_BANDE=fichier,lat,lon,pas`).
+#[test]
+#[ignore]
+fn voir_la_bande() {
+    use editions::{Editions, Locale, Strate};
+    let Some(v) = std::env::var("EPICUBE_BANDE").ok() else { return };
+    let p: Vec<&str> = v.split(',').collect();
+    let (lat, lon, pas) = (p[1].parse::<f64>().unwrap(), p[2].parse::<f64>().unwrap(), p[3].parse::<f64>().unwrap());
+    let l: Vec<Strate> = serde_json::from_slice(&std::fs::read(p[0]).unwrap()).unwrap();
+    let t = Locale::ouvrir(std::path::Path::new(RECETTE), HORIZON.into()).unwrap();
+    let s = t.service(&Editions(l)).unwrap();
+    let (x, z) = globe::colonne_de(lat, lon);
+    let mut l = s.loupes();
+    for j in -20..=20 {
+        let c: Vec<String> = (-20..=20).map(|i| {
+            let (x, z) = (x.floor() + 0.5 + i as f64 * pas, z.floor() + 0.5 + j as f64 * pas);
+            let c = s.colonne(&mut l, x, z);
+            format!("{}{}{}", c.haut, if c.dessus().eau() { '~' } else { ' ' }, (s.ancien(1, x, z) * 9.0).round())
+        }).collect();
+        println!("{}", c.join(" "));
+    }
 }
 
 /// J5 : les eaux de deux versions qui se rejoignent : jamais un sol a sec sous un plan d'eau voisin.

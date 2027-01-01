@@ -66,10 +66,12 @@ mod tests {
         srv.use_item(1, Some((at, [8, 201, 8])));
         assert!(!srv.world.wet(at) && srv.world.get(at).map(|x| x.0) == Some(stairs), "le seau la reprend");
         assert_eq!(srv.clients[&1].inv[0].unwrap().id, items::WATER_BUCKET);
+        // Dix litres ne gorgent pas une marche : ils coulent par-dessus.
         srv.use_item(1, Some((at, [8, 201, 8])));
-        assert!(srv.world.wet(at), "le seau la rend");
-        assert_eq!(srv.world.get([8, 201, 8]).map(|x| x.0), Some(AIR), "pas d'eau a cote");
+        assert_eq!(srv.clients[&1].inv[0].unwrap().id, items::BUCKET);
+        assert!(!srv.world.wet(at), "elle reste seche");
 
+        srv.world.set_wet(at, true);
         srv.break_block(at, false);
         assert_eq!(srv.world.get(at), Some((WATER, 0)), "sa source reste");
 
@@ -84,52 +86,17 @@ mod tests {
         assert!(!srv.world.set_wet([4, 199, 4], true));
     }
 
-    /// L'eau gardee coule comme une source, sauf par la face fermee ; la lave qui la touche fige.
+    /// L'eau gardee par un bloc seul y reste ; celle d'un lac passe au travers.
     #[test]
-    fn the_wet_slab_spills_like_a_source() {
+    fn the_wet_slab_keeps_its_water() {
         let mut srv = pool();
         let slab = shared::woods::slab(0);
-        // Un demi-bloc du haut, gorge d'eau, sur deux cases de vide : l'eau tombe par-dessous et coule de cote.
         let top = [8, 202, 8];
         srv.world.set(top, slab, 1);
         assert!(srv.world.set_wet(top, true));
         srv.run_updates(60);
-        assert_eq!(srv.world.get([8, 201, 8]).map(|x| x.0), Some(WATER), "elle tombe");
-        assert_eq!(srv.world.get([10, 200, 8]).map(|x| x.0), Some(WATER), "et s'etale en bas");
-        assert_ne!(srv.world.get([8, 203, 8]).map(|x| x.0), Some(WATER), "jamais vers le haut");
-
-        // Un demi-bloc du bas, gorge d'eau, sur une case de vide cernee de pierre : son dessous est ferme.
-        let mut srv = pool();
-        for x in 0..16 {
-            for z in 0..16 {
-                if (x, z) != (8, 8) {
-                    srv.world.set([x, 200, z], STONE, 0);
-                }
-            }
-        }
-        let low = [8, 201, 8];
-        srv.world.set(low, slab, 0);
-        assert!(srv.world.set_wet(low, true));
-        srv.run_updates(60);
-        assert_ne!(srv.world.get([8, 200, 8]).map(|x| x.0), Some(WATER), "rien ne passe par dessous");
-        assert_eq!(srv.world.get([7, 201, 8]).map(|x| x.0), Some(WATER), "les cotes sont ouverts");
-        // Vide, l'eau qu'il a versee s'en va.
-        srv.world.set_wet(low, false);
-        srv.run_updates(200);
-        assert!((5..12).all(|x| srv.world.get([x, 201, 8]).is_some_and(|(b, _)| b != WATER)), "l'eau s'est retiree");
-
-        // La lave a cote d'une marche gorgee d'eau fige.
-        let mut srv = pool();
-        let stairs = shared::woods::stairs(0);
-        srv.world.set([8, 200, 8], stairs, 0);
-        srv.world.set_wet([8, 200, 8], true);
-        srv.world.set([8, 200, 10], STONE, 0);
-        srv.world.set([7, 200, 10], STONE, 0);
-        srv.world.set([9, 200, 10], STONE, 0);
-        srv.world.set([8, 200, 11], STONE, 0);
-        srv.world.set([8, 200, 9], shared::blocks::LAVA, 0);
-        srv.run_updates(10);
-        assert_eq!(srv.world.get([8, 200, 9]).map(|x| x.0), Some(shared::blocks::OBSIDIAN));
+        assert!(srv.world.wet(top));
+        assert_ne!(srv.world.get([8, 201, 8]).map(|x| x.0), Some(WATER), "rien ne nait de rien");
     }
 
     /// G6 : sur la terre des ames, la lave qui touche l'aogori devient basalte ; ailleurs, non. Le feu se consume
@@ -165,7 +132,9 @@ mod tests {
         srv.world.set(at, irori, 1);
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
         srv.use_item(1, Some((at, [8, 201, 8])));
-        assert!(srv.world.wet(at) && srv.world.get(at) == Some((irori, 0)), "eteint et gorge");
+        assert_eq!(srv.world.get(at), Some((irori, 0)), "un seau l'eteint");
+        assert_eq!(srv.clients[&1].inv[0].unwrap().id, items::BUCKET);
+        srv.world.set_wet(at, true);
         assert!(!srv.light_irori(at), "ne se rallume pas dans l'eau");
         srv.world.set([8, 200, 9], shared::kaimen::KAIMEN, 0);
         srv.run_updates(5);

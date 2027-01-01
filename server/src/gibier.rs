@@ -54,7 +54,7 @@ pub(crate) fn ecrire(dir: &Path, dim: shared::terre::Terre, g: &Gibier) {
 }
 
 /// Le poids d'une bete (kg), d'apres sa boite : un corps en remplit le dixieme.
-fn poids(e: Espece) -> f64 {
+pub(crate) fn poids(e: Espece) -> f64 {
     let (demi, haut) = mk::size(e);
     (100.0 * (2.0 * demi).powi(2) * haut).max(0.05)
 }

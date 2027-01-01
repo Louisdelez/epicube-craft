@@ -79,9 +79,9 @@ impl Server {
         self.leash_sound(oeil, 0);
         self.sound([t.x as i32, oeil.y as i32, t.z as i32], shared::proto::sound::KANKETSU, 1);
         if let Some(c) = self.clients.get_mut(&id) {
-            c.garde.elan(16.0);
+            c.garde.elan(9.0);
             c.fall_peak = c.pos[1];
-            c.send(ServerMsg::Knock { vel: [0.0, 16.0, 0.0] });
+            c.send(ServerMsg::Knock { vel: [0.0, 9.0, 0.0] });
         }
         self.give_effect(id, shared::effects::Effect::new(shared::effects::SLOW_FALLING, 0, 160));
         self.info(id, &shared::usa::dits::dit("La tornade se défait, domptée", &[]));

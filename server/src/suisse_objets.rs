@@ -258,7 +258,7 @@ impl Server {
         for (x, z) in (-3..=3i32).flat_map(|x| (-3..=3i32).map(move |z| (x, z))).filter(|(x, z)| x * x + z * z <= 10) {
             let q = [o[0] + x, o[1], o[2] + z];
             let libre = self.world.get([q[0], q[1] + 1, q[2]]).is_some_and(|(b, m)| b != WATER && !blocks::solid(b, m));
-            if self.world.get(q).is_none_or(|x| x.0 != b) || !self.may_build(id, q) || b == WATER && !libre {
+            if self.world.get(q).is_none_or(|x| x.0 != b || b == WATER && !shared::liquide::pleine(x)) || !self.may_build(id, q) || b == WATER && !libre {
                 continue;
             }
             if b == WATER {

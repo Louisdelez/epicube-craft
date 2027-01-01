@@ -603,6 +603,11 @@ pub struct World {
     pub voiles_tombes: Vec<[i32; 3]>,
     /// Les meules qui s'affinent, par case (voir `fromage`) ; gardees dans leur propre fichier.
     pub caves: crate::fromage::Caves,
+    /// L'eau et la lave qui bougent (voir `eaux`), et si c'est elles qui ecrivent en ce moment.
+    pub eaux: crate::eaux::Eaux,
+    /// Ce qu'il reste a bruler (J) dans chaque foyer qu'un joueur a pose. (Les autres, les gens du pays les nourrissent.)
+    pub foyers: HashMap<[i32; 3], f64>,
+    pub eaux_coulent: bool,
     /// Ce que chaque lieu a vecu (voir `temps`).
     pub vecu: crate::temps::Vecu,
     /// La vraie terre des champs, par case (voir `terroir`) ; gardee dans son propre fichier.
@@ -823,6 +828,9 @@ impl World {
             saved_mobs: Vec::new(),
             voiles_tombes: Vec::new(),
             caves: Default::default(),
+            eaux: Default::default(),
+            foyers: HashMap::new(),
+            eaux_coulent: false,
             vecu: Default::default(),
             champs: Default::default(),
             gibier: Default::default(),
@@ -880,6 +888,8 @@ impl World {
                 w.hives = s.hives.into_iter().collect();
                 w.extra = s.extra;
                 w.caves = crate::fromage::lire(&d, dim);
+                w.lire_les_laves(&d);
+                w.foyers = crate::tamashii::lire_les_foyers(&d, dim);
                 w.vecu = crate::temps::lire(&d, dim).map_or_else(Default::default, |m| crate::temps::Vecu::de(&m));
                 w.champs = crate::terroir::lire(&d, dim);
                 w.gibier = crate::gibier::lire(&d, dim);
@@ -1097,6 +1107,17 @@ impl World {
         e
     }
 
+    /// Charge ce qui tient ces hauteurs d'une colonne : ses cubes seulement dans un monde cubique (le reste est a des kilometres), toute la
+    /// colonne dans un pays.
+    pub fn ouvrir(&mut self, x: i32, z: i32, (bas, haut): (i32, i32)) {
+        if self.cubique {
+            for cy in bas >> 4..=haut >> 4 {
+                self.charger_cube([x >> 4, cy, z >> 4]);
+            }
+        } else {
+            self.ensure((x >> 4, z >> 4));
+        }
+    }
     pub fn ensure(&mut self, key: (i32, i32)) -> &SChunk {
         // Lot C3 : dans un monde cubique, la colonne est la hauteur generee (0 a 384), cube par cube, avec ce que la
         // base en garde.
@@ -1297,12 +1318,15 @@ impl World {
             for i in springs {
                 c.m[i] = 0;
                 let p = [key.0 * 16 + (i % 16) as i32, (i / 256) as i32, key.1 * 16 + ((i / 16) % 16) as i32];
-                let b = c.b[i];
-                self.schedule(p, b, if b == blocks::WATER { 5 } else { 30 }, 0);
+                self.eaux.brut.push(p);
             }
+            self.reveiller_les_eaux(&c, key);
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
             let top = top_of(&c);
             self.chunks.insert(key, SChunk { c, modified: settled, top });
+            for cy in 0..shared::chunk::H as i32 / 16 {
+                self.reveiller_le_bord([key.0, cy, key.1]);
+            }
             // Les ticks mis de cote pendant l'absence du chunk reprennent au tick suivant.
             for (priority, p, b) in self.parked.remove(&key).unwrap_or_default() {
                 self.tick_seq += 1;
@@ -1435,6 +1459,13 @@ impl World {
             return true;
         }
         let old = c.c.b[i];
+        // L'eau d'a cote l'apprend ; celle qui etait la doit passer ailleurs (voir `eaux`).
+        if !self.eaux_coulent {
+            self.eaux.brut.push(p);
+            if shared::liquide::liquide(old) && old != b && !blocks::holds_fluid(b) && shared::liquide::hauteur(old, c.c.m[i]) > 0.0 {
+                self.eaux.chasse.push((p, old, c.c.m[i]));
+            }
+        }
         if b != blocks::AIR && p[1] > c.top {
             c.top = p[1];
         }
@@ -1482,7 +1513,10 @@ impl World {
             self.science.change(p, old, b);
         }
         self.changes.push((p, b, m));
-        self.updates.push_back(p);
+        // L'eau qui monte ou baisse dans sa case ne regarde pas ses voisins.
+        if !(self.eaux_coulent && old == b) {
+            self.updates.push_back(p);
+        }
         if self.cubique {
             self.toit_suit(p, b);
         }
@@ -1584,6 +1618,10 @@ impl World {
         self.case_changee(p);
         self.art_changes.push((p, raw));
         self.updates.push_back(p);
+        self.eaux.brut.push(p);
+        if wet {
+            self.eaux.chasse.retain(|x| x.0 != p);
+        }
         true
     }
 
@@ -1656,6 +1694,10 @@ impl World {
             return;
         }
         let drop: Vec<(i32, i32)> = self.chunks.keys().filter(|k| !used(k)).copied().collect();
+        if !drop.is_empty() && !self.eaux_dorment() {
+            let gone: HashSet<(i32, i32)> = drop.iter().copied().collect();
+            self.eaux_rendre(|p| gone.contains(&(p[0] >> 4, p[2] >> 4)));
+        }
         // Les chunks generes d'avance que plus personne n'attend s'en vont aussi.
         self.pregen.retain(|k, _| used(k));
         // Les blocs de circuit des chunks qui partent ne sont plus parcourus (la liste ne faisait que grandir) ; ils
@@ -1679,6 +1721,9 @@ impl World {
     /// Ecrit tout ce qui a change depuis la derniere sauvegarde.
     pub fn save(&mut self, mobs: Vec<MobSave>) {
         let Some(dir) = self.dir.clone() else { return };
+        self.eaux_au_net();
+        self.ecrire_les_laves(&dir);
+        crate::tamashii::ecrire_les_foyers(&dir, self.dim, &self.foyers);
         // Lot C6 : un monde cubique sauve ses cubes changes dans sa base, pas ses colonnes.
         if self.cubique {
             self.sauver_cubes();
@@ -1903,7 +1948,7 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
-    /// E4 : les sources posees par la generation perdent leur marque au chargement et sont planifiees : elles coulent.
+    /// E4 : les sources posees par la generation perdent leur marque au chargement, et le moteur des eaux les prend : elles coulent.
     #[test]
     fn springs_flow_when_their_chunk_loads() {
         let mut w = World::open(7, None, 0);
@@ -1914,7 +1959,7 @@ mod tests {
         w.ensure(key);
         let c = &w.chunks[&key].c;
         assert!(!c.m.iter().any(|m| *m == shared::gen::SPRING));
-        assert!(w.ticks.values().any(|(p, b)| *b == blocks::WATER && (p[0] >> 4, p[2] >> 4) == key));
+        assert!(!w.eaux.brut.is_empty() || w.eaux_actives() > 0);
     }
 
     /// Un monde ecrit avant la version 0.14 porte l'en-tete VX64 : il se lit toujours.

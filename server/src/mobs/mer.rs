@@ -449,7 +449,7 @@ pub(crate) mod tests {
         let mut hops = 0;
         for _ in 0..315 {
             srv.tick_mobs();
-            hops += srv.mobs.iter().filter(|m| m.vel.y > 4.0).count();
+            hops += srv.mobs.iter().filter(|m| m.vel.y > 1.0).count();
         }
         assert!(hops > 10, "ils fretillent");
         assert!(fish(&srv, mk::SABA).len() >= 4, "ils tiennent sur leur air");
@@ -517,7 +517,9 @@ pub(crate) mod tests {
         let sea = shared::chunk::SEA;
         srv.clients.get_mut(&1).unwrap().pos = [8.5, (sea + 1) as f64, 1.5];
         srv.use_item(1, Some(([8, sea, 2], [8, sea + 1, 2])));
-        assert_eq!(srv.world.get([8, sea + 1, 2]).map(|x| x.0), Some(WATER));
+        srv.run_updates(40);
+        let h = srv.world.profondeur([8, sea + 1, 2]);
+        assert!((h - 0.01).abs() < 0.008, "ses dix litres d'eau : {h}");
         assert_eq!(srv.clients[&1].inv[0].map(|s| (s.id, s.art)), Some((items::BUCKET, 0)));
         let m = &srv.mobs[0];
         assert!(m.kind == mk::SAKE && m.pet.variant == 2 && m.pet.kept);
@@ -616,7 +618,7 @@ impl crate::tour::Tour<'_> {
             }
         } else {
             // Dehors : il tombe, sans avancer.
-            m.vel = Vec3::new(0.0, (m.vel.y - 1.6) * 0.98, 0.0);
+            m.vel = Vec3::new(0.0, m.vel.y - shared::physics::G * DT, 0.0);
             s.air -= 1;
             if s.air <= -20 {
                 s.air = 0;
@@ -697,11 +699,11 @@ impl crate::tour::Tour<'_> {
         } else {
             // Dehors : il tombe ; au sol, il fretille.
             if m.on_ground {
-                v += Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.05, 0.4, (self.rng.d() * 2.0 - 1.0) * 0.05);
+                v += Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.05, 0.12, (self.rng.d() * 2.0 - 1.0) * 0.05);
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FISH, pitch: FLOP }));
             }
-            v.y -= 0.08;
-            v *= 0.98;
+            v.y -= shared::physics::G_TICK;
+            v *= 0.99;
             m.swim.air -= 1;
             if m.swim.air <= -20 {
                 m.swim.air = 0;

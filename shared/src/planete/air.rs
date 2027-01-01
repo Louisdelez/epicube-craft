@@ -201,7 +201,26 @@ pub struct Oeil {
     pub pression: f32,
     /// A combien de metres de l'oeil ce vent souffle.
     pub rayon: f64,
-    d: DVec3,
+    /// Ou il est, sur la boule.
+    pub d: DVec3,
+}
+
+impl Oeil {
+    /// Un petit oeil n'empeche pas de larges bandes : ce que vaut, pour elles, une distance comptee en rayons.
+    pub fn etale(&self) -> f64 {
+        (self.rayon * PORTEE / LARGE).min(1.0)
+    }
+
+    /// Ou en sont ses deux bandes en spirale, qui tournent dans son sens (1 au nord, -1 au sud).
+    pub fn phase(&self, jd: f64) -> (f64, f64) {
+        let s = if self.lat >= 0.0 { 1.0 } else { -1.0 };
+        ((jd * 9.0 * s).rem_euclid(std::f64::consts::TAU), s)
+    }
+
+    /// L'air de son oeil est calme et clair.
+    pub fn ouvert(&self) -> bool {
+        self.vent > 33.0
+    }
 }
 
 /// Les cyclones de cet instant : ceux de la meme date, quarante-six ans plus tot (puis l'on recommence).
@@ -269,11 +288,12 @@ const LARGE: f64 = 550_000.0;
 
 /// Le cyclone qui tient ce lieu, s'il y en a un.
 pub fn cyclone(d: DVec3, jd: f64) -> Option<Prise> {
-    let o = *cyclones(jd).iter().filter(|o| o.d.dot(d) > 0.9).min_by(|a, b| (b.d.dot(d) * b.rayon).total_cmp(&(a.d.dot(d) * a.rayon)))?;
+    // Le plus proche, compte en rayons : deux cyclones se cotoient souvent.
+    let pres = |o: &Oeil| o.d.angle_between(d) / o.rayon;
+    let o = *cyclones(jd).iter().filter(|o| o.d.dot(d) > 0.9).min_by(|a, b| pres(a).total_cmp(&pres(b)))?;
     let loin = o.d.angle_between(d) * globe::RAYON;
     let r = loin / o.rayon;
-    // Un petit oeil n'empeche pas de larges bandes de pluie.
-    let q = r * (o.rayon * PORTEE / LARGE).min(1.0);
+    let q = r * o.etale();
     if q > PORTEE {
         return None;
     }
@@ -283,14 +303,15 @@ pub fn cyclone(d: DVec3, jd: f64) -> Option<Prise> {
     let [est, sud] = globe::est_sud(d);
     let dehors = (d - o.d * o.d.dot(d)).try_normalize().unwrap_or(est);
     let (e, n) = (dehors.dot(est), -dehors.dot(sud));
-    let s = if o.lat >= 0.0 { 1.0 } else { -1.0 };
+    let (phase, s) = o.phase(jd);
     let (t, i) = (v * 0.94, v * 0.34);
     let vent = [(-n * s) as f32 * t - e as f32 * i, (e * s) as f32 * t - n as f32 * i];
-    let dedans = o.vent > 33.0 && r < 0.45;
+    let dedans = o.ouvert() && r < 0.45;
     // Deux bandes en spirale, qui tournent.
-    let bande = libm::sin(libm::atan2(n, e) * 2.0 * s + (r.max(0.3)).ln() * 5.0 - jd * 9.0 * s);
+    let bande = libm::sin(libm::atan2(n, e) * 2.0 * s + (r.max(0.3)).ln() * 5.0 - phase);
     let pluie = !dedans && (r < 1.9 || q < 7.0 && bande > 0.1 + q * 0.1);
-    let nuages = if dedans { 0.1 } else { ((9.0 - q) / 3.0).clamp(0.0, 1.0) as f32 };
+    // Une nappe pleine autour du mur, puis des bras (`ciel.wgsl` refait le meme calcul).
+    let nuages = if dedans { 0.1 } else { ((8.0 - q) / 3.0 + 0.8 * bande * ((q - 2.0) / 3.0).clamp(0.0, 1.0)).clamp(0.0, 1.0) as f32 };
     Some(Prise { oeil: o, loin, vent, creux: (1010.0 - o.pression).max(0.0) * (1.0 / (1.0 + r * r * 0.5)) as f32, pluie, nuages, dedans })
 }
 
@@ -359,5 +380,12 @@ mod tests {
         // Au nord de l'oeil, le vent va vers l'ouest.
         assert!(mur.pluie && mur.vent[0] < -60.0 && mur.creux > loin.creux && loin.vent[0] > mur.vent[0], "{mur:?} {loin:?}");
         assert!(cyclone(globe::direction_latlon(46.0, 6.0), jd).is_none());
+        // Une nappe pleine autour du mur ; plus loin, deux bras et du ciel entre eux.
+        let autour = |q: f64| {
+            let r = q / k.etale() * k.rayon / globe::RAYON;
+            let [est, sud] = globe::est_sud(k.d);
+            (0..72).map(|i| (i as f64 * 5.0).to_radians()).map(|a| cyclone((k.d + (est * a.cos() + sud * a.sin()) * r.tan()).normalize(), jd).unwrap().nuages).fold((1.0f32, 0.0f32), |m, n| (m.0.min(n), m.1.max(n)))
+        };
+        assert!(autour(2.0).0 > 0.95 && autour(6.5).0 < 0.1 && autour(6.5).1 > 0.9, "{:?} {:?}", autour(2.0), autour(6.5));
     }
 }

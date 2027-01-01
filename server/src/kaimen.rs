@@ -28,21 +28,37 @@ impl Server {
             return false;
         }
         let drops = self.game.on(shared::gamerules::BLOCK_DROPS);
+        // Une eponge d'un metre cube en tient neuf cents litres, pas un etang.
+        const TIENT: f64 = 0.9;
+        let mut bu = 0.0;
         for q in cells {
+            if bu > TIENT - 0.01 {
+                break;
+            }
             // L'eau gardee dans un bloc se boit aussi (voir `shared::mizu`).
             if self.world.set_wet(q, false) {
+                bu += TIENT;
                 continue;
             }
             let Some((b, m)) = self.world.get(q) else { continue };
             if let Some(c) = shared::sango::of(b, m).filter(|c| c.wet) {
                 let (nb, nm) = shared::sango::place(shared::sango::Coral { wet: false, ..c });
                 self.world.set(q, nb, nm);
+                bu += TIENT;
                 continue;
             }
-            self.world.set(q, AIR, 0);
-            if blocks::is_kelp(b, m) && drops {
-                self.drop_at_block(q, Stack::new(blocks::KOMBU as items::Id, 1));
+            if blocks::is_kelp(b, m) {
+                self.world.set(q, AIR, 0);
+                bu += TIENT;
+                if drops {
+                    self.drop_at_block(q, Stack::new(blocks::KOMBU as items::Id, 1));
+                }
+                continue;
             }
+            bu += self.world.puiser(q, WATER, TIENT - bu);
+        }
+        if bu < 0.01 {
+            return false;
         }
         self.world.set(p, NURE, 0);
         self.sound(p, shared::proto::sound::KAIMEN, 0);
@@ -78,7 +94,7 @@ impl Server {
 mod tests {
     use super::*;
 
-    /// D15c : le kaimen pose contre l'eau la boit et se gorge d'eau, le kombu tombe, le corail reste a sec ; sans
+    /// D15c : le kaimen pose contre l'eau en boit neuf cents litres ; sans
     /// eau il reste sec ; a Yomi, le kaimen gorge d'eau seche ; au four, il seche et remplit le seau.
     #[test]
     fn the_kaimen_soaks_and_dries() {
@@ -90,22 +106,24 @@ mod tests {
                 srv.world.set([x, 200, z], blocks::STONE, 0);
             }
         }
-        // Un bassin de 3 x 3 dans la pierre, un kombu et un corail dedans.
+        // Un bassin de 3 x 3 dans la pierre.
         for x in 5..8 {
             for z in 5..8 {
                 srv.world.set([x, 200, z], WATER, 0);
             }
         }
-        srv.world.set([5, 200, 5], WATER, blocks::KELP + 3);
-        let (cb, cm) = shared::sango::place(shared::sango::Coral { form: shared::sango::Form::Plant, color: 1, dead: false, wall: None, wet: true });
-        srv.world.set([7, 200, 7], cb, cm);
         srv.run_updates(5);
+        // L'eau du bassin, et celle que le remous a jetee sur ses bords.
+        let eau = |srv: &Server, l: std::ops::Range<i32>| l.clone().flat_map(|x| l.clone().flat_map(move |z| [[x, 200, z], [x, 201, z]])).map(|p| srv.world.profondeur(p)).sum::<f64>();
         srv.world.set([8, 200, 6], KAIMEN, 0);
         srv.run_updates(1);
         assert_eq!(srv.world.get([8, 200, 6]), Some((NURE, 0)));
-        assert!((5..8).all(|x| (5..8).all(|z| srv.world.get([x, 200, z]).is_some_and(|(b, _)| b != WATER))), "le bassin est bu");
-        assert_eq!(srv.world.get([7, 200, 7]).map(|x| x.0), Some(shared::sango::block(shared::sango::Form::Plant, 1, false)));
-        assert!(srv.drops.iter().any(|d| d.stack.id == blocks::KOMBU as items::Id));
+        srv.run_updates(600);
+        // (Tant que l'eau bouge, le monde ne la montre qu'a deux centimetres pres.)
+        srv.world.eaux_au_net();
+        let (reste, partout) = (eau(&srv, 5..8), eau(&srv, 0..16));
+        let du = 9.0 * shared::liquide::RASE - 0.9;
+        assert!((partout - du).abs() < 0.03 && reste > du - 0.2, "{reste} m3 dans le bassin, {partout} en tout, {du} attendus");
         // Sans eau, il reste sec.
         srv.world.set([2, 201, 2], KAIMEN, 0);
         srv.run_updates(2);

@@ -404,7 +404,7 @@ impl Server {
             let mut cheers = Vec::new();
             for m in self.mobs.iter_mut().filter(|m| m.hp > 0.0 && m.seat.is_none() && m.pos.distance(center) < NEAR && if victory { m.kind == mk::VILLAGER } else { m.raid == Some(r.id) }) {
                 if m.on_ground && self.rng.range(0, 20) == 0 {
-                    m.vel.y = 8.0;
+                    m.vel.y = 2.8;
                 }
                 if self.rng.range(0, 100) == 0 {
                     cheers.push(cell(m.pos));

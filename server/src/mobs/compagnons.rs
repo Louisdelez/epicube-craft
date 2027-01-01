@@ -690,7 +690,7 @@ impl Server {
         let d = super::taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
-        m.vel += dir * 7.0 + Vec3::Y * 4.5;
+        m.vel += (dir * 7.0 + Vec3::Y * 4.5) * shared::physics::ELAN;
         if let Some(o) = owner {
             m.slayer = Some((o, 0));
         }
@@ -883,7 +883,7 @@ impl crate::tour::Tour<'_> {
             let dir = to.normalize_or_zero();
             let want = if flat > 0.5 { steer(&self.srv.world, m, b.pos, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
             if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
-                m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
+                m.vel = dir * 5.5 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 4.0;
             }
             // L'allonge : la boite elargie de 0,83 de chaque cote (isWithinMeleeAttackRange).
             let (hw, h) = m.dims();

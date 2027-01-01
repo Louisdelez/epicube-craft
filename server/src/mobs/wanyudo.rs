@@ -168,7 +168,7 @@ mod tests {
         srv.rules.difficulty = shared::rules::NORMAL;
         let y = ground(&mut srv);
         assert_eq!((mk::max_hp(mk::BRAISIER), mk::melee(mk::BRAISIER), mk::follow_range(mk::BRAISIER)), (20.0, 6.0, 48.0));
-        // Il retombe lentement : moins de 2,5 blocs par seconde.
+        // Il retombe lentement : moins d'un metre par seconde.
         let id = srv.next_drop;
         srv.spawn_mob(mk::BRAISIER, Vec3::new(8.5, y + 12.0, 8.5), 0.0, 20.0);
         let mut fall = 0.0f64;
@@ -177,7 +177,7 @@ mod tests {
             srv.tick_mobs();
             fall = fall.min(srv.mobs.iter().find(|m| m.id == id).unwrap().vel.y);
         }
-        assert!(fall > -2.6 && fall < -1.5, "{fall}");
+        assert!(fall > -1.0 && fall < -0.5, "{fall}");
         srv.mobs.clear();
         // Un joueur a 12 blocs, sur une tour : le wanyudo monte, s'embrase et tire ses salves.
         let (tx, _rx) = std::sync::mpsc::channel();

@@ -101,7 +101,7 @@ impl Server {
     /// SpreadingSnowyDirtBlock.canBeGrass : rien qui arrete toute la lumiere au-dessus, ni de l'eau pleine.
     pub(crate) fn can_be_grass(&self, p: [i32; 3]) -> bool {
         let (b, m) = self.block_at(up(p, 1));
-        if b == WATER && (m == 0 || m >= 8) {
+        if b == WATER && shared::liquide::pleine((b, m)) {
             return false;
         }
         crate::lumiere::damp(b) < 15
@@ -543,7 +543,7 @@ impl Server {
         let age = m - blocks::KELP;
         for k in 0..self.crans(vrai::KOMBU, 25) as u8 {
             let top = up(p, k as i32 + 1);
-            if age + k >= 25 || self.block_at(top) != (WATER, 0) {
+            if age + k >= 25 || !shared::liquide::pleine(self.block_at(top)) {
                 return;
             }
             self.world.set(top, WATER, blocks::KELP + age + k + 1);
@@ -606,7 +606,7 @@ impl Server {
     /// au hasard d'autant plus qu'ils sont tardifs (un pas tous les seize), sans traverser de bloc plein ; chaque
     /// source d'eau atteinte prend un amamo s'il y tient, et un amamo atteint grandit une fois sur dix.
     pub(crate) fn grow_sea_plants(&mut self, start: [i32; 3]) -> bool {
-        if self.block_at(start) != (WATER, 0) {
+        if !shared::liquide::pleine(self.block_at(start)) {
             return false;
         }
         'tries: for i in 0..128 {
@@ -620,7 +620,7 @@ impl Server {
                 }
             }
             match self.block_at(q) {
-                (WATER, 0) if self.amamo_ok(q, AMAMO_SHORT) => {
+                x if shared::liquide::pleine(x) && self.amamo_ok(q, AMAMO_SHORT) => {
                     self.world.set(q, WATER, AMAMO_SHORT);
                 }
                 (WATER, AMAMO_SHORT) if self.rng.range(0, 10) == 0 => {
@@ -634,7 +634,7 @@ impl Server {
 
     /// Le petit amamo devient grand si une source d'eau est au-dessus (SeagrassBlock.performBonemeal).
     pub(crate) fn grow_amamo(&mut self, p: [i32; 3]) -> bool {
-        if self.block_at(p) != (WATER, AMAMO_SHORT) || self.block_at(up(p, 1)) != (WATER, 0) {
+        if self.block_at(p) != (WATER, AMAMO_SHORT) || !shared::liquide::pleine(self.block_at(up(p, 1))) {
             return false;
         }
         self.world.set(p, WATER, AMAMO_LOW);
@@ -1166,7 +1166,8 @@ mod tests {
         srv.world.set(q, WATER, AMAMO_SHORT);
         srv.world.set(up(q, -1), WATER, 0);
         srv.run_updates(4);
-        assert_eq!(get(&srv, q), (WATER, 0));
+        let (b, m) = get(&srv, q);
+        assert!(!is_amamo(b, m), "{b} {m}");
         assert_eq!(shared::items::name(AMAMO), "Amamo");
     }
 }

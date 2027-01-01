@@ -23,7 +23,8 @@ pub const PLANTED: u32 = 1 << 31;
 /// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
 /// 75 : les ouvrages et leurs machines (`ateliers`).
 /// 76 : la bibliotheque de schemas quitte le serveur du monde : elle est mondiale (`annuaire/src/schemas.rs`).
-pub const PROTOCOL_VERSION: u32 = 80;
+/// 81 : la hauteur des liquides dans leurs metadonnees (`liquide`), les vrais gestes (`ServerMsg::VraisGestes`).
+pub const PROTOCOL_VERSION: u32 = 81;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -1123,6 +1124,8 @@ pub enum ServerMsg {
     /// Ce que l'on tient par les brancards : une brouette, une charrette.
     /// Le vrai sac ne compte pas ici (la regle `vrai_sac`, un mini-jeu) : on porte ce que l'on veut.
     SacLibre { on: bool },
+    /// La regle `vrais_gestes` : ce que l'on casse veut son outil.
+    VraisGestes { on: bool },
     Brancards { id: Option<u32> },
     /// Ce que porte une brouette ou une charrette : de quoi surtout, et combien pese le tout.
     Chargement { id: u32, de: Option<crate::items::Stack>, kg: f32 },

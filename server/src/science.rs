@@ -27,7 +27,7 @@ const CREUX_VIEUX: &str = "fluides.bin";
 /// Les compositions des lots, a cote du monde.
 const LOTS: &str = "lots.bin";
 /// L'eau d'un seau, ou d'un bloc d'eau (kg).
-const SEAU: f64 = 1000.0;
+const SEAU: f64 = 10.0;
 /// Un battement de circuit, en secondes.
 const PAS: f64 = 0.1;
 /// Ce qu'une main jette dans un four, ou en sort, d'un seul geste (kg).
@@ -322,6 +322,35 @@ impl Server {
     }
 
     /// La machine qui tient cette case : d'un circuit, ou d'un engin.
+    /// Qui demonte a la main une piece sous tension prend le courant. La peau seche oppose 3 250 ohms a 25 volts, 1 850 a 100,
+    /// 1 000 au-dela de mille ; mouillee, bien moins aux basses tensions (CEI 60479-1). Sous cinq milliemes d'ampere, il ne sent qu'un picotement ; a trente, le coeur s'arrete s'il ne lache pas.
+    /// Vrai si la secousse lui a fait lacher prise.
+    pub(crate) fn electrocuter(&mut self, id: u32, pos: P3) -> bool {
+        if !self.vrais_gestes() || shared::terre::fige(self.dim) {
+            return false;
+        }
+        let Some(u) = self.tenue(pos).map(|t| {
+            let v = t.m.tensions(t.p);
+            let (bas, haut) = v.iter().fold((0.0f64, 0.0f64), |a, x| (a.0.min(*x), a.1.max(*x)));
+            haut - bas
+        }) else { return false };
+        let Some(c) = self.clients.get(&id) else { return false };
+        let cases = [0.2, 1.4].map(|y| [c.pos[0].floor() as i32, (c.pos[1] + y).floor() as i32, c.pos[2].floor() as i32]);
+        let mouille = cases.iter().any(|p| self.world.water(*p)) || self.rain_near(cases[1]);
+        if u < 1.0 {
+            return false;
+        }
+        let i = u / (1000.0 + if mouille { 900.0 } else { 2250.0 } * (25.0 / u).powf(0.7));
+        if i < 0.005 {
+            return false;
+        }
+        let dit = shared::usa::dits::dit;
+        self.info(id, &dit("Le courant te secoue : {} V. Coupe d'abord l'alimentation.", &[&nombre(u)]));
+        // Dix milliemes font mal, trente tuent une fois sur deux, cent tuent.
+        let mal = if i < 0.01 { 1.0 } else { (i / 0.03 * 10.0).min(40.0) };
+        self.hurt_player_as(id, mal, Vec3::ZERO, crate::blessure::Dmg::Courant);
+        true
+    }
     pub(crate) fn tenue(&self, pos: P3) -> Option<Tenue<'_>> {
         if let Some((id, p)) = sc::engin_de(pos) {
             let v = self.engin(id)?;
@@ -915,7 +944,7 @@ impl Server {
         let mut q = p;
         if eau(p).is_none() {
             let haut = add(p, [0, 1, 0]);
-            let cotes: Vec<P3> = DIRS4.iter().map(|d| add(p, *d)).filter(|q| eau(*q).is_some_and(|m| m == 0)).collect();
+            let cotes: Vec<P3> = DIRS4.iter().map(|d| add(p, *d)).filter(|q| eau(*q).is_some_and(|m| shared::liquide::hauteur(blocks::WATER, m) > 0.5)).collect();
             if !self.world.get(p).is_some_and(|b| b.0 == ap::PIECE) {
                 return None;
             }
@@ -935,8 +964,7 @@ impl Server {
                 break;
             }
         }
-        let m = eau(q).unwrap_or(0);
-        let surface = q[1] as f64 + if m & 8 != 0 { 1.0 } else { (8 - (m & 7)) as f64 / 9.0 };
+        let surface = q[1] as f64 + shared::liquide::haut_en(&self.world, q[0], q[1], q[2]).map_or(shared::liquide::RASE, |h| h.1);
         Some((surface - p[1] as f64 - 0.5).max(0.0))
     }
 
@@ -959,8 +987,8 @@ impl Server {
             let mouillees: Vec<(P3, u8)> = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]].iter().map(|d| add(p, *d)).filter_map(|q| self.world.liquid(q).filter(|x| x.0 == blocks::WATER).map(|x| (q, x.1))).collect();
             if !mouillees.is_empty() {
                 let mut v = [0.0; 3];
-                for (q, h) in &mouillees {
-                    let f = self.courant_ici(*q, *h);
+                for (q, _) in &mouillees {
+                    let f = self.courant_ici(*q);
                     (0..3).for_each(|k| v[k] += f[k] / mouillees.len() as f64);
                 }
                 m = Milieu { temperature: base.temperature.clamp(273.5, 303.0), vitesse: v, densite: 1000.0, pression: base.pression, oxygene: false };
@@ -971,26 +999,10 @@ impl Server {
         }).collect()
     }
 
-    /// La vitesse de l'eau qui coule dans cette case : vers la case plus basse, ou droit en bas.
-    pub(crate) fn courant_ici(&self, p: P3, m: u8) -> [f64; 3] {
-        let hauteur = |q: P3| self.world.liquid(q).filter(|x| x.0 == blocks::WATER).map(|x| if x.1 & 8 != 0 { 0 } else { x.1 & 7 } as f64);
-        if m & 8 != 0 {
-            // Une chute : la vitesse d'un metre de chute libre.
-            return [0.0, -4.4, 0.0];
-        }
-        let ici = (m & 7) as f64;
-        let mut v = [0.0; 3];
-        for d in DIRS4 {
-            let q = add(p, d);
-            let pente = match hauteur(q) {
-                Some(h) => h - ici,
-                None if self.world.get(q).is_some_and(|(b, m)| !blocks::solid(b, m)) => 1.0,
-                None => 0.0,
-            };
-            (v[0], v[2]) = (v[0] + d[0] as f64 * pente, v[2] + d[2] as f64 * pente);
-        }
-        let n = (v[0] * v[0] + v[2] * v[2]).sqrt();
-        if n < 1e-6 { [0.0; 3] } else { [v[0] / n * 2.0, 0.0, v[2] / n * 2.0] }
+    /// La vitesse de l'eau qui coule dans cette case (voir `shared::liquide`).
+    pub(crate) fn courant_ici(&self, p: P3) -> [f64; 3] {
+        let v = shared::liquide::courant(&self.world, p[0], p[1], p[2]);
+        [v.x, v.y, v.z]
     }
 
     /// La part du plein soleil qui tombe la : rien sous un toit, moins sous les nuages.
@@ -1160,8 +1172,8 @@ impl Server {
         self.dire_courroies();
     }
 
-    /// Ce que les pieces ont laisse couler dans un bloc d'air : des eclaboussures, un nuage, et au bout d'un metre cube, de
-    /// l'eau pour de bon.
+    /// Ce que les pieces ont laisse couler dehors, ou y ont pris : des eclaboussures, un nuage, et de l'eau pour de bon, qui
+    /// coule et se garde (voir `eaux`).
     fn deverser(&mut self, p: P3, s: sc::fluides::Sortie, dt: f64, rt: u64, tour: bool) {
         use shared::proto::sound as so;
         let au = [p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5];
@@ -1187,10 +1199,11 @@ impl Server {
             }
         }
         // Ce qui retourne a la riviere n'eclabousse rien.
-        if s.eau <= 0.0 || self.world.liquid(p).is_some_and(|x| x.0 == blocks::WATER) {
+        let baigne = self.world.liquid(p).is_some_and(|x| x.0 == blocks::WATER);
+        if s.eau == 0.0 {
             return;
         }
-        if s.eau / dt > 0.05 {
+        if s.eau / dt > 0.05 && !baigne {
             let n = (s.eau / dt * 0.5).clamp(2.0, 16.0) as u16;
             self.puffs("eau_qui_tombe", bec, [0.07; 3], 0.0, n);
             self.puffs("eclaboussure", bec, [0.1, 0.05, 0.1], 0.05, n);
@@ -1201,14 +1214,27 @@ impl Server {
         }
         let kg = v.entry(p).or_default();
         *kg += s.eau;
-        if *kg < SEAU {
+        // Un centimetre d'eau sur la case : dix litres.
+        if kg.abs() < SEAU {
             return;
         }
-        *kg -= SEAU;
-        let libre = |q: &P3| self.world.get(*q).is_some_and(|(b, m)| b == AIR || b == blocks::WATER && m != 0);
-        let ici = [p, add(p, [0, -1, 0])].into_iter().chain(DIRS4.iter().map(|d| add(p, *d))).find(libre);
-        if let Some(q) = ici.filter(|_| !shared::terre::chaud(self.dim)) {
-            self.world.set(q, blocks::WATER, 0);
+        let m3 = *kg / 1000.0;
+        let autour = [p, add(p, [0, 1, 0]), add(p, [0, -1, 0])].into_iter().chain(DIRS4.iter().map(|d| add(p, *d)));
+        if m3 < 0.0 {
+            // Une prise d'eau : la mare baisse, la riviere non.
+            let mut reste = -m3;
+            for q in autour {
+                if reste > 1e-9 && self.world.get(q).is_some_and(|x| x.0 == blocks::WATER) {
+                    reste -= self.world.puiser(q, blocks::WATER, reste);
+                }
+            }
+            self.world.science.verse.insert(p, 0.0);
+            return;
+        }
+        self.world.science.verse.insert(p, 0.0);
+        let q = autour.into_iter().find(|q| self.world.get(*q).is_some_and(|(b, _)| b == blocks::WATER || !shared::liquide::liquide(b) && blocks::holds_fluid(b)));
+        if let Some(q) = q.filter(|_| !shared::terre::chaud(self.dim)) {
+            self.world.verser(q, blocks::WATER, m3);
         }
     }
 
@@ -1879,7 +1905,7 @@ impl Server {
         for (p, l) in [(eau, vec![("soude", 60.0)]), (cuivre, vec![("sulfate_cuivre", 80.0), ("acide_sulfurique", 60.0), ("cuivre", 150.0), ("argent", 1.5)])] {
             let k = self.world.science.de[&p];
             let mut ch = self.world.science.chantiers.remove(&k).unwrap();
-            ch.m.verser(p, 0.85 * SEAU, 290.0, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
+            ch.m.verser(p, 850.0, 290.0, &Autour { srv: self, milieux: &ch.milieux, pression: ch.pression });
             self.world.science.chantiers.insert(k, ch);
             self.garnir_piece(p, &l, 290.0, false);
         }
@@ -2112,11 +2138,15 @@ mod tests {
         let bars = srv.world.science.chantiers[&k(&srv, came)].m.fluides.volumes_de(add(came, [1, 1, 1])).iter().map(|v| v.etat.p / 1e5).fold(0.0, f64::max);
         assert!((2.5..3.5).contains(&bars), "{bars} bar");
         lance(&mut srv, came, 2.5);
-        let mut monte = 0.0;
+        // Ce que la pompe monte retombe sur le sol de la vitrine : on le compte la ou il sort.
+        let (mut monte, mut avant) = (0.0, HashMap::new());
         for _ in 0..500 {
             lance(&mut srv, pompe, 3.14);
             battements(&mut srv, 1);
-            monte = srv.world.science.verse.values().sum::<f64>();
+            for (p, kg) in &srv.world.science.verse {
+                let vu = avant.insert(*p, *kg).unwrap_or(0.0);
+                monte += if *kg < vu && vu > 0.0 { SEAU - vu + kg } else { kg - vu }.max(0.0);
+            }
         }
         let v = srv.world.science.chantiers[&k(&srv, came)].m.rotor(came).unwrap().vitesse;
         println!("machine {:.0} tr/min ; {monte:.0} kg montes en cinquante secondes", v * 9.549);
@@ -2138,9 +2168,12 @@ mod tests {
         };
         assert!(!srv.est_un_four(robinet), "un robinet se tourne, il ne s'ouvre pas");
         main(&mut srv, false);
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
-        assert!(srv.piece_use(1, cuve, [0, 1, 0]));
-        assert_eq!(srv.clients[&1].inv[0].unwrap().id, items::BUCKET);
+        // Quarante seaux : quatre cents litres.
+        for _ in 0..40 {
+            srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
+            assert!(srv.piece_use(1, cuve, [0, 1, 0]));
+            assert_eq!(srv.clients[&1].inv[0].unwrap().id, items::BUCKET);
+        }
         let eau = |srv: &Server| srv.world.science.chantiers[&k(srv, cuve)].m.fluides.volumes_de(cuve).iter().map(|v| v.eau).sum::<f64>();
         battements(&mut srv, 20);
         let plein = eau(&srv);
@@ -2660,6 +2693,14 @@ mod tests {
         assert!(x.lumens() > 300.0, "{} lm, {} K, prises {:?}", x.lumens(), x.plus_chaud(), srv.world.science.chantiers[&n].m.tensions(at(c, 0, 0)));
         assert!(meta(&srv, at(c, 0, 0)) & 15 >= 13);
         assert!(blocks::emit(ap::PIECE, meta(&srv, at(c, 0, 0))) >= 13);
+        // Qui la devisse allumee, mains nues, prend cent vingt volts ; une batterie de douze volts ne se sent pas.
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut cl = Client::new(tx, Vec3::new(at(c, 0, 2)[0] as f64 + 0.5, at(c, 0, 2)[1] as f64, at(c, 0, 2)[2] as f64 + 0.5).into());
+        (cl.ready, cl.dim, cl.mode) = (true, srv.dim, shared::rules::SURVIVAL);
+        srv.clients.insert(77, cl);
+        assert!(!srv.electrocuter(77, at(c, 0, -3)) && srv.clients[&77].hp == 20.0);
+        assert!(srv.electrocuter(77, at(c, 0, 0)));
+        assert!(srv.clients[&77].hp < 5.0, "{}", srv.clients[&77].hp);
         // On coupe : elle s'eteint.
         srv.world.set(at(c, 2, 0), AIR, 0);
         battements(&mut srv, 40);

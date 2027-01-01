@@ -93,8 +93,6 @@ pub struct Contree {
     pub herbe: u32,
     pub feuillage: u32,
     pub eau: u32,
-    /// Le brouillard sous l'eau.
-    pub fond: u32,
 }
 
 const fn octets(c: u32) -> [u8; 3] {
@@ -310,22 +308,6 @@ impl Pays {
     pub fn sky_color(self) -> [f32; 3] {
         let f = (self.temperature() / 3.0).clamp(-1.0, 1.0);
         hsv(0.622_222_24 - f * 0.05, 0.5 + f * 0.1, 1.0)
-    }
-
-    /// G60 : la couleur du brouillard sous l'eau (water_fog_color des biomes de Minecraft) : bleu nuit presque partout,
-    /// plus vert dans les mers chaudes et tiedes, brun au marais, vert d'eau a la mangrove, azur au cerisier, gris
-    /// bleute au jardin pale.
-    pub fn water_fog(self) -> u32 {
-        match self {
-            Autre(_) => self.fiche().map_or(0x050533, |c| c.fond),
-            WarmOcean => 0x041F33,
-            LukewarmOcean | DeepLukewarmOcean => 0x041633,
-            Swamp => 0x232317,
-            MangroveSwamp => 0x4D7A60,
-            CherryGrove => 0x5DB7EF,
-            PaleGarden => 0x556980,
-            _ => 0x050533,
-        }
     }
 
     /// La temperature de base.

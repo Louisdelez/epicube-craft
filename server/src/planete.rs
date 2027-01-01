@@ -126,7 +126,7 @@ impl Service {
     }
 
     fn loupes(&self) -> Vec<Loupe<'_>> {
-        self.etages.iter().map(|e| e.terrain.loupe()).collect()
+        self.etages.iter().map(|e| if e.regles >= editions::TENUES { e.terrain.loupe() } else { e.terrain.loupe_d_avant() }).collect()
     }
 
     /// La version la plus recente, et sa recette.
@@ -274,10 +274,22 @@ impl Service {
                 } else {
                     (haut as i32 * part as i32 / 100, [bois, sol, (part as u32 * 255 / 100) as u8])
                 };
+                // L'eau dit sa profondeur (au demi-metre) a la place de son second aspect : de loin aussi, on devine le fond.
+                // (254 : ce fond est de sable de corail.)
+                let fond = 255 - c.couches().get(1).is_some_and(|k| k.0 == Matiere::SableCorail) as u8;
+                let m = if m[0] < 2 && c.haut > c.sol() { [m[0], (2 + (c.haut - c.sol()) * 2).min(255) as u8, fond] } else { m };
                 let (mut haut, mut m) = (c.haut + h, m);
                 for b in &bourgs {
                     match b.de_loin(x, z) {
                         Some((y, a)) if a != 0 => (haut, m) = (y, [a, a, 255]),
+                        // Une eau comblee est devenue la terre du village (voir `villes::dresser`) ; une autre reste ce qu'elle est.
+                        Some((de, _)) if c.haut > c.sol() => {
+                            let [x, _, z] = b.resume.site;
+                            let s = self.colonne(&mut l, x as f64 + 0.5, z as f64 + 0.5);
+                            if de != 0 && s.haut == s.sol() {
+                                (haut, m) = (c.sol() + de, [s.aspect(), s.aspect(), 255]);
+                            }
+                        }
                         Some((de, _)) => (haut, m) = (c.haut + de, [sol, sol, 255]),
                         None => {}
                     }

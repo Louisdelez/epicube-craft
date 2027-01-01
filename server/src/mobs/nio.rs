@@ -86,7 +86,7 @@ impl Server {
         let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
-        m.vel += knock * m.knock_k();
+        m.vel += knock * m.knock_k() * shared::physics::ELAN;
         self.broadcast(ServerMsg::MobHurt { id: victim }, None);
         self.nobushi_struck(victim, Foe::Mob(nio));
     }

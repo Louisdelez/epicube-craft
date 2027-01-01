@@ -56,7 +56,7 @@ pub(crate) fn pas(world: &World, m: &mut Mob, keys: Option<u8>) {
     } else if eau(0.2) {
         v.y *= 0.5;
     } else {
-        v.y = (v.y - 0.04) * 0.98;
+        v.y -= shared::physics::G_TICK;
     }
     m.vel = v / DT;
     let (hw, h) = mk::size(mk::CHARIOT);

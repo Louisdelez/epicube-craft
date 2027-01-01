@@ -27,6 +27,10 @@ pub struct Orb {
 impl Server {
     /// Repand `xp` points en orbes en `at` (ExperienceOrb.award).
     pub(crate) fn spawn_xp(&mut self, at: Vec3, xp: u32) {
+        // Sur la Terre, rien de tel n'existe : on en gagne dans l'Astral, la ou vivent les legendes.
+        if shared::terre::globe(self.dim) {
+            return;
+        }
         for value in orb::split(xp) {
             // Une orbe de meme valeur tout pres l'accueille parfois (une chance sur 40 pour chacune).
             let r = self.rng.range(0, 40) as i64;

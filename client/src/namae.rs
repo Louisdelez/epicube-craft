@@ -1402,6 +1402,7 @@ const WHOLE: &[(&str, &str, &str)] = &[
     ("rouet", "Spinning Wheel", "糸車"),
     ("rudbeckie", "Black-eyed Susan", "大反魂草"),
     ("sable de gypse", "Gypsum Sand", "石膏の砂"),
+    ("sable de corail", "Coral Sand", "珊瑚砂"),
     ("sarracénie", "Pitcher Plant", "瓶子草"),
     ("spartine", "Cordgrass", "スパルティナ"),
     ("table a télégraphe", "Telegraph Table", "電信機の机"),

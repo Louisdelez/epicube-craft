@@ -373,9 +373,92 @@ impl Server {
         self.atlas();
     }
 
+    /// Un arbre dont on a coupe le tronc `b` en `pos` : tout ce que ce tronc portait tombe d'un bloc, loin du bucheron, et s'y couche en
+    /// tas ; ses feuilles s'en vont avec lui. Un arbre se reconnait a ses feuilles sauvages ; ce qui tient encore au sol par un autre
+    /// tronc reste debout.
+    fn renverser(&mut self, id: u32, pos: [i32; 3], b: shared::blocks::B) {
+        let Some(c) = self.clients.get(&id) else { return };
+        let loin = Vec3::new(pos[0] as f64 + 0.5 - c.pos[0], 0.0, pos[2] as f64 + 0.5 - c.pos[2]);
+        let vers = if loin.x.abs() > loin.z.abs() { [loin.x.signum() as i32, 0] } else { [0, if loin.z < 0.0 { -1 } else { 1 }] };
+        let mut vus: std::collections::HashSet<[i32; 3]> = std::collections::HashSet::from([pos]);
+        let mut file = std::collections::VecDeque::from([pos]);
+        let (mut troncs, mut feuilles) = (Vec::new(), Vec::new());
+        let essence = woods::log_of(b);
+        // La hache de Paul Bunyan, celle du conte, couche un geant d'un seul coup : elle le tranche a cette hauteur.
+        let conte = c.held() == Some(HACHE_BUNYAN);
+        while let Some(p) = file.pop_front() {
+            for d in 0..27 {
+                let q = [p[0] + d % 3 - 1, p[1] + d / 9 - 1, p[2] + d / 3 % 3 - 1];
+                if q == p || vus.contains(&q) || troncs.len() >= if conte { GEANT } else { 1500 } || conte && q[1] < pos[1] {
+                    continue;
+                }
+                match self.world.get(q) {
+                    Some((x, m)) if woods::is_leaves(x) && m & woods::LEAF_WILD != 0 => {
+                        vus.insert(q);
+                        feuilles.push(q);
+                    }
+                    Some((x, _)) if woods::is_log(x) && woods::log_of(x) == essence => {
+                        // Un tronc pose sur de la terre ou de la roche : l'arbre tient encore.
+                        let dessous = [q[0], q[1] - 1, q[2]];
+                        if !conte && dessous != pos && self.world.get(dessous).is_some_and(|(y, ym)| !woods::is_log(y) && !woods::is_leaves(y) && blocks::solid(y, ym)) {
+                            return;
+                        }
+                        vus.insert(q);
+                        troncs.push((q, x));
+                        file.push_back(q);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if feuilles.len() < 4 || troncs.iter().any(|(q, x)| !self.may_build(id, *q) || !self.mod_allows("break", id, *q, *x)) {
+            return;
+        }
+        // Le feuillage d'un arbre va plus loin que ce qui touche ses branches : ce qu'aucun autre tronc ne porte tombe avec lui.
+        let (mut bord, mut autour) = (feuilles.clone(), Vec::new());
+        for _ in 0..woods::LEAF_REACH {
+            let plus_loin = bord.iter().flat_map(|q| shared::signal::DIRS6.map(|d| [q[0] + d[0], q[1] + d[1], q[2] + d[2]]));
+            bord = plus_loin.filter(|q| self.world.get(*q).is_some_and(|(x, m)| woods::is_leaves(x) && m & woods::LEAF_WILD != 0) && vus.insert(*q)).collect();
+            autour.extend(bord.iter().copied());
+        }
+        let butin = self.game.on(shared::gamerules::BLOCK_DROPS);
+        for (q, _) in &troncs {
+            self.world.set(*q, AIR, 0);
+        }
+        autour.retain(|q| !self.leaf_holds(*q));
+        feuilles.extend(autour);
+        for q in &feuilles {
+            let Some((x, m)) = self.world.get(*q) else { continue };
+            self.world.set(*q, AIR, 0);
+            if butin && self.rng.d() < 0.5 {
+                let l = shared::items::drops(x, m, &mut self.rng);
+                let haut = q[1] - pos[1];
+                let la = [q[0] + vers[0] * haut, pos[1] + 1, q[2] + vers[1] * haut];
+                l.into_iter().for_each(|st| self.drop_at_block(la, st));
+            }
+        }
+        let n = troncs.len() as u32;
+        if butin {
+            for (q, x) in troncs {
+                // Il bascule : ce qui etait a dix metres de haut se couche a dix metres de la.
+                let haut = q[1] - pos[1];
+                let mut la = [q[0] + vers[0] * haut, pos[1] + 1, q[2] + vers[1] * haut];
+                while la[1] < q[1] + 1 && self.world.get(la).is_some_and(|(y, ym)| blocks::solid(y, ym)) {
+                    la[1] += 1;
+                }
+                self.drop_at_block(la, Stack::new(x as shared::items::Id, 1));
+            }
+        }
+        self.stat_item(id, b, shared::kiroku::MINED, n);
+        self.sound([pos[0] + vers[0] * 3, pos[1] + 1, pos[2] + vers[1] * 3], shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
+    }
+
     /// La hache de bucheron : le tronc `b` vient de tomber en `pos`, et avec lui tout ce qu'il portait. Un arbre se
     /// reconnait a ses feuilles sauvages : une charpente de troncs reste debout.
     pub(crate) fn abattre(&mut self, id: u32, pos: [i32; 3], b: shared::blocks::B) {
+        if self.vrais_gestes() && woods::is_log(b) {
+            return self.renverser(id, pos, b);
+        }
         // La hache de Paul Bunyan abat aussi les arbres du Japon.
         let outil = self.clients.get(&id).filter(|c| !c.sneaking).and_then(|c| c.held()).filter(|h| matches!(*h, HACHE_BUCHERON | HACHE_BUNYAN));
         if outil.is_none() || woods::log_of(b).is_none_or(|e| e < woods::PREMIERE && outil != Some(HACHE_BUNYAN) || b != woods::log(e)) {
@@ -723,6 +806,7 @@ mod tests {
         };
         for (feuilles, accroupi, reste) in [(true, false, 0), (false, false, 7), (true, true, 7)] {
             let mut srv = pre(USA);
+            srv.game.0[shared::gamerules::VRAIS_GESTES] = 0;
             let _a = joueur(&mut srv, 1, [0.5, 301.0, 0.5], false, HACHE_BUCHERON);
             dresse(&mut srv, feuilles);
             srv.clients.get_mut(&1).unwrap().sneaking = accroupi;
@@ -735,6 +819,41 @@ mod tests {
                 assert_eq!(srv.tombes(tronc as Id), 8, "tous les troncs tombent");
             }
         }
+    }
+
+    /// Les vrais gestes : un tronc ne cede pas a mains nues ; a la hache, l'arbre entier se couche, loin du bucheron.
+    #[test]
+    fn un_arbre_coupe_tombe_entier() {
+        let tronc = woods::log(woods::PREMIERE + 2);
+        let mut srv = pre(USA);
+        let _a = joueur(&mut srv, 1, [0.5, 301.0, 0.5], false, items::STICK);
+        srv.regler_les_sacs(None);
+        for y in 301..=308 {
+            srv.world.set([0, y, 2], tronc, 0);
+        }
+        for (x, z) in [(1, 2), (-1, 2), (0, 1), (0, 3), (1, 1), (-2, 2), (-3, 2), (2, 2), (3, 2), (4, 2)] {
+            srv.world.set([x, 308, z], woods::leaves(woods::PREMIERE + 2), woods::LEAF_WILD);
+        }
+        // Un autre arbre touche le sien : il garde ses feuilles.
+        srv.world.set([8, 308, 2], tronc, 0);
+        for x in 5..8 {
+            srv.world.set([x, 308, 2], woods::leaves(woods::PREMIERE + 2), woods::LEAF_WILD);
+        }
+        let taper = |srv: &mut Server| {
+            srv.clients.get_mut(&1).unwrap().last_dig = Instant::now() - std::time::Duration::from_secs(60);
+            srv.dig(1, [0, 301, 2]);
+        };
+        taper(&mut srv);
+        assert_eq!(srv.world.get([0, 301, 2]).unwrap().0, tronc, "a mains nues");
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::tool_id(items::AXE, 1), 1));
+        taper(&mut srv);
+        assert_eq!((301..=308).filter(|y| srv.world.get([0, *y, 2]).unwrap().0 != AIR).count(), 0);
+        assert_eq!(srv.tombes(tronc as Id), 8);
+        let feuille = |x: i32| srv.world.get([x, 308, 2]).unwrap().0 != AIR;
+        assert_eq!([-3, -2, -1, 1, 2, 4, 7].map(feuille), [false, false, false, false, true, true, true], "le voisin porte encore ce qui est a six pas de lui");
+        // La cime est tombee au loin, du cote ou il regardait.
+        let tas: Vec<_> = srv.world.tas.l.keys().copied().collect();
+        assert!(tas.iter().any(|p| p[2] > 7 && p[1] < 304), "{tas:?}");
     }
 
     /// Le couteau de chasse : plus de cuir et de viande que sans lui.

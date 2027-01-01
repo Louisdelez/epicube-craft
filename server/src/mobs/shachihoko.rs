@@ -279,11 +279,11 @@ impl crate::tour::Tour<'_> {
             m.shachi.goal = None;
             m.shachi.pace = 0.0;
             if m.on_ground {
-                v = Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.4, 0.5, (self.rng.d() * 2.0 - 1.0) * 0.4);
+                v = Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.2, 0.22, (self.rng.d() * 2.0 - 1.0) * 0.2);
                 m.yaw = self.rng.d() * std::f64::consts::TAU;
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::SHACHI, pitch: 2 }));
             }
-            v.y -= 0.08;
+            v.y -= shared::physics::G_TICK;
             v *= 0.98;
         }
         // Il regarde sa cible, ou la ou il nage.
@@ -460,7 +460,7 @@ mod tests {
         let mut hops = 0;
         for _ in 0..400 {
             tick(&mut srv);
-            if srv.mobs.iter().find(|m| m.id == land).is_some_and(|m| m.vel.y > 5.0) {
+            if srv.mobs.iter().find(|m| m.id == land).is_some_and(|m| m.vel.y > 2.0) {
                 hops += 1;
             }
         }

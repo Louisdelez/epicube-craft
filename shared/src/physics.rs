@@ -116,53 +116,57 @@ fn hits(w: &impl BlockSource, pos: DVec3, hw: f64, h: f64) -> Vec<[f64; 6]> {
     out
 }
 
-/// Le sens du courant dans la case (x, y, z), comme FlowingFluid.getFlow de Minecraft : la pente de la surface
-/// vers les voisins plus bas, et vers le bas pour un fluide qui tombe le long d'un mur. Vecteur unitaire, ou nul
-/// en eau calme.
+/// Le courant dans la case (x, y, z), pour qui le multiplie par la poussee de Minecraft (0,014 bloc par tick, soit 1,4 m/s) :
+/// un pour une eau qui court a cette vitesse. Nul en eau calme (voir `liquide::courant`).
 pub fn fluid_flow(w: &impl BlockSource, x: i32, y: i32, z: i32) -> DVec3 {
-    let Some((b, m)) = w.cell(x, y, z) else { return DVec3::ZERO };
-    if !matches!(b, blocks::WATER | blocks::LAVA) {
-        return DVec3::ZERO;
-    }
-    // Hauteur d'un fluide : sa quantite (8 pour une source ou une chute) sur 9.
-    let height = |b: B, m: u8| -> f64 {
-        let amount = if m == 0 || m >= 8 {
-            8
-        } else if b == blocks::WATER {
-            8 - m as i32
-        } else {
-            (8 - 2 * m as i32).max(1)
-        };
-        amount as f64 / 9.0
-    };
-    let own = height(b, m);
-    let mut flow = DVec3::ZERO;
-    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-        let (nx, nz) = (x + dx, z + dz);
-        let Some((nb, nm)) = w.cell(nx, y, nz) else { continue };
-        let diff = if nb == b {
-            own - height(nb, nm)
-        } else if nb == blocks::AIR || !blocks::solid(nb, nm) {
-            // Un voisin vide au-dessus du meme fluide : la surface descend vers lui.
-            match w.cell(nx, y - 1, nz) {
-                Some((below, bm)) if below == b => own - (height(below, bm) - 0.888_888_9),
-                _ => 0.0,
-            }
-        } else {
-            0.0
-        };
-        flow += DVec3::new(dx as f64, 0.0, dz as f64) * diff;
-    }
-    // Une chute pousse vers le bas contre un mur ; l'eau a kombu est une source.
-    if m >= 8 && !blocks::fluid_source(b, m) {
-        let wall = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dz)| {
-            [y, y + 1].iter().any(|yy| w.cell(x + dx, *yy, z + dz).is_some_and(|(nb, nm)| blocks::solid(nb, nm)))
-        });
-        if wall {
-            flow = flow.normalize_or_zero() + DVec3::new(0.0, -6.0, 0.0);
-        }
-    }
-    flow.normalize_or_zero()
+    (crate::liquide::courant(w, x, y, z) / 1.4).clamp_length_max(3.0)
+}
+
+/// La pesanteur au sol (m/s2), et la vitesse ou l'air retient un corps d'homme qui tombe (m/s).
+pub const G: f64 = 9.81;
+pub const LIMITE: f64 = 54.0;
+/// La pesanteur d'un tick, pour ce qui compte ses vitesses en metres par tick.
+pub const G_TICK: f64 = G / 400.0;
+/// Les coups et les bonds se reglaient quand tout tombait trois fois trop vite : a la vraie pesanteur, la meme courbe se fait a cette part
+/// de l'elan.
+pub const ELAN: f64 = 0.55;
+/// Ce que pese un homme (kg), et ce que son bras et son arme jettent dans un coup.
+pub const HOMME: f64 = 75.0;
+pub const BRAS: f64 = 6.0;
+/// La part de son elan qu'un coup transmet quand les poids decident : un ours renverse un homme, une belette non ; un poing ne deplace pas
+/// une vache.
+pub fn choc(frappe: f64, recoit: f64) -> f64 {
+    (1.6 * frappe / (frappe + recoit)).min(1.2)
+}
+/// L'elan d'un saut sans appel : un demi-metre.
+pub const SAUT: f64 = 3.13;
+/// On se hisse a la force des bras et d'une jambe sur un rebord au plus a cette hauteur au-dessus des pieds (m), a cette vitesse (m/s).
+pub const REBORD: f64 = 1.3;
+pub const HISSE: f64 = 2.6;
+
+/// La vitesse verticale apres `dt` secondes de chute dans l'air, et la vitesse moyenne pendant ce temps : la pesanteur `g`, et l'air qui
+/// freine comme le carre de la vitesse, jusqu'a `limite`.
+pub fn tombe(v: f64, g: f64, limite: f64, dt: f64) -> (f64, f64) {
+    let fin = v - g * (1.0 + v * v.abs() / (limite * limite)) * dt;
+    (fin, (v + fin) / 2.0)
+}
+
+/// Ce que vaut une chute de `h` metres sur un sol dur, sur vingt points de vie : rien sous deux metres et demi, on se casse ; la moitie des
+/// gens meurent d'une chute de quinze metres, et personne n'en rechappe guere a vingt.
+pub fn mal_de_chute(h: f64) -> f64 {
+    ((h - 2.5) * 1.5).max(0.0)
+}
+
+/// Dans un liquide de densite `rho` (l'eau : 1), la vitesse verticale vers laquelle va un corps dont cette part trempe, leste de tant de
+/// kilos : les poumons pleins il flotte a peine, un sac de fer le coule. `nage` : ce que ses bras et ses jambes portent (-1 a 1).
+pub fn flotte(trempe: f64, rho: f64, lest: f64, nage: f64) -> f64 {
+    // Ce qu'on porte deplace lui aussi un peu d'eau : la moitie de son poids compte.
+    let porte = trempe * rho * 1.03 + nage * 0.18 * trempe.min(1.0) - 1.0 - lest * 0.5 / 75.0;
+    porte.signum() * porte.abs().sqrt() * if rho > 1.5 { 0.5 } else { 3.0 }
+}
+/// Ce que l'eau jusqu'a cette hauteur (m) laisse de son pas a qui marche dedans.
+pub fn patauge(haut: f64) -> f64 {
+    1.0 / (1.0 + 2.3 * haut * haut)
 }
 
 /// En simple precision, pour le client.
@@ -288,7 +292,7 @@ pub mod d {
 
     /// Un pas de simulation d'un objet au sol ; identique sur le client et le serveur.
     pub fn step_drop(w: &impl BlockSource, pos: &mut DVec3, vel: &mut DVec3, dt: f64) {
-        vel.y = (vel.y - 22.0 * dt).max(-40.0);
+        vel.y = (vel.y - super::G * dt).max(-40.0);
         let r = move_body(w, pos, vel, 0.125, 0.25, 0.0, dt);
         // Sur la glace, il file (une pierre de curling y fait quinze blocs).
         let glace = r.on_ground && w.cell(pos.x.floor() as i32, (pos.y - 0.1).floor() as i32, pos.z.floor() as i32).is_some_and(|c| crate::suisse::montagne::glace(c.0));
@@ -320,9 +324,41 @@ mod tests {
             }
         }
         let f = fluid_flow(&Stream, 1, 0, 0);
-        assert!(f.x > 0.9 && f.y.abs() < 1e-9, "{f:?}");
+        assert!(f.x > 0.3 && f.y.abs() < 1e-9, "{f:?}");
         assert!(fluid_flow(&Stream, 5, 0, 0).y < -0.9);
         assert_eq!(fluid_flow(&Stream, 9, 0, 0), DVec3::ZERO);
+    }
+
+    /// La chute d'un homme : quinze metres en une seconde trois quarts, deux cents kilometres a l'heure au plus.
+    #[test]
+    fn un_corps_tombe_comme_en_vrai() {
+        let (mut v, mut y, mut t, dt) = (0.0, 0.0, 0.0, 1.0 / 120.0);
+        while y > -15.0 {
+            let (fin, mi) = tombe(v, G, LIMITE, dt);
+            (v, y, t) = (fin, y + mi * dt, t + dt);
+        }
+        assert!((t - 1.76f64).abs() < 0.05, "{t} s");
+        for _ in 0..6000 {
+            v = tombe(v, G, LIMITE, dt).0;
+        }
+        assert!((v + LIMITE).abs() < 0.5, "{v} m/s");
+        // Un saut : un demi-metre.
+        assert!((SAUT * SAUT / (2.0 * G) - 0.5).abs() < 0.01);
+        assert!(mal_de_chute(2.4) == 0.0 && mal_de_chute(4.0) < 3.0 && mal_de_chute(16.0) > 20.0);
+    }
+
+    /// Un corps flotte a peine ; en nageant, il tient la tete hors de l'eau ; charge de fer, il coule.
+    #[test]
+    fn archimede() {
+        let equilibre = |rho: f64, lest: f64, nage: f64| (0..=1000).map(|k| k as f64 / 1000.0).find(|f| flotte(*f, rho, lest, nage) >= 0.0);
+        let repos = equilibre(1.0, 0.0, 0.0).expect("il flotte");
+        assert!((0.94..1.0).contains(&repos), "{repos}");
+        let nage = equilibre(1.0, 0.0, 1.0).unwrap() * 1.8;
+        assert!((1.35..1.55).contains(&nage), "la surface a {nage} m des pieds, les yeux a 1,62");
+        assert!(equilibre(1.0, 40.0, 0.0).is_none(), "charge, il coule");
+        assert!(equilibre(1.0, 60.0, 1.0).is_none(), "et trop charge, meme en nageant");
+        assert!(equilibre(2.6, 0.0, 0.0).unwrap() < 0.45, "la lave porte");
+        assert!(patauge(0.05) > 0.98 && patauge(1.0) < 0.35);
     }
 
     /// Bassin : sol plein sous y = 0, berge pleine pour x >= 1 jusqu'a y = 1.

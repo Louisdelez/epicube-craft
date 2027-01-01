@@ -40,6 +40,7 @@ pub mod kura;
 pub mod ro;
 pub mod kendai;
 pub mod kinchaku;
+pub mod liquide;
 pub mod zabuton;
 pub mod somekawa;
 pub mod forge;

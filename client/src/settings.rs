@@ -196,8 +196,8 @@ pub struct Settings {
     pub tufts: bool,
     /// Les vitres et les shoji voisins se raccordent : un seul grand panneau.
     pub connected_glass: bool,
-    /// L'eau : 0 simple, 1 vagues et reflets du ciel et du soleil, 2 et sa profondeur (plus sombre et opaque au
-    /// fond).
+    /// L'eau : 0 simple, 1 vagues et reflets du ciel et du soleil, 2 sa vraie optique (le fond au travers, bleui par l'epaisseur, les
+    /// rives et le ciel renvoyes).
     pub water: u8,
     /// Les ombres du soleil : 0 aucune, 1 fines, 2 tres fines (ordinateur).
     pub sun_shadows: u8,
@@ -334,11 +334,11 @@ impl Default for Settings {
             bevel: 0.0,
             tufts: false,
             connected_glass: true,
-            water: 0,
+            water: 2,
             sun_shadows: 0,
             bloom: 0.0,
             god_rays: false,
-            vol_clouds: false,
+            vol_clouds: true,
             grading: false,
         }
     }
@@ -373,9 +373,9 @@ impl Settings {
         self.filtering = filt;
         // Le relief, les ombres du soleil, l'eau, la lumiere et les nuages.
         {
-            // Rapide et detaille : le rendu net des jeux de blocs ; fabuleux : tous les effets.
+            // Rapide et detaille : des blocs nets (rapide, les nuages a plat et l'eau simple) ; fabuleux : tous les effets.
             let (relief, shadows, water, bloom, rays, vol, tufts) = match p {
-                0 | 1 => (0, 0, 0, 0.0, false, false, false),
+                0 | 1 => (0, 0, p * 2, 0.0, false, p == 1, false),
                 _ => (2, 2, 2, 0.6, true, true, true),
             };
             self.relief_mode = relief;
@@ -568,7 +568,11 @@ impl Settings {
         if look_version < 2 {
             let d = Settings::default();
             (s.ink, s.light_steps, s.relief, s.relief_mode, s.bevel, s.tufts) = (d.ink, d.light_steps, d.relief, d.relief_mode, d.bevel, d.tufts);
-            (s.water, s.sun_shadows, s.bloom, s.god_rays, s.vol_clouds, s.grading) = (d.water, d.sun_shadows, d.bloom, d.god_rays, d.vol_clouds, d.grading);
+            (s.water, s.sun_shadows, s.bloom, s.god_rays, s.grading) = (d.water, d.sun_shadows, d.bloom, d.god_rays, d.grading);
+        }
+        // Les nuages sont des nuages : en volume, plus en grappes de boules. Et l'eau est de l'eau.
+        if look_version < 3 && !s.cloud_fast {
+            (s.vol_clouds, s.water) = (true, 2);
         }
         s
     }
@@ -642,7 +646,7 @@ impl Settings {
             + &format!("taille_captures={}\ncaptures_sans_interface={}\n", self.shot_size, self.shot_bare as u8)
             + &format!("rythme_images={}\nmode_batterie={}\n", if self.precise_pacing { "precis" } else { "efficace" }, self.battery as u8)
             + &format!("enregistrer_parties={}\n", self.record as u8)
-            + "rendu_version=2\n"
+            + "rendu_version=3\n"
             + &format!("textures_resolution={}\nvariantes_blocs={}\nrelief_blocs={}\nombres_coins={}\naplats_lumiere={}\npacks={}\n", self.tex_res, self.variants as u8, self.relief, self.corner_shadows, self.light_steps, self.packs.join(","))
             + &format!(
                 "relief_profond={}\naretes_adoucies={}\ntouffes_herbe={}\nvitres_raccordees={}\neau={}\nombres_soleil={}\nhalo={}\nrayons_soleil={}\nnuages_volume={}\nambiance_contrees={}\n",

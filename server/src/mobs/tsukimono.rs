@@ -65,7 +65,7 @@ impl Server {
         let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
-        m.vel += (dir * 7.0 + Vec3::Y * 4.5) * m.knock_k();
+        m.vel += (dir * 7.0 + Vec3::Y * 4.5) * m.knock_k() * shared::physics::ELAN;
         (m.panic, m.flee_from) = (4.0, from);
         let (dead, kind) = (m.hp <= 0.0, m.kind);
         self.broadcast(ServerMsg::MobHurt { id: victim }, None);
@@ -222,7 +222,7 @@ impl crate::tour::Tour<'_> {
                     m.atk_cd = bushi::interval(m.kind, difficulty >= shared::rules::HARD);
                     let from = m.pos + Vec3::Y * 1.5;
                     let mut aim = at + Vec3::Y * 0.4 - from;
-                    aim.y += flat * 0.2;
+                    aim.y += flat * 0.1;
                     let base = bushi::arrow_base(&mut self.rng, difficulty);
                     acts.push(Act::Arrow(from, aim.normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id, m.hand.map_or(shared::ench::Ench::NONE, |st| st.ench)));
                 }

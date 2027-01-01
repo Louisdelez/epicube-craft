@@ -129,7 +129,7 @@ impl Server {
             }
             let steady = c.worn(shared::ench::BLAST_PROTECTION) as f64;
             let dir = (p + Vec3::Y * 1.62 - at).normalize_or_zero();
-            let push = dir * impact * knock * 20.0 * (1.0 - 0.15 * steady).max(0.0);
+            let push = dir * impact * knock * 20.0 * shared::physics::ELAN * (1.0 - 0.15 * steady).max(0.0);
             let c = self.clients.get_mut(&id).unwrap();
             let vel = c.known + push;
             if floor {
@@ -151,7 +151,7 @@ impl Server {
             let (hw, h) = self.mobs[i].dims();
             let impact = (1.0 - dist) * exposure(&self.world, at, pos, hw, h);
             let m = &mut self.mobs[i];
-            m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * knock * 20.0;
+            m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * knock * 20.0 * shared::physics::ELAN;
             m.on_ground = false;
         }
         // Les blocs que la rafale atteint (ses rayons traversent tout : 1,33 bloc par point de puissance, celle-ci

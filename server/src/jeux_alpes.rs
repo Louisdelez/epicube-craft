@@ -359,7 +359,7 @@ impl Server {
     fn tomber(&mut self, l: &Lutte, k: usize) {
         let ou = |s: &Server, k: usize| l.gens[k].and_then(|id| s.clients.get(&id)).map(|c| Vec3::from(c.pos)).or_else(|| s.mobs.iter().find(|m| Some(m.id) == l.berger).map(|m| m.pos));
         let (Some(lui), Some(autre)) = (ou(self, k), ou(self, 1 - k)) else { return };
-        let vel = Vec3::new(lui.x - autre.x, 0.0, lui.z - autre.z).normalize_or(Vec3::X) * 4.0 + Vec3::Y * 4.0;
+        let vel = Vec3::new(lui.x - autre.x, 0.0, lui.z - autre.z).normalize_or(Vec3::X) * 2.2 + Vec3::Y * 2.2;
         if let Some(id) = l.gens[k] {
             if let Some(c) = self.clients.get(&id) {
                 c.send(ServerMsg::Knock { vel: vel.to_array() });

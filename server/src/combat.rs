@@ -197,7 +197,7 @@ impl Server {
                 let riptide = st.ench.level(shared::ench::RIPTIDE);
                 if riptide > 0 {
                     if wet {
-                        let vel = dir * 3.0 * (1.0 + riptide as f64) / 4.0 * 20.0;
+                        let vel = dir * 3.0 * (1.0 + riptide as f64) / 4.0 * 20.0 * shared::physics::ELAN;
                         c.last_hit = now;
                         c.fall_peak = c.pos[1];
                         c.garde.elan(vel.length());
@@ -847,8 +847,8 @@ mod tests {
         assert!((25..=80).contains(&used), "usure : {used}");
     }
 
-    /// Une chute de neuf blocs : six points, que l'armure ne retient pas mais que ses enchantements
-    /// amortissent, et que l'invulnerabilite d'un coup recu juste avant retient.
+    /// Une chute de neuf metres : neuf points (voir `physics::mal_de_chute`), que l'armure ne retient pas mais que ses
+    /// enchantements amortissent, et que l'invulnerabilite d'un coup recu juste avant retient.
     #[test]
     fn falls_ignore_armour_but_not_its_enchantments() {
         use shared::ench as e;
@@ -862,20 +862,20 @@ mod tests {
             srv.on_pos(1, [x, y, z], 0.0, 0.0, true);
             20.0 - srv.clients[&1].hp
         };
-        assert_eq!(fall(&mut srv), 6.0, "un point par bloc au-dela de trois");
+        assert_eq!(fall(&mut srv), 9.0, "de neuf metres, on se casse");
         // Une armure de fer complete n'y change rien, et ne s'use pas.
         for slot in 0..4u8 {
             srv.clients.get_mut(&1).unwrap().armor[slot as usize] = Some(Stack::new(items::armor_id(slot, 2), 1));
         }
         let worn: Vec<u16> = srv.clients[&1].armor.iter().flatten().map(|st| st.dur).collect();
-        assert_eq!(fall(&mut srv), 6.0, "l'armure ne retient rien d'une chute");
+        assert_eq!(fall(&mut srv), 9.0, "l'armure ne retient rien d'une chute");
         assert_eq!(srv.clients[&1].armor.iter().flatten().map(|st| st.dur).collect::<Vec<_>>(), worn);
         // Chute amortie IV (12 points) et Protection II sur une piece (2 points) : 56 % de moins.
         let a = &mut srv.clients.get_mut(&1).unwrap().armor;
         a[0].as_mut().unwrap().ench = e::Ench::NONE.with(e::FEATHER_FALLING, 4);
         a[1].as_mut().unwrap().ench = e::Ench::NONE.with(e::PROTECTION, 2);
-        assert!((fall(&mut srv) - 6.0 * 0.44).abs() < 1e-9);
-        // Juste apres un coup de 10 points, la chute (6) ne passe pas.
+        assert!((fall(&mut srv) - 9.0 * 0.44).abs() < 1e-9);
+        // Juste apres un coup de 10 points, la chute (9) ne passe pas.
         let v = srv.clients.get_mut(&1).unwrap();
         v.armor = Default::default();
         let (x, y, z) = (v.pos[0], c[1] as f64, v.pos[2]);
@@ -1190,7 +1190,7 @@ mod tests {
         }
         let m = srv.mobs.iter().find(|m| m.id == cow).unwrap();
         assert_eq!(m.fire, 100, "la fleche enflammee met le feu");
-        assert!(m.vel.z > 20.0, "Frappe II : {}", m.vel.z);
+        assert!(m.vel.z > 11.0, "Frappe II : {}", m.vel.z);
         // Loyaute : la lance revient dans la main de son lanceur.
         let (mut srv, c) = lab();
         let mut yari = Stack::new(items::YARI, 1);
@@ -1216,7 +1216,7 @@ mod tests {
         srv.world.set([c[0], c[1], c[2]], WATER, 0);
         srv.shoot(1, 1.0);
         let knock = rx.try_iter().find_map(|m| if let ServerMsg::Knock { vel } = m { Some(Vec3::from(vel)) } else { None }).expect("emporte");
-        assert!((knock.length() - 60.0).abs() < 1e-6, "3 x (1 + 3) / 4 blocs par tick : {}", knock.length());
+        assert!((knock.length() - 60.0 * shared::physics::ELAN).abs() < 1e-4, "3 x (1 + 3) / 4 blocs par tick, a la vraie pesanteur : {}", knock.length());
         assert!(srv.clients[&1].inv[0].is_some());
     }
 

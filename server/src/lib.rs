@@ -63,6 +63,7 @@ mod sasayaki;
 mod radio;
 mod science;
 mod ateliers;
+mod eaux;
 mod engins;
 mod celeste;
 mod hagoromo;
@@ -991,6 +992,7 @@ struct Client {
     porte_avant: Vec<Slot>,
     /// Ici, le vrai sac ne compte pas.
     sac_libre: bool,
+    vrais_gestes: bool,
     /// Ce qu'il tient par les brancards ; ce qu'il sait deja que portent les brouettes et les charrettes (voir `brancards`).
     brancards: Option<u32>,
     chargements: HashMap<u32, (Option<Stack>, f32)>,
@@ -1168,6 +1170,8 @@ struct Server {
     pub(crate) atelier: horlogerie::Atelier,
     /// Ce qui pend aux cables (voir `telesieges`).
     pub(crate) telesieges: telesieges::Telesieges,
+    /// Ce que les pompes a bras ont deja monte dans le seau qu'on leur tend (litres).
+    pub(crate) pompes: HashMap<[i32; 3], f64>,
     /// Les troupeaux de Suisse et le foin donne a la main (voir `suisse_alpage`).
     pub(crate) alpage: suisse_alpage::Alpage,
     /// Les litres deja dans le seau de qui trait une petite bete (voir `etable`).
@@ -1495,6 +1499,7 @@ impl Server {
             vie: vie::Vie::lire(&save_dir),
             atelier: Default::default(),
             telesieges: Default::default(),
+            pompes: Default::default(),
             alpage: Default::default(),
             seaux: HashMap::new(),
             cours: HashMap::new(),
@@ -2234,6 +2239,7 @@ impl Client {
                         facons_connues: 0,
                         porte_avant: Vec::new(),
                         sac_libre: false,
+                        vrais_gestes: false,
                         brancards: None,
                         chargements: HashMap::new(),
                         death: None,
@@ -2927,7 +2933,7 @@ impl Server {
             Struck::Blocked => {
                 // Un coup pare renvoie un peu celui qui l'a porte.
                 if let Some(c) = self.clients.get_mut(&id) {
-                    let vel = -away * 3.5 + Vec3::Y * 2.0;
+                    let vel = (-away * 3.5 + Vec3::Y * 2.0) * shared::physics::ELAN;
                     c.garde.elan(vel.length());
                     c.send(ServerMsg::Knock { vel: vel.to_array() });
                 }
@@ -2973,7 +2979,7 @@ impl Server {
             if !shared::mobs::vehicle(o.kind) && o.hurt_cd <= 0.0 && o.pos.distance(victim.0) < radius && o.pos.distance(from) < 6.0 {
                 o.hp -= side;
                 o.hurt_cd = 0.35;
-                o.vel += Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0;
+                o.vel += (Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0) * shared::physics::ELAN;
                 swept.push(o.id);
             }
         }
@@ -4024,7 +4030,9 @@ impl Server {
         };
         let feet = [pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32];
         // L'eau et la lave freinent la chute : on n'y prend pas de degats en tombant dedans.
-        let in_water = self.world.get(feet).is_some_and(|(b, _)| matches!(b, WATER | LAVA));
+        let bain = self.world.bain(pos);
+        let fond = if bain.is_some() { self.world.fond_total(feet) } else { 0.0 };
+        let in_water = bain == Some(LAVA) || fond > 0.5;
         // Une echelle retient : on n'y prend pas de vitesse de chute.
         let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| blocks::climbable(b))) || self.au_piolet(id, pos);
         // G24 : la derniere prise ou il grimpait, oubliee au sol (lastClimbablePos).
@@ -4164,6 +4172,10 @@ impl Server {
         let mut landed = 0.0;
         // Sous Chute lente, la chute ne compte pas (LivingEntity.travel remet fallDistance a zero en descendant).
         if c.fly || in_water || on_ladder || in_powder || c.riding.is_some() || c.gliding || c.effects.has(shared::effects::SLOW_FALLING) {
+            // L'eau arrete un corps sur trois ou quatre metres : de haut, il en faut beaucoup sous soi.
+            if bain == Some(WATER) && !(c.fly || on_ladder || c.riding.is_some() || c.gliding || c.effects.has(shared::effects::SLOW_FALLING)) {
+                landed = (shared::physics::mal_de_chute(c.fall_peak - pos[1] - 8.0 * fond) + 1e-6).floor();
+            }
             c.fall_peak = pos[1];
             c.wind_floor = None;
         } else if on_ground {
@@ -4172,20 +4184,19 @@ impl Server {
                 c.fall_peak = c.fall_peak.min(floor);
             }
             if !c.on_ground {
-                // Comme dans Minecraft : un point de vie par bloc au-dela des trois premiers (un de plus par
-                // niveau de saut du lievre). Le mochi amortit tout (sauf accroupi) ; le mizuame et la botte de wara
-                // (HayBlock.fallOn), 80 % ; le futon, la moitie de la hauteur ; arrondi par defaut, comme
-                // calculateFallDamage.
+                // Ce que fait une vraie chute (voir `physics::mal_de_chute`), un metre de moins par niveau de saut du lievre. Le mochi
+                // amortit tout (sauf accroupi) ; le mizuame et la botte de wara, 80 % ; le futon, la moitie de la hauteur.
                 // G20 : la chute sans mal et le multiplicateur des degats de chute de ses attributs.
-                let safe = c.attrs.value(shared::zokusei::SAFE_FALL_DISTANCE, 3.0) + shared::suisse::habits::chute(&c.armor);
-                let raw = c.fall_peak - pos[1] - safe - c.effects.safe_fall_bonus();
+                let safe = c.attrs.value(shared::zokusei::SAFE_FALL_DISTANCE, 3.0) + shared::suisse::habits::chute(&c.armor) + 8.0 * fond;
+                let mal = |h: f64| shared::physics::mal_de_chute(h - (safe - 3.0) - c.effects.safe_fall_bonus());
+                let raw = mal(c.fall_peak - pos[1]);
                 landed = match under_block {
                     _ if spike => shared::shonyu::spike(c.fall_peak - pos[1], c.effects.safe_fall_bonus()),
                     blocks::MOCHI_BLOCK if !c.sneaking => 0.0,
                     // Le futon retient la moitie de la hauteur de chute, avant les trois blocs sans mal (la natte goza,
                     // elle, ne retient rien).
                     // Le saru-no-koshikake aussi (comme un lit, dans Minecraft).
-                    b if shared::dyes::futon_color(b).is_some() || b == blocks::SARU => ((c.fall_peak - pos[1]) * 0.5 - safe - c.effects.safe_fall_bonus() + 1e-6).floor().max(0.0),
+                    b if shared::dyes::futon_color(b).is_some() || b == blocks::SARU => (mal((c.fall_peak - pos[1]) * 0.5) + 1e-6).floor(),
                     blocks::MIZUAME_BLOCK | blocks::WARA => ((raw + 1e-6) * 0.2).floor().max(0.0),
                     _ => (raw + 1e-6).floor().max(0.0),
                 };
@@ -4607,6 +4618,8 @@ impl Server {
         let takers = grille::Grille::new(8.0, taker_ids.iter().enumerate().map(|(k, id)| (k, Vec3::from(self.clients[id].pos))));
         let mut removed = Vec::new();
         let mut spilled: Vec<(Vec3, Stack)> = Vec::new();
+        let mut poses: Vec<(Vec3, Stack)> = Vec::new();
+        let terre = shared::terre::globe(dim);
         let mut drops = std::mem::take(&mut self.drops);
         for d in drops.iter_mut() {
             d.age += DT;
@@ -4640,13 +4653,19 @@ impl Server {
             // Le feu et la lave le consument, sauf le tamahagane.
             if !items::fireproof(d.stack.id) {
                 match self.world.get([d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32]).map(|x| x.0) {
-                    Some(blocks::LAVA) => d.hp -= 4.0,
+                    Some(blocks::LAVA) if self.world.bain(d.pos.into()).is_some() => d.hp -= 4.0,
                     Some(blocks::FIRE | blocks::ONIBI) => d.hp -= 1.0,
                     _ => {}
                 }
             }
             let destroyed = d.hp <= 0.0 || (in_lava_kama && !items::fireproof(d.stack.id)) || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25);
-            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI) || d.pos.y < shared::terre::sous_tout(dim, 10.0) || destroyed {
+            // Sur la Terre, rien ne disparait tout seul : ce qu'on a laisse par terre y reste, en tas.
+            if terre && d.age > 300.0 && !destroyed && d.vel.length_squared() < 0.01 {
+                poses.push((d.pos, d.stack));
+                removed.push(d.id);
+                continue;
+            }
+            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI && !terre) || d.pos.y < shared::terre::sous_tout(dim, 10.0) || destroyed {
                 // Une bourse detruite repand son contenu (BundleItem.onDestroyed).
                 if destroyed && shared::kinchaku::is(d.stack.id) {
                     spilled.push((d.pos, d.stack));
@@ -4723,6 +4742,10 @@ impl Server {
         self.drops = drops;
         for id in removed {
             self.broadcast(ServerMsg::DropRemove { id }, None);
+        }
+        for (pos, st) in poses {
+            let (de, kg) = (st, shared::pesee::kilos(&st));
+            self.mettre_en_tas([pos.x.floor() as i32, pos.y.floor() as i32, pos.z.floor() as i32], de, kg);
         }
         for (pos, st) in spilled {
             self.spill_bag(pos, &st);
@@ -4825,6 +4848,11 @@ impl Server {
             return self.break_block(pos, false);
         }
         let held = c.held();
+        // A mains nues, ni tronc ni roche.
+        if c.vrais_gestes && !items::vient_a_bout(b, m, held) {
+            c.send(ServerMsg::BlockChange { pos, b, m });
+            return;
+        }
         let tool_ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
         let zk = |a: usize, base: f64| c.attrs.value(a, base);
         let Some(time) = items::break_time_attr(b, m, held, tool_ench.level(shared::ench::EFFICIENCY), zk(shared::zokusei::MINING_EFFICIENCY, 0.0)) else { return };
@@ -4840,7 +4868,7 @@ impl Server {
             return;
         }
         c.last_dig = now;
-        if !self.mod_allows("break", id, pos, b) {
+        if !self.mod_allows("break", id, pos, b) || self.electrocuter(id, pos) {
             return;
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
@@ -5041,6 +5069,10 @@ impl Server {
                 won = shared::haniwa::drops(art, self.dig_tool, self.dig_ench.level(shared::ench::SILK_TOUCH) > 0);
             }
             self.mineraux_de(pos, b, m, &mut won);
+            // Les mains nues trouvent les pierres du sol une a une.
+            if self.digger.is_some() && self.vrais_gestes() && self.dig_tool.and_then(items::tool).is_none() {
+                won.extend(items::cailloux(b, &mut self.rng));
+            }
             // S8 : une culture suivie rend ce qu'elle a vraiment fait, et la terre reprend sa paille.
             self.recolte_vivante(pos, b, m, &mut won);
             loot.extend(won);
@@ -5699,6 +5731,7 @@ impl Server {
             return true;
         }
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
+        let creatif = self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::CREATIVE);
         let Some((b, m)) = self.world.get(pos) else { return false };
         let up = [pos[0], pos[1] + 1, pos[2]];
         let mut wear = false;
@@ -5771,23 +5804,28 @@ impl Server {
             // Le seau vide reprend l'eau gardee dans un bloc (BucketPickup) ; le seau d'eau en gorge un bloc qui peut
             // la garder (LiquidBlockContainer), et y eteint l'irori ou les bougies ; a Yomi, elle s'evapore avant.
             items::BUCKET if self.world.wet(pos) => {
-                self.world.set_wet(pos, false);
+                // Dix litres ne se voient pas dans un lac ; un bloc qui gardait seul son eau la perd.
+                if !self.world.grande_eau(pos, WATER) {
+                    self.world.set_wet(pos, false);
+                }
                 self.sound(pos, shared::proto::sound::SPLASH, 0);
                 items::WATER_BUCKET
             }
-            items::WATER_BUCKET if !shared::terre::chaud(self.dim) && !self.world.wet(pos) && shared::mizu::holds(b, m) => {
-                self.waterlog(pos);
-                items::BUCKET
-            }
+            items::WATER_BUCKET if !shared::terre::chaud(self.dim) && !self.world.wet(pos) && shared::mizu::holds(b, m) && self.mouiller(pos) => items::BUCKET,
             items::BUCKET => {
-                if !matches!(b, WATER | LAVA) || m != 0 {
+                if !matches!(b, WATER | LAVA) || shared::liquide::filet(b, m).is_some() {
                     return false;
                 }
                 if self.fer_liquide(pos) {
                     self.info(id, "Le fer du noyau fondrait le seau");
                     return false;
                 }
-                self.world.set(pos, AIR, 0);
+                // Un seau prend dix litres : un centimetre sur un metre carre.
+                let plein = if creatif { 1.0 } else { shared::liquide::SEAU };
+                if self.world.puiser(pos, b, plein) < shared::liquide::SEAU * 0.5 {
+                    self.info(id, "Il n'y a pas de quoi remplir un seau");
+                    return false;
+                }
                 if b == WATER {
                     items::WATER_BUCKET
                 } else {
@@ -5826,7 +5864,7 @@ impl Server {
                 if shared::terre::chaud(self.dim) {
                     self.info(id, "L'eau s'evapore dans un sifflement");
                 } else {
-                    self.world.set(cell, WATER, 0);
+                    self.world.verser(cell, WATER, if creatif { 1.0 } else { shared::liquide::SEAU });
                 }
                 self.release_fish(st, cell);
                 items::BUCKET
@@ -5841,7 +5879,8 @@ impl Server {
                     // A Yomi, l'eau s'evapore avant de toucher le sol.
                     self.info(id, "L'eau s'evapore dans un sifflement");
                 } else {
-                    self.world.set(cell, if st.id == items::WATER_BUCKET { WATER } else { LAVA }, 0);
+                    // Dix litres s'etalent ; en creatif, le seau emplit sa case.
+                    self.world.verser(cell, if st.id == items::WATER_BUCKET { WATER } else { LAVA }, if creatif { 1.0 } else { shared::liquide::SEAU });
                 }
                 items::BUCKET
             }
@@ -6050,7 +6089,8 @@ impl Server {
                 }
             }
             // Le foyer irori se pose allume, sauf dans l'eau (CampfireBlock.getStateForPlacement).
-            b if shared::tamashii::is_irori(b) => (self.world.get(cell).map_or(AIR, |x| x.0) != WATER) as u8,
+            // (Un vrai foyer se pose eteint et vide : voir `tamashii`.)
+            b if shared::tamashii::is_irori(b) => (self.world.get(cell).map_or(AIR, |x| x.0) != WATER && !(b == blocks::IRORI && self.vrais_gestes())) as u8,
             blocks::TORCH | blocks::COPPER_TORCH | shared::tamashii::TORCH if attach == 5 => return false,
             blocks::TORCH | blocks::COPPER_TORCH | shared::tamashii::TORCH => attach << 1,
             blocks::LEVER => attach << 1,
@@ -6271,7 +6311,7 @@ impl Server {
                 shared::shonyu::meta(down, shared::shonyu::thickness_at(cell, down, !sneak, get))
             }
             // Le kanju pose dans une source d'eau la garde (ConduitBlock.getStateForPlacement).
-            shared::kanju::KANJU => (self.world.get(cell) == Some((WATER, 0))) as u8 * shared::kanju::WET,
+            shared::kanju::KANJU => self.world.get(cell).is_some_and(shared::liquide::pleine) as u8 * shared::kanju::WET,
             // L'eventail de corail s'accroche au mur vise.
             b if shared::sango::is(b) => Server::sango_meta(b, normal),
             // Le crane regarde le joueur au sol, ou s'adosse au cote vise (WitherSkullBlock, RotationSegment).
@@ -6322,7 +6362,7 @@ impl Server {
         // l'amamo aussi, petit.
         if nb == blocks::KOMBU || nb == blocks::AMAMO {
             let ok = if nb == blocks::KOMBU { self.kelp_ok(cell) } else { self.amamo_ok(cell, blocks::AMAMO_SHORT) };
-            if self.world.get(cell) != Some((WATER, 0)) || !ok {
+            if !self.world.get(cell).is_some_and(shared::liquide::pleine) || !ok {
                 return false;
             }
             let meta = if nb == blocks::KOMBU { blocks::KELP + self.rng.range(0, 25) as u8 } else { blocks::AMAMO_SHORT };
@@ -6336,7 +6376,7 @@ impl Server {
             return true;
         }
         // Une umi-hotaru posee dans une source d'eau : l'eau la porte, et elle luit.
-        if nb == shared::umihotaru::UMIHOTARU && self.world.get(cell) == Some((WATER, 0)) {
+        if nb == shared::umihotaru::UMIHOTARU && self.world.get(cell).is_some_and(shared::liquide::pleine) {
             let (wb, wm) = shared::umihotaru::place(1, true);
             if !self.mod_allows("place", id, cell, nb) || !self.world.set(cell, wb, wm) {
                 return false;
@@ -6350,7 +6390,7 @@ impl Server {
             return true;
         }
         // Le corail et l'eventail poses dans une source d'eau : l'eau les porte.
-        if self.world.get(cell) == Some((WATER, 0)) && shared::sango::of(nb, meta).is_some_and(|c| c.form != shared::sango::Form::Block) {
+        if self.world.get(cell).is_some_and(shared::liquide::pleine) && shared::sango::of(nb, meta).is_some_and(|c| c.form != shared::sango::Form::Block) {
             if !self.place_wet_sango(cell, nb, meta) {
                 return false;
             }
@@ -6410,13 +6450,17 @@ impl Server {
         // Le chemin de terre battue se pose en terre sous un bloc plein (DirtPathBlock.getStateForPlacement).
         let nb = if nb == shared::tsuika::MICHI && self.world.get([cell[0], cell[1] + 1, cell[2]]).is_some_and(|(a, am)| path_crushed_by(a, am)) { blocks::DIRT } else { nb };
         // Pose dans une source d'eau, un bloc qui peut la garder s'en gorge (voir `shared::mizu`).
-        let source = self.world.get(cell) == Some((WATER, 0));
+        let source = self.world.get(cell).is_some_and(shared::liquide::pleine);
         // La corde de shimenawa tendue entre deux piquets, ou un piquet pose : elle s'attache.
         if matches!(nb, blocks::TRIPWIRE | blocks::HOOK) {
             self.sound(cell, shared::proto::sound::BLOC, shared::proto::sound::BLOC_SHIMENAWA_ATTACHE);
         }
         if !self.world.set(cell, nb, meta) {
             return false;
+        }
+        // Un foyer se pose vide : il mangera le bois qu'on lui donne.
+        if nb == blocks::IRORI && self.vrais_gestes() {
+            self.world.foyers.insert(cell, 0.0);
         }
         // Un kamado, un gril d'avant : ils se posent en vrais fours.
         self.refaire_four(cell, nb, meta);
@@ -7128,7 +7172,10 @@ impl Server {
                 //     difficulte.
                 let top = c.max_hp();
                 let hurt = c.hp < top;
-                if regen && c.saturation > 0.0 && hurt && c.hunger >= 20.0 {
+                // (Un vrai corps guerit en jours, pas en secondes : voir `organisme`.)
+                if vrai {
+                    c.regen_t = 0.0;
+                } else if regen && c.saturation > 0.0 && hurt && c.hunger >= 20.0 {
                     c.regen_t += DT;
                     if c.regen_t >= 0.5 - 1e-9 {
                         let spent = c.saturation.min(6.0);
@@ -7137,7 +7184,7 @@ impl Server {
                         c.regen_t = 0.0;
                         c.stats_dirty = true;
                     }
-                } else if regen && c.hunger >= if vrai { 6.0 } else { 18.0 } && hurt && c.organisme.as_deref().is_none_or(|o| o.eau() > 8.0) {
+                } else if regen && c.hunger >= 18.0 && hurt {
                     c.regen_t += DT;
                     if c.regen_t >= 4.0 - 1e-9 {
                         c.hp = (c.hp + 1.0).min(top);
@@ -7145,7 +7192,7 @@ impl Server {
                         c.regen_t = 0.0;
                         c.stats_dirty = true;
                     }
-                } else if c.hunger <= 0.0 && !vrai {
+                } else if c.hunger <= 0.0 {
                     c.regen_t += DT;
                     if c.regen_t >= 4.0 - 1e-9 {
                         if c.hp > shared::rules::starve_floor(difficulty) {
@@ -7180,9 +7227,10 @@ impl Server {
                 let head = [p.x.floor() as i32, (p.y + 1.62).floor() as i32, p.z.floor() as i32];
                 let before = c.air;
                 // Sous l'eau sans souffle de kappa : le souffle s'use ; dans une colonne de bulles, il revient.
-                if self.world.liquid(head).is_some_and(|(b, m)| b == WATER && shared::awa::column(b, m).is_none()) && !c.effects.breathes_water() {
+                if self.world.bain([p.x, p.y + 1.62, p.z]) == Some(WATER) && self.world.get(head).is_none_or(|(b, m)| shared::awa::column(b, m).is_none()) && !c.effects.breathes_water() {
                     // G22 : le souffle de l'attribut (OXYGEN_BONUS, que la Respiration nourrit) espace la perte.
-                    c.air -= AIR_PER_SECOND * DT / (1.0 + c.worn(shared::ench::RESPIRATION) as f64 + c.attrs.value(shared::zokusei::OXYGEN_BONUS, 0.0));
+                    // Un vrai plongeur sans entrainement tient trois quarts de minute.
+                    c.air -= AIR_PER_SECOND * DT / if vrai { 3.0 } else { 1.0 } / (1.0 + c.worn(shared::ench::RESPIRATION) as f64 + c.attrs.value(shared::zokusei::OXYGEN_BONUS, 0.0));
                     if c.air <= -AIR_PER_SECOND {
                         c.air = 0.0;
                         hurts.push((*id, 2.0, blessure::Dmg::Drown));
@@ -7196,10 +7244,10 @@ impl Server {
             }
             // Ce qui suit vaut aussi en creatif : les effets s'ecoulent, le feu brule (sans blesser), et le
             // vide tue tout le monde.
-            let at = |dy: f64| [p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32];
-            let block = |dy: f64| self.world.liquid(at(dy)).map(|x| x.0);
-            let in_lava = block(0.2) == Some(LAVA);
-            let wet = block(0.2) == Some(WATER) || block(1.62) == Some(WATER) || rainy.contains(id);
+            // (Le liquide compte a sa vraie hauteur : une flaque mouille les pieds, pas la tete.)
+            let block = |dy: f64| self.world.bain([p.x, p.y + dy, p.z]);
+            let in_lava = block(0.02) == Some(LAVA);
+            let wet = block(0.1) == Some(WATER) || block(1.62) == Some(WATER) || rainy.contains(id);
             // La carapace de kappa : hors de l'eau, dix secondes de souffle sous l'eau, sans cesse rendues.
             if c.armor.first().copied().flatten().is_some_and(|st| st.id == items::KAPPA_SHELL) && block(1.62) != Some(WATER) {
                 let left = c.effects.list.iter().find(|e| e.kind == shared::effects::WATER_BREATHING).map_or(0, |e| e.ticks);
@@ -7283,7 +7331,7 @@ impl Server {
                 hurts.push((*id, 1.0, blessure::Dmg::Kokemomo));
             }
             // Dans le feu : 1 point (2 dans l'onibi), et l'on brule au moins 8 secondes.
-            let flames = [block(0.2), block(1.2)];
+            let flames = [0.2, 1.2].map(|dy| self.world.get([p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32]).map(|x| x.0));
             if flames.contains(&Some(blocks::FIRE)) || flames.contains(&Some(blocks::ONIBI)) {
                 let soul = flames.contains(&Some(blocks::ONIBI));
                 hurts.push((*id, if soul { 2.0 } else { 1.0 }, blessure::Dmg::InFire));
@@ -7379,8 +7427,10 @@ impl Server {
         // Comme Minecraft : 7 points par niveau, 100 au plus, en orbes la ou l'on tombe ; le reste est perdu.
         // La regle garder_inventaire garde tout : objets et experience.
         let keep = self.game.on(shared::gamerules::KEEP_INVENTORY);
-        let dropped = if c.mode == shared::rules::SPECTATOR || keep { 0 } else { (shared::ench::level_of(c.xp).0 * 7).min(100) };
-        if !keep {
+        // Sur la Terre, ce que l'on a appris dans l'Astral ne se perd ni ne tombe.
+        let savoir = keep || shared::terre::globe(dim);
+        let dropped = if c.mode == shared::rules::SPECTATOR || savoir { 0 } else { (shared::ench::level_of(c.xp).0 * 7).min(100) };
+        if !savoir {
             (c.xp, c.xp_dirty) = (0, true);
         }
         let pos = Vec3::from(c.pos) + Vec3::Y * 0.8;
@@ -7481,6 +7531,7 @@ impl Server {
             (c.yaw, c.pitch) = (yaw, pitch);
             c.send(ServerMsg::Look { yaw, pitch });
         }
+        let convalescent = shared::terre::globe(to) && self.game.on(shared::gamerules::VRAI_CORPS) && self.rules.difficulty != shared::rules::PEACEFUL;
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.cause = None;
         c.combat = Default::default();
@@ -7489,6 +7540,10 @@ impl Server {
         c.hp = 20.0;
         c.hunger = 20.0;
         c.saturation = 5.0;
+        // On se releve affaibli, et l'on a faim : quelques repas et quelques nuits remettent sur pied.
+        if convalescent {
+            (c.hp, c.hunger, c.saturation) = (10.0, 9.0, 0.0);
+        }
         c.organisme = None;
         // La mort emporte les effets, le feu et l'absorption.
         c.effects_dirty |= c.effects.clear();
@@ -7620,10 +7675,10 @@ impl Server {
             let dim = self.dim;
             let rendu = |p: Vec3| (1.0 - shared::planete::profondeur::pesanteur(dim, p)) * DT;
             for m in self.mobs.iter_mut().filter(|m| m.vel.y < 0.0) {
-                m.vel.y += 28.0 * rendu(m.pos);
+                m.vel.y += shared::physics::G * rendu(m.pos);
             }
             for d in &mut self.drops {
-                d.vel.y += 22.0 * rendu(d.pos);
+                d.vel.y += shared::physics::G * rendu(d.pos);
             }
             return;
         }
@@ -7691,6 +7746,7 @@ impl Server {
         self.tick_clouds();
         crate::chrono::mark("tick_clouds");
         self.tick_irori();
+        self.tick_foyers();
         crate::chrono::mark("tick_irori");
         self.tick_drops();
         crate::chrono::mark("tick_drops");
@@ -7787,6 +7843,7 @@ impl Server {
         self.random_ticks();
         crate::chrono::mark("random_ticks");
         self.tick_updates();
+        self.tick_eaux();
         crate::chrono::mark("tick_updates");
         self.tick_falling();
         crate::chrono::mark("tick_falling");
@@ -7816,6 +7873,7 @@ impl Server {
         self.tick_hives();
         self.random_ticks();
         self.tick_updates();
+        self.tick_eaux();
         self.tick_circuits();
     }
 
@@ -9117,28 +9175,15 @@ mod sim_tests {
         srv.run_updates(5 * n as u64);
     }
 
-    /// Les reactions du monde au tick pres, comme dans Minecraft : l'eau avance d'un bloc toutes les 5 ticks,
-    /// la lave toutes les 30 (10 dans l'Abime, ou elle va a 7 blocs au lieu de 3), le sable tombe d'un bloc
-    /// toutes les 2 ; une lanterne posee sur un bloc tombe dans le tick ou on retire son support.
+    /// Le sable que rien ne porte tombe en chute libre ; une lanterne posee sur un bloc tombe dans le tick ou on retire son
+    /// support. (L'eau et la lave : voir `eaux`.)
     #[test]
-    fn world_reacts_on_minecraft_ticks() {
+    fn ce_que_rien_ne_porte_tombe() {
         // Un bloc pose pendant un tick : le monde y reagit dans ce meme tick, comme quand un joueur le pose.
         let put = |srv: &mut Server, p: [i32; 3], b: blocks::B| {
             srv.world.set(p, b, 0);
             srv.tick_updates();
         };
-        let (mut srv, c) = lab();
-        let at = |dx: i32, dy: i32| [c[0] + dx, c[1] + dy, c[2]];
-        // De l'eau posee sur la dalle : rien avant 5 ticks, un bloc a 5, deux a 10.
-        put(&mut srv, at(0, 1), WATER);
-        srv.run_updates(4);
-        assert_eq!(srv.world.get(at(1, 1)).map(|x| x.0), Some(AIR));
-        srv.run_updates(1);
-        assert_eq!(srv.world.get(at(1, 1)).map(|x| x.0), Some(WATER));
-        assert_eq!(srv.world.get(at(2, 1)).map(|x| x.0), Some(AIR));
-        srv.run_updates(5);
-        assert_eq!(srv.world.get(at(2, 1)).map(|x| x.0), Some(WATER));
-
         // Le sable attend 2 ticks, puis tombe en chute libre et se repose sur la dalle.
         let (mut srv, c) = lab();
         let top = [c[0] - 2, c[1] + 6, c[2] - 2];
@@ -9160,22 +9205,6 @@ mod sim_tests {
         srv.run_updates(1);
         put(&mut srv, stand, AIR);
         assert_eq!(srv.world.get([stand[0], stand[1] + 1, stand[2]]).map(|x| x.0), Some(AIR));
-
-        // La lave : 30 ticks par bloc ici, 10 dans l'Abime, ou elle va plus loin.
-        for (dim, step, reach) in [(JAPON, 30u64, 3), (YOMI, 10, 7)] {
-            let (mut srv, c) = lab();
-            srv.dim = dim;
-            // Un sol large : aucun trou a portee, la lave s'etale de tous les cotes.
-            wide_floor(&mut srv, c, 12);
-            put(&mut srv, [c[0], c[1] + 1, c[2]], LAVA);
-            srv.run_updates(step - 1);
-            assert_eq!(srv.world.get([c[0] + 1, c[1] + 1, c[2]]).map(|x| x.0), Some(AIR), "dimension {dim}");
-            srv.run_updates(1);
-            assert_eq!(srv.world.get([c[0] + 1, c[1] + 1, c[2]]).map(|x| x.0), Some(LAVA), "dimension {dim}");
-            srv.run_updates(step * 10);
-            let far = (1..=8).take_while(|k| srv.world.get([c[0] + k, c[1] + 1, c[2]]).is_some_and(|x| x.0 == LAVA)).count();
-            assert_eq!(far, reach, "portee de la lave, dimension {dim}");
-        }
     }
 
     /// Mesure, pas un vrai test : `cargo test --release -p server -- --ignored --nocapture vitesse`.
@@ -9572,21 +9601,18 @@ mod sim_tests {
         assert!(srv.drops.len() >= before + 3);
     }
 
+    /// Un metre cube d'eau pose sur une dalle ne jaillit pas sans fin : il passe le bord et s'en va.
     #[test]
-    fn water_spreads_then_drains() {
+    fn l_eau_posee_passe_le_bord() {
         let (mut srv, c) = lab();
         let src = [c[0], c[1] + 1, c[2]];
         srv.world.set(src, WATER, 0);
-        cycles(&mut srv, 40);
-        assert_eq!(srv.world.get([src[0] + 1, src[1], src[2]]), Some((WATER, 1)));
-        assert_eq!(srv.world.get([src[0] + 3, src[1], src[2]]), Some((WATER, 3)));
-        // Au bord de la dalle, l'eau tombe.
-        assert_eq!(srv.world.get([src[0] + 4, src[1] - 1, src[2]]), Some((WATER, 8)));
-        // Sans source, tout finit par disparaitre.
-        srv.world.set(src, AIR, 0);
-        cycles(&mut srv, 400);
+        srv.run_updates(8);
+        assert!(srv.world.profondeur([src[0] + 1, src[1], src[2]]) > 0.0, "elle s'etale");
+        srv.run_updates(1200);
         for dx in -4..=4 {
-            assert_ne!(srv.world.get([src[0] + dx, src[1], src[2]]).unwrap().0, WATER, "reste de l'eau en {dx}");
+            let h = srv.world.profondeur([src[0] + dx, src[1], src[2]]);
+            assert!(h < 0.04, "{h} m d'eau en {dx}");
         }
     }
 
@@ -9608,11 +9634,9 @@ mod sim_tests {
         srv.world.updates.clear();
     }
 
-    /// Comme dans Minecraft : l'eau ne part que vers le trou le plus proche ; elle emporte une lanterne (qui
-    /// tombe en objet) ; la lave qui tombe dans l'eau donne de la pierre lisse ; l'eau qui touche une source
-    /// de lave la fige en obsidienne.
+    /// L'eau descend dans le trou et y reste ; elle emporte une lanterne, qui tombe en objet.
     #[test]
-    fn water_seeks_the_slope_and_lava_meets_water() {
+    fn l_eau_descend_et_emporte_la_lanterne() {
         let (mut srv, c) = lab();
         wide_floor(&mut srv, c, 9);
         let y = c[1] + 1;
@@ -9623,26 +9647,10 @@ mod sim_tests {
         srv.world.set([c[0] + 1, y, c[2]], blocks::TORCH, 0);
         srv.world.updates.clear();
         srv.world.set([c[0], y, c[2]], WATER, 0);
-        cycles(&mut srv, 30);
-        assert_eq!(srv.world.get([c[0] + 1, y, c[2]]).map(|x| x.0), Some(WATER), "l'eau va vers le trou");
-        assert_ne!(srv.world.get([c[0] - 1, y, c[2]]).map(|x| x.0), Some(WATER), "pas a l'oppose");
+        cycles(&mut srv, 120);
         assert!(srv.drops.iter().any(|d| d.stack.id == blocks::TORCH as shared::items::Id), "la lanterne est emportee en objet");
-
-        // La lave qui tombe dans l'eau : de la pierre lisse.
-        let (mut srv, c) = lab();
-        wide_floor(&mut srv, c, 5);
-        let y = c[1] + 1;
-        srv.world.set([c[0], y, c[2]], WATER, 0);
-        srv.world.set([c[0], y + 2, c[2]], LAVA, 0);
-        cycles(&mut srv, 40);
-        assert!(srv.world.get([c[0], y, c[2]]).is_some_and(|x| x.0 == STONE), "pierre lisse : {:?}", srv.world.get([c[0], y, c[2]]));
-        // Une source de lave touchee par l'eau sur le cote : de l'obsidienne.
-        let (mut srv, c) = lab();
-        wide_floor(&mut srv, c, 5);
-        srv.world.set([c[0] + 1, y, c[2]], LAVA, 0);
-        srv.world.set([c[0], y, c[2]], WATER, 0);
-        cycles(&mut srv, 4);
-        assert_eq!(srv.world.get([c[0] + 1, y, c[2]]).map(|x| x.0), Some(OBSIDIAN));
+        let (trou, sol) = (srv.world.profondeur([c[0] + 3, c[1], c[2]]), srv.world.profondeur([c[0] - 1, y, c[2]]));
+        assert!(trou >= 2.0 * sol && trou > 0.015 && sol < 0.05, "{trou} m dans le trou, {sol} m sur le sol");
     }
 
     /// Du sable qui tombe sur une lanterne tombe en objet (la lanterne reste) ; une enclume lachee de 5 blocs
@@ -9751,29 +9759,34 @@ mod sim_tests {
         assert!(sheltered <= 1.0 + 1e-9 && open > 10.0, "abri {sheltered}, decouvert {open}");
     }
 
+    /// Deux cases d'eau n'en font pas une troisieme : elles se partagent les trois.
     #[test]
-    fn two_sources_make_a_third() {
+    fn deux_cases_d_eau_n_en_font_pas_trois() {
         let (mut srv, c) = lab();
         wide_floor(&mut srv, c, 9);
         let y = c[1] + 1;
+        for x in -2..=2 {
+            for z in -1..=1 {
+                if x == -2 || x == 2 || z != 0 {
+                    srv.world.set([c[0] + x, y, c[2] + z], STONE, 0);
+                }
+            }
+        }
         srv.world.set([c[0] - 1, y, c[2]], WATER, 0);
         srv.world.set([c[0] + 1, y, c[2]], WATER, 0);
-        cycles(&mut srv, 10);
-        assert_eq!(srv.world.get([c[0], y, c[2]]), Some((WATER, 0)));
+        cycles(&mut srv, 160);
+        let l: Vec<f64> = (-1..=1).map(|x| srv.world.profondeur([c[0] + x, y, c[2]])).collect();
+        let total = 2.0 * shared::liquide::RASE;
+        assert!(l.iter().all(|h| (h - total / 3.0).abs() < 0.05), "{l:?}");
     }
 
     #[test]
-    fn sand_falls_and_lava_meets_water() {
+    fn sand_falls() {
         let (mut srv, c) = lab();
         srv.world.set([c[0] - 2, c[1] + 9, c[2]], SAND, 0);
         cycles(&mut srv, 20);
         assert_eq!(srv.world.get([c[0] - 2, c[1] + 1, c[2]]).unwrap().0, SAND);
         assert_eq!(srv.world.get([c[0] - 2, c[1] + 9, c[2]]).unwrap().0, AIR);
-
-        srv.world.set([c[0] + 2, c[1] + 1, c[2] + 2], LAVA, 0);
-        srv.world.set([c[0] + 1, c[1] + 1, c[2] + 2], WATER, 0);
-        cycles(&mut srv, 8);
-        assert_eq!(srv.world.get([c[0] + 2, c[1] + 1, c[2] + 2]).unwrap().0, OBSIDIAN);
     }
 
     #[test]
@@ -9856,15 +9869,22 @@ mod sim_tests {
         assert!(srv.drops.iter().any(|d| d.stack.id == HIGENE as items::Id));
         assert_eq!(srv.clients[&id].inv[0].unwrap().dur, items::max_dur(items::tool_id(items::HOE, 0)) - 2);
 
+        // Le seau prend dix litres a la mare, et les lui rend.
         let pool = [c[0] - 1, c[1] + 1, c[2]];
+        for d in shared::signal::DIRS4 {
+            srv.world.set([pool[0] + d[0], pool[1], pool[2] + d[2]], STONE, 0);
+        }
         srv.world.set(pool, WATER, 0);
         srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(items::BUCKET, 1));
         srv.use_item(id, Some((pool, pool)));
-        assert_eq!(srv.world.get(pool).unwrap().0, AIR);
         assert_eq!(srv.clients[&id].inv[0].unwrap().id, items::WATER_BUCKET);
-        srv.use_item(id, Some(([pool[0], pool[1] - 1, pool[2]], pool)));
-        assert_eq!(srv.world.get(pool), Some((WATER, 0)));
+        let h = |srv: &Server| srv.world.profondeur(pool) - shared::liquide::RASE;
+        srv.run_updates(40);
+        assert!((h(&srv) + 0.01).abs() < 0.006, "{}", h(&srv));
+        srv.use_item(id, Some((pool, pool)));
         assert_eq!(srv.clients[&id].inv[0].unwrap().id, items::BUCKET);
+        srv.run_updates(40);
+        assert!(h(&srv).abs() < 0.006, "{}", h(&srv));
     }
 
     #[test]

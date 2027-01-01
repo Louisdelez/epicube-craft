@@ -10,11 +10,103 @@ use shared::tamashii::{self as tm, ANCHOR};
 /// Le monde ou le tōrō de rappel sert : Yomi.
 pub(crate) const ANCHOR_DIM: shared::terre::Terre = shared::terre::YOMI;
 
+/// Ce que brule un petit feu de foyer (W) : un kilo et demi de bois par heure.
+const FEU: f64 = 6000.0;
+/// Ce qu'un foyer tient de bois (J) : six kilos.
+const PLEIN: f64 = 96e6;
+
+fn fichier(dir: &std::path::Path, dim: shared::terre::Terre) -> std::path::PathBuf {
+    dir.join(format!("foyers-{dim}.txt"))
+}
+pub(crate) fn ecrire_les_foyers(dir: &std::path::Path, dim: shared::terre::Terre, l: &HashMap<[i32; 3], f64>) {
+    let mut v: Vec<_> = l.iter().collect();
+    v.sort_unstable_by_key(|x| *x.0);
+    let t: String = v.iter().map(|(p, j)| format!("{} {} {} {j:.0}\n", p[0], p[1], p[2])).collect();
+    crate::disque::ecrire_en_gardant_plus_tard(fichier(dir, dim), t.into_bytes());
+}
+pub(crate) fn lire_les_foyers(dir: &std::path::Path, dim: shared::terre::Terre) -> HashMap<[i32; 3], f64> {
+    let lu = crate::disque::lire(&fichier(dir, dim), |octets| {
+        let mut v = HashMap::new();
+        for l in std::str::from_utf8(octets).ok()?.lines().filter(|l| !l.trim().is_empty()) {
+            let n: Vec<f64> = l.split_whitespace().map(|x| x.parse().ok()).collect::<Option<_>>()?;
+            let [x, y, z, j] = n[..] else { return None };
+            v.insert([x as i32, y as i32, z as i32], j);
+        }
+        Some(v)
+    });
+    if let crate::disque::Lu::Bon(v) = lu { v } else { HashMap::new() }
+}
+
 impl Server {
+    /// Une fois par seconde, chaque foyer allume mange son bois, au temps du monde ; le dernier brule, il s'eteint.
+    pub(crate) fn tick_foyers(&mut self) {
+        if self.tick % TPS as u64 != 7 || self.world.foyers.is_empty() {
+            return;
+        }
+        let j = FEU * self.echelle();
+        for p in self.world.foyers.keys().copied().collect::<Vec<_>>() {
+            match self.world.get(p) {
+                Some((b, m)) if tm::is_irori(b) => {
+                    let reste = self.world.foyers.get_mut(&p).expect("un foyer");
+                    if m & 1 == 1 {
+                        *reste = (*reste - j).max(0.0);
+                        if *reste == 0.0 {
+                            self.douse_irori(p);
+                        }
+                    }
+                }
+                Some(_) => {
+                    self.world.foyers.remove(&p);
+                }
+                None => {}
+            }
+        }
+    }
+    /// Allume ce foyer avec la flamme que l'on porte : un briquet, un silex ou une torche.
+    pub(crate) fn allumer_le_foyer(&mut self, id: u32, p: [i32; 3]) -> bool {
+        let Some(la) = self.world.foyers.get(&p).copied() else { return false };
+        let dit = shared::usa::dits::dit;
+        if la <= 0.0 {
+            self.info(id, &dit("Rien n'y brûle : mets du charbon ou du bois dans son foyer.", &[]));
+            return true;
+        }
+        let Some(flamme) = self.une_flamme(id) else {
+            self.info(id, &dit("Il faut une flamme : un briquet, un silex ou une torche.", &[]));
+            return true;
+        };
+        if self.light_candle(p) {
+            if let Some(k) = flamme {
+                self.main_a(id, k, |srv, st| if st.id == shared::items::LIGHTER { srv.wear_held(id) });
+            }
+        }
+        true
+    }
+    /// Met ce que l'on tient dans ce foyer, s'il brule. Vrai si l'on y a mis quelque chose, ou si le foyer est plein.
+    pub(crate) fn nourrir_le_foyer(&mut self, id: u32, p: [i32; 3]) -> bool {
+        let Some(c) = self.clients.get(&id) else { return false };
+        let Some(st) = c.inv[c.sel] else { return false };
+        let j = shared::craft::fuel(st.id) * shared::craft::FOYER;
+        let Some(la) = self.world.foyers.get(&p).copied().filter(|_| j > 0.0 && !shared::craft::grills(st.id)) else { return false };
+        // (Un gros tronc ne se met pas dans un foyer : on y met ce qu'il en tient.)
+        if la >= PLEIN * 0.95 {
+            self.info(id, &shared::usa::dits::dit("Le foyer est plein : il brûlera encore {} h.", &[&format!("{:.0}", la / FEU / 3600.0)]));
+            return true;
+        }
+        let neuf = (la + j).min(PLEIN);
+        self.world.foyers.insert(p, neuf);
+        if self.clients[&id].mode != shared::rules::CREATIVE {
+            self.consume_held(id);
+        }
+        self.info(id, &shared::usa::dits::dit("Du bois pour {} h de feu.", &[&format!("{:.1}", neuf / FEU / 3600.0)]));
+        self.sound(p, sound::BLOC, sound::BLOC_COMPOST_COUCHE);
+        true
+    }
+
     /// Rallume un foyer irori eteint. Vrai s'il s'est allume.
     pub(crate) fn light_irori(&mut self, p: [i32; 3]) -> bool {
         match self.world.get(p) {
-            Some((b, m)) if tm::is_irori(b) && m & 1 == 0 && !self.world.wet(p) => {
+            // Sans bois, rien a allumer.
+            Some((b, m)) if tm::is_irori(b) && m & 1 == 0 && !self.world.wet(p) && self.world.foyers.get(&p).is_none_or(|j| *j > 0.0) => {
                 self.world.set(p, b, m | 1);
                 self.sound(p, sound::TAMASHII, 0);
                 true
@@ -152,6 +244,34 @@ mod tests {
         c.dim = dim;
         c.inv[0] = held;
         srv.clients.insert(1, c);
+    }
+
+    /// Un vrai foyer se pose vide : il veut du bois, puis une flamme, et s'eteint quand il a tout mange.
+    #[test]
+    fn un_foyer_mange_son_bois() {
+        let mut srv = Server::new(7, None);
+        floor(&mut srv, 200);
+        let (sol, p) = ([4, 199, 4], [4, 200, 4]);
+        player(&mut srv, [6.5, 200.0, 4.5], 0, Some(Stack::new(blocks::IRORI as items::Id, 1)));
+        assert!(srv.place(1, sol, p));
+        assert_eq!(srv.world.get(p), Some((blocks::IRORI, 0)));
+        let main = |srv: &mut Server, st: Option<Stack>| srv.clients.get_mut(&1).unwrap().inv[0] = st;
+        main(&mut srv, Some(Stack::new(items::LIGHTER, 1)));
+        assert!(srv.allumer_le_foyer(1, p));
+        assert_eq!(srv.world.get(p).unwrap().1 & 1, 0, "sans bois, rien ne prend");
+        main(&mut srv, Some(Stack::new(items::STICK, 1)));
+        assert!(srv.nourrir_le_foyer(1, p));
+        let bois = srv.world.foyers[&p];
+        assert!(bois > 1e6, "{bois}");
+        main(&mut srv, Some(Stack::new(items::LIGHTER, 1)));
+        assert!(srv.allumer_le_foyer(1, p));
+        assert_eq!(srv.world.get(p).unwrap().1 & 1, 1);
+        let secondes = (bois / FEU).ceil() as u64;
+        for k in 0..secondes + 1 {
+            srv.tick = k * TPS as u64 + 7;
+            srv.tick_foyers();
+        }
+        assert_eq!(srv.world.get(p).unwrap().1 & 1, 0, "il s'eteint apres {secondes} s");
     }
 
     /// G4 : le foyer irori ; le briquet le rallume, la pelle et l'eau l'eteignent et ce qui cuisait tombe ; allume, il

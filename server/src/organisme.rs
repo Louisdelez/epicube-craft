@@ -41,12 +41,24 @@ pub(crate) struct Organisme {
     /// Ce qu'on lui a deja dit (un bit par mal), et l'eau montree au client.
     dit: u16,
     eau_dite: f64,
+    /// Ce qui s'est repare depuis le dernier point de vie rendu.
+    gueri: f64,
 }
 
 impl Organisme {
     pub(crate) fn neuf(faim: f64, heure: f64) -> Organisme {
         let faim = faim.clamp(0.0, 20.0);
-        Organisme { corps: Corps::adulte(true), reserve: SUCRE * faim / 20.0, montre: faim, heure, dit: 0, eau_dite: -2.0 }
+        Organisme { corps: Corps::adulte(true), reserve: SUCRE * faim / 20.0, montre: faim, heure, dit: 0, eau_dite: -2.0, gueri: 0.0 }
+    }
+
+    /// Les points de vie qu'une heure debout repare : un en quatre heures, deux fois plus au lit ; rien a qui a soif ou le ventre vide,
+    /// moitie moins a qui manque de vitamine C ou de fer.
+    pub(crate) fn guerison(&self) -> f64 {
+        if self.faim() < 6.0 || self.eau() < 8.0 {
+            return 0.0;
+        }
+        let manque = self.corps.manques().iter().filter(|m| m.1 > 0.5).count();
+        0.25 * 0.5f64.powi(manque.min(3) as i32)
     }
 
     pub(crate) fn faim(&self) -> f64 {
@@ -267,6 +279,15 @@ impl Server {
             if (eau - o.eau_dite).abs() >= 0.2 {
                 o.eau_dite = eau;
                 c.send(ServerMsg::Corps { eau, coeur: o.corps.coeur });
+            }
+            // Il se repare, bien plus vite couche, s'il a de quoi.
+            let dort = self.clients[&id].sleeping.is_some();
+            let regle = self.regen && self.game.on(shared::gamerules::NATURAL_REGENERATION);
+            let heures = seconde * if dort { 2.0 } else { 1.0 } + if (4.0 * seconde..=16.0).contains(&saut) { saut * 2.0 } else { 0.0 };
+            o.gueri += if regle { heures * o.guerison() } else { 0.0 };
+            if let Some(c) = self.clients.get_mut(&id).filter(|_| o.gueri >= 1.0) {
+                c.hp = (c.hp + o.gueri.floor()).min(c.max_hp());
+                o.gueri = o.gueri.fract();
             }
             self.maux_du_corps(id, &mut o, mal);
             if let Some(c) = self.clients.get_mut(&id).filter(|c| !c.dead) {

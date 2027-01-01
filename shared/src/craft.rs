@@ -205,7 +205,7 @@ pub fn grills(id: Id) -> bool {
 }
 /// Ce qu'un kamado bien mene brule (W) : un charbon de bois (44 kilos) y tient trois heures, un tronc un peu moins d'un jour, un
 /// baton une minute.
-const FOYER: f64 = 119e3;
+pub const FOYER: f64 = 119e3;
 fn secondes(joules: f64) -> f64 {
     joules / FOYER
 }
