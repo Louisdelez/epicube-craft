@@ -38,9 +38,17 @@ pub fn rights(st: &Stack) -> Option<shared::aventure::Rights> {
 
 /// Le nom qu'on lit sur un objet : son nom donne, sinon celui de son genre.
 pub fn label(st: &Stack) -> String {
-    given(st).or_else(|| (st.id == shared::apport::PIECE as items::Id || st.id == shared::apport::OUVRAGE || crate::pieces::dessine(st.id, st.art)).then(|| crate::pieces::nom(st.art).map(|n| crate::redire(n))).flatten()).or_else(|| (st.id == shared::apport::LOT).then(|| lot(st)).flatten()).or_else(|| shared::sortes::chute(st).map(|(id, kg)| crate::redire(shared::usa::dits::dit("Chute : {}, {}", &[&items::name(id), &shared::lots::kilos(kg)])))).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
+    given(st).or_else(|| (st.id == shared::apport::PIECE as items::Id || st.id == shared::apport::OUVRAGE || crate::pieces::dessine(st.id, st.art)).then(|| crate::pieces::nom(st.art).map(|n| crate::redire(n))).flatten()).or_else(|| (st.id == shared::apport::LOT).then(|| lot(st)).flatten()).or_else(|| morceaux(st)).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
 }
 
+/// Une chute de l'atelier, ou une charge prise a un tas : de quoi, et ses kilos.
+fn morceaux(st: &Stack) -> Option<String> {
+    let (id, kg) = shared::sortes::chute(st)?;
+    let (de, _) = shared::portage::divise(st)?;
+    let nom = if de.art != 0 || de.name != 0 { label(&de) } else { items::name(id).to_string() };
+    let quoi = if shared::portage::lourd(&de) { "{} en morceaux, {}" } else { "Chute : {}, {}" };
+    Some(crate::redire(shared::usa::dits::dit(quoi, &[&nom, &shared::lots::kilos(kg)])))
+}
 /// Un lot de matiere : ce qu'il est, et ses kilos.
 fn lot(st: &Stack) -> Option<String> {
     let c = shared::lots::compo(st.art)?;
@@ -52,8 +60,8 @@ pub fn matiere_lines(st: &Stack) -> Vec<String> {
     if st.id == shared::apport::LOT {
         return shared::lots::compo(st.art).map_or(Vec::new(), |c| lignes(&c));
     }
-    // Les choses des contes ne se pesent pas.
-    if shared::fictif::chose(st.id) {
+    // Les choses des contes ne se pesent pas ; une charge dit deja ses kilos dans son nom.
+    if shared::fictif::chose(st.id) || st.id == shared::apport::CHUTE {
         return Vec::new();
     }
     let Some(f) = shared::pesee::fiche(st.id) else { return Vec::new() };

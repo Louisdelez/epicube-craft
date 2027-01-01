@@ -169,7 +169,7 @@ mod tests {
         srv.break_block(p, true);
         let ids: Vec<_> = srv.drops[before..].iter().map(|d| (d.stack.id, d.stack.n)).collect();
         assert!(ids.contains(&(tesson(SKULL), 1)) && ids.contains(&(tesson(HEART), 1)) && ids.contains(&(items::APPLE, 2)));
-        assert_eq!(ids.iter().filter(|x| x.0 == items::KAWARA_HEN).count(), 2);
+        assert_eq!(srv.tombes(items::KAWARA_HEN), 2);
         // A la main, elle tombe entiere, ornee.
         srv.world.set(p, HANIWA, 0);
         srv.world.set_art(p, art);

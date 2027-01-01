@@ -246,6 +246,9 @@ impl sc::machine::Dehors for Autour<'_> {
 
 /// Les plans gardes dans la sauvegarde, et les modeles.
 pub(crate) fn load(dir: &Option<PathBuf>) -> BTreeMap<u64, Arc<Analyse>> {
+    if let Some(d) = dir {
+        Server::load_facons(d);
+    }
     let lus: Vec<Vec<u8>> = dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(PLANS))).and_then(|b| bincode::deserialize(&b).ok()).unwrap_or_default();
     let connus: Vec<(u64, lots::Compo)> = dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(LOTS))).and_then(|b| bincode::deserialize(&b).ok()).unwrap_or_default();
     lots::recevoir(connus);
@@ -1617,6 +1620,7 @@ impl Server {
         let k = sc::cle(plan);
         if !self.plans.contains_key(&k) && self.plans.len() < PLANS_MAX {
             if let Ok(a) = Analyse::de(plan) {
+                sc::retenir(plan);
                 self.plans.insert(k, Arc::new(a));
             }
         }
@@ -2371,8 +2375,10 @@ mod tests {
         // Un charbon de bois en tient quarante-quatre kilos : le four en prend cinq, la main garde le reste.
         assert!(main(&mut srv, Some(Stack::new(items::CHARCOAL, 2)), haut, false));
         assert_eq!(srv.clients[&1].inv[0].map(|s| (s.id, s.n)), Some((items::CHARCOAL, 1)));
-        let reste = srv.clients[&1].inv.iter().flatten().find(|s| s.id == ap::LOT).copied().unwrap();
-        assert!((lots::masse(reste.art) - (lots::brut(items::CHARCOAL).unwrap().0 - 5.0)).abs() < 0.011, "{}", lots::masse(reste.art));
+        // (Deux charbons font deja quatre-vingt-huit kilos : ce que le corps ne tient pas du reste est par terre.)
+        let reste = srv.clients[&1].inv.iter().flatten().copied().chain(srv.drops.iter().map(|d| d.stack)).filter(|s| s.id == ap::LOT).map(|s| lots::masse(s.art)).sum::<f64>()
+            + srv.world.tas.l.values().filter(|t| t.de.id == ap::LOT).map(|t| t.kg).sum::<f64>();
+        assert!((reste - (lots::brut(items::CHARCOAL).unwrap().0 - 5.0)).abs() < 0.011, "{reste}");
         battements(&mut srv, 3);
         assert!(main(&mut srv, Some(Stack::new(items::FLINT, 1)), bas, false), "il prend");
         let etat = |srv: &Server| {
@@ -2703,7 +2709,8 @@ mod tests {
             srv.clients.get_mut(&1).unwrap().inv[k] = Some(Stack::new(id, (kg / un).ceil().min(64.0) as u8));
         }
         srv.atelier_msg(1, c, &plan.ecrire(), 2);
-        let neufs = |srv: &Server| srv.clients[&1].inv.iter().flatten().filter(|s| s.id == ap::PIECE as items::Id).copied().collect::<Vec<_>>();
+        // (Le sac deborde de matieres : elles se posent devant soi.)
+        let neufs = |srv: &Server| srv.clients[&1].inv.iter().flatten().copied().chain(srv.par_terre()).filter(|s| s.id == ap::PIECE as items::Id).collect::<Vec<_>>();
         let st = neufs(&srv);
         assert_eq!((st.len(), st[0].id, st[0].n), (1, ap::PIECE as items::Id, 2), "{:?}", srv.clients[&1].inv);
         assert_eq!(srv.plans[&st[0].art].plan.nom, "Le mien");

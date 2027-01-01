@@ -159,7 +159,7 @@ fn le_basilic_et_le_miroir() {
     vers(&mut srv, 1, p + Vec3::Y * 0.9);
     avance(&mut srv, 3);
     assert!(!vit(&srv, b), "petrifie");
-    assert!(srv.drops.iter().any(|d| d.stack.id == STONE as items::Id));
+    assert!(srv.tombes(STONE as items::Id) > 0);
 }
 
 /// Le dahu longe la pente ; appele de derriere, il roule en bas, et se laisse peigner.
@@ -663,7 +663,7 @@ fn la_boite_a_secret() {
     assert!(ouvert(&srv));
     srv.close_window(1);
     srv.break_block(p, true);
-    let boite = srv.drops.iter().find(|d| d.stack.id == ap::BOITE_SECRET as items::Id).expect("elle tombe").stack;
+    let boite = srv.par_terre().into_iter().find(|s| s.id == ap::BOITE_SECRET as items::Id).expect("elle tombe");
     assert_eq!((boite.art, srv.vie.malles[&k][3].unwrap().n), (k, 7));
 }
 
@@ -818,7 +818,7 @@ fn la_grande_cabine() {
     for _ in 0..60 {
         tic(&mut srv);
     }
-    assert!(srv.vie.grandes.is_empty() && srv.drops.iter().any(|d| d.stack.id == ap::GRANDE_CABINE));
+    assert!(srv.vie.grandes.is_empty() && srv.tombes(ap::GRANDE_CABINE) > 0);
     assert!(srv.mobs.iter().all(|m| m.kind != mk::GRANDE_CABINE));
 }
 

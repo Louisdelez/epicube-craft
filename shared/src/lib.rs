@@ -184,6 +184,7 @@ pub mod bruit;
 pub mod registre;
 pub mod portail;
 pub mod postes;
+pub mod portage;
 pub mod terre;
 pub mod planete;
 pub mod betes;

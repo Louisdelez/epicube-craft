@@ -28,6 +28,7 @@ mod betes_sauvages;
 mod betes_terre;
 mod betes_vivant;
 mod vehicules_suisse;
+mod vehicules_bras;
 mod vehicules_usa;
 mod pages;
 mod pixel_pays;
@@ -68,6 +69,7 @@ mod ecrans;
 mod editeur;
 mod pieces;
 mod engins;
+mod tas;
 mod toile;
 mod pixel_science;
 mod postes;
@@ -1286,11 +1288,12 @@ fn push_kazari_text(out: &mut Vec<Vtx>, back: &mut Vec<Vtx>, d: &shared::kazari:
 /// Comme `push_model`, pour une partie des pieces d'un modele.
 #[allow(clippy::too_many_arguments)]
 /// Un vehicule d'Amerique : ses roues tournent du chemin qu'il a fait (`walk`, trois fois la distance).
-fn push_vehicule(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, pente: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
+fn push_vehicule(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, (pente, essieu): (f32, Vec3), walk: f32, color: [u8; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     // Dans une pente, le nez se leve.
     let nez = Quat::from_rotation_x(-pente.to_radians());
     let world = |v: Vec3| { let v = nez * v; basis[0] * v.x + basis[1] * v.y + basis[2] * v.z };
+    let origin = origin + basis[1] * essieu.y + basis[2] * essieu.z;
     for p in parts {
         let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
         if let Some(r) = vehicules_usa::rayon(p.leg) {
@@ -1301,7 +1304,7 @@ fn push_vehicule(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: 
         }
         let center = p.pivot + q * (p.c - p.pivot);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
-        push_box(out, origin + world(center), axes, Vec3::ZERO, p.h, color, Tex::Faces(&p.uv), light);
+        push_box(out, origin + world(center - essieu), axes, Vec3::ZERO, p.h, color, Tex::Faces(&p.uv), light);
     }
 }
 
@@ -2820,6 +2823,19 @@ pub struct App {
     /// Les engins des alentours (voir `engins`), celui que l'on vise, celui sur lequel on se tient ; les courroies du monde.
     engins: HashMap<u32, engins::Engin>,
     engin_vise: Option<engins::Vise>,
+    /// Les tas autour de soi, par case du monde ; celui que l'on vise ; ce que l'on vient d'y prendre (voir `tas`).
+    tas: HashMap<[i32; 3], (shared::items::Stack, f32)>,
+    tas_vise: Option<tas::Vise>,
+    tas_pris: Option<(shared::items::Stack, f32)>,
+    /// Ce que l'on porte (kg).
+    charge: f64,
+    /// La regle `vrai_sac` est eteinte ici : on porte ce que l'on veut.
+    sac_libre: bool,
+    /// Ce que l'on tient par les brancards, quand cela a change ; ce que portent les brouettes et les charrettes ; celle que l'on vise.
+    brancards: Option<u32>,
+    brancards_dit: f32,
+    chargements: HashMap<u32, (Option<shared::items::Stack>, f32)>,
+    a_bras_visee: Option<u32>,
     sur_engin: Option<u32>,
     courroies: Vec<([i32; 3], [i32; 3], bool)>,
     ecrans: HashMap<[i32; 3], ecrans::Ecran>,
@@ -3241,6 +3257,15 @@ impl App {
             pieces: HashMap::new(),
             engins: HashMap::new(),
             engin_vise: None,
+            tas: HashMap::new(),
+            tas_vise: None,
+            tas_pris: None,
+            charge: 0.0,
+            sac_libre: false,
+            brancards: None,
+            brancards_dit: 0.0,
+            chargements: HashMap::new(),
+            a_bras_visee: None,
             sur_engin: None,
             courroies: Vec::new(),
             ecrans: HashMap::new(),
@@ -3500,6 +3525,7 @@ impl App {
                 },
                 ServerMsg::Welcome { id: me, spawn, time, dim, seed, gen } => {
                     self.me = me;
+                    self.sac_libre = false;
                     if self.seed_label.is_none() {
                         self.seed_label = Some(seed.to_string());
                     }
@@ -4058,6 +4084,19 @@ impl App {
                     self.cursor = cursor;
                     self.craft = craft;
                     self.craft_out = craft_out;
+                    self.charge = if self.mode == shared::rules::CREATIVE || self.sac_libre { 0.0 } else { shared::portage::kilos(&self.inv) + shared::portage::kilos(&[self.offhand]) };
+                    self.tenir_la_charge();
+                }
+                ServerMsg::Tas { list } => self.recevoir_les_tas(list),
+                ServerMsg::Facons { list } => shared::portage::recevoir(list),
+                ServerMsg::Autour { list } => self.bureau.commun.autour = list,
+                ServerMsg::SacLibre { on } => self.sac_libre = on,
+                ServerMsg::Brancards { id } => (self.brancards, self.brancards_dit) = (id, self.clock),
+                ServerMsg::Chargement { id, de, kg } => {
+                    self.chargements.insert(id, (de, kg));
+                    if self.brancards == Some(id) {
+                        self.brancards_dit = self.clock;
+                    }
                 }
                 ServerMsg::Window { kind, bloc, mob } => {
                     if kind != self.window {
@@ -6714,6 +6753,10 @@ impl App {
         self.marker_tick(dt, held, eye);
         self.hit = self.target.map_or([128; 3], |(p, _)| entry_point(eye, dir, p));
         self.engin_vise = self.viser_engin(eye, dir, block_reach);
+        self.tas_vise = self.viser_un_tas(eye, dir, block_reach).filter(|_| self.engin_vise.is_none());
+        if self.tas_vise.is_some() {
+            self.target = None;
+        }
         self.dig_cd -= dt;
         // n° 93 : un bloc casse d'avance sans reponse du serveur revient (une connexion perdue en route).
         if self.predicted.values().any(|e| e.4 < self.clock) {
@@ -6738,7 +6781,8 @@ impl App {
         // un bouclier a gauche se leve quand on tient un sabre, un aliment a gauche se mange).
         let creative = self.mode == shared::rules::CREATIVE;
         // Un remede se boit toujours, le ventre plein ou non.
-        let edible = |id: shared::items::Id| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || self.eau_du_corps >= 0.0 || items::always_edible(id) || creative));
+        let (faim, soif) = (self.hunger, self.eau_du_corps);
+        let edible = move |id: shared::items::Id| id == items::POTION || (items::meal(id).is_some() && (faim < 20.0 || soif >= 0.0 || items::always_edible(id) || creative));
         let special = |id: shared::items::Id| matches!(id, items::YUMI | items::DOKYU | items::SHIELD | items::TOMEGANE) || items::jet(id) || items::throwable(id) || edible(id);
         let main_acts = held.is_some_and(|id| special(id) || items::hoko(id).is_some() || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
@@ -6862,6 +6906,8 @@ impl App {
             .filter(|(_, m)| !(m.kind == mk::MEJIRO && m.state.max(0.0) as i16 & mk::mejiro::PERCHED != 0))
             // C17 : une creature qu'une extension cache chez soi ne se vise plus (un cristal deja frappe).
             .filter(|(id, _)| !gone_ids.contains(*id))
+            // La brouette que l'on mene est toujours sous le viseur : on vise ce qu'il y a derriere.
+            .filter(|(id, _)| self.brancards != Some(**id))
             .filter_map(|(id, m)| {
                 // G105 : l'entite accrochee se vise a sa boite, un seizieme contre son mur.
                 if shared::kakeru::is(m.kind) {
@@ -6901,6 +6947,7 @@ impl App {
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|(t, _)| mob.is_none_or(|(mt, _)| *t < mt));
         self.aimed_player = rival.map(|(_, id)| id);
+        self.a_bras_visee = mob.map(|(_, id)| id).filter(|v| self.mobs.get(v).is_some_and(|m| mk::a_bras(m.kind)));
         self.vise_vrai = None;
         if shared::terre::globe(self.dim) {
             // A la longue-vue, on reconnait de loin.
@@ -6976,6 +7023,9 @@ impl App {
         }
         if self.engin_vise.is_some() {
             self.toucher_un_engin(inp);
+            return;
+        }
+        if self.toucher_un_tas(inp) {
             return;
         }
         // Un coup dans le vide : l'arme doit quand meme revenir en garde.
@@ -7469,6 +7519,8 @@ impl App {
             let mut speed = if sprint { 5.612 } else { 4.317 } * self.fx_all().speed_factor() as f32;
             // G20 : l'attribut de vitesse (0,1 sans ecart).
             speed *= self.my_attr_k(shared::zokusei::MOVEMENT_SPEED);
+            // Ce que l'on porte pese sur les jambes.
+            speed *= shared::portage::allure(self.charge) as f32 * self.allure_attelee();
             // Le buisson de kokemomo retient (makeStuckInBlock 0,8 et 0,75) : sans elan d'un tick a l'autre, chaque
             // pas n'avance que de 0,8 de la poussee, soit un gros tiers de la marche ; on y tombe a 1,2 bloc par seconde.
             let bush = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::blocks::KOKEMOMO);
@@ -8781,7 +8833,9 @@ impl App {
         // fabriquer des planches.
         if self.tutorial < 5 && self.joined && self.mode == shared::rules::SURVIVAL && !self.dead() {
             use shared::woods;
-            let has = |inv: &[Slot], f: fn(B) -> bool| inv.iter().flatten().any(|st| f(st.id as B));
+            // (Un tronc, des planches ne tiennent pas dans un sac : un morceau en main suffit ; les planches, leur tas a cote.)
+            let has = |inv: &[Slot], f: fn(B) -> bool| inv.iter().flatten().any(|st| f(shared::portage::chose(st) as B));
+            let a_terre = |f: fn(B) -> bool| self.tas_proche(f);
             let aimed = self.target.map(|(p, _)| self.world.block(p.x, p.y, p.z).0);
             self.tutorial = match self.tutorial {
                 0 => {
@@ -8797,7 +8851,7 @@ impl App {
                 1 if aimed.is_some_and(|b| woods::is_log(b) || woods::is_leaves(b)) => 2,
                 2 if has(&self.inv, woods::is_log) => 3,
                 3 if self.window == WindowKind::Inventory => 4,
-                4 if has(&self.inv, woods::is_planks) => 5,
+                4 if has(&self.inv, woods::is_planks) || a_terre(woods::is_planks) => 5,
                 t => t,
             };
         }
@@ -9065,10 +9119,20 @@ impl App {
         for p in powered {
             *self.head_anim.entry(p).or_insert(0.0) += dt * 20.0;
         }
-        for m in self.mobs.values_mut() {
+        let tenue = self.brancards.filter(|_| self.riding.is_none()).map(|v| (v, self.pos, self.yaw));
+        for (id, m) in self.mobs.iter_mut() {
             let before = m.shown;
             m.shown = m.glide.step(dt, m.shown);
             m.yaw += wrap(m.yaw_goal - m.yaw) * (dt * 12.0).min(1.0);
+            // Ce que l'on tient par les brancards suit tout de suite, sans attendre le serveur (sauf quand un mur le retient).
+            if let Some((_, pieds, lacet)) = tenue.filter(|t| t.0 == *id) {
+                let ([x, z], yaw) = shared::portage::suivre(m.kind, [pieds.x as f64, pieds.z as f64], lacet as f64, [before.x as f64, before.z as f64], m.yaw as f64);
+                let la = Vec3::new(x as f32, m.shown.y, z as f32);
+                if la.distance(m.target.with_y(la.y)) < 1.4 {
+                    m.shown = Vec3::new(before.x, la.y, before.z).lerp(la, (dt * 22.0).min(1.0));
+                    m.yaw += wrap(yaw as f32 - m.yaw) * (dt * 22.0).min(1.0);
+                }
+            }
             m.walk += Vec3::new(m.shown.x - before.x, 0.0, m.shown.z - before.z).length() * 3.0;
             m.hurt = (m.hurt - dt).max(0.0);
             m.glow = (m.glow - dt).max(0.0);
@@ -10176,7 +10240,8 @@ impl App {
             let hit = if self.swing > 0.0 { ((1.0 - self.swing / SWING).sqrt() * std::f32::consts::PI).sin() } else { 0.0 };
             let gear = [0, 1, 2, 3].map(|i| self.armor.get(i).copied().flatten().map_or(0, |st| st.id));
             let hand = self.inv.get(self.sel).copied().flatten();
-            let held = hand.map_or(0, |st| st.id);
+            // Les mains prises par des brancards ne tiennent rien d'autre.
+            let held = hand.filter(|_| self.brancards.is_none()).map_or(0, |st| st.id);
             let who = Person {
                 feet: self.pos,
                 yaw: self.yaw,
@@ -10305,6 +10370,10 @@ impl App {
                 let q = p + back * size * 1.6 * k + sway * k;
                 push_box(&mut ents, q, yaw_basis(o.age * 5.0 + k), Vec3::ZERO, Vec3::splat(size * f), [core[0], core[1], core[2], 255], Tex::Flat, glow);
             }
+        }
+        self.dessiner_les_tas(&mut ents, eye, |p, r| sight.sees(p, r));
+        for (id, m) in self.mobs.iter().filter(|(_, m)| mk::a_bras(m.kind) && sight.sees(m.shown + Vec3::Y * 0.8, 1.2)) {
+            self.dessiner_le_chargement(&mut ents, *id, m);
         }
         // Objets au sol : petits cubes qui tournent et flottent.
         for d in self.drops.values() {
@@ -10850,7 +10919,10 @@ impl App {
             } else if let Some(model) = models.get(mk::YOROI_KAKE as usize).filter(|_| m.kind == mk::YOROI_KAKE && own.is_none()) {
                 push_yoroi(&mut ents, model, shapes, m, origin, k, col, l);
             } else if let Some(model) = own.filter(|_| mk::d_amerique(m.kind)) {
-                push_vehicule(&mut ents, &model.parts, origin, m.yaw, mk::pente_du_convoi(m.kind, m.state as i16) as f32, walk, col, l);
+                let pente = mk::pente_du_convoi(m.kind, m.state as i16) as f32;
+                let essieu = if mk::a_bras(m.kind) { let e = vehicules_bras::essieu(m.kind); Vec3::new(0.0, e[0], e[1]) } else { Vec3::ZERO };
+                push_vehicule(&mut ents, &model.parts, origin, m.yaw, (pente, essieu), walk, col, l);
+
             } else if let Some(model) = own.filter(|_| shared::betes::habitant(m.skin) && m.state > 0.0 && (m.state as i16) & (ASSIS | SALUE) != 0) {
                 push_gens(&mut ents, &model.parts, origin, m.yaw, k, m.state as i16, walk, self.clock as f32, col, l);
             } else if let Some(model) = own.filter(|_| shared::usa::faune::propre(m.skin)) {
@@ -11743,7 +11815,8 @@ impl App {
         prof::mark("main");
         // Objet tenu en main, en bas a droite de l'ecran : il suit le coup de bras, s'abaisse quand on en
         // change ou que l'arme revient en garde, traine un peu derriere le regard.
-        if grabbed && self.cam == 0 && !cam_ask.detached() && !self.hide_hud && !self.dead() && self.mode != shared::rules::SPECTATOR && self.scope == 0.0 {
+        let vue_des_yeux = grabbed && self.cam == 0 && !cam_ask.detached() && !self.hide_hud && !self.dead() && self.mode != shared::rules::SPECTATOR && self.scope == 0.0;
+        if vue_des_yeux && !self.mains_aux_brancards(&mut ents) {
             let pi = std::f32::consts::PI;
             let p = frozen_swing().unwrap_or(if self.swing > 0.0 { 1.0 - self.swing / SWING } else { 0.0 });
             let (g, f) = ((p.sqrt() * pi).sin(), (p * p * pi).sin());

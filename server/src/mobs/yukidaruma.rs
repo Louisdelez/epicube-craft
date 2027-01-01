@@ -251,7 +251,7 @@ mod tests {
         srv.clients.insert(1, c);
         assert!(srv.daruma_shear(1, d));
         assert!(srv.mobs.iter().find(|m| m.id == d).unwrap().daruma.bare);
-        assert!(srv.drops.iter().any(|x| x.stack.id == CARVED_KABOCHA as shared::items::Id));
+        assert!(srv.tombes(CARVED_KABOCHA as shared::items::Id) > 0);
         assert!(!srv.daruma_shear(1, d));
     }
 

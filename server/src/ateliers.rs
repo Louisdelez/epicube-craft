@@ -143,6 +143,7 @@ impl Server {
             c.send(ServerMsg::Machine(e));
             c.send(ServerMsg::Atelier { pos });
         }
+        self.dire_autour(id, pos, true);
     }
 
     pub(crate) fn ouvrage_msg(&mut self, id: u32, pos: P3, ordre: Ordre) {
@@ -190,6 +191,7 @@ impl Server {
         if let (Some(e), Some(c)) = (self.etat_machine(pos), self.clients.get(&id)) {
             c.send(ServerMsg::Machine(e));
         }
+        self.dire_autour(id, pos, true);
     }
     fn donner(&mut self, id: u32, s: Stack) {
         match s.id {
@@ -248,24 +250,24 @@ impl Server {
         for (_, p) in o.modules().into_iter().filter(|m| m.1.gravure.is_some()) {
             Analyse::de(&p)?;
         }
-        let c = self.clients.get_mut(&id).ok_or_else(String::new)?;
+        let c = self.clients.get(&id).ok_or_else(String::new)?;
         let creatif = c.mode == shared::rules::CREATIVE;
         let mut paye = Vec::new();
         let mut chutes = Vec::new();
         if !creatif {
-            let avant = c.inv.clone();
-            let puces = at::prendre_puces(&mut c.inv, &m.composants(&o), n as u32);
-            let cout = sortes::payer(&mut c.inv, at::cout(&o, n as u32));
+            // Ce qu'il porte, et tout ce qui est a sa portee : les tas, les coffres, les charrettes.
+            let sources = self.a_portee(id, pos);
+            let avant: Vec<Slot> = sources.iter().map(|s| Some(s.1)).collect();
+            let mut tout = avant.clone();
+            let puces = at::prendre_puces(&mut tout, &m.composants(&o), n as u32);
+            let cout = sortes::payer(&mut tout, at::cout(&o, n as u32));
             match (cout, puces) {
                 (Ok(x), Ok(())) => chutes = x,
-                (a, b) => {
-                    c.inv = avant;
-                    return Err(Self::manques(&a.err().unwrap_or_default(), &b.err().unwrap_or_default()));
-                }
+                (a, b) => return Err(Self::manques(&a.err().unwrap_or_default(), &b.err().unwrap_or_default())),
             }
-            c.inv_dirty = true;
-            // Ce qui est parti du sac, case par case.
-            for (a, b) in avant.iter().zip(&c.inv).filter(|x| x.0 != x.1) {
+            // Ce qui est parti, case par case.
+            for ((d_ou, _), (a, b)) in sources.iter().zip(avant.iter().zip(&tout)).filter(|x| x.1.0 != x.1.1) {
+                self.laisser_la(id, *d_ou, *b);
                 let Some(a) = a else { continue };
                 if a.id == ap::LOT {
                     paye.extend(lots::objet(lots::cle_de(a.art), lots::masse(a.art) - b.map_or(0.0, |b| lots::masse(b.art))));
@@ -276,7 +278,7 @@ impl Server {
                 }
             }
         }
-        let qui = c.name.clone();
+        let qui = self.clients.get(&id).map_or(String::new(), |c| c.name.clone());
         chutes.into_iter().for_each(|s| self.donner(id, s));
         let faut = if creatif { 0.0 } else { m.energie_de(&o, n as u32) };
         if faut <= 0.0 || m.watts <= 0.0 {
@@ -396,6 +398,7 @@ impl Server {
                     if let Some(e) = self.etat_machine(*p) {
                         c.send(ServerMsg::Machine(e));
                     }
+                    self.dire_autour(*id, *p, true);
                 }
             }
         }

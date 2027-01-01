@@ -162,7 +162,7 @@ mod tests {
         assert!(srv.world.falling.is_empty());
         assert!(srv.clients[&1].hp < hp, "la pointe blesse");
         assert!(srv.world.get([8, 200, 8]) != Some((STALACTITE, 0)), "elle ne se pose pas");
-        assert!(srv.drops.iter().filter(|d| d.stack.id == STALACTITE as items::Id).count() >= 3);
+        assert!(srv.tombes(STALACTITE as items::Id) >= 3);
         // Dressee sans appui, elle casse.
         srv.world.set([3, 200, 3], STALACTITE, shonyu::meta(false, shonyu::TIP));
         srv.world.set([3, 199, 3], AIR, 0);

@@ -53,6 +53,8 @@ pub struct Commun {
     pub machine: EtatMachine,
     pub creatif: bool,
     pub inv: Vec<Option<Stack>>,
+    /// Ce que l'atelier trouve autour : les tas, les coffres, les charrettes.
+    pub autour: Vec<Stack>,
     /// Un ouvrage a ouvrir a l'atelier ; un schema a y monter.
     pub ouvrir: Option<Ouvrage>,
     pub monter: Option<(u32, Arc<Ouvrage>)>,
@@ -74,6 +76,10 @@ pub struct Commun {
 }
 
 impl Commun {
+    /// Toute la matiere sous la main : celle du sac, et celle d'autour.
+    pub fn matieres(&self) -> Vec<Option<Stack>> {
+        self.inv.iter().copied().chain(self.autour.iter().map(|s| Some(*s))).collect()
+    }
     pub fn machine(&self) -> &'static at::Machine {
         &at::MACHINES[(self.machine.quoi as usize).min(at::MACHINES.len() - 1)]
     }

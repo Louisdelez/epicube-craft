@@ -38,6 +38,8 @@ pub struct Cases {
     pub kind: WindowKind,
     pub bloc: B,
     pub mob: u32,
+    /// Le vehicule que l'on a ouvert (0 : aucun).
+    pub engin: shared::mobs::Espece,
     pub bete: Option<Bete>,
     pub cont: Vec<Slot>,
     /// La place et la charge de ce qui range.
@@ -62,6 +64,8 @@ pub struct Cases {
     /// Les barres gardees, l'onglet des operateurs, et si l'on est sur la Terre : pour le catalogue du creatif.
     pub barres: Vec<[Slot; 9]>,
     pub creatif: bool,
+    /// Le vrai sac ne compte pas ici.
+    pub libre: bool,
     /// Le rayon du catalogue, ce que l'on y cherche, ce qu'il montre.
     pub onglet: u8,
     pub recherche: String,
@@ -79,8 +83,8 @@ pub struct Cases {
 impl Cases {
     pub fn neuves(kind: WindowKind, bloc: B, mob: u32) -> Cases {
         Cases {
-            kind, bloc, mob, bete: None, cont: Vec::new(), creux: None, craft: Vec::new(), sort: None, armure: vec![None; 4], gauche: None, sel: 0, offres: Vec::new(), titre: String::new(), niveau: 0, xp: [0; 3], toro: (0, 0), motif: None,
-            verrous: Vec::new(), touches: Default::default(), titres: HashMap::new(), avance: false, plus: Vec::new(), barres: Vec::new(), creatif: false, onglet: shared::creatif::SEARCH, recherche: String::new(), catalogue: Vec::new(), finis: Vec::new(), faisables: Vec::new(), voeu: None, op: false, terre: false, places: Vec::new(), survol: None,
+            kind, bloc, mob, engin: 0, bete: None, cont: Vec::new(), creux: None, craft: Vec::new(), sort: None, armure: vec![None; 4], gauche: None, sel: 0, offres: Vec::new(), titre: String::new(), niveau: 0, xp: [0; 3], toro: (0, 0), motif: None,
+            verrous: Vec::new(), touches: Default::default(), titres: HashMap::new(), avance: false, plus: Vec::new(), barres: Vec::new(), creatif: false, libre: false, onglet: shared::creatif::SEARCH, recherche: String::new(), catalogue: Vec::new(), finis: Vec::new(), faisables: Vec::new(), voeu: None, op: false, terre: false, places: Vec::new(), survol: None,
         }
     }
     pub fn verrou(&self, r: SlotRef) -> bool {
@@ -299,6 +303,8 @@ pub struct Etalage {
     pub un: bool,
     /// On le regarde seulement : ce que l'on vise se rend, sans rien porter d'ici.
     pub muet: bool,
+    /// Ce chargement est celui de son propre sac : ses cases sont celles que l'on porte.
+    pub sur_soi: bool,
     regard: Option<Regard>,
     garde: Option<(Vec<(Slot, Vec3)>, usize, u64, Lot)>,
 }
@@ -334,6 +340,8 @@ impl Etalage {
         }
         let mut lots: Vec<Lot> = self.garde.iter().map(|x| x.3.clone()).collect();
         let charge = self.charge.take();
+        let sur_soi = self.sur_soi;
+        let case_de = |k: u8| if sur_soi { SlotRef::Inv(k) } else { SlotRef::Cont(k) };
         if let Some(ch) = &charge {
             self.tas.suivre(ch, &mut b.vitrine);
             lots.extend(self.tas.lot.clone());
@@ -374,15 +382,15 @@ impl Etalage {
             let mut vues = [false; 256];
             for p in self.tas.poses.iter().filter(|p| p.vue && !self.muet) {
                 if !std::mem::replace(&mut vues[p.case as usize], true) {
-                    c.places.push((SlotRef::Cont(p.case), boite(p)));
+                    c.places.push((case_de(p.case), boite(p)));
                 }
             }
-            let apporte = main.tient().filter(|x| !matches!(x.0, SlotRef::Cont(k) if ch.l.get(k as usize).is_some_and(|s| s.is_some_and(|s| s.id != items::LOCKED_SLOT)))).map(|x| *x.1);
+            let apporte = main.tient().filter(|x| !matches!(x.0, SlotRef::Cont(k) | SlotRef::Inv(k) if x.0 == case_de(k) && ch.l.get(k as usize).is_some_and(|s| s.is_some_and(|s| s.id != items::LOCKED_SLOT)))).map(|x| *x.1);
             if dessus && vise.is_none() {
                 let k = self.tas.viser(ch.ou, regard.oeil.ou, crate::scene::rayon(&regard.oeil, r, m));
                 if let Some((p, st)) = k.and_then(|k| self.tas.poses.get(k).copied()).and_then(|p| Some((p, ch.l.get(p.case as usize).copied().flatten()?))) {
                     unite = Some((p.case, if self.un { Stack { n: 1, ..st } } else { st }, boite(&p)));
-                    if !porte || shared::kinchaku::is(st.id) {
+                    if (!porte || shared::kinchaku::is(st.id)) && !tas::coule(&st) {
                         tas::aretes(&mut vif, ch.ou, &p, meca::uni(BLEU[0], BLEU[1], BLEU[2]).luit(1.0));
                     }
                 }
@@ -422,7 +430,7 @@ impl Etalage {
             }
         }
         if let Some((case, st, q)) = unite.filter(|_| !porte && !self.muet) {
-            toucher(g, true, q, SlotRef::Cont(case), &st, c, b, main);
+            toucher(g, true, q, case_de(case), &st, c, b, main);
             c.places.pop();
         }
         if let Some(t) = refus {
@@ -514,9 +522,11 @@ impl crate::App {
             c.barres = self.saved_bars();
         }
         (c.op, c.terre) = (self.op_tab(), self.dim == shared::terre::GLOBE);
+        c.engin = self.mobs.get(&c.mob).map(|m| m.kind).filter(|k| shared::mobs::vehicle(*k)).unwrap_or(c.engin);
         c.bete = self.mobs.get(&c.mob).map(|m| self.bete_de_l_ecran(m, &c.cont));
         if c.kind == WindowKind::Inventory {
             c.creatif = self.mode == shared::rules::CREATIVE;
+            c.libre = self.sac_libre;
             (self.creative_tab, self.creative_search) = (c.onglet, c.recherche.clone());
             if c.creatif {
                 c.catalogue = self.creative_items();

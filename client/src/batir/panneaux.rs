@@ -210,7 +210,7 @@ impl Atelier {
         // D'abord ce que l'on a dans son sac : la planche de cerisier, la perle, la laine teinte ; puis toutes les matieres.
         let mut liste: Vec<(Corps, String)> = Vec::new();
         if self.famille == 0 || self.famille == 1 {
-            for c in b.inv.iter().flatten().filter_map(sortes::du_stack) {
+            for c in b.matieres().iter().flatten().filter_map(sortes::du_stack) {
                 if !liste.iter().any(|x| x.0 == c) {
                     liste.push((c, dit_corps(&c)));
                 }
@@ -706,15 +706,16 @@ impl Atelier {
         let l = at::cout(&self.o, self.exemplaires as u32);
         let zone = [r[0], y, r[2], bas - y - g.p(3.0)];
         let mut t: Vec<(String, fe::Coul)> = Vec::new();
+        let sous_la_main = b.matieres();
         for (k, kg) in &l {
-            let a = sortes::dans_le_sac(&b.inv, *k);
+            let a = sortes::dans_le_sac(&sous_la_main, *k);
             let bon = a >= *kg || b.creatif;
             t.push((if b.creatif { format!("{} : {}", k.nom(), kilos(*kg)) } else { mots("{} : {}, tu en as {}", &[&k.nom(), &kilos(*kg), &kilos(a)]) }, if bon { VERT } else { ORANGE }));
             pret &= bon;
         }
         // Les puces a souder : une autre machine les grave d'abord.
         for c in m.composants(&self.o) {
-            let mut sac = b.inv.clone();
+            let mut sac = sous_la_main.clone();
             let bon = b.creatif || at::prendre_puces(&mut sac, std::slice::from_ref(&c), self.exemplaires as u32).is_ok();
             t.push((format!("{} × {}", c.n * self.exemplaires as u32, crate::redire(c.nom())), if bon { VERT } else { ORANGE }));
             if !bon {

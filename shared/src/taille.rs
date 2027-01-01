@@ -21,6 +21,23 @@ fn motte(v: f64) -> [f64; 3] {
 fn volume(de: &[(u8, f64)], reste: f64) -> f64 {
     de.iter().map(|(k, x)| x / SUBSTANCES[*k as usize].densite.max(50.0)).sum::<f64>() + reste / VIVANT
 }
+/// Du vrac (un lot, une chute) : la place qu'il prend, tasse comme il se tasse (m3).
+pub fn vrac(st: &Stack) -> Option<f64> {
+    if st.id == ap::LOT && crate::lots::masse(st.art) > 0.0 {
+        let kg = crate::lots::masse(st.art);
+        let c = crate::lots::compo(st.art);
+        return Some(TAS * c.map_or(kg / 2000.0, |c| volume(&c.iter().map(|x| (x.0, x.1 * kg)).collect::<Vec<_>>(), 0.0)));
+    }
+    // Ce qui reste d'un objet en a la matiere.
+    let (de, kg) = crate::sortes::chute(st)?;
+    let f = crate::pesee::fiche(de);
+    let connu = f.map_or(0.0, |f| f.de.iter().map(|x| x.1).sum::<f64>());
+    // La terre, le sable, le bois plein : un metre cube fait le poids de leur bloc. (La laine, les feuilles se tassent, elles.)
+    if let Some(f) = f.filter(|f| f.kg > 400.0 && connu < f.kg * 0.5 && bl::is_block_item(de) && bl::opaque(de as bl::B)) {
+        return Some(TAS * kg / f.kg);
+    }
+    Some(TAS * f.filter(|f| f.kg > 0.0).map_or(kg / VIVANT, |f| volume(&f.de, (f.kg - connu).max(0.0)) * kg / f.kg))
+}
 /// Du plus long au plus mince.
 fn range(mut d: [f64; 3]) -> [f64; 3] {
     d.sort_by(|a, b| b.total_cmp(a));
@@ -122,16 +139,11 @@ fn d_un(id: Id) -> [f64; 3] {
 
 /// La boite ou tient une unite de cette chose (m) : du plus long au plus mince.
 pub fn boite(st: &Stack) -> [f64; 3] {
-    if st.id == ap::LOT && crate::lots::masse(st.art) > 0.0 {
-        let kg = crate::lots::masse(st.art);
-        let c = crate::lots::compo(st.art);
-        return range(motte(TAS * c.map_or(kg / 2000.0, |c| volume(&c.iter().map(|x| (x.0, x.1 * kg)).collect::<Vec<_>>(), 0.0))));
+    if let Some(v) = vrac(st) {
+        return range(motte(v));
     }
-    if let Some((de, kg)) = crate::sortes::chute(st) {
-        // Ce qui reste d'un objet en a la matiere, tassee.
-        let f = crate::pesee::fiche(de);
-        let connu = f.map_or(0.0, |f| f.de.iter().map(|x| x.1).sum::<f64>());
-        return range(motte(TAS * f.filter(|f| f.kg > 0.0).map_or(kg / VIVANT, |f| volume(&f.de, (f.kg - connu).max(0.0)) * kg / f.kg)));
+    if let Some((_, d)) = (st.id == ap::PIECE as Id && st.art != 0).then(|| crate::science::pesee_de(st.art)).flatten() {
+        return range(d.map(|x| x.max(0.001)));
     }
     if st.id == ap::OUVRAGE || crate::outils::dessine(st) {
         if let Some(o) = crate::ateliers::connu(st.art) {
@@ -151,7 +163,7 @@ pub fn boite(st: &Stack) -> [f64; 3] {
 }
 /// Ce que prend sa boite (litres).
 pub fn litres(st: &Stack) -> f64 {
-    boite(st).iter().product::<f64>() * 1e3
+    vrac(st).unwrap_or_else(|| boite(st).iter().product::<f64>()) * 1e3
 }
 /// Une longueur, comme on la lit.
 fn metres(x: f64) -> String {

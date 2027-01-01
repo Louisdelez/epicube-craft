@@ -354,6 +354,9 @@ pub const GURUMA: Espece = 205;
 /// attelees, 54 cases, deux places), le bateau a aubes qui va et vient sur le fleuve, la locomotive et sa voiture.
 pub const CANOE: Espece = 230;
 pub const CHARIOT: Espece = 231;
+/// Ce que l'on tient par les brancards (voir `portage::suivre`).
+pub const BROUETTE: Espece = 228;
+pub const CHARRETTE: Espece = 229;
 pub const VAPEUR: Espece = 232;
 pub const LOCOMOTIVE: Espece = 233;
 pub const VOITURE: Espece = 234;
@@ -656,6 +659,8 @@ pub fn sheet(kind: Espece) -> Sheet {
         EXPRESS_CIMES => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 1.3)),
         GRANDE_CABINE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (1.1, 2.4)),
         CHARIOT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.95, 1.4)),
+        BROUETTE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.35, 0.65)),
+        CHARRETTE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6, 1.15)),
         MONTGOLFIERE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.8, 1.2)),
         WAGON_SALON | LOCO_PACIFIQUE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 1.2)),
         VAPEUR => sh(1.0, 0.0, 0.0, 0.0, 0.0, (2.5, 4.0)),
@@ -1245,7 +1250,11 @@ pub fn a_horaire(kind: Espece) -> bool {
 
 /// Un vehicule d'Amerique ou de Suisse : il a son modele a lui.
 pub fn d_amerique(kind: Espece) -> bool {
-    (CANOE..=GRANDE_CABINE).contains(&kind) || rame(kind).is_some()
+    (CANOE..=GRANDE_CABINE).contains(&kind) || rame(kind).is_some() || a_bras(kind)
+}
+/// Ce que l'on pousse ou tire soi-meme.
+pub fn a_bras(kind: Espece) -> bool {
+    matches!(kind, BROUETTE | CHARRETTE)
 }
 
 /// A quelle distance on monte dans un vehicule : le bateau a aubes est grand.
@@ -1268,6 +1277,14 @@ pub fn convoi_fantome(etat: i16) -> bool {
 }
 
 pub fn pente_du_convoi(kind: Espece, etat: i16) -> f64 {
+    // La charrette posee pique sur ses brancards ; la brouette tenue se leve de ses pieds.
+    if a_bras(kind) {
+        return match (kind, etat > 0) {
+            (CHARRETTE, false) => -14.0,
+            (BROUETTE, true) => -11.0,
+            _ => 0.0,
+        };
+    }
     if etat < 2 || !matches!(kind, LOCOMOTIVE | VOITURE | CREMAILLERE | POSTALE) && rame(kind).is_none() { 0.0 } else { ((etat >> 1) - 90) as f64 }
 }
 
@@ -1296,8 +1313,8 @@ pub fn seats(kind: Espece) -> usize {
 /// Cases du coffre que porte un vehicule : 27 pour la malle, 5 pour l'entonnoir.
 pub fn cargo_slots(kind: Espece) -> usize {
     match kind {
-        CHEST_CART | CHEST_BOAT | POSTALE => 27,
-        CHARIOT | VAPEUR => 54,
+        CHEST_CART | CHEST_BOAT | POSTALE | BROUETTE => 27,
+        CHARIOT | VAPEUR | CHARRETTE => 54,
         HOPPER_CART => 5,
         _ => 0,
     }
@@ -1363,6 +1380,8 @@ pub fn vehicle_item(kind: Espece) -> Option<Id> {
         CHEST_BOAT => items::CHEST_FUNE,
         CANOE => crate::apport::CANOE_ECORCE,
         CHARIOT => crate::apport::CHARIOT_BACHE,
+        BROUETTE => crate::apport::BROUETTE,
+        CHARRETTE => crate::apport::CHARRETTE,
         MONTGOLFIERE => crate::apport::MONTGOLFIERE,
         CANOE_LAQUE => crate::apport::CANOE_LAQUE,
         WAGON_SALON => crate::apport::WAGON_SALON,
@@ -1380,7 +1399,7 @@ pub fn vehicle_of_item(id: Id) -> Option<Espece> {
     if let Some((_, chest)) = items::fune_of(id) {
         return Some(if chest { CHEST_BOAT } else { BOAT });
     }
-    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, GURUMA, BOAT, CHEST_BOAT, CANOE, CHARIOT, MONTGOLFIERE, CANOE_LAQUE, WAGON_SALON, LOCO_PACIFIQUE, LUGE, BOB, EXPRESS_CIMES].into_iter().find(|k| vehicle_item(*k) == Some(id))
+    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, GURUMA, BOAT, CHEST_BOAT, CANOE, CHARIOT, BROUETTE, CHARRETTE, MONTGOLFIERE, CANOE_LAQUE, WAGON_SALON, LOCO_PACIFIQUE, LUGE, BOB, EXPRESS_CIMES].into_iter().find(|k| vehicle_item(*k) == Some(id))
 }
 
 /// Ou s'assied le passager numero `k` (sur `n`) d'un vehicule tourne vers `yaw`, par rapport au vehicule (ses
@@ -1751,6 +1770,18 @@ pub fn melee(kind: Espece) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chaque engin a un corps et son numero a lui : aucun ne prend celui d'une autre chose.
+    #[test]
+    fn chaque_engin_a_son_corps() {
+        let l: Vec<Espece> = (1..400).filter(|k| vehicle_item(*k).is_some()).collect();
+        assert!(l.contains(&BROUETTE) && l.contains(&CHARRETTE));
+        for k in l {
+            assert!(size(k).0 > 0.0 && size(k).1 > 0.0, "{k} n'a pas de corps");
+            assert!(!(crate::kazari::SHIRUSHI..=crate::kakeru::HOTARU).contains(&k) || k == NOROI_GURUMA, "{k} est deja pris");
+        }
+    }
+
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 0.02

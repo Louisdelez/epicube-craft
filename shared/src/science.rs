@@ -33,6 +33,38 @@ pub fn cle(p: &Plan) -> u64 {
     }
 }
 
+/// Ce que pesent les pieces que ce jeu connait, et leur boite (m) : un objet n'en porte que la cle.
+static PESEES: std::sync::RwLock<Option<std::collections::HashMap<u64, (f64, [f64; 3])>>> = std::sync::RwLock::new(None);
+fn peser(p: &Plan) -> (f64, [f64; 3]) {
+    let _e = plan::Echelle::de(p.pas);
+    let (mut a, mut b) = ([usize::MAX; 3], [0; 3]);
+    for (i, _) in p.cases.iter().enumerate().filter(|c| *c.1 != 0) {
+        let q = plan::place(i);
+        (a, b) = (std::array::from_fn(|k| a[k].min(q[k])), std::array::from_fn(|k| b[k].max(q[k] + 1)));
+    }
+    let kg = cout(p, 1).iter().map(|x| x.1).sum();
+    (kg, std::array::from_fn(|k| b[k].saturating_sub(a[k].min(b[k])) as f64 * plan::metres(p.pas)))
+}
+/// Retient le poids et la taille de ce plan, sous sa cle.
+pub fn retenir(p: &Plan) {
+    let k = cle(p);
+    if PESEES.read().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.contains_key(&k)) {
+        return;
+    }
+    let x = peser(p);
+    PESEES.write().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(k, x);
+}
+/// Le poids (kg) et la boite (m) de la piece de cette parure, si on la connait.
+pub fn pesee_de(art: u64) -> Option<(f64, [f64; 3])> {
+    let k = cle_de(art);
+    if let Some(x) = PESEES.read().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&k).copied()) {
+        return Some(x);
+    }
+    let p = modeles().iter().find(|x| x.0 == k)?;
+    retenir(&p.1);
+    Some(peser(&p.1))
+}
+
 /// Une piece dont moins d'un quart est plein se traverse.
 pub fn meta(p: &Plan) -> u8 {
     if p.cases.iter().filter(|c| **c != 0).count() * 4 < plan::CASES { FINE } else { 0 }

@@ -182,7 +182,7 @@ pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile
 /// Moments de la journee et l'heure correspondante.
 pub const TIMES: [(&str, f64); 6] = [("aube", 6.0), ("jour", 8.0), ("midi", 12.0), ("crepuscule", 18.0), ("nuit", 20.0), ("minuit", 0.0)];
 /// Creatures que l'on peut invoquer.
-pub const MOBS: [(&str, crate::mobs::Espece); 136] = [
+pub const MOBS: [(&str, crate::mobs::Espece); 138] = [
     ("cerf", mk::COW),
     ("sanglier", mk::PIG),
     ("tanuki", mk::SHEEP),
@@ -218,6 +218,8 @@ pub const MOBS: [(&str, crate::mobs::Espece); 136] = [
     ("fune_malle", mk::CHEST_BOAT),
     ("canoe", mk::CANOE),
     ("chariot_bache", mk::CHARIOT),
+    ("brouette", mk::BROUETTE),
+    ("charrette", mk::CHARRETTE),
     ("bateau_a_aubes", mk::VAPEUR),
     ("locomotive", mk::LOCOMOTIVE),
     ("voiture_de_train", mk::VOITURE),

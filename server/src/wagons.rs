@@ -296,6 +296,13 @@ impl Server {
                     }
                 }
             }
+            mk::BROUETTE | mk::CHARRETTE => {
+                if c.sneaking {
+                    self.open_cargo(id, v);
+                } else {
+                    self.prendre_les_brancards(id, v);
+                }
+            }
             // La fune a malle : on y prend place s'il en reste une, sans etre accroupi ; sinon on ouvre sa malle.
             mk::CHEST_BOAT | mk::CHARIOT | mk::VAPEUR | mk::POSTALE => {
                 if c.sneaking || !crate::bateau::room(m) {
@@ -586,7 +593,7 @@ mod tests {
         srv.tick_mobs();
         assert!(srv.mobs.iter().all(|m| m.id != v));
         assert!(!srv.world.cargo.contains_key(&v));
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::CHEST_CART).count(), 1);
+        assert_eq!(srv.tombes(items::CHEST_CART), 1);
         let diamonds: u32 = srv.drops.iter().filter(|d| d.stack.id == items::DIAMOND).map(|d| d.stack.n as u32).sum();
         assert_eq!(diamonds, 64, "tout le contenu tombe, en plusieurs poignees");
         assert!(srv.drops.iter().filter(|d| d.stack.id == items::DIAMOND).count() >= 3);
@@ -683,7 +690,7 @@ mod tests {
         let v = cart(&mut srv, mk::TNT_CART, 3.5);
         srv.hurt_vehicle(v, 5.0, false, false);
         srv.tick_mobs();
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::TNT_CART).count(), 1, "a l'arret, il redevient un objet");
+        assert_eq!(srv.tombes(items::TNT_CART), 1, "a l'arret, il redevient un objet");
         let v = cart(&mut srv, mk::TNT_CART, 6.5);
         srv.hurt_vehicle(v, 5.0, false, true);
         let fuse = mob(&srv, v).ride.fuse.expect("le feu l'amorce");
@@ -777,7 +784,7 @@ mod tests {
         srv.world.cargo.get_mut(&b).unwrap()[5] = Some(Stack::new(items::ARROW, 7));
         srv.hurt_vehicle(b, 5.0, false, false);
         srv.tick_mobs();
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::CHEST_FUNE).count(), 1);
+        assert_eq!(srv.tombes(items::CHEST_FUNE), 1);
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::ARROW).map(|d| d.stack.n).sum::<u8>(), 7);
     }
 

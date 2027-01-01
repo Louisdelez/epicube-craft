@@ -188,7 +188,7 @@ mod world_tests {
         srv.break_block([5, y, 4], true);
         srv.dig_ench = shared::ench::Ench::NONE;
         assert_eq!(mushi(&srv), 1);
-        assert!(srv.drops[drops..].iter().any(|d| d.stack == Stack::new(STONE, 1)));
+        assert_eq!(srv.tombes(STONE), 1);
         // Sans la regle doTileDrops : pas de ver.
         srv.world.set([6, y, 4], stone, 0);
         srv.game.set(shared::gamerules::BLOCK_DROPS, "faux").unwrap();

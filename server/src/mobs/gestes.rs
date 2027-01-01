@@ -732,7 +732,7 @@ mod tests {
             assert_eq!((301..=308).filter(|y| srv.world.get([0, *y, 2]).unwrap().0 == tronc).count(), reste, "feuilles {feuilles}, accroupi {accroupi}");
             if reste == 0 {
                 assert_eq!(avant - usure(&srv, 1).unwrap(), 7);
-                assert_eq!(srv.drops.iter().filter(|d| d.stack.id == tronc as Id).map(|d| d.stack.n as u32).sum::<u32>(), 8, "tous les troncs tombent");
+                assert_eq!(srv.tombes(tronc as Id), 8, "tous les troncs tombent");
             }
         }
     }

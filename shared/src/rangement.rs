@@ -39,6 +39,10 @@ pub const DISQUES: Dedans = creux(0.90, 0.34, 0.34, 40.0);
 pub const PLATEAU: Dedans = creux(0.60, 0.35, 0.45, 60.0);
 /// Le chariot bache et la voiture a vapeur : un plancher de trois metres.
 pub const CHARIOT: Dedans = creux(3.00, 1.10, 1.15, 2500.0);
+/// La caisse d'une brouette, chargee a ras : cent vingt kilos, le plus qu'un dos souleve par les brancards.
+pub const BROUETTE: Dedans = creux(0.80, 0.42, 0.56, 120.0);
+/// La charrette a bras : une caisse d'un metre soixante sur deux roues, une demi-tonne.
+pub const CHARRETTE: Dedans = creux(1.60, 0.62, 0.90, 500.0);
 /// Le coffre d'une diligence.
 pub const DILIGENCE: Dedans = creux(1.40, 0.80, 0.90, 700.0);
 /// Une jarre au col etroit.
@@ -77,6 +81,8 @@ pub fn du_vehicule(k: mk::Espece) -> Option<Dedans> {
         mk::HOPPER_CART => TREMIE,
         mk::POSTALE => DILIGENCE,
         mk::CHARIOT | mk::VAPEUR => CHARIOT,
+        mk::BROUETTE => BROUETTE,
+        mk::CHARRETTE => CHARRETTE,
         _ => return None,
     })
 }
@@ -249,6 +255,24 @@ fn paquet(b: [f64; 3], n: u32) -> ([f64; 3], [u32; 3]) {
     ([b[0] * k[0] as f64, b[1] * k[1] as f64, b[2] * k[2] as f64], k)
 }
 
+/// En combien de morceaux se pose cette pile, et la boite de chacun : autant que d'unites ; le vrac, lui, se tasse la ou il y a de la place.
+pub fn unites(st: &Stack) -> (u32, [f64; 3]) {
+    let b = taille::boite(st);
+    if st.id != crate::apport::LOT && st.id != crate::apport::CHUTE {
+        return (st.n as u32, b);
+    }
+    let v = taille::vrac(st).unwrap_or_else(|| b.iter().product());
+    let n = (v / MORCEAU).ceil().clamp(1.0, 96.0);
+    if n == 1.0 {
+        return (1, b);
+    }
+    // (Ses morceaux se touchent : leur cote tombe juste sur la grille.)
+    let c = ((v / n / 0.8).cbrt() / PAS).round().max(1.0) * PAS;
+    (n as u32, [c, c, v / n / (c * c)])
+}
+/// Ce que fait un morceau de vrac, au plus (m3).
+const MORCEAU: f64 = 0.002;
+
 /// Arrime tout ce que tient ce creux, dans l'ordre. Rend chaque unite posee, et combien n'ont pas trouve de place.
 fn essayer(d: &Dedans, l: &[(u8, Stack)], garder: bool) -> (Vec<Pose>, u32) {
     let mut r = Relief::neuf(d);
@@ -256,13 +280,13 @@ fn essayer(d: &Dedans, l: &[(u8, Stack)], garder: bool) -> (Vec<Pose>, u32) {
     let mut sols: Vec<Vec<usize>> = Vec::new();
     let mut dehors = 0;
     for (case, st) in l {
-        let b = taille::boite(st);
+        let (n, b) = unites(st);
         let mut rang = 0u32;
         // Les facons de poser ce paquet, et ou l'on a mis le precedent.
         let mut choix: Vec<Facon> = Vec::new();
         let mut avant: Option<([u32; 3], usize, (i32, i32), f64)> = None;
-        while rang < st.n as u32 {
-            let reste = st.n as u32 - rang;
+        while rang < n {
+            let reste = n - rang;
             let (g, k) = paquet(b, reste);
             let par = (k[0] * k[1] * k[2]).min(reste);
             if avant.is_none_or(|a| a.0 != k) {
@@ -300,14 +324,15 @@ fn essayer(d: &Dedans, l: &[(u8, Stack)], garder: bool) -> (Vec<Pose>, u32) {
             rang += par;
         }
     }
-    // Ce que l'on voit d'en haut, et par devant.
+    // Ce que l'on voit d'en haut, et par devant. (Peu de choses : on les montre toutes, il reste des jours entre elles.)
+    let peu = poses.len() < 300;
     let devant: Vec<f64> = (0..r.h.len()).map(|c| {
         let suite = c + r.n.0 as usize;
         r.h.get(suite).copied().filter(|h| h.is_finite()).unwrap_or(0.0)
     }).collect();
     for (p, s) in &mut poses {
         let haut = p.ou[1] as f64 + p.boite[1] as f64;
-        p.vue = sols[*s].iter().any(|c| haut > r.h[*c] - 0.004 || haut > devant[*c]);
+        p.vue = peu || sols[*s].iter().any(|c| haut > r.h[*c] - 0.004 || haut > devant[*c]);
     }
     (poses.into_iter().map(|p| p.0).collect(), dehors)
 }
@@ -316,7 +341,7 @@ fn listes(l: &[Slot]) -> [Vec<(u8, Stack)>; 2] {
     let a: Vec<(u8, Stack)> = l.iter().enumerate().filter_map(|(k, s)| Some((k as u8, (*s)?))).filter(|x| x.1.id != items::LOCKED_SLOT).collect();
     let mut b = a.clone();
     b.sort_by(|x, y| {
-        let (p, q) = (taille::boite(&x.1), taille::boite(&y.1));
+        let (p, q) = (unites(&x.1).1, unites(&y.1).1);
         (q[0] * q[1]).total_cmp(&(p[0] * p[1])).then(q[2].total_cmp(&p[2]))
     });
     [a, b]
@@ -430,7 +455,7 @@ pub fn combien(d: &Dedans, l: &[Slot], st: &Stack) -> u8 {
 /// Pourquoi pas une seule n'entre ; rien si une entre.
 pub fn refus(d: &Dedans, l: &[Slot], st: &Stack) -> Option<Refus> {
     let un = Stack { n: 1, ..*st };
-    if facons(d, taille::boite(&un)).is_empty() {
+    if facons(d, unites(&un).1).is_empty() {
         return Some(Refus::TropGrand);
     }
     if kilos(l) + pesee::kilos(&un) > d.charge {
@@ -450,7 +475,7 @@ impl Reste {
         Reste { d, kg: d.charge - kilos(l), litres: d.litres() - litres(l) }
     }
     pub fn refuse(&self, st: &Stack) -> bool {
-        pesee::kilos(st) > self.kg || taille::litres(st) > self.litres || facons(&self.d, taille::boite(st)).is_empty()
+        pesee::kilos(st) > self.kg || taille::litres(st) > self.litres || facons(&self.d, unites(st).1).is_empty()
     }
 }
 /// Ou irait une unite de plus.
@@ -472,6 +497,46 @@ pub fn ajouter(d: &Dedans, l: &mut Vec<Slot>, st: Stack) -> Option<Stack> {
         pousser(l, Stack { n, ..st });
     }
     (st.n > n).then_some(Stack { n: st.n - n, ..st })
+}
+/// Verse du vrac dans ce creux : sur son pareil s'il y en a, ce qui en tient. Rend le reste.
+pub fn verser(d: &Dedans, l: &mut Vec<Slot>, st: Stack) -> Option<Stack> {
+    use crate::portage as pt;
+    let Some((de, kg)) = pt::divise(&st) else { return ajouter(d, l, st) };
+    let ici = l.iter().position(|s| s.is_some_and(|x| pt::meme_vrac(&x, &st)));
+    let deja = ici.and_then(|k| l[k].as_ref().and_then(pt::divise)).map_or(0.0, |x| x.1);
+    let essai = |l: &[Slot], x: f64| {
+        let mut v = l.to_vec();
+        let m = pt::morceau(&de, deja + x);
+        match ici {
+            Some(k) => v[k] = m,
+            None => v.push(m),
+        }
+        (m.is_some() && tient(d, &v)).then_some(v)
+    };
+    let (mut bon, mut trop, mut garde) = (0.0, kg.min(d.charge - kilos(l)).min(pt::PLUS_GROS - deja), None);
+    if trop > 1e-3 {
+        garde = essai(l, trop);
+        if garde.is_some() {
+            bon = trop;
+        } else {
+            for _ in 0..12 {
+                let m = (bon + trop) / 2.0;
+                match essai(l, m) {
+                    Some(v) => (bon, garde) = (m, Some(v)),
+                    None => trop = m,
+                }
+            }
+        }
+    }
+    let Some(mut v) = garde.filter(|_| bon > 1e-3) else { return Some(st) };
+    // (Une case vide d'abord, si la liste en a.)
+    if ici.is_none() {
+        if let Some(k) = v[..v.len() - 1].iter().position(|s| s.is_none()) {
+            v[k] = v.pop().flatten();
+        }
+    }
+    *l = v;
+    if kg - bon < 5e-4 { None } else { pt::morceau(&de, kg - bon) }
 }
 /// Ne garde que ce qui tient : ce que l'on trouve dans un coffre y est entre un jour.
 pub fn caler(d: &Dedans, l: &mut [Slot]) {

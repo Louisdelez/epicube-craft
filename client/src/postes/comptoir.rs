@@ -23,12 +23,12 @@ pub struct Ecran {
     /// Quand on a conclu : le marchand hoche la tete.
     conclu: f32,
 }
-/// Combien de fois on peut conclure cette offre, avec ce que l'on porte.
+/// Combien de fois on peut conclure cette offre, avec ce que l'on porte et ce que l'on a verse devant l'etal.
 fn combien(o: &Shown, inv: &[Option<Stack>]) -> u32 {
     if o.sold_out {
         return 0;
     }
-    let de = |s: &Stack| items::count(inv, s.id) / (s.n as u32).max(1);
+    let de = |s: &Stack| shared::portage::compte(inv.iter().flatten(), s.id) / (s.n as u32).max(1);
     o.cost2.as_ref().map_or(u32::MAX, de).min(de(&o.cost))
 }
 /// Ou se pose chaque marchandise : deux rangs sur l'etal.
@@ -135,6 +135,7 @@ impl Banc for Ecran {
             o.y += g.p(8.0);
         }
         // Ses offres, puis celle que l'on regarde.
+        let la = b.matieres();
         let bas = g.p(96.0);
         let zone = [o.x, o.y, o.w, (o.bas - o.y - bas).max(g.p(20.0))];
         let h = g.p(19.0);
@@ -152,7 +153,7 @@ impl Banc for Ecran {
                 px += e + g.p(5.0);
             }
             let f = (7.0 * g.k).round();
-            g.ui.icone(q[0] + q[2] - e - g.p(17.0), q[1] + (q[3] - f) / 2.0, f, crate::lettres::Icone::Droite, if combien(x, &b.inv) > 0 { VERT } else { PALE });
+            g.ui.icone(q[0] + q[2] - e - g.p(17.0), q[1] + (q[3] - f) / 2.0, f, crate::lettres::Icone::Droite, if combien(x, &la) > 0 { VERT } else { PALE });
             g.ui.item(q[0] + q[2] - e - g.p(4.0), y, e, &x.out);
             if x.sold_out {
                 g.rond(q, 4.0, voile(NUIT, 0.6));
@@ -163,7 +164,7 @@ impl Banc for Ecran {
         }
         g.fin();
         if let Some(x) = offres.get(self.choisi) {
-            let faire = combien(x, &b.inv);
+            let faire = combien(x, &la);
             let tout = faire.min(64);
             let non = if faire > 0 { None } else { Some(Genre::Eteint) };
             let mut fois = 0;
@@ -196,9 +197,13 @@ impl Banc for Ecran {
             g.dans([o.x + e + g.p(5.0), y, o.w - e - g.p(5.0), e], &crate::kinchaku::label(&x.out), TEXTE, false);
             g.aide(num("donne", self.choisi), q, &l.join("\n"));
             y += e + g.p(4.0);
+            let mut manque = false;
             for s in [Some(x.cost), x.cost2].into_iter().flatten() {
-                let ai = items::count(&b.inv, s.id);
-                let t = format!("{ai} / {}", s.n);
+                let ai = shared::portage::compte(la.iter().flatten(), s.id);
+                let lourd = shared::portage::lourd(&s);
+                let kg = |n: f64| shared::lots::kilos(shared::pesee::kilos(&Stack { n: 1, ..s }) * n);
+                let t = if lourd { format!("{} / {}", kg(shared::portage::unites_de(la.iter().flatten(), s.id)), kg(s.n as f64)) } else { format!("{ai} / {}", s.n) };
+                manque |= lourd && ai < s.n as u32;
                 let lt = g.large(&t);
                 g.dans([o.x, y, o.w - lt - g.p(4.0), g.p(10.0)], &items::name(s.id), DOUX, false);
                 g.txt(o.x + o.w - lt, y + g.k, &t, if ai >= s.n as u32 { VERT } else { ORANGE });
@@ -206,12 +211,14 @@ impl Banc for Ecran {
             }
             if x.sold_out {
                 g.txt(o.x, y, &mot(if c.niveau > 0 { "Il n'en a plus : il s'en refera à son poste." } else { "Il n'en a plus." }), ORANGE);
+            } else if manque {
+                g.txt(o.x, y, &mot("À verser devant l'étal, ou en charrette."), PALE);
             } else if x.base != x.cost.n {
                 g.txt(o.x, y, &mots("Son prix d'ordinaire : {}", &[&x.base.to_string()]), PALE);
             }
         }
         let veut: std::collections::HashSet<_> = offres.iter().flat_map(|x| [Some(x.cost.id), x.cost2.map(|s| s.id)]).flatten().collect();
-        self.besace.image(g, [r[0], r[1] + r[3] - hs, r[2], hs], &mut c, b, &|s| veut.contains(&s.id), "Tu ne portes rien de ce qu'il veut.");
+        self.besace.image(g, [r[0], r[1] + r[3] - hs, r[2], hs], &mut c, b, &|s| veut.contains(&shared::portage::matiere(s).0.id), "Tu ne portes rien de ce qu'il veut.");
         // Lui tendre quelque chose, c'est demander ce qu'il en donnerait.
         if let Some(d) = self.besace.main.suivre(g) {
             if let Some(k) = offres.iter().position(|x| !x.sold_out && (x.cost.id == d.st.id || x.cost2.is_some_and(|s| s.id == d.st.id))) {

@@ -552,9 +552,18 @@ pub fn new_offers_of(p: Metier, level: u8, seed: u64, vtype: u8) -> Vec<Offer> {
         let deal = pool.remove(k);
         out.push(roll_en(&deal, dice.0 ^ k as u64, monnaie(p)));
     }
+    out.iter_mut().for_each(par_charretee);
     out
 }
 
+/// Le plus qu'un marchand prend d'un coup de ce qu'aucun sac ne porte : une charretee (kg).
+const CHARRETEE: f64 = 500.0;
+/// Une offre qui demande des tonnes n'en demande qu'une charretee.
+pub fn par_charretee(o: &mut Offer) {
+    for s in [Some(&mut o.cost), o.cost2.as_mut()].into_iter().flatten().filter(|s| crate::portage::lourd(s)) {
+        s.n = s.n.min((CHARRETEE / crate::pesee::kilos(&Stack { n: 1, ..*s }).max(1.0)).clamp(1.0, 64.0) as u8);
+    }
+}
 /// Les trois reserves du gyoshonin, le marchand ambulant (WanderingTrader, VillagerTrades.WANDERING_TRADER_TRADES) :
 /// ce qu'il rachete, ses articles rares, ses articles ordinaires ; il tire deux offres des deux premieres et cinq de
 /// la troisieme, chacune avec sa reserve (ses usages), sans experience ni reassort.
@@ -656,6 +665,7 @@ pub fn trader_offers(seed: u64) -> Vec<Offer> {
             out.push(roll(&deal, dice.0 ^ k as u64));
         }
     }
+    out.iter_mut().for_each(par_charretee);
     out
 }
 

@@ -178,7 +178,7 @@ fn chacun_voit_les_autres_dans_sa_grille() {
     let vu = rx.try_iter().find_map(|m| if let ServerMsg::PlayerPos { pos, .. } = m { Some(Vec3::from(pos)) } else { None }).unwrap();
     assert!(vu.distance(ici) < 0.5, "{vu} pour {ici}");
     // Il jette un objet : le premier le voit devant lui.
-    srv.spawn_drop(t.pos, Vec3::ZERO, Stack::new(STONE as items::Id, 1), 1.0);
+    srv.spawn_drop(t.pos, Vec3::ZERO, Stack::new(items::APPLE, 1), 1.0);
     let vus: Vec<Vec3> = [&rx, &rx2].iter().map(|r| r.try_iter().find_map(|m| if let ServerMsg::DropSpawn { pos, .. } = m { Some(Vec3::from(pos)) } else { None }).unwrap()).collect();
     assert!(vus[0].distance(ici) < 0.5 && vus[1].distance(t.pos) < 0.1);
     // Il l'entend parler, et peut le frapper.

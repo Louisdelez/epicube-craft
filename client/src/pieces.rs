@@ -70,6 +70,7 @@ fn avec<T>(f: impl FnOnce(&mut Registre) -> T) -> T {
 impl Registre {
     fn ajoute(&mut self, cle: u64, plan: Plan, outil: bool, fin: Option<Arc<Ouvrage>>) {
         if !self.vues.contains_key(&cle) {
+            sc::retenir(&plan);
             let rang = self.rangs.len() as u32;
             self.rangs.push(cle);
             self.vues.insert(cle, Arc::new(Vue { plan, rang, outil, fin, analyse: Default::default(), suite: 0, forme: OnceLock::new() }));

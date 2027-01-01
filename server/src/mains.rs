@@ -24,6 +24,9 @@ impl Client {
     /// Ajoute une pile ramassee, comme Inventory.add : la pile tenue d'abord, puis la main gauche, si elles
     /// ont deja cet objet ; ensuite le reste de l'inventaire. Renvoie ce qui n'a pas trouve de place.
     pub(crate) fn add_item(&mut self, mut st: Stack) -> Option<Stack> {
+        if self.charge_reelle() {
+            return self.recevoir(st);
+        }
         let max = items::max_stack(st.id);
         let sel = self.sel;
         for slot in [&mut self.inv[sel], &mut self.offhand] {
@@ -200,6 +203,7 @@ impl Server {
             return self.click(id, de, false, vers.is_none());
         }
         let Some(st) = self.read_slot(id, de).flatten().filter(|s| s.id != items::LOCKED_SLOT) else { return };
+        let Some(n) = self.porter_reel(id, de, vers, n) else { return };
         // Vers un rangement : ce qui y tient, la ou il y a la place. Une chose deja rangee ne change pas de place, mais entre dans un sac.
         if let Some((_, l)) = self.creux_ouvert(id) {
             let sac = vers.is_some_and(|v| self.read_slot(id, v).flatten().is_some_and(|x| shared::kinchaku::is(x.id)));
@@ -329,7 +333,7 @@ impl Server {
         }
     }
 
-    fn read_slot(&mut self, id: u32, slot: SlotRef) -> Option<Slot> {
+    pub(crate) fn read_slot(&mut self, id: u32, slot: SlotRef) -> Option<Slot> {
         let c = self.clients.get_mut(&id)?;
         slot_mut(c, &mut self.world, &mut self.vie.malles, slot).map(|s| *s)
     }
@@ -575,9 +579,10 @@ mod tests {
         assert_eq!((sac(&srv, 4), la(&srv, items::COAL)), (Some((items::COAL, 6)), 1));
         va(&mut srv, SlotRef::Inv(4), None, 255);
         assert_eq!((sac(&srv, 4), la(&srv, items::COAL)), (Some((items::COAL, 6)), 1));
+        // (Cent cinquante kilos : on ne le reprend pas d'un bloc, il reste au coffre.)
         let k = ou(&srv, items::COAL);
         va(&mut srv, SlotRef::Cont(k), None, 255);
-        assert_eq!((items::count(&srv.clients[&1].inv, items::COAL), la(&srv, items::COAL)), (7, 0));
+        assert_eq!((items::count(&srv.clients[&1].inv, items::COAL), la(&srv, items::COAL)), (6, 1));
         va(&mut srv, SlotRef::Cont(9), None, 255);
         va(&mut srv, SlotRef::Inv(20), Some(SlotRef::Cont(1)), 3);
     }
@@ -714,7 +719,7 @@ mod tests {
         assert_eq!(me(&mut srv).inv[30].map(|s| s.n), Some(20));
         srv.on_msg(1, ClientMsg::ThrowSlot { slot: SlotRef::Inv(30), all: true });
         assert!(me(&mut srv).inv[30].is_none());
-        assert_eq!(srv.drops.iter().map(|d| d.stack.n as u32).sum::<u32>(), 21);
+        assert_eq!(srv.tombes(items::COAL), 21);
 
         // Clic molette : seulement en creatif, une pile pleine.
         me(&mut srv).inv[31] = Some(Stack::new(items::COAL, 3));
@@ -730,10 +735,10 @@ mod tests {
         let (mut srv, c) = lab();
         let _rx = player(&mut srv, c);
         me(&mut srv).sel = 4;
-        me(&mut srv).inv[1] = Some(Stack::new(items::COAL, 1));
-        me(&mut srv).inv[4] = Some(Stack::new(items::COAL, 63));
-        me(&mut srv).offhand = Some(Stack::new(items::COAL, 60));
-        let left = me(&mut srv).add_item(Stack::new(items::COAL, 5));
+        me(&mut srv).inv[1] = Some(Stack::new(items::FEATHER, 1));
+        me(&mut srv).inv[4] = Some(Stack::new(items::FEATHER, 63));
+        me(&mut srv).offhand = Some(Stack::new(items::FEATHER, 60));
+        let left = me(&mut srv).add_item(Stack::new(items::FEATHER, 5));
         assert!(left.is_none());
         let cl = me(&mut srv);
         assert_eq!((cl.inv[4].unwrap().n, cl.offhand.unwrap().n, cl.inv[1].unwrap().n), (64, 64, 1));

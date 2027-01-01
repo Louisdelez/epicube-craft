@@ -86,8 +86,7 @@ mod tests {
         srv.digger = Some(1);
         srv.break_block(b, true);
         srv.digger = None;
-        let drops: Vec<Stack> = srv.drops.iter().map(|d| d.stack).collect();
-        assert_eq!(drops, vec![Stack::new(blocks::OBSIDIAN as shared::items::Id, 8)]);
+        assert_eq!(srv.par_terre(), vec![Stack::new(blocks::OBSIDIAN as shared::items::Id, 8)]);
         // La sauvegarde garde ses cases ; le format d'avant se relit sans elles.
         let c = &srv.clients[&1];
         let save = PlayerSave { ender: c.ender.clone(), ..PlayerSave::base(c.pos, 20.0, 20.0, Vec::new(), None, 0, 0) };

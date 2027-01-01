@@ -738,6 +738,8 @@ pub struct World {
     pub trials: HashMap<[i32; 3], crate::shiren::Trial>,
     pub vault_runs: HashMap<[i32; 3], crate::shiren::Run>,
     pub omen_drops: Vec<crate::shiren::OmenDrop>,
+    /// Ce qui attend par terre, trop lourd pour un corps (voir `tas`).
+    pub(crate) tas: crate::tas::LesTas,
     /// Les lieux que les villageois recherchent (postes de travail, futons), par chunk charge (le PoiManager de
     /// Minecraft) : recenses au chargement, tenus a jour a chaque bloc pose ou retire.
     pub pois: rustc_hash::FxHashMap<(i32, i32), Vec<[i32; 3]>>,
@@ -844,6 +846,7 @@ impl World {
             trials: HashMap::new(),
             vault_runs: HashMap::new(),
             omen_drops: Vec::new(),
+            tas: Default::default(),
             pois: Default::default(),
             new_chunks: Vec::new(),
             primed: Vec::new(),

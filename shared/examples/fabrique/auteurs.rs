@@ -291,10 +291,61 @@ pub fn en_plus() -> Vec<Id> {
     l.push(it::hoko_id(4));
     l.extend((0..4).map(|s| it::ARMOR_BASE + 20 + s).filter(|id| it::armor(*id).is_some_and(|a| a.1 == 5)));
     l.extend((0..4).map(|s| it::KUSARI_BASE + s));
+    l.extend([shared::apport::BROUETTE, shared::apport::CHARRETTE]);
     l
 }
 
+/// Des planches de la moitie d'un cube : ou est le plein, dans la case.
+fn planche(f: fn(f64, f64, f64) -> bool) -> Corps {
+    bois().en(taille_ou("Dalle", f))
+}
+/// Une roue de bois cerclee de fer : sa jante, quatre rais, son moyeu. `x` : sa tranche ; (`y`, `z`) : son centre ; `r` : son rayon (cubes).
+fn roue(b: &mut Bati, x: usize, [y0, z0]: [f64; 2], r: f64) {
+    let d = move |y: usize, z: usize| (y as f64 + 0.5 - y0).hypot(z as f64 + 0.5 - z0);
+    b.case(bois(), move |i, y, z| i == x && (d(y, z) < r - 1.0 && d(y, z) >= r - 2.05 || d(y, z) < r - 1.0 && ((y as f64 + 0.5 - y0).abs() < 0.6 || (z as f64 + 0.5 - z0).abs() < 0.6)));
+    b.case(feuille("fer", 4_000, 4), move |i, y, z| i == x && d(y, z) >= r - 1.0 && d(y, z) < r);
+}
+/// Un metre cinquante de l'essieu aux poignees, une caisse de cent quatre-vingt-dix litres.
+fn brouette(id: Id) -> Ouvrage {
+    let mut b = Bati::neuf(id, 50.0, [13, 13, 32]);
+    b.etape("La roue", "Des jantes de bois cintrées, un cercle de fer posé rouge : en refroidissant il serre tout, et la roue sonne juste.");
+    roue(&mut b, 6, [4.5, 27.5], 4.6);
+    b.etape("L'essieu", "Un rond de fer passé dans le moyeu ; la roue tourne dessus, un peu de graisse, et rien ne grince.").case(massif("fer"), |x, y, z| y == 4 && z == 27 && x != 6 && (4..9).contains(&x));
+    b.etape("Les longerons", "Deux longues perches de frêne : la roue porte au bout, les mains de l'autre côté. Plus la charge est près de la roue, moins elle pèse aux bras.").case(bois(), |x, y, z| (x == 3 || x == 9) && y == 5 && z < 29);
+    b.case(bois(), |x, y, z| (x == 3 || x == 9) && y == 4 && (27..29).contains(&z));
+    b.etape("Les pieds", "Deux pieds sous la caisse, à la hauteur de l'essieu : posée, elle ne verse pas.").case(bois(), |x, y, z| (x == 3 || x == 9) && y < 5 && z == 8);
+    b.etape("Le fond", "Des planches jointives, clouées en travers des longerons.").case(planche(|_, y, _| y < 0.5), |x, y, z| y == 6 && (2..11).contains(&x) && (8..23).contains(&z));
+    b.etape("Les flancs", "Ils s'ouvrent vers le haut ; la charge ne coince pas quand on verse.").case(planche(|x, _, _| x >= 0.5), |x, y, z| x == 1 && (6..12).contains(&y) && (8..23).contains(&z));
+    b.case(planche(|x, _, _| x < 0.5), |x, y, z| x == 11 && (6..12).contains(&y) && (8..23).contains(&z));
+    b.case(planche(|_, _, z| z >= 0.5), |x, y, z| z == 7 && (6..12).contains(&y) && (1..12).contains(&x));
+    b.case(planche(|_, _, z| z < 0.5), |x, y, z| z == 23 && (6..12).contains(&y) && (1..12).contains(&x));
+    b.o
+}
+/// Une caisse d'un metre soixante entre deux roues d'un metre, et des brancards ou l'on se met.
+fn charrette(id: Id) -> Ouvrage {
+    let mut b = Bati::neuf(id, 100.0, [12, 13, 28]);
+    b.etape("Les roues", "Un mètre de haut : une grande roue passe les ornières où une petite s'arrête. Le cercle de fer se pose rouge et se trempe aussitôt.");
+    roue(&mut b, 0, [5.0, 8.0], 5.1);
+    roue(&mut b, 11, [5.0, 8.0], 5.1);
+    b.etape("L'essieu", "Un carré de fer d'un moyeu à l'autre : c'est lui qui porte la demi-tonne.").case(Corps { matiere: rang("fer").unwrap(), forme: Forme::Fil, mesure: 40_000, axe: 0, taille: (0, 0) }, |x, y, z| y == 4 && z == 7 && (1..11).contains(&x));
+    b.etape("Les brancards", "Deux perches d'une seule pièce, sous toute la caisse et jusqu'aux mains.").case(planche(|_, y, _| y < 0.5), |x, y, _| (x == 2 || x == 9) && y == 6);
+    b.case(planche(|_, y, _| y < 0.5), |x, y, z| z == 27 && y == 6 && (3..9).contains(&x));
+    b.case(planche(|x, _, _| x < 0.5), |x, y, z| (x == 2 || x == 9) && (4..6).contains(&y) && z == 7);
+    b.etape("Le plancher", "Des planches de deux doigts, en long : la pelle glisse dessus sans accrocher.").case(planche(|_, y, _| y < 0.5), |x, y, z| y == 7 && (2..10).contains(&x) && z < 16);
+    b.etape("Les ridelles", "Des côtés à claire-voie, qui se démontent pour les longues charges.").case(planche(|x, _, _| x >= 0.5), |x, y, z| x == 1 && (y == 7 || y == 8 || y == 11 || y < 12 && y > 6 && z % 5 == 0) && z < 16);
+    b.case(planche(|x, _, _| x < 0.5), |x, y, z| x == 10 && (y == 7 || y == 8 || y == 11 || y < 12 && y > 6 && z % 5 == 0) && z < 16);
+    b.case(planche(|_, _, z| z < 0.5), |x, y, z| z == 0 && (y == 8 || y == 11) && (2..10).contains(&x));
+    b.case(planche(|_, _, z| z >= 0.5), |x, y, z| z == 15 && (y == 8 || y == 11) && (2..10).contains(&x));
+    b.o
+}
+
 pub fn ouvrage(e: &Entrees, id: Id) -> Option<Ouvrage> {
+    if id == shared::apport::BROUETTE {
+        return Some(brouette(id));
+    }
+    if id == shared::apport::CHARRETTE {
+        return Some(charrette(id));
+    }
     if id >= shared::apport::OBJETS {
         return None;
     }

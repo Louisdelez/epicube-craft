@@ -217,7 +217,7 @@ impl Server {
     /// Ce que porte le joueur (sac, armure, main gauche, curseur) : les exploits « avoir ».
     pub(crate) fn emaki_inventory(&mut self, id: u32) {
         let Some(c) = self.clients.get(&id) else { return };
-        let mut held: Vec<shared::items::Id> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand, &c.cursor]).flatten().map(|s| s.id).collect();
+        let mut held: Vec<shared::items::Id> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand, &c.cursor]).flatten().map(shared::portage::chose).collect();
         // Toute pierre a pioche compte pour `mine_stone`.
         if held.iter().any(|i| shared::craft::fits(shared::craft::ANY_STONE, *i)) {
             held.push(shared::craft::ANY_STONE);

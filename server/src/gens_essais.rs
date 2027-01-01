@@ -206,7 +206,7 @@ fn le_village_vote_et_batit_ensemble() {
     });
     assert!(poses * 100 >= plans.len() * 95, "{poses} blocs sur {} : {manque:?}", plans.len());
     assert_eq!(srv.vie.batis[&c], vec![(ch.quoi, ch.rect)]);
-    assert!(srv.clients[&2].inv.iter().flatten().any(|s| s.id == ap::TARTE_POMMES), "le village remercie");
+    assert!(srv.clients[&2].inv.iter().flatten().any(|s| s.id == ap::TARTE_POMMES) || srv.tombes(ap::TARTE_POMMES) > 0, "le village remercie");
     // Le monde s'en souvient.
     let garde: crate::vie::Vie = serde_json::from_slice(&serde_json::to_vec(&srv.vie).unwrap()).unwrap();
     assert_eq!(garde.batis, srv.vie.batis);

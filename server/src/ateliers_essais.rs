@@ -144,11 +144,14 @@ fn les_puces_viennent_d_une_autre_machine() {
     assert!(l.iter().any(|t| t.contains("1 × puce « Clignotant »")), "{l:?}");
     let s = srv.ouvrage_fait(puce, 1, "Léa").remove(0);
     assert_eq!(s.id, ap::OUVRAGE);
-    srv.give(1, s);
+    // (Le sac de l'essai deborde de blocs entiers : la puce y va de force.)
+    *srv.clients.get_mut(&1).unwrap().inv.iter_mut().find(|x| x.is_none()).unwrap() = Some(s);
     srv.ouvrage_msg(1, o, Ordre::Fabriquer { ouvrage: carte.ecrire(), n: 1 });
     // Un seul module d'un metre : une piece comme les autres, qui se pose et se cable.
     let l = dits(&rx);
-    assert!(a(&srv, 1, ap::PIECE).is_some() && a(&srv, 1, ap::OUVRAGE).is_none(), "{l:?}");
+    // (Les bras pleins, on la pose devant soi.)
+    let la = a(&srv, 1, ap::PIECE).is_some() || srv.world.tas.l.values().any(|t| t.de.id == ap::PIECE as items::Id) || srv.drops.iter().any(|d| d.stack.id == ap::PIECE as items::Id);
+    assert!(la && a(&srv, 1, ap::OUVRAGE).is_none(), "{l:?}");
 }
 
 /// De gros cubes deviennent des blocs du monde, ou rien s'il n'y a pas la place.

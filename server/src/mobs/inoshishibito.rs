@@ -945,11 +945,11 @@ mod tests {
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(2));
         assert!(!srv.hito_interact(1, id), "il admire deja");
         assert_eq!(srv.mobs.iter().find(|m| m.id == id).unwrap().hand.map(|s| s.id), Some(items::GOLD_INGOT));
-        let before = srv.drops.len();
+        let before = srv.par_terre().len();
         tick(&mut srv, ADMIRE as usize - 1);
-        assert_eq!(srv.drops.len(), before);
+        assert_eq!(srv.par_terre().len(), before);
         tick(&mut srv, 2);
-        assert_eq!(srv.drops.len(), before + 1, "il jette ce qu'il troque");
+        assert_eq!(srv.par_terre().len(), before + 1, "il jette ce qu'il troque");
         assert_eq!(srv.mobs.iter().find(|m| m.id == id).unwrap().hand.map(|s| s.id), Some(sword().id));
         // Jete a terre a 5 blocs : il va le prendre.
         srv.drops.clear();

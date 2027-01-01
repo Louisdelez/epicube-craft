@@ -1004,7 +1004,7 @@ fn au_centre_de_la_terre_on_flotte() {
             srv.world.set(q, AIR, 0);
         }
         srv.drops.clear();
-        srv.spawn_drop(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5), Vec3::ZERO, Stack::new(STONE as shared::items::Id, 1), 100.0);
+        srv.spawn_drop(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5), Vec3::ZERO, Stack::new(items::APPLE, 1), 100.0);
         for _ in 0..12 {
             srv.enter(terre::GLOBE);
             srv.tick_drops();

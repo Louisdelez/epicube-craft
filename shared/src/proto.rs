@@ -23,7 +23,7 @@ pub const PLANTED: u32 = 1 << 31;
 /// 73 : les engins (`ServerMsg::Engin`, `ServerMsg::EnginPos`, `ClientMsg::Engin`), les courroies.
 /// 75 : les ouvrages et leurs machines (`ateliers`).
 /// 76 : la bibliotheque de schemas quitte le serveur du monde : elle est mondiale (`annuaire/src/schemas.rs`).
-pub const PROTOCOL_VERSION: u32 = 79;
+pub const PROTOCOL_VERSION: u32 = 80;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -510,6 +510,8 @@ pub enum ClientMsg {
     /// Clic droit : (bloc vise, case voisine ou poser), ou None dans le vide ; `hit`, le point vise dans le
     /// bloc (0 a 255 sur chaque axe), pour les demi-blocs, marches, trappes et charnieres de portes.
     Use { target: Option<([i32; 3], [i32; 3])>, hit: [u8; 3] },
+    /// Un geste sur un tas (`portage::PRENDRE`...) : (bloc vise, case du tas), et le point vise.
+    Tas { target: ([i32; 3], [i32; 3]), hit: [u8; 3], geste: u8 },
     Select(u8),
     OpenInventory,
     CloseWindow,
@@ -1112,6 +1114,19 @@ pub enum ServerMsg {
     Ouvrages { list: Vec<Vec<u8>> },
     /// Ce que fait la machine ouverte (`ateliers::EtatMachine`).
     Machine(crate::ateliers::EtatMachine),
+    /// Les tas qui ont change autour de soi : de quoi, combien de kilos ; rien s'il n'y en a plus.
+    #[allow(clippy::type_complexity)]
+    Tas { list: Vec<([i32; 3], Option<(crate::items::Stack, f32)>)> },
+    /// Ce que l'atelier trouve autour de soi : les tas, les coffres, les charrettes.
+    Autour { list: Vec<crate::items::Stack> },
+    /// Les choses a leur facon dont on porte des morceaux (`portage::facons`).
+    /// Ce que l'on tient par les brancards : une brouette, une charrette.
+    /// Le vrai sac ne compte pas ici (la regle `vrai_sac`, un mini-jeu) : on porte ce que l'on veut.
+    SacLibre { on: bool },
+    Brancards { id: Option<u32> },
+    /// Ce que porte une brouette ou une charrette : de quoi surtout, et combien pese le tout.
+    Chargement { id: u32, de: Option<crate::items::Stack>, kg: f32 },
+    Facons { list: Vec<crate::items::Stack> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

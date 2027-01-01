@@ -1663,12 +1663,12 @@ mod tests {
         let mid = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.01, p[2] as f64 + 0.5);
         let still = Vec3::new(0.0, 0.0, 0.0);
         for _ in 0..3 {
-            srv.spawn_drop(mid(light), still, Stack::new(DIRT as shared::items::Id, 1), 10.0);
+            srv.spawn_drop(mid(light), still, Stack::new(shared::items::APPLE, 1), 10.0);
         }
         for _ in 0..11 {
-            srv.spawn_drop(mid(heavy), still, Stack::new(DIRT as shared::items::Id, 1), 10.0);
+            srv.spawn_drop(mid(heavy), still, Stack::new(shared::items::APPLE, 1), 10.0);
         }
-        srv.spawn_drop(mid(stone), still, Stack::new(DIRT as shared::items::Id, 1), 10.0);
+        srv.spawn_drop(mid(stone), still, Stack::new(shared::items::APPLE, 1), 10.0);
         beats(&mut srv, 1);
         assert_eq!(meta(&srv, light) & 15, 3, "trois objets : force 3");
         assert_eq!(meta(&srv, heavy) & 15, 2, "onze objets : force 2 sur le lourd");
@@ -1722,7 +1722,7 @@ mod tests {
             assert_eq!(meta(&srv, b_at) & 1, 0, "{} remonte apres 15", shared::items::name(button));
             srv.hit_target(b_at, mid(b_at));
             assert_eq!(meta(&srv, b_at) & 1, 1, "la fleche l'enfonce");
-            srv.spawn_drop(mid(p_at), Vec3::new(0.0, 0.0, 0.0), Stack::new(DIRT as shared::items::Id, 1), 10.0);
+            srv.spawn_drop(mid(p_at), Vec3::new(0.0, 0.0, 0.0), Stack::new(shared::items::APPLE, 1), 10.0);
             beats(&mut srv, 2);
             assert_eq!((meta(&srv, p_at) & 1, meta(&srv, lamp_p) & 1), (1, 1), "{} sent un objet", shared::items::name(plate));
             srv.drops.clear();

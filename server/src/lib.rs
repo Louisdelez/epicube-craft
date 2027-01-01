@@ -175,6 +175,8 @@ mod vieux_mondes_essais;
 #[cfg(test)]
 mod liens_essais;
 mod admin;
+mod brancards;
+mod tas;
 
 use glam::DVec3 as Vec3;
 use serde::{Deserialize, Serialize};
@@ -983,6 +985,15 @@ struct Client {
     ouvrages_connus: HashSet<u64>,
     /// Les compositions de lots qu'il connait.
     lots_connus: HashSet<u64>,
+    /// Les tas qu'il voit, combien de facons de choses il connait, et ce qu'il portait la derniere fois (voir `tas`).
+    tas_vus: HashMap<[i32; 3], (Stack, f32)>,
+    facons_connues: usize,
+    porte_avant: Vec<Slot>,
+    /// Ici, le vrai sac ne compte pas.
+    sac_libre: bool,
+    /// Ce qu'il tient par les brancards ; ce qu'il sait deja que portent les brouettes et les charrettes (voir `brancards`).
+    brancards: Option<u32>,
+    chargements: HashMap<u32, (Option<Stack>, f32)>,
     /// Le lieu de la derniere mort (x, y, z, monde).
     death: Option<[i32; 4]>,
     /// Le point d'apparition et le lieu de mort deja dits au client (pour ses aiguilles).
@@ -2219,6 +2230,12 @@ impl Client {
                         plans_connus: HashSet::new(),
                         ouvrages_connus: HashSet::new(),
                         lots_connus: HashSet::new(),
+                        tas_vus: HashMap::new(),
+                        facons_connues: 0,
+                        porte_avant: Vec::new(),
+                        sac_libre: false,
+                        brancards: None,
+                        chargements: HashMap::new(),
                         death: None,
                         bearings: None,
                         gestes: Default::default(),
@@ -3008,6 +3025,7 @@ impl Server {
     }
 
     fn on_msg(&mut self, id: u32, mut msg: ClientMsg) {
+        self.regler_les_sacs(Some(id));
         // n° 93 de l'audit Horizon : le client efface le bloc qu'il casse, et pose un cube simple, sans attendre ; il
         // recoit toujours l'etat de la case, qu'on l'ait changee ou non (un refus, un mode, une protection la lui
         // rendent).
@@ -3068,6 +3086,7 @@ impl Server {
             msg,
             ClientMsg::Dig { .. }
                 | ClientMsg::Use { .. }
+                | ClientMsg::Tas { .. }
                 | ClientMsg::Attack { .. }
                 | ClientMsg::Hit { .. }
                 | ClientMsg::Swing { .. }
@@ -3129,7 +3148,7 @@ impl Server {
             let outside = |p: [i32; 3]| !border.untouched() && !border.holds(p);
             match &msg {
                 ClientMsg::Dig { pos } if outside(*pos) => return,
-                ClientMsg::Use { target: Some((a, b)), .. } if outside(*a) || outside(*b) => return,
+                ClientMsg::Use { target: Some((a, b)), .. } | ClientMsg::Tas { target: (a, b), .. } if outside(*a) || outside(*b) => return,
                 _ => {}
             }
             self.enter(dim);
@@ -3240,6 +3259,12 @@ impl Server {
                     c.hit = hit.map(|v| v as f64 / 255.0);
                 }
                 self.use_item(id, target)
+            }
+            ClientMsg::Tas { target: (contre, p), hit, geste } => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.hit = hit.map(|v| v as f64 / 255.0);
+                }
+                self.geste_tas(id, contre, p, geste)
             }
             ClientMsg::Select(s) => {
                 if let Some(c) = self.clients.get_mut(&id) {
@@ -3372,7 +3397,7 @@ impl Server {
             ClientMsg::Interact { id: mob } if mob >= shared::science::ENGIN => {
                 self.quitter_engin(id, mob);
             }
-            ClientMsg::Interact { id: mob } => self.interact(id, mob),
+            ClientMsg::Interact { id: mob } => self.avec_l_entier(id, |s| s.interact(id, mob)),
             ClientMsg::Engin { id: engin, piece, face, ou, coup } => self.engin_use(id, engin, piece, face, ou, coup),
             ClientMsg::AnvilName { name } => {
                 let forge = self.devant.get(&id).is_some_and(|o| o.tache.is_some());
@@ -4269,6 +4294,7 @@ impl Server {
         self.world.mob_marks = self.mob_marks();
         self.world.mob_traits = self.mob_traits();
         self.save_science();
+        self.save_tas();
         self.garder_le_temps();
         self.world.save(mobs);
     }
@@ -4527,7 +4553,13 @@ impl Server {
 
     // ---------------------------------------------------------------- objets au sol
 
+    /// Fait tomber cela : un tas si nul ne peut le porter, sinon un objet a ramasser.
     fn spawn_drop(&mut self, pos: Vec3, vel: Vec3, stack: Stack, delay: f64) {
+        if !self.en_tas(pos, &stack) {
+            self.lacher_objet(pos, vel, stack, delay);
+        }
+    }
+    fn lacher_objet(&mut self, pos: Vec3, vel: Vec3, stack: Stack, delay: f64) {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::DropSpawn { id, pos: pos.to_array(), vel: vel.to_array(), item: stack.id, art: stack.art }, None);
@@ -4545,8 +4577,7 @@ impl Server {
     /// Donne une pile au joueur ; ce qui ne rentre pas tombe a ses pieds.
     fn give(&mut self, id: u32, stack: Stack) {
         let Some(c) = self.clients.get_mut(&id) else { return };
-        c.inv_dirty = true;
-        if let Some(left) = add_to(&mut c.inv, stack) {
+        if let Some(left) = c.recevoir(stack) {
             let pos = c.eye() - Vec3::Y * 0.4;
             self.spawn_drop(pos, Vec3::ZERO, left, 1.0);
         }
@@ -4640,12 +4671,13 @@ impl Server {
                             removed.push(d.id);
                             break;
                         }
-                        Some(left) if left.n < d.stack.n => {
+                        Some(left) if left != d.stack => {
                             c.inv_dirty = true;
                             c.kiroku.item(d.stack.id, shared::kiroku::PICKED_UP, (d.stack.n - left.n) as u32);
                             d.stack = left;
                         }
-                        Some(_) => {}
+                        // Trop charge : il y repense dans une seconde.
+                        Some(_) => d.delay = d.age + 1.0,
                     }
                 }
             }
@@ -5150,7 +5182,7 @@ impl Server {
         }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
-        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CANOE_LAQUE | shared::mobs::LUGE | shared::mobs::BOB | shared::mobs::MONTGOLFIERE | shared::mobs::CHARIOT)))) {
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::BROUETTE | shared::mobs::CHARRETTE | shared::mobs::CANOE | shared::mobs::CANOE_LAQUE | shared::mobs::LUGE | shared::mobs::BOB | shared::mobs::MONTGOLFIERE | shared::mobs::CHARIOT)))) {
             self.place_boat(id);
             return true;
         }
@@ -6777,7 +6809,8 @@ impl Server {
             }
             if shift {
                 if let Some(st) = c.armor[i].take() {
-                    c.armor[i] = add_to(&mut c.inv, st);
+                    let reste = c.recevoir(st);
+                    c.armor[i] = reste;
                 }
             } else if c.cursor.is_none_or(|st| items::armor_slot_of(st.id) == Some(i as u8)) {
                 std::mem::swap(&mut c.cursor, &mut c.armor[i]);
@@ -7541,6 +7574,7 @@ impl Server {
             self.tell_plans();
             self.tell_ouvrages();
             self.tell_lots();
+            self.dire_les_facons();
             crate::chrono::mark("tell_hanabi");
             self.tell_bearings();
             crate::chrono::mark("tell_bearings");
@@ -7660,6 +7694,8 @@ impl Server {
         crate::chrono::mark("tick_irori");
         self.tick_drops();
         crate::chrono::mark("tick_drops");
+        self.tick_tas();
+        crate::chrono::mark("tick_tas");
         self.tick_orbs();
         crate::chrono::mark("tick_orbs");
         self.tick_survival();
@@ -7677,6 +7713,7 @@ impl Server {
         self.tick_postes();
         crate::chrono::mark("tick_engins");
         self.place_attelages();
+        self.tick_brancards();
         self.tick_horaires();
         self.tick_trains();
         self.tick_telesieges();
@@ -8226,6 +8263,7 @@ impl Server {
         // Ce qui change dans les sacs : les exploits « avoir » (inventory_changed).
         let changed: Vec<u32> = self.clients.iter().filter(|(_, c)| c.inv_dirty && c.ready).map(|(id, _)| *id).collect();
         for id in changed {
+            self.regler_le_corps(id);
             self.numeroter(id);
             self.emaki_inventory(id);
         }
@@ -8746,10 +8784,10 @@ mod tests {
                 }
             }
         }
-        // Deux pierres pres l'une de l'autre n'en font qu'une pile ; une troisieme, loin, reste seule.
-        srv.spawn_drop(Vec3::new(8.5, 301.0, 8.5), Vec3::ZERO, Stack::new(blocks::COBBLE as items::Id, 3), 5.0);
-        srv.spawn_drop(Vec3::new(8.9, 301.0, 8.6), Vec3::ZERO, Stack::new(blocks::COBBLE as items::Id, 5), 5.0);
-        srv.spawn_drop(Vec3::new(11.5, 301.0, 8.5), Vec3::ZERO, Stack::new(blocks::COBBLE as items::Id, 1), 5.0);
+        // Des pommes pres l'une de l'autre n'en font qu'une pile ; une troisieme, loin, reste seule.
+        srv.spawn_drop(Vec3::new(8.5, 301.0, 8.5), Vec3::ZERO, Stack::new(items::APPLE, 3), 5.0);
+        srv.spawn_drop(Vec3::new(8.9, 301.0, 8.6), Vec3::ZERO, Stack::new(items::APPLE, 5), 5.0);
+        srv.spawn_drop(Vec3::new(11.5, 301.0, 8.5), Vec3::ZERO, Stack::new(items::APPLE, 1), 5.0);
         for _ in 0..4 {
             srv.tick_drops();
         }
@@ -8761,8 +8799,8 @@ mod tests {
         srv.drops.clear();
         srv.world.set([5, 301, 5], blocks::FIRE, 0);
         srv.world.set([11, 301, 11], LAVA, 0);
-        srv.spawn_drop(Vec3::new(5.5, 301.0, 5.5), Vec3::ZERO, Stack::new(items::COAL, 1), 5.0);
-        srv.spawn_drop(Vec3::new(11.5, 301.0, 11.5), Vec3::ZERO, Stack::new(items::COAL, 1), 5.0);
+        srv.spawn_drop(Vec3::new(5.5, 301.0, 5.5), Vec3::ZERO, Stack::new(items::CHARCOAL, 1), 5.0);
+        srv.spawn_drop(Vec3::new(11.5, 301.0, 11.5), Vec3::ZERO, Stack::new(items::CHARCOAL, 1), 5.0);
         srv.spawn_drop(Vec3::new(11.5, 301.0, 11.5), Vec3::ZERO, Stack::new(items::TAMAHAGANE, 1), 5.0);
         srv.tick_drops();
         assert_eq!(srv.drops.len(), 3);
@@ -8789,7 +8827,7 @@ mod tests {
         srv.world.ensure((0, 0));
         srv.world.set([8, 300, 8], blocks::STONE, 0);
         srv.world.set([8, 301, 8], AIR, 0);
-        srv.spawn_drop(Vec3::new(8.5, 301.0, 8.5), Vec3::ZERO, Stack::new(blocks::COBBLE as items::Id, 1), 5.0);
+        srv.spawn_drop(Vec3::new(8.5, 301.0, 8.5), Vec3::ZERO, Stack::new(items::APPLE, 1), 5.0);
         for _ in 0..200 {
             srv.tick();
         }
@@ -8823,7 +8861,7 @@ mod tests {
         }
         // Un objet lache un quart de bloc a cote du centre retombe exactement sur la dalle, sans glisser.
         let start = Vec3::new(far as f64 + 0.25, y as f64 + 4.0, far as f64 + 0.75);
-        srv.spawn_drop(start, Vec3::ZERO, Stack::new(items::COAL, 1), 5.0);
+        srv.spawn_drop(start, Vec3::ZERO, Stack::new(items::APPLE, 1), 5.0);
         for _ in 0..80 {
             srv.tick_drops();
         }
@@ -9501,6 +9539,8 @@ mod sim_tests {
         srv.clients.get_mut(&id).unwrap().inv[5] = Some(Stack::new(iron(items::FEET), 1));
         srv.click(id, SlotRef::Inv(5), false, true);
         assert_eq!(srv.clients[&id].armor[3].map(|s| s.id), Some(iron(items::FEET)));
+        // (La cuirasse d'avant lui prend la place : il la pose.)
+        srv.clients.get_mut(&id).unwrap().inv = [None; 36];
         srv.click(id, SlotRef::Armor(1), false, true);
         assert!(srv.clients[&id].armor[1].is_none(), "Maj-clic retire la piece");
         srv.close_window(id);
@@ -9616,7 +9656,7 @@ mod sim_tests {
         srv.world.set([c[0], y + 4, c[2]], SAND, 0);
         srv.run_updates(60);
         assert_eq!(srv.world.get([c[0], y, c[2]]).map(|x| x.0), Some(blocks::TORCH));
-        assert!(srv.drops.iter().any(|d| d.stack.id == SAND as shared::items::Id), "le sable tombe en objet");
+        assert!(srv.tombes(SAND as shared::items::Id) > 0, "le sable tombe en tas");
 
         let (mut srv, c) = lab();
         let (_, _rx) = player(&mut srv, [c[0] as f64 + 0.5, (c[1] + 1) as f64, c[2] as f64 + 0.5]);

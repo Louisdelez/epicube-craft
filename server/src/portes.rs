@@ -135,8 +135,7 @@ mod tests {
         srv.break_block(high, true);
         srv.tick_updates();
         assert_eq!(srv.world.get(low).map(|x| x.0), Some(AIR));
-        let drops: Vec<shared::items::Id> = srv.drops.iter().map(|d| d.stack.id).collect();
-        assert_eq!(drops, vec![DOOR as shared::items::Id]);
+        assert_eq!(srv.par_terre(), vec![Stack::new(DOOR as shared::items::Id, 1)]);
         // Un bloc plein a droite (a l'est, +x) : la charniere passe a droite, quel que soit le point vise.
         srv.world.set([low[0] + 1, low[1], low[2]], STONE, 0);
         srv.world.set([high[0] + 1, high[1], high[2]], STONE, 0);
@@ -302,7 +301,8 @@ mod tests {
             // Casse, le bloc plein rend ses deux moities.
             srv.break_block(at, true);
             srv.tick_updates();
-            assert_eq!(srv.drops.iter().map(|d| (d.stack.id, d.stack.n)).collect::<Vec<_>>(), vec![(slab, 2)]);
+            assert_eq!(srv.par_terre().iter().map(|s| (s.id, s.n)).collect::<Vec<_>>(), vec![(slab, 2)]);
+            srv.world.tas.l.clear();
             srv.drops.clear();
             // Les marches : le cote haut vers le nord, ou regarde le joueur.
             give(&mut srv, id, stairs);
@@ -331,7 +331,8 @@ mod tests {
             srv.break_block(high, true);
             srv.tick_updates();
             assert_eq!(srv.world.get(at).map(|x| x.0), Some(AIR));
-            assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<shared::items::Id>>(), vec![door]);
+            assert_eq!(srv.par_terre().iter().map(|s| s.id).collect::<Vec<shared::items::Id>>(), vec![door]);
+            srv.world.tas.l.clear();
             srv.drops.clear();
             // Son age-buta : posee sur le sol, en bas de la case ; la main la dresse, le ki aussi.
             give(&mut srv, id, trap);

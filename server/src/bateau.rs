@@ -63,6 +63,8 @@ pub(crate) struct Ride {
     /// Hauteur de chute, et dernier deplacement vertical (en blocs par tick).
     fall: f64,
     last_dy: f64,
+    /// Une brouette, une charrette que quelqu'un tient.
+    pub tenu: bool,
     /// Un chariot hors des rails : pose au sol, ou en train de tomber.
     pub(crate) loose: crate::rails::Loose,
     /// Kikansha : ticks de charbon qui restent, et sa poussee (horizontale ; sa longueur ne compte pas).
@@ -568,7 +570,7 @@ impl Server {
             return false;
         }
         let creative = c.mode == shared::rules::CREATIVE;
-        let kind = c.held().and_then(mk::vehicle_of_item).filter(|k| mk::is_boat(*k) || matches!(*k, mk::CHARIOT | mk::MONTGOLFIERE)).unwrap_or(mk::BOAT);
+        let kind = c.held().and_then(mk::vehicle_of_item).filter(|k| mk::is_boat(*k) || matches!(*k, mk::CHARIOT | mk::MONTGOLFIERE) || mk::a_bras(*k)).unwrap_or(mk::BOAT);
         let wood = c.held().and_then(items::fune_of).map_or(shared::woods::HINOKI, |f| f.0);
         if let Some(v) = self.spawn_vehicle(kind, at, yaw) {
             self.set_boat_wood(v, wood);
@@ -915,12 +917,12 @@ mod tests {
         assert!(boat(&srv, b).hp > 0.0);
         srv.hurt_vehicle(b, 0.1, false, false);
         assert!(boat(&srv, b).hp <= 0.0, "brisee");
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::FUNE).count(), 1);
+        assert_eq!(srv.tombes(items::FUNE), 1);
         // En creatif, d'un coup, sans rien laisser.
         let b = srv.spawn_boat(Vec3::new(4.5, 300.6, 0.5), 0.0).unwrap();
         srv.hurt_vehicle(b, 0.2, true, false);
         assert!(boat(&srv, b).hp <= 0.0);
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::FUNE).count(), 1);
+        assert_eq!(srv.tombes(items::FUNE), 1);
     }
 
     #[test]
@@ -964,8 +966,7 @@ mod tests {
         // Brisee, elle rend la fune de son bois, pas celle de hinoki.
         srv.hurt_vehicle(b, 5.0, false, false);
         assert!(boat(&srv, b).hp <= 0.0);
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::fune(woods::SUGI)).count(), 1);
-        assert!(!srv.drops.iter().any(|d| d.stack.id == items::FUNE));
+        assert_eq!((srv.tombes(items::fune(woods::SUGI)), srv.tombes(items::FUNE)), (1, 0));
         run(&mut srv, 2);
         // La fune a malle d'une autre essence : une barque a malle de ce bois.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::chest_fune(woods::SAKURA), 1));
@@ -980,7 +981,7 @@ mod tests {
         let back = srv.mobs.iter().find(|m| m.kind == mk::CHEST_BOAT).expect("relue").id;
         assert_eq!(boat(&srv, back).essence(), woods::SAKURA);
         srv.hurt_vehicle(back, 5.0, false, false);
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::chest_fune(woods::SAKURA)).count(), 1);
+        assert_eq!(srv.tombes(items::chest_fune(woods::SAKURA)), 1);
         // La fune de hinoki reste celle d'avant, sans etat a annoncer.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::FUNE, 1));
         assert!(srv.place_boat(1));
@@ -1015,6 +1016,6 @@ mod tests {
         srv.world.set([0, 301, 19], STONE, 0);
         srv.dispense(p, 5);
         assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::BOAT).count(), 1);
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::FUNE).count(), 1);
+        assert_eq!(srv.tombes(items::FUNE), 1);
     }
 }

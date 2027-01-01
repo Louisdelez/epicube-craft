@@ -905,6 +905,12 @@ fn objet(id: u32) -> Art {
     if id == ap::LOT {
         return crate::pixel_science::lot(false);
     }
+    if id == ap::BROUETTE {
+        return crate::pixel_science::brouette();
+    }
+    if id == ap::CHARRETTE {
+        return crate::pixel_science::charrette();
+    }
     if id == ap::CHUTE {
         return crate::pixel_science::chute();
     }

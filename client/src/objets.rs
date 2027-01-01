@@ -159,7 +159,7 @@ impl Objets {
     }
 
     pub fn image(&mut self, g: &mut Gui, r: Rect, b: &mut Commun) {
-        self.relire(&b.inv);
+        self.relire(&b.matieres());
         self.message.1 -= g.dt;
         if g.mem.tenu != num("objet tourne", 0) {
             self.angle += g.dt * 0.4;

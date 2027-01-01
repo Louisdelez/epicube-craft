@@ -938,7 +938,7 @@ mod tests {
         srv.world.set([c[0] + 1, c[1] + 2, c[2]], PLANKS, 0);
         srv.run_updates(1);
         assert_ne!(get(&srv, [c[0], c[1] + 2, c[2]]).0, CACTUS);
-        assert!(srv.drops.iter().any(|d| d.stack.id == CACTUS as shared::items::Id));
+        assert!(srv.tombes(CACTUS as shared::items::Id) > 0);
         // Il ne se pose ni hors du sable, ni contre un bloc.
         assert!(!srv.cactus_ok([c[0] - 3, c[1], c[2]]));
         // Il pique qui le touche : on entre d'un seizieme dans sa case.

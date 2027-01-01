@@ -445,7 +445,7 @@ impl Server {
         for (id, p) in self.presents() {
             for (n, carnet) in carnet::tous(self.dim) {
                 let Some(c) = self.clients.get(&id).filter(|c| c.mode != shared::rules::SPECTATOR) else { continue };
-                let mut trouve: Vec<usize> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand]).flatten().filter_map(|s| (carnet.de_la_chose)(s.id)).collect();
+                let mut trouve: Vec<usize> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand]).flatten().filter_map(|s| (carnet.de_la_chose)(shared::portage::chose(s))).collect();
                 // Les betes et les lieux se notent chez eux.
                 if n.terre == self.dim || shared::terre::globe(self.dim) {
                     trouve.extend(self.mobs.iter().filter(|m| m.pos.distance(p) < 12.0).filter_map(|m| (carnet.de_la_bete)(m.skin)));

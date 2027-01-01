@@ -140,7 +140,8 @@ fn on_vote_a_main_levee() {
         n += 1;
         assert!(n < 3000, "le chantier n'avance plus");
     }
-    assert!(a(&srv, 1, ap::TOURTE_NOIX) > 0 || a(&srv, 2, ap::TOURTE_NOIX) > 0, "le village remercie");
+    // (Les bras pleins de planches, on la recoit devant soi.)
+    assert!(a(&srv, 1, ap::TOURTE_NOIX) > 0 || a(&srv, 2, ap::TOURTE_NOIX) > 0 || srv.tombes(ap::TOURTE_NOIX) > 0, "le village remercie");
 }
 
 /// G10 : le jour de corvee, tout le village batit son bisse ; l'annee suivante, il repare ce que l'hiver a pris.

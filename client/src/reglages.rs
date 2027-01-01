@@ -128,6 +128,7 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("vrai_corps", 7, "Le vrai corps", "La faim, la soif, les vitamines, le chaud et le froid d'un vrai corps : il faut boire, varier ses repas et se couvrir. Sinon, la faim d'avant."),
     ("vivres_perissables", 7, "Les vivres se gâtent", "La viande, le lait, le pain et les fruits se perdent avec le temps, moins vite au froid : une cave, la neige, un coffre contre de la glace. Sec, salé ou gelé, cela se garde."),
     ("vie_hors_jeu", 7, "Le monde vit sans vous", "La partie fermée, le temps passe quand même, au temps réel : on retrouve ses champs plus hauts et ses fromages plus vieux. Ni les bêtes ni les joueurs n'ont faim pendant ce temps."),
+    ("vrai_sac", 7, "Le vrai sac", "Trente-cinq kilos dans le sac, soixante sur soi : ce qui est trop lourd se porte par morceaux, à la brouette ou à la charrette. Sinon, tout tient dans la poche."),
 ];
 
 /// Une rangee de la page : quoi, ou, et son reglage.

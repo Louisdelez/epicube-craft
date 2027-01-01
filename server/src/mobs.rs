@@ -1933,6 +1933,18 @@ impl Server {
                     m.ride.damage = (m.ride.damage - 1.0).max(0.0);
                     crate::attelage::pas(&ile.srv.world, m, drivers.get(&m.id).map(|d| d.1));
                 }
+                if mk::a_bras(m.kind) {
+                    if m.hp <= 0.0 || m.pos.y < shared::terre::sous_tout(ile.srv.dim, 10.0) {
+                        m.dead = true;
+                        return;
+                    }
+                    m.ride.damage = (m.ride.damage - 1.0).max(0.0);
+                    crate::brancards::pas(&ile.srv.world, m);
+                    if m.ride.tenu != (m.ride.shown == 1) {
+                        m.ride.shown = m.ride.tenu as i16;
+                        lane.acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: m.ride.shown, metier: 0 }));
+                    }
+                }
                 // La montgolfiere monte quand on chauffe, et derive.
                 if m.kind == mk::MONTGOLFIERE {
                     if m.hp <= 0.0 || m.pos.y < shared::terre::sous_tout(ile.srv.dim, 10.0) {

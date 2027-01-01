@@ -454,7 +454,7 @@ impl Appli for Bibli {
         }
         y += g.p(3.0);
         if !self.joueurs {
-            self.objets.rayons(g, gauche, y, &b.inv);
+            self.objets.rayons(g, gauche, y, &b.matieres());
             let q = [r[0] + g.p(4.0), r[1] + r[3] - g.p(18.0), lg - g.p(8.0), g.p(14.0)];
             if g.bouton(q, &mot("Aller à l'atelier"), Genre::Simple) {
                 b.lancer = Some(App::Atelier);

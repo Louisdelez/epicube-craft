@@ -228,7 +228,7 @@ mod tests {
         srv.break_block(p, true);
         assert!(srv.world.songs.is_empty());
         assert!(srv.drops[before..].iter().any(|d| d.stack.id == ck::id(GO_K)));
-        assert!(srv.drops[before..].iter().any(|d| d.stack.id == CHIKUONKI as items::Id));
+        assert_eq!(srv.tombes(CHIKUONKI as items::Id), 1);
     }
 
     const GO_K: usize = ck::GO;

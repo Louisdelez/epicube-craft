@@ -28,6 +28,8 @@ enum Forme {
     Magasin,
     Tremie,
     Chariot,
+    Brouette,
+    Charrette,
     Disques,
 }
 fn forme(c: &Cases) -> Forme {
@@ -38,6 +40,8 @@ fn forme(c: &Cases) -> Forme {
         (_, b) if b == blocks::TARU => Forme::Tonneau,
         (WindowKind::Hopper, _) => Forme::Tremie,
         (WindowKind::Dispenser, _) => Forme::Magasin,
+        _ if c.engin == shared::mobs::BROUETTE => Forme::Brouette,
+        _ if c.engin == shared::mobs::CHARRETTE => Forme::Charrette,
         _ if c.mob != 0 => Forme::Chariot,
         _ => Forme::Coffre,
     }
@@ -60,6 +64,8 @@ fn fond(f: Forme) -> f32 {
         Forme::Magasin => 10.2,
         Forme::Disques => 4.0,
         Forme::Chariot => 5.6,
+        Forme::Brouette => 7.7,
+        Forme::Charrette => 15.2,
         _ => 0.75,
     }
 }
@@ -88,6 +94,11 @@ fn caisse(d: &mut Meca, o: Vec3, (x, z): (f32, f32), h: f32, e: f32, m: Mat, lac
 fn cran(lacet: f32) -> (u64, f32) {
     let k = (lacet / 0.2618).round();
     ((k as i64).rem_euclid(24) as u64, k * 0.2618)
+}
+/// Une roue de bois et son cercle de fer.
+fn roue_cerclee(d: &mut Meca, o: Vec3, r: f32, rais: usize) {
+    d.volant(o, Vec3::Z, (r - 0.35, 1.1), 0.2, rais, mat("chene"));
+    d.tour(o - Vec3::Z * 0.65, Vec3::Z, &[(r - 0.4, 0.0), (r, 0.0), (r, 1.3), (r - 0.4, 1.3), (r - 0.4, 0.0)], acier());
 }
 fn decor(d: &mut Meca, f: Forme, de: &Dedans, lacet: f32) {
     let (chene, fer) = (mat("chene"), acier());
@@ -174,6 +185,35 @@ fn decor(d: &mut Meca, f: Forme, de: &Dedans, lacet: f32) {
             caisse(d, o, (x, z), h, 0.5, mat("pin"), lacet);
             d.tour([x + 3.0, y0 - 0.5, -1.0], Vec3::new(0.35, 1.0, -0.3), &[(0.7, 0.0), (0.7, 5.0), (1.7, 7.5), (4.6, 10.0), (4.4, 10.0), (1.5, 7.3), (0.5, 5.0)], mat("laiton"));
         }
+        Forme::Brouette => {
+            let (e, pin) = (0.4, mat("pin"));
+            caisse(d, o, (x, z), h, e, pin, lacet);
+            // Les longerons, des poignees a la roue ; les deux pieds ; la roue seule, devant, cerclee de fer.
+            let roue = Vec3::new(x + 5.4, 4.2, 0.0);
+            for s in [-1.0, 1.0] {
+                d.tube([-x - 13.0, y0 + 0.9, s * z * 0.72], [roue.x, roue.y, s * 1.5], 0.55, chene);
+                d.tube([-x * 0.62, y0 - 0.6, s * z * 0.72], [-x * 0.80, 0.0, s * z * 0.78], 0.5, chene);
+                d.tube([-x - 13.0, y0 + 0.9, s * z * 0.72], [-x - 15.4, y0 + 1.1, s * z * 0.72], 0.44, mat("cuir"));
+            }
+            roue_cerclee(d, roue, 4.2, 6);
+            d.tube(roue - Vec3::Z * 1.7, roue + Vec3::Z * 1.7, 0.3, fer);
+        }
+        Forme::Charrette => {
+            let (e, pin) = (0.5, mat("pin"));
+            caisse(d, o, (x, z), h, e, pin, lacet);
+            // Ses montants, son essieu, ses deux grandes roues, ses brancards et leur barre.
+            for (k, s) in [-0.97, -0.33, 0.33, 0.97].into_iter().flat_map(|k| [(k, -1.0), (k, 1.0)]) {
+                let haut = if s * vers.z > 0.30 { (h * 0.12).min(1.6) } else { h + 0.5 };
+                d.boite([k * x - 0.5, y0 - e, s * (z + e) - 0.35], [k * x + 0.5, y0 + haut, s * (z + e) + 0.35], chene);
+            }
+            for s in [-1.0, 1.0] {
+                roue_cerclee(d, Vec3::new(0.0, 10.4, s * (z + e + 1.8)), 10.4, 10);
+                d.tube([-x, y0 - 1.0, s * z * 0.78], [x + 22.0, y0 - 1.0, s * z * 0.78], 0.55, chene);
+            }
+            d.tube([0.0, 10.4, -z - e - 2.4], [0.0, 10.4, z + e + 2.4], 0.55, fer);
+            d.boite([-1.0, 10.4, -z * 0.86], [1.0, y0 - e, z * 0.86], chene);
+            d.tube([x + 22.0, y0 - 1.0, -z * 0.86], [x + 22.0, y0 - 1.0, z * 0.86], 0.5, chene);
+        }
         Forme::Chariot => {
             let e = 0.6;
             caisse(d, o, (x, z), h, e, if x > 20.0 { chene } else { fer }, lacet);
@@ -228,7 +268,68 @@ pub fn sac_ouvert(g: &mut Gui, r: Rect, etal: &mut Etalage, sac: items::Id, l: V
     vu.case
 }
 
+/// Son propre sac a dos, ouvert devant soi : ce qu'il tient, a sa vraie taille ; on y prend et l'on y pose. `l` : tout ce que l'on porte, la
+/// ceinture masquee.
+pub fn sac_a_dos(g: &mut Gui, r: Rect, etal: &mut Etalage, l: Vec<Option<Stack>>, c: &mut Cases, b: &mut Commun, main: &mut super::cases::Portee) -> Option<u8> {
+    let d = rg::SAC_A_DOS;
+    let m = mesures(&d);
+    let ou: Cadre = (Vec3::new(0.0, m.y * 0.60, 0.0), m.y * 1.55 + 1.5, 0.34, -0.62);
+    let (k, lacet) = cran(etal.lacet(&ou));
+    etal.charge = Some(Charge { d, l, ou: Vec3::ZERO });
+    (etal.sur_soi, etal.un) = (true, true);
+    let vu = etal.image(g, r, c, b, main, &[], ou, num("sac a dos", k as usize), &|w, _, _| {
+        // Une toile epaisse, arrondie aux coins, fendue du cote ou l'on regarde ; ses bretelles derriere, son rabat rejete.
+        let (toile, cuir, laiton) = (mat("coton").teinte(0.42, 0.44, 0.30), mat("cuir"), uni(0.78, 0.62, 0.32));
+        let vers = Vec3::new(lacet.sin(), 0.0, lacet.cos());
+        let (e, h) = (0.32, m.y);
+        w.boite([-m.x - e, -e, -m.z - e], [m.x + e, 0.0, m.z + e], cuir);
+        // Les quatre pans, un peu bombes ; celui de devant est rabattu.
+        let n = 7;
+        for (nn, demi, prof) in [(Vec3::Z, m.x, m.z), (-Vec3::Z, m.x, m.z), (Vec3::X, m.z, m.x), (-Vec3::X, m.z, m.x)] {
+            let haut = if nn.dot(vers) > 0.30 { h * 0.14 } else { h };
+            let t = Vec3::Y.cross(nn);
+            let p = |i: usize, j: usize, ep: f32| {
+                let (u, v) = (i as f32 / n as f32 * 2.0 - 1.0, j as f32 / n as f32);
+                let bombe = 0.9 * (1.0 - u * u) * (std::f32::consts::PI * (v * haut / h).clamp(0.05, 0.95)).sin();
+                nn * (prof + ep + bombe) + t * (u * (demi + ep)) + Vec3::Y * v * haut
+            };
+            for (i, j) in (0..n).flat_map(|i| (0..n).map(move |j| (i, j))) {
+                for (ep, s) in [(e, 1.0), (0.02, -1.0)] {
+                    let q = if s > 0.0 { [p(i, j, ep), p(i + 1, j, ep), p(i + 1, j + 1, ep), p(i, j + 1, ep)] } else { [p(i + 1, j, ep), p(i, j, ep), p(i, j + 1, ep), p(i + 1, j + 1, ep)] };
+                    w.quad(q, [nn * s; 4], [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]], toile);
+                }
+            }
+            // L'ourlet de cuir.
+            for i in 0..n {
+                w.tube(p(i, n, e * 0.5), p(i + 1, n, e * 0.5), 0.26, cuir);
+            }
+        }
+        if vers.z > -0.30 {
+            // Le dos : le rabat pend derriere, et les deux bretelles.
+            w.dans(Mat4::from_translation(Vec3::new(0.0, h, -m.z - e - 0.9)) * Mat4::from_rotation_x(-0.35), |w| {
+                w.boite([-m.x, 0.0, -0.3], [m.x, m.z * 1.7, 0.0], toile);
+                for x in [-0.5, 0.5] {
+                    w.boite([x * m.x - 0.35, 0.0, 0.0], [x * m.x + 0.35, m.z * 1.9, 0.12], cuir);
+                    w.boite([x * m.x - 0.55, m.z * 1.55, 0.05], [x * m.x + 0.55, m.z * 1.55 + 0.8, 0.22], laiton);
+                }
+            });
+        }
+        if vers.z > 0.30 {
+            tas::regle(w, Vec3::new(-m.x, h * 0.14, m.z + 1.4), Vec3::X, Vec3::Z * 0.5, d.dims[0] as f32);
+        }
+    }, Default::default(), false);
+    vu.case
+}
+
 /// La place prise et la charge portee : deux jauges.
+pub fn jauge(g: &mut Gui, r: Rect, nom: &str, dit: &str, part: f64) {
+    let lt = g.large(dit);
+    g.dans([r[0], r[1], r[2] - lt - g.p(4.0), g.p(10.0)], &mot(nom), DOUX, false);
+    g.txt(r[0] + r[2] - lt, r[1] + g.k, dit, if part > 0.97 { ORANGE } else { TEXTE });
+    let q = [r[0], r[1] + g.p(11.0), r[2], g.p(3.0)];
+    g.rond(q, 1.5, CREUX);
+    g.rond([q[0], q[1], q[2] * part.clamp(0.0, 1.0) as f32, q[3]], 1.5, if part > 0.97 { ORANGE } else { BLEU });
+}
 fn jauges(g: &mut Gui, o: &mut Colonne, d: &Dedans, l: &[Option<Stack>]) {
     let (kg, v) = (rg::kilos(l), rg::litres(l));
     for (nom, dit, part) in [
@@ -277,15 +378,16 @@ pub struct Rangement {
     cherche: String,
     dit: Option<(String, f32)>,
     bloc: B,
+    engin: shared::mobs::Espece,
     nom: &'static str,
 }
 impl Default for Rangement {
     fn default() -> Self {
-        Rangement { etal: Etalage::default(), besace: Besace::a_l_unite(), cherche: String::new(), dit: None, bloc: 0, nom: "Coffre" }
+        Rangement { etal: Etalage::default(), besace: Besace::a_l_unite(), cherche: String::new(), dit: None, bloc: 0, engin: 0, nom: "Coffre" }
     }
 }
 /// Ce qui se ressemble se dit d'une ligne : la premiere case qui en a, une unite, combien, les kilos ; du plus lourd au plus leger.
-fn inventaire(l: &[Option<Stack>]) -> Vec<(u8, Stack, u32, f64)> {
+pub fn inventaire(l: &[Option<Stack>]) -> Vec<(u8, Stack, u32, f64)> {
     let mut r: Vec<(u8, Stack, u32, f64)> = Vec::new();
     for (k, st) in l.iter().enumerate().filter_map(|(k, s)| Some((k, (*s)?))) {
         match r.iter_mut().find(|x| items::same(&x.1, &st)) {
@@ -296,8 +398,21 @@ fn inventaire(l: &[Option<Stack>]) -> Vec<(u8, Stack, u32, f64)> {
     r.sort_by(|a, b| b.3.total_cmp(&a.3));
     r
 }
+/// Une chose d'une liste : son image, combien, son nom, ses kilos.
+pub fn ligne(g: &mut Gui, q: Rect, st: &Stack, n: u32, kg: f64) {
+    let e = g.p(12.0);
+    g.ui.item(q[0] + g.p(1.0), q[1] + g.p(1.0), e, st);
+    let t = poids(kg);
+    let lt = g.large(&t);
+    let nom = if n > 1 { format!("{n} × {}", crate::kinchaku::label(st)) } else { crate::kinchaku::label(st) };
+    g.dans([q[0] + e + g.p(4.0), q[1], q[2] - e - lt - g.p(9.0), q[3]], &nom, TEXTE, false);
+    g.dans([q[0] + q[2] - lt - g.p(2.0), q[1], lt + g.k, q[3]], &t, DOUX, false);
+}
 impl Banc for Rangement {
     fn nom(&self) -> String {
+        if let Some(i) = shared::mobs::vehicle_item(self.engin) {
+            return items::name(i);
+        }
         if self.bloc == 0 { mot(self.nom) } else { items::name(self.bloc as items::Id) }
     }
     fn icone(&self) -> &'static Dessin {
@@ -305,7 +420,7 @@ impl Banc for Rangement {
     }
     fn image(&mut self, g: &mut Gui, r: Rect, b: &mut Commun, _: &mut Lien) {
         let Some(mut c) = b.cases.take() else { return };
-        self.bloc = c.bloc;
+        (self.bloc, self.engin) = (c.bloc, c.engin);
         self.nom = if c.mob != 0 { "Chariot" } else { "Coffre" };
         let hs = g.p(Besace::HAUT);
         let (mut o, vue) = Colonne::a_droite(g, [r[0], r[1], r[2], r[3] - hs]);
@@ -347,13 +462,7 @@ impl Banc for Rangement {
             if sur {
                 g.rond(q, 3.0, SURVOL);
             }
-            let e = g.p(12.0);
-            g.ui.item(q[0] + g.p(1.0), q[1] + g.p(1.0), e, st);
-            let t = poids(*kg);
-            let lt = g.large(&t);
-            let nom = if *n > 1 { format!("{n} × {}", crate::kinchaku::label(st)) } else { crate::kinchaku::label(st) };
-            g.dans([q[0] + e + g.p(4.0), q[1], q[2] - e - lt - g.p(9.0), q[3]], &nom, TEXTE, false);
-            g.dans([q[0] + q[2] - lt - g.p(2.0), q[1], lt + g.k, q[3]], &t, DOUX, false);
+            ligne(g, q, st, *n, *kg);
             super::cases::toucher(g, sur, q, SlotRef::Cont(*case), st, &mut c, b, &mut self.besace.main);
         }
         g.fin();
@@ -624,6 +733,21 @@ impl Banc for Harnais {
     }
 }
 
+/// La brouette et la charrette, a demi pleines.
+#[cfg(test)]
+pub fn essais_a_bras() -> Vec<Cases> {
+    use shared::{mobs as mk, portage as pt};
+    let tas = |b: B, kg: f64| pt::morceau(&Stack::new(b as items::Id, 1), kg);
+    [(mk::BROUETTE, vec![tas(blocks::DIRT, 70.0), Some(Stack::new(items::tool_id(items::SHOVEL, 2), 1))]), (mk::CHARRETTE, vec![tas(blocks::STONE, 300.0), tas(blocks::LOG, 90.0), Some(Stack::new(items::BUCKET, 2))])]
+        .into_iter()
+        .map(|(k, l)| {
+            let mut c = Cases::neuves(WindowKind::Chest, 0, 7);
+            (c.engin, c.creux, c.cont) = (k, rg::du_vehicule(k), l);
+            c.cont.resize(mk::cargo_slots(k), None);
+            c
+        })
+        .collect()
+}
 #[cfg(test)]
 pub fn essais() -> Vec<Cases> {
     // De quoi remplir un creux, autant qu'il y en tient vraiment.

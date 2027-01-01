@@ -78,7 +78,7 @@ Un four n'est plus un bloc qui cuit : c'est un **creux bâti en brique ou en pie
 
 ## 5. Les schémas du jeu
 
-- `shared/data/schemas.bin` : 2 490 schémas, un par objet qui se fabriquait, plus ceux qui n'avaient pas de recette. Chacun dit ses morceaux, ses
+- `shared/data/schemas.bin` : 2 492 schémas, un par objet qui se fabriquait, plus ceux qui n'avaient pas de recette. Chacun dit ses morceaux, ses
   étapes, ses matières au gramme près, la plus simple des machines qui sait le faire et son poids.
 - Ils sont écrits par `shared/examples/fabrique` (à relancer quand on change un objet : voir l'en-tête de `main.rs`) : à la main pour les
   outils, les armes, les armures et les machines (`auteurs.rs`), d'après la forme du bloc ou l'image de l'objet pour les autres.

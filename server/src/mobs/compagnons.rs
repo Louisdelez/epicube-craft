@@ -1480,7 +1480,7 @@ mod tests {
         // Tondu : de la fourrure bleue, et plus de teinture.
         hold(&mut srv, items::SHEARS, 1);
         srv.interact(1, t);
-        let wool: Vec<_> = srv.drops.iter().map(|d| d.stack).collect();
+        let wool: Vec<_> = srv.par_terre();
         assert!(!wool.is_empty() && wool.iter().all(|s| s.id == dyes::wool(dyes::BLUE) as shared::items::Id && (1..=3).contains(&s.n)), "{wool:?}");
         srv.tick_mobs();
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state, .. } if id == t && state == dyes::BLUE as i16 | 16)));
@@ -1490,17 +1490,19 @@ mod tests {
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
         // Un autre, vert, meurt : une fourrure verte, une seule.
         srv.drops.clear();
+        srv.world.tas.l.clear();
         let g = spawn(&mut srv, mk::SHEEP, Vec3::new(14.5, 300.0, 8.5));
         srv.mobs.iter_mut().find(|m| m.id == g).unwrap().pet.variant = dyes::GREEN;
         srv.mobs.iter_mut().find(|m| m.id == g).unwrap().hp = 0.0;
         srv.tick_mobs();
-        let fur: Vec<_> = srv.drops.iter().filter(|d| dyes::wool_color(d.stack.id as B).is_some()).map(|d| d.stack).collect();
+        let fur: Vec<_> = srv.par_terre().into_iter().filter(|s| dyes::wool_color(s.id as B).is_some()).collect();
         assert_eq!(fur, vec![Stack::new(dyes::wool(dyes::GREEN), 1)]);
         // Le tondu meurt : pas de fourrure.
         srv.drops.clear();
+        srv.world.tas.l.clear();
         srv.mobs.iter_mut().find(|m| m.id == t).unwrap().hp = 0.0;
         srv.tick_mobs();
-        assert!(srv.drops.iter().all(|d| dyes::wool_color(d.stack.id as B).is_none()));
+        assert!(srv.par_terre().iter().all(|s| dyes::wool_color(s.id as B).is_none()));
         // Un rouge et un blanc : un petit rose.
         let a = spawn(&mut srv, mk::SHEEP, Vec3::new(20.5, 300.0, 8.5));
         let b = spawn(&mut srv, mk::SHEEP, Vec3::new(21.5, 300.0, 8.5));

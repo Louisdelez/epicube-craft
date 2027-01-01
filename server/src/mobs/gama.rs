@@ -446,7 +446,7 @@ mod tests {
             }
         }
         assert!(!srv.mobs.iter().any(|m| m.id == prey && m.hp > 0.0), "avale");
-        assert!(srv.drops.iter().any(|d| d.stack.id == shared::tsuika::GAMA_TORO as items::Id + 1), "un gama-tōrō vert");
+        assert!(srv.tombes(shared::tsuika::GAMA_TORO as items::Id + 1) > 0, "un gama-tōrō vert");
         assert!(!srv.drops.iter().any(|d| d.stack.id == items::EMBER_CREAM));
         assert_eq!(eaten_loot(mk::NUPPEPPO, gv::WARM).first().map(|s| s.id), Some(items::MOCHI));
     }

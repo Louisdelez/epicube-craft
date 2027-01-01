@@ -1378,9 +1378,9 @@ mod tests {
         assert!(srv.clients[&1].inv.iter().flatten().count() > 0);
         assert!(srv.mobs.iter().any(|m| m.id == cow && m.hp > 0.0), "la creature reste en vie");
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::tool_id(items::PICK, 2), 1));
-        let drops = srv.drops.len();
+        let drops = srv.par_terre().len();
         assert!(run(&mut srv, "/butin poser 5 301 5 miner 2 300 2").is_ok());
-        assert!(srv.drops.len() > drops);
+        assert!(srv.par_terre().len() > drops);
         assert!(run(&mut srv, "/butin donner @s peche ~ ~ ~").is_ok());
     }
 

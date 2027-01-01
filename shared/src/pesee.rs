@@ -488,6 +488,9 @@ fn a_vide(s: &it::Stack) -> f64 {
     if let Some((_, kg)) = crate::sortes::chute(s) {
         return kg;
     }
+    if let Some((kg, _)) = (s.id == ap::PIECE as crate::items::Id && s.art != 0).then(|| crate::science::pesee_de(s.art)).flatten() {
+        return kg;
+    }
     if let Some(o) = (s.id == ap::OUVRAGE || crate::outils::dessine(s)).then(|| crate::ateliers::connu(s.art)).flatten() {
         return crate::ateliers::masse(&o);
     }

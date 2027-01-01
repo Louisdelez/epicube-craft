@@ -46,6 +46,7 @@ pub struct Ecran {
     /// La bourse que l'on a ouverte, et sa vue.
     bourse: Option<u8>,
     sac: Etalage,
+    dos: Etalage,
 }
 /// La premiere place du sac qui prend cette chose : a cote de ses pareilles, ou vide.
 fn place(b: &Commun, st: &Stack) -> Option<u8> {
@@ -83,7 +84,7 @@ impl Banc for Ecran {
         let ceinture = [r[0], r[1] + r[3] - hc, r[2], hc];
 
         let sol = self.soi(g, gauche, &mut c, b);
-        let bourse = self.sac(g, sac, &mut c, b);
+        let bourse = if c.creatif || c.libre { self.sac(g, sac, &mut c, b) } else { self.dos(g, sac, &mut c, b) };
         let passant = self.ceinture(g, ceinture, &mut c, b);
         g.plein(droite, FOND);
         g.plein([droite[0], droite[1], (g.k * 0.5).max(1.0), droite[3]], FILET);
@@ -118,6 +119,7 @@ impl Banc for Ecran {
                 None if dedans(m, gauche) && sol.1 || !dedans(m, r) => b.envois.push(ClientMsg::ThrowSlot { slot: d.de, all: !d.un }),
                 None if dedans(m, droite) && c.creatif => effacer(b, d.de),
                 // De la ceinture ou du corps, au sac.
+                None if dedans(m, sac) && matches!(d.de, SlotRef::Inv(0..=8)) && !c.creatif => porter(b, d.de, None, n),
                 None if dedans(m, sac) && !matches!(d.de, SlotRef::Inv(9..=35)) => match dans_le_sac(b) {
                     Some(k) => porter(b, d.de, Some(SlotRef::Inv(k)), n),
                     None => porter(b, d.de, None, n),
@@ -216,7 +218,88 @@ impl Ecran {
         (vu.place, vu.place == Some(5))
     }
 
-    /// Le sac. Rend la bourse sur laquelle est la souris.
+    /// Son sac a dos, ouvert, a sa vraie taille ; dessous, ce qu'il tient, du plus lourd au plus leger. Rend la bourse que l'on vise.
+    fn dos(&mut self, g: &mut Gui, r: Rect, c: &mut Cases, b: &mut Commun) -> Option<u8> {
+        use shared::{portage as pt, rangement as rg};
+        g.plein(r, FOND);
+        g.plein([r[0], r[1], (g.k * 0.5).max(1.0), r[3]], FILET);
+        let (x, l) = (r[0] + g.p(8.0), r[2] - g.p(15.0));
+        let mut y = r[1] + g.p(6.0);
+        // Ce que pese le tout, et ce que pese le sac.
+        let mut l_: Vec<Slot> = b.inv.iter().copied().take(pt::CASES).collect();
+        let tout = pt::kilos(&l_) + pt::kilos(&[c.gauche]);
+        l_.iter_mut().take(pt::PASSANTS).for_each(|s| *s = None);
+        let (kg, v) = (rg::kilos(&l_), rg::litres(&l_));
+        let d = rg::SAC_A_DOS;
+        let demi = (l - g.p(10.0)) / 2.0;
+        let sur = |a: f64, b: f64| format!("{} / {}", poids(a).replace('—', "0"), poids(b));
+        super::coffre::jauge(g, [x, y, demi, g.p(14.0)], "Sur toi", &sur(tout, pt::TOTAL), tout / pt::TOTAL);
+        super::coffre::jauge(g, [x + demi + g.p(10.0), y, demi, g.p(14.0)], "Dans le sac", &sur(kg, d.charge), (kg / d.charge).max(v / d.litres()));
+        y += g.p(19.0);
+        let reste = r[1] + r[3] - y;
+        let ouverte = self.bourse.and_then(|k| b.inv.get(k as usize).copied().flatten().filter(|s| shared::kinchaku::is(s.id)).map(|s| (k, s)));
+        if ouverte.is_none() {
+            self.bourse = None;
+        }
+        let vue = [r[0] + g.k, y, r[2] - g.k, (reste * if ouverte.is_some() { 0.46 } else { 0.62 }).floor()];
+        g.debut(vue);
+        let vise = super::coffre::sac_a_dos(g, vue, &mut self.dos, l_.clone(), c, b, &mut self.main);
+        if l_.iter().all(|s| s.is_none()) && self.main.libre() {
+            super::conseiller(g, vue, &mot("Ton sac est vide."), DOUX);
+        }
+        g.fin();
+        y = vue[1] + vue[3] + g.p(3.0);
+        let mut sur_bourse = vise.filter(|k| b.inv.get(*k as usize).is_some_and(|s| s.is_some_and(|s| shared::kinchaku::is(s.id))));
+        if let Some((k, s)) = ouverte {
+            // La bourse que l'on a ouverte, a cote du sac d'ou elle vient.
+            let q = [x - g.p(3.0), y, l + g.p(6.0), (reste * 0.28).floor()];
+            g.rond(q, 5.0, CREUX);
+            self.bourse(g, q, k, s, c, b);
+            y += q[3] + g.p(3.0);
+        }
+        // La liste : on y prend aussi.
+        let liste = super::coffre::inventaire(&l_);
+        let zone = [x, y, l + g.p(5.0), (r[1] + r[3] - y).max(0.0)];
+        let h = g.p(15.0);
+        g.debut(zone);
+        let defile = g.defiler(num("sac a dos", 1), zone, liste.len() as f32 * h);
+        for (k, (case, st, n, kg)) in liste.iter().enumerate() {
+            let q = [zone[0], zone[1] + k as f32 * h - defile, zone[2] - g.p(5.0), h - g.p(1.0)];
+            if q[1] + q[3] < zone[1] || q[1] > zone[1] + zone[3] {
+                continue;
+            }
+            let sur = g.sur(q);
+            if sur {
+                g.rond(q, 3.0, SURVOL);
+            }
+            if shared::kinchaku::is(st.id) && dedans(g.inp.mouse, q) {
+                sur_bourse = Some(*case);
+            }
+            super::coffre::ligne(g, q, st, *n, *kg);
+            toucher(g, sur, q, SlotRef::Inv(*case), st, c, b, &mut self.main);
+        }
+        g.fin();
+        sur_bourse
+    }
+    /// Une bourse ouverte, a sa vraie taille, et dedans chaque chose a la sienne : un clic en sort une.
+    fn bourse(&mut self, g: &mut Gui, q: Rect, k: u8, sac: Stack, c: &mut Cases, b: &mut Commun) {
+        let dedans_ = crate::kinchaku::bag(&sac);
+        let slots: Vec<Slot> = dedans_.iter().map(|s| Some(*s)).collect();
+        let vu = super::coffre::sac_ouvert(g, q, &mut self.sac, sac.id, slots, c, b, &mut self.main);
+        if let Some(n) = vu {
+            g.aide(num("bourse", n as usize), q, &crate::kinchaku::label(&dedans_[n as usize]));
+            if g.inp.lmb_click {
+                if let Some(v) = dans_le_sac(b) {
+                    let slot = SlotRef::Inv(k);
+                    b.envois.push(ClientMsg::BagPick { slot, index: n as i16 });
+                    b.envois.push(ClientMsg::Click { slot, right: true, shift: false });
+                    b.envois.push(ClientMsg::Click { slot: SlotRef::Inv(v), right: false, shift: false });
+                }
+            }
+        }
+    }
+
+    /// Le sac du createur, sans fond : par familles. Rend la bourse sur laquelle est la souris.
     fn sac(&mut self, g: &mut Gui, r: Rect, c: &mut Cases, b: &mut Commun) -> Option<u8> {
         g.plein(r, FOND);
         g.plein([r[0], r[1], (g.k * 0.5).max(1.0), r[3]], FILET);
@@ -234,7 +317,7 @@ impl Ecran {
         let zone = [x, y, l, r[1] + r[3] - y];
         let (i, titre) = (g.p(3.0), g.p(12.0));
         // Une bourse ouverte montre ce qu'elle tient, juste sous elle.
-        let ouverte = self.bourse.and_then(|k| b.inv.get(k as usize).copied().flatten().filter(|s| shared::kinchaku::is(s.id)).map(|s| (k, crate::kinchaku::bag(&s))));
+        let ouverte = self.bourse.and_then(|k| b.inv.get(k as usize).copied().flatten().filter(|s| shared::kinchaku::is(s.id)).map(|s| (k, s)));
         if ouverte.is_none() {
             self.bourse = None;
         }
@@ -250,25 +333,12 @@ impl Ecran {
         g.debut(zone);
         let mut y = zone[1] - g.defiler(num("sac", 0), zone, haut);
         let mut sur_bourse = None;
-        if let Some((k, dedans_)) = &ouverte {
+        if let Some((k, sac)) = &ouverte {
             // Son sac ouvert, a sa vraie taille, et dedans chaque chose a la sienne.
             let q = [x - g.p(3.0), y + titre, l - g.p(2.0), vue_sac];
             g.rond([q[0], y, q[2], titre + vue_sac + g.p(3.0)], 5.0, CREUX);
             g.dans([x, y, l, titre], &mot("Dans la bourse"), DOUX, false);
-            let sac = b.inv.get(*k as usize).copied().flatten().map_or(0, |s| s.id);
-            let slots: Vec<Slot> = dedans_.iter().map(|s| Some(*s)).collect();
-            let vu = super::coffre::sac_ouvert(g, q, &mut self.sac, sac, slots, c, b, &mut self.main);
-            if let Some(n) = vu {
-                g.aide(num("bourse", n as usize), q, &crate::kinchaku::label(&dedans_[n as usize]));
-                if g.inp.lmb_click {
-                    if let Some(v) = dans_le_sac(b) {
-                        let slot = SlotRef::Inv(*k);
-                        b.envois.push(ClientMsg::BagPick { slot, index: n as i16 });
-                        b.envois.push(ClientMsg::Click { slot, right: true, shift: false });
-                        b.envois.push(ClientMsg::Click { slot: SlotRef::Inv(v), right: false, shift: false });
-                    }
-                }
-            }
+            self.bourse(g, q, *k, *sac, c, b);
             y += titre + vue_sac + g.p(6.0);
         }
         for (f, (nom, _)) in FAMILLES.iter().enumerate() {

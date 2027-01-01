@@ -427,7 +427,9 @@ impl Ui {
             None if st.id == shared::apport::CHUTE => {
                 let c = shared::sortes::chute(st).and_then(|(id, _)| shared::sortes::du_stack(&Stack::new(id, 1)));
                 let [r, g, b] = c.map_or([200, 200, 200], |c| crate::pieces::teinte(&c)).map(|v| (v as f32 / 255.0 * 1.1).min(1.0));
-                self.tile(x, y, size, shared::items::icon(st.id), 1.0, [r, g, b, 1.0])
+                // Une charge prise a un tas : son petit tas.
+                let tas = shared::portage::divise(st).is_some_and(|(de, _)| shared::blocks::is_block_item(de.id));
+                self.tile(x, y, size, shared::items::icon(if tas { shared::apport::LOT } else { st.id }), 1.0, [r, g, b, 1.0])
             }
             // Le cuir teint : l'icone a sa couleur (`somekawa`), eclaircie pour que le cuir brun ne l'assombrisse pas.
             None => {

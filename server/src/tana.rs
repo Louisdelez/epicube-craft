@@ -349,7 +349,7 @@ mod tests {
         assert!(!srv.shelf_use(1, up, shelf, 3));
         // Cassee : le tana et ce qu'il portait.
         srv.break_block(up, true);
-        let mut got: Vec<shared::items::Id> = srv.drops.iter().map(|d| d.stack.id).collect();
+        let mut got: Vec<shared::items::Id> = srv.par_terre().iter().map(|s| s.id).collect();
         got.sort();
         let mut want = vec![shelf, items::STICK, items::BREAD];
         want.sort();

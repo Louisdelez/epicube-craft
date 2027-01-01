@@ -1439,8 +1439,9 @@ impl Appli for Atelier {
         Some(self)
     }
     fn image(&mut self, g: &mut Gui, r: Rect, b: &mut Commun) {
-        if self.sac != b.inv || self.creatif != b.creatif {
-            (self.sac, self.creatif) = (b.inv.clone(), b.creatif);
+        let sac = b.matieres();
+        if self.sac != sac || self.creatif != b.creatif {
+            (self.sac, self.creatif) = (sac, b.creatif);
             self.peser();
         }
         if let Some(o) = b.ouvrir.take() {

@@ -247,15 +247,24 @@ Le soin blesse les morts-vivants et les dégâts les soignent. Les créatures ne
 
 ### Inventaire
 
-`E` ouvre **Mes affaires** ([la fiche](plan-postes.md)). On s'y voit, vêtu de ce que l'on porte ; le sac est rangé par familles et pesé ; la ceinture a neuf passants, un par touche.
+`E` ouvre **Mes affaires** ([la fiche](plan-postes.md)). On s'y voit, vêtu de ce que l'on porte ; le sac à dos est ouvert à sa vraie taille, avec chaque chose dedans, et pesé ; la ceinture a neuf passants, un par touche.
 
 - **Tirer** une chose et la lâcher là où elle va : sur soi pour la porter, à la ceinture, dans le sac, ou par terre, à ses pieds. Un **simple clic** l'envoie à la place qui lui convient.
 - **Bouton droit** : une seule à la fois. Sur un kinchaku, un clic droit montre ce que tient la bourse.
 - La souris sur une chose : `1` à `9` la met à ce passant, `F` dans la main gauche, `A` en jette une (`Ctrl` + `A` : toutes).
 - **Les coffres, les machines et les marchands** se servent de même : ce que l'on a sur soi est en bas, et l'on choisit d'en porter *un seul*, *un panier* ou *tout* (`Maj` tenu : tout). Un coffre sait *ranger ce qu'il a déjà*, *tout ranger* et *tout prendre*.
 - **Un rangement a la place et la charge d'un vrai** : chaque chose y garde sa taille et son poids, et une unité prend la place d'une unité. Ce qui est trop grand, trop lourd ou de trop n'entre pas ; l'infobulle dit la taille de chaque objet ([les mesures](plan-postes.md#4-ranger-pour-de-vrai)).
-- **La main gauche** : `F` échange les deux mains en jeu. Le clic droit sert la main droite ; si elle n'a rien à faire, la main gauche prend le relais : une lanterne à gauche se pose quand on tient une pioche, un bouclier à gauche pare quand on tient un sabre, un aliment à gauche se mange, un arc à gauche tire. L'arc prend d'abord les flèches de la main gauche. Ce qu'on ramasse complète d'abord la pile tenue, puis celle de la main gauche. À la mort, elle tombe avec le reste.
+- **La main gauche** : `F` échange les deux mains en jeu. Le clic droit sert la main droite ; si elle n'a rien à faire, la main gauche prend le relais : une lanterne à gauche se pose quand on tient une pioche, un bouclier à gauche pare quand on tient un sabre, un aliment à gauche se mange, un arc à gauche tire. L'arc prend d'abord les flèches de la main gauche. Ce qu'on ramasse va d'abord avec son pareil, à la ceinture ou dans le sac. À la mort, elle tombe avec le reste.
 - À droite, ce que l'on peut **finir de ses mains** et ce que l'on a **de quoi construire** ; *Atelier* ouvre vos mains, *Bibliothèque* tous les schémas. En créatif, c'est le catalogue : on y cherche tout le jeu, et ce que l'on y lâche disparaît.
+
+### Porter
+
+Ce que l'on a sur soi a **une place et un poids** ([la fiche](plan-portage.md)) : le sac à dos tient 81 litres et 35 kg, les bras une seule charge de 50 kg, le corps 60 kg en tout. Chargé, on marche moins vite. En créatif, rien de tout cela ne compte.
+
+- **Un gros bloc laisse un tas.** La pierre pèse 2 650 kg le mètre cube : cassée, elle reste par terre. **Clic gauche** sur le tas : on en prend ce que l'on peut porter. **Clic droit** : on verse sa charge là où l'on vise. Quand tout le poids y est, le bloc se forme ; un tas complet se redresse d'un clic droit.
+- **La brouette** (120 kg) et **la charrette à bras** (500 kg) se bâtissent à l'atelier. Clic droit : on prend les brancards ; s'accroupir : on les lâche. Les brancards en main, **clic gauche** sur un tas la charge, **clic droit** la vide. Accroupi, un clic droit l'ouvre. À cheval, la charrette suit la bête.
+- **L'atelier prend la matière autour de lui**, à cinq mètres : les tas, les coffres, les charrettes. Inutile de tout avoir dans le sac.
+- **Un ancien monde ne perd rien** : un sac trop plein garde tout, mais plus rien n'y entre tant qu'il déborde.
 
 ### Fabriquer
 
@@ -429,6 +438,7 @@ Les 59 règles de jeu de Minecraft, avec leurs valeurs d'origine. `/regle` les l
 | `colere_universelle` | `universal_anger` | faux | Une creature provoquee s'en prend a tous les joueurs |
 | `sources_d_eau` | `water_source_conversion` | vrai | Deux sources d'eau en font une troisieme |
 | `rayon_des_chunks_d_apparition` | `spawn_chunk_radius` | 2 | Chunks gardes charges autour du point d'apparition |
+| `vrai_sac` | `real_bag` | vrai | Le sac a une vraie place et un vrai poids : ce qui est trop lourd se porte par morceaux |
 
 Les noms anglais sont acceptés (`/gamemode`, `/give`, `/time`, `/tp`, `/kill`...), de même qu'un début de mot sans ambiguïté (`/mode spec`). Les commandes marquées « triche » sont refusées, et ne sont pas proposées, dans un monde qui ne l'autorise pas.
 

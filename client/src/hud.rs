@@ -1122,6 +1122,7 @@ impl App {
         let _ = grabbed;
         self.draw_extensions_late(ui);
         self.draw_chat(ui, inp.mouse, s);
+        self.dire_le_tas(ui, s);
         // L'ecran d'ecriture d'un panneau, par-dessus le jeu.
         if let Some(ed) = &self.sign_edit {
             ed.draw(ui, s, self.clock, inp.mouse);
@@ -1432,6 +1433,7 @@ impl App {
             let (icon, head, line) = match self.tutorial {
                 0 => (items::TOOL_BASE + 4 * items::SWORD as shared::items::Id, "Se déplacer".to_string(), format!("{} {} {} {} et la souris", k(Act::Forward), k(Act::Left), k(Act::Back), k(Act::Right))),
                 1 => (log, "Trouver un arbre".to_string(), "Ses troncs donnent du bois".to_string()),
+                2 if self.tas_proche(shared::woods::is_log) => (log, "Prendre du bois".to_string(), "Clic gauche sur le tas".to_string()),
                 2 => (log, "Abattre l'arbre".to_string(), "Tenez le clic gauche".to_string()),
                 3 => (shared::blocks::CHEST as shared::items::Id, "Ouvrir l'inventaire".to_string(), format!("Appuyez sur {}", k(Act::Inventory))),
                 _ => (shared::woods::planks(shared::woods::SUGI) as shared::items::Id, "Fabriquer des planches".to_string(), "Cliquez sur leur schéma, puis « Monter »".to_string()),

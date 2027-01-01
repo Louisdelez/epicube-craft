@@ -333,6 +333,7 @@ impl Folk {
 
     /// Ses offres, tirees a la premiere demande (Villager.getOffers) : deux par niveau atteint.
     fn ensure_offers(&mut self, vrai: bool) {
+        self.offers.iter_mut().for_each(trade::par_charretee);
         if self.offers.is_empty() && self.works() {
             for level in 1..=self.level.max(1) {
                 self.offers.extend(trade::new_offers_of(self.prof, level, self.seed, self.vtype()));
@@ -580,6 +581,7 @@ impl Server {
         let (rep, hero) = (self.reputation(m, id), self.hero_level(id));
         // Le gyoshonin n'a ni reputation, ni Heros, ni niveau (voir `gyoshonin`).
         let (rep, hero) = if m.kind == mk::GYOSHONIN { (0, 0) } else { (rep, hero) };
+        self.dire_autour(id, cell(m.pos), false);
         let offers = m.folk.offers.iter().map(|o| trade::Shown { cost: Stack { n: o.price_au_cours(rep, hero, cours), ..o.cost }, cost2: o.cost2, out: o.out, base: o.cost.n, sold_out: o.sold_out() }).collect();
         if m.kind == mk::GYOSHONIN {
             c.send(ServerMsg::Trades { title: "Gyōshōnin".to_string(), level: 0, xp: [0, 0, 0], offers });
@@ -648,15 +650,16 @@ impl Server {
         let peddler = m.kind == mk::GYOSHONIN;
         let price = if peddler { offer.price(0, 0) } else { offer.price_au_cours(self.reputation(m, id), self.hero_level(id), cours) };
         let at = m.pos;
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        if items::count(&c.inv, offer.cost.id) < price as u32 || offer.cost2.is_some_and(|b| items::count(&c.inv, b.id) < b.n as u32) {
+        // Ce qui est trop lourd pour un sac se paie de la charrette, ou du tas verse devant l'etal.
+        let mut voulu = vec![(offer.cost.id, price as u32)];
+        match offer.cost2 {
+            Some(b) if b.id == offer.cost.id => voulu[0].1 += b.n as u32,
+            Some(b) => voulu.push((b.id, b.n as u32)),
+            None => {}
+        }
+        if !self.payer_autour(id, cell(at), &voulu) {
             return;
         }
-        items::remove(&mut c.inv, offer.cost.id, price as u32);
-        if let Some(b) = offer.cost2 {
-            items::remove(&mut c.inv, b.id, b.n as u32);
-        }
-        c.inv_dirty = true;
         self.give(id, offer.out);
         self.stat(id, shared::kiroku::TRADED, 1);
         self.emaki_event(id, shared::emaki::ev::TRADE);

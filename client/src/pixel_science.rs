@@ -358,6 +358,16 @@ pub fn ouvrage() -> Art {
 pub fn courroie() -> Art {
     image(&["....kkkkkk", "..kkaaaaaakk", ".kaabbbbbbaak", ".kabkkkkkkbak", "kabk......kbbk", "kabk......kbck", "kabk......kbck", "kabk......kbck", "kabk......kbck", "kabbk....kbbck", ".kabbkkkkbbck", ".kkabbbbbbckk", "...kkcccckk", ".....kkkk"], &[('k', 0x2E1C12), ('a', 0xC08A58), ('b', 0x8E5E36), ('c', 0x66401F)])
 }
+/// La brouette, vue de cote : les poignees a gauche, la roue devant.
+pub fn brouette() -> Art {
+    image(&["", "", "", "ss", ".sssccccccccccc", "...saaaaaaaaaab", "...bcaaaaaaaab", "....baaaaaaabk", "....bcaaaaabb", ".....bbbbbbbkkk", ".....sssssssskkk", "....ss..ss.kffkk", "....s...s.kkfffk", "...ss...s.kffkfk", "...s......kkfkkk", "............kkk"],
+        &[('s', 0x7A5432), ('c', 0xD2A46E), ('a', 0xB07E4C), ('b', 0x8A6038), ('k', 0x4A4A52), ('f', 0xC49A66)])
+}
+/// La charrette a bras : la caisse sur sa grande roue, les brancards a droite.
+pub fn charrette() -> Art {
+    image(&["", "s..s...s..s", "sssssssssss", "s..s...s..s", "scccccccccs", "saaaaaaaaas", "saaaaaaaaas", "bbbbbkkkbbbssss", "ssskkfffkksbbbss", "...kfkfkfk....ss", "..kffkfkffk", "..kfffkfffk", "..kffkfkffk", "...kfkfkfk", "...kkfffkk", ".....kkk"],
+        &[('s', 0x7A5432), ('c', 0xD2A46E), ('a', 0xB07E4C), ('b', 0x8A6038), ('k', 0x4A4A52), ('f', 0xC49A66)])
+}
 /// Un lot de matiere, en gris clair : l'icone le teinte de sa couleur. Une loupe de metal, ou un tas de morceaux.
 pub fn lot(loupe: bool) -> Art {
     if loupe {

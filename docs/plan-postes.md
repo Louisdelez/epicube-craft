@@ -31,7 +31,7 @@ l'atelier ou l'éditeur de code : une vraie application, où l'on voit la chose 
 | **Métier à tisser** | On tend l'étoffe, on choisit le carton, on passe la navette |
 | **Table des cartes** | On dessine pour agrandir, on recopie, on glisse un verre pour figer |
 | **Phare** | On choisit les verres de la lanterne, on pose l'offrande, on allume |
-| **Mes affaires** (l'inventaire) | On se voit, habillé de ce que l'on porte. Le sac est vidé par familles, pesé. La ceinture a neuf passants, un par touche. À côté, ce que l'on a de quoi construire ; en créatif, le catalogue |
+| **Mes affaires** (l'inventaire) | On se voit, habillé de ce que l'on porte. Le sac à dos est ouvert à sa vraie taille, chaque chose dedans à la sienne, et pesé ([porter pour de vrai](plan-portage.md)). La ceinture a neuf passants, un par touche. À côté, ce que l'on a de quoi construire ; en créatif, le catalogue |
 
 ## 3. La trempe à la place des enchantements
 
@@ -63,15 +63,17 @@ jamais rapetisser. Le serveur et l'écran font le même calcul.
 | Distributeur, éjecteur | 84 × 84 × 40 cm | 250 kg |
 | Atelier automatique (bâti ouvert) | 100 × 100 × 80 cm | 500 kg |
 | Chariot de marchandises | 300 × 115 × 110 cm | 2 500 kg |
+| Charrette à bras | 160 × 90 × 62 cm | 500 kg |
+| Brouette | 80 × 56 × 42 cm | 120 kg |
 | Diligence postale | 140 × 90 × 80 cm | 700 kg |
 | Paniers d'un âne, d'un mulet | deux paniers | 60 kg, 90 kg |
 | Bourse kinchaku | 26 × 22 × 20 cm | 12 kg |
-| Sac de guide | 45 × 60 × 30 cm | 35 kg |
+| Sac à dos (celui que l'on porte), sac de guide | 45 × 60 × 30 cm | 35 kg |
 
 Ce que cela change :
 
-- **Un bloc d'un mètre de pierre pèse 2,65 t** : il n'entre dans aucun coffre, ni dans un chariot. On le garde posé dans le monde, comme une vraie pierre
-  de taille.
+- **Un bloc d'un mètre de pierre pèse 2,65 t** : il n'entre entier dans aucun coffre, ni dans un chariot. Il s'y range et se porte par morceaux, au kilo
+  ([porter pour de vrai](plan-portage.md)).
 - Un outil a la longueur de son schéma : une pioche de 90 cm ou un katana de 99 cm se couche en travers du coffre, d'un coin à l'autre ; une houe de
   1,10 m demande un coffre double.
 - Un tapis se plie en deux et se roule.

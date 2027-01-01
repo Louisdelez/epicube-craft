@@ -343,7 +343,7 @@ impl Server {
         let (p, place) = match msg {
             ClientMsg::Dig { pos } | ClientMsg::Ouvrage { pos, .. } | ClientMsg::Poste { pos, .. } | ClientMsg::Mesure { pos } | ClientMsg::Touches { pos, .. } | ClientMsg::SignText { pos, .. } | ClientMsg::Hinagata { pos, .. } | ClientMsg::Kumiki { pos, .. } | ClientMsg::Kensa { pos, .. } | ClientMsg::Shiken { pos, .. } => (pos, None),
             ClientMsg::Meirei { pos: Some(pos), .. } => (pos, None),
-            ClientMsg::Use { target: Some((pos, place)), .. } => (pos, Some(place)),
+            ClientMsg::Use { target: Some((pos, place)), .. } | ClientMsg::Tas { target: (pos, place), .. } => (pos, Some(place)),
             _ => return None,
         };
         if !globe::pres_du_bord(cle(*p)) {

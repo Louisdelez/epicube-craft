@@ -971,6 +971,8 @@ const WHOLE: &[(&str, &str, &str)] = &[
     ("oscilloscope", "Oscilloscope", "オシロスコープ"),
     ("clé de mécanicien", "Mechanic's Spanner", "整備士のスパナ"),
     ("courroie", "Drive Belt", "伝動ベルト"),
+    ("brouette", "Wheelbarrow", "一輪車"),
+    ("charrette à bras", "Handcart", "人力荷車"),
     ("lot de matière", "Batch of Matter", "材料の山"),
     // Les betes du reste du monde (lot J1 du plan de la Terre).
     ("lion", "Lion", "ライオン"),

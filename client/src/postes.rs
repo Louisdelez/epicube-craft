@@ -485,6 +485,7 @@ mod tests {
         l.extend(coffre::essais());
         l.push(comptoir::essai());
         l.extend(metier::essais());
+        l.extend(coffre::essais_a_bras());
         l
     }
     fn sac_d_essai() -> Vec<Option<Stack>> {
@@ -498,6 +499,19 @@ mod tests {
             inv[k + (k > 7) as usize] = Some(Stack::new(id, n));
         }
         inv
+    }
+    /// Ce qu'un vrai corps en porte : la ceinture, le sac a dos, une charge de pierre dans les bras.
+    fn corps_d_essai() -> Vec<Option<Stack>> {
+        use shared::portage as pt;
+        let mut l = vec![None; pt::GAUCHE + 1];
+        let tout = sac_d_essai();
+        for st in tout.iter().flatten().filter(|s| !pt::lourd(s)) {
+            pt::ranger(&mut l, 0, Stack { n: st.n.min(12), ..*st });
+        }
+        pt::prendre(&mut l, 0, &Stack::new(shared::blocks::STONE as items::Id, 1), 60.0);
+        assert!(pt::va(&l), "{:?}", pt::kilos(&l));
+        l.truncate(pt::CASES);
+        l
     }
     /// Chaque fenetre entiere, dans le dossier que dit `EPICUBE_FENETRES`.
     #[test]
@@ -524,7 +538,7 @@ mod tests {
             let (kind, mut c) = (c.kind, Some(c));
             b.ouvrir_cases(kind, 0, 0);
             for k in 0..8 {
-                b.commun.inv = sac_d_essai();
+                b.commun.inv = if n == 0 { corps_d_essai() } else { sac_d_essai() };
                 if let Some(c) = c.take() {
                     b.commun.cases = Some(c);
                 }

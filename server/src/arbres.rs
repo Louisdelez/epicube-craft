@@ -1193,12 +1193,12 @@ mod tests {
         for k in 0..20 {
             srv.break_block([c[0] + k % 8, c[1] + 2, c[2] + k / 8], true);
         }
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == leaf).count(), 20);
+        assert_eq!(srv.tombes(leaf), 20);
         srv.dig_tool = None;
         for k in 20..40 {
             srv.break_block([c[0] + k % 8, c[1] + 2, c[2] + k / 8], true);
         }
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == leaf).count(), 20, "rien de plus a la main");
+        assert_eq!(srv.tombes(leaf), 20, "rien de plus a la main");
     }
 
     fn player(srv: &mut Server, pos: [f64; 3]) -> (u32, std::sync::mpsc::Receiver<ServerMsg>) {

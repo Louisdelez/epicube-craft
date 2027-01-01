@@ -106,7 +106,9 @@ pub const VRAI_CORPS: usize = 65;
 pub const VIVRES_PERISSABLES: usize = 66;
 /// Epicube : le monde vit pendant que la partie est fermee, au temps reel (`docs/plan-temps.md`).
 pub const VIE_HORS_JEU: usize = 67;
-pub const COUNT: usize = 68;
+/// Epicube : le corps du joueur a une vraie place et une vraie force (`docs/plan-portage.md`).
+pub const VRAI_SAC: usize = 68;
+pub const COUNT: usize = 69;
 
 pub const DEFS: [Def; COUNT] = [
     b("cycle_du_jour", "advance_time", true, "Le soleil avance"),
@@ -177,6 +179,7 @@ pub const DEFS: [Def; COUNT] = [
     b("vrai_corps", "real_body", true, "Le corps du joueur suit les vraies lois : la faim, la soif, les vitamines, le chaud et le froid"),
     b("vivres_perissables", "food_spoilage", true, "Les vivres se gatent, d'autant plus vite qu'il fait chaud"),
     b("vie_hors_jeu", "world_lives_when_closed", true, "Le monde vit pendant que la partie est fermee : a la reouverture, le vrai temps a passe"),
+    b("vrai_sac", "real_bag", true, "Le sac a une vraie place et un vrai poids : ce qui est trop lourd se porte par morceaux"),
 ];
 
 /// Une regle par son nom francais, son nom de Minecraft, ou l'ancien nom de Minecraft en chameau.
@@ -275,7 +278,8 @@ mod tests {
 
     #[test]
     fn sixty_rules_with_minecraft_defaults() {
-        assert_eq!(DEFS.len(), 68);
+        assert_eq!(DEFS.len(), 69);
+        assert!(GameRules::default().on(VRAI_SAC) && find("real_bag") == Some(VRAI_SAC));
         assert!(GameRules::default().on(VRAI_CORPS) && find("vrai_corps") == Some(VRAI_CORPS));
         assert!(GameRules::default().get(RYTHME_DU_VIVANT) == 1 && find("rythme_du_vivant") == Some(RYTHME_DU_VIVANT), "la realite, sauf demande");
         assert!(GameRules::default().on(SPREAD_VINES) && find("spread_vines") == Some(SPREAD_VINES));

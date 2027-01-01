@@ -697,14 +697,14 @@ mod tests {
         srv.spawn_mob(shared::mobs::SHEEP, Vec3::new(9.5, 301.0, 8.5), 0.0, 8.0);
         srv.dispense(p, 0);
         // La laine de la couleur du tanuki (le plus souvent blanche).
-        assert!(srv.drops.iter().any(|d| (0..16).any(|c| d.stack.id == shared::dyes::wool(c) as shared::items::Id)));
+        assert!(srv.par_terre().iter().any(|s| (0..16).any(|c| s.id == shared::dyes::wool(c) as shared::items::Id)));
         assert_eq!(srv.world.chests[&p][4].map(|s| s.dur), Some(items::max_dur(items::SHEARS) - 1));
 
         // Le reste tombe devant.
         let (mut srv, p) = lab(DISPENSER);
         fill(&mut srv, p, Stack::new(DIRT as shared::items::Id, 1));
         srv.dispense(p, 0);
-        assert!(srv.drops.iter().any(|d| d.stack.id == DIRT as shared::items::Id));
+        assert_eq!(srv.tombes(DIRT as shared::items::Id), 1);
         assert_eq!(srv.world.chests[&p][4], None);
     }
 
@@ -794,7 +794,7 @@ mod artisan_tests {
         srv.world.chests.insert(p, vec![Some(planks), Some(planks), Some(lock), Some(planks), Some(modele), Some(planks), Some(lock), Some(lock), Some(lock)]);
         srv.artisan_craft(p, 0);
         // Un etabli d'un metre n'entre pas dans un coffre : il tombe devant ; un baton, si.
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == CRAFT as shared::items::Id).count(), 1, "un etabli par terre");
+        assert_eq!(srv.tombes(CRAFT as shared::items::Id), 1, "un etabli par terre");
         srv.world.chests.get_mut(&p).unwrap()[MODELE] = Some(Stack::new(items::STICK, 1));
         srv.artisan_craft(p, 0);
         let chest = &srv.world.chests[&[9, 301, 8]];

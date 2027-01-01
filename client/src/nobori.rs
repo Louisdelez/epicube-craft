@@ -447,6 +447,9 @@ pub fn push_item_cloth(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size:
     if crate::pieces::dessine(id, art) {
         return crate::pieces::pousser_outil(out, origin, basis, size, art, light);
     }
+    if id == shared::apport::CHUTE {
+        return crate::tas::en_main(out, origin, basis, size, &shared::items::Stack { art, ..shared::items::Stack::new(id, 1) }, light);
+    }
     if id == shared::apport::LOT {
         return crate::pieces::pousser_lot(out, origin, basis, size, art, light);
     }

@@ -49,7 +49,7 @@ fn hors_du_creux(b: shared::blocks::B) -> &'static [usize] {
 pub(crate) fn mettre(d: &Dedans, l: &mut Vec<Slot>, hors: &[usize], st: Stack) -> Option<Stack> {
     let vrais: Vec<Slot> = hors.iter().map(|k| l.get(*k).copied().flatten()).collect();
     masquer(l, hors);
-    let reste = rg::ajouter(d, l, st);
+    let reste = rg::verser(d, l, st);
     for (k, s) in hors.iter().zip(vrais) {
         if let Some(x) = l.get_mut(*k) {
             *x = s;

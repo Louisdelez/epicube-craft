@@ -1419,8 +1419,7 @@ mod tests {
         // Il meurt : la malle, la pomme et le cuir eventuel tombent.
         srv.mobs.iter_mut().find(|m| m.id == v).unwrap().hp = 0.0;
         run(&mut srv, 1);
-        assert!(srv.drops.iter().any(|d| d.stack.id == CHEST as shared::items::Id));
-        assert!(srv.drops.iter().any(|d| d.stack.id == items::APPLE && d.stack.n == 7));
+        assert_eq!((srv.tombes(CHEST as shared::items::Id), srv.tombes(items::APPLE)), (1, 7));
         // Sauvegardee, la roba garde sa malle et ses qualites.
         let mut back = Server::new(7, None);
         back.world.ensure((0, 0));

@@ -205,13 +205,14 @@ mod tests {
         srv.break_block(at, true);
         srv.digger = None;
         assert_eq!(srv.world.get(at).map(|x| x.0), Some(AIR));
-        let drops: Vec<Stack> = srv.drops.iter().map(|d| d.stack).collect();
+        let drops: Vec<Stack> = srv.par_terre();
         assert_eq!(drops.len(), 1);
         let st = drops[0];
         assert!(st.id == red as shared::items::Id && st.art != 0);
         assert_eq!(srv.jubako[&st.art][4], Some(Stack::new(items::DIAMOND, 12)));
         // Repose : les diamants sont dedans.
         srv.drops.clear();
+        srv.world.tas.l.clear();
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(st);
         srv.on_msg(1, ClientMsg::Use { target: Some((floor, at)), hit: [128; 3] });
         assert_eq!(srv.world.chests[&at][4], Some(Stack::new(items::DIAMOND, 12)));
@@ -222,7 +223,7 @@ mod tests {
         // Une explosion le fait tomber entier.
         srv.blast = 1;
         srv.explode_with(Vec3::new(0.5, y as f64 + 0.5, 1.5), 4.0, false);
-        assert!(srv.drops.iter().any(|d| d.stack.id == red as shared::items::Id && d.stack.art == st.art), "{:?}", srv.drops.iter().map(|d| d.stack).collect::<Vec<_>>());
+        assert!(srv.par_terre().contains(&st), "{:?}", srv.par_terre());
         // Le kama plein d'eau le rend nu, contenu compris.
         let kama = [3, y, 3];
         srv.world.set(kama, blocks::KAMA, crate::chaudron::kama_meta(crate::chaudron::KAMA_WATER, 3));

@@ -1092,6 +1092,10 @@ impl Loaded {
 }
 
 impl Host {
+    /// Un mini-jeu : un mode dont le monde ne se garde pas d'une partie a l'autre.
+    pub(crate) fn mini_jeu(&self) -> bool {
+        self.mods.iter().any(|m| m.pack.manifest.mode.as_ref().is_some_and(|x| !x.keep_world))
+    }
     /// Charge les mods, donne un numero a leurs blocs et a leurs objets ; `save_dir` : le dossier du monde.
     /// Les plugins (`Pack::plugin`) passent apres les mods, et peuvent dependre d'eux.
     pub(crate) fn load(packs: Vec<Pack>, save_dir: Option<&Path>) -> Host {
@@ -1576,7 +1580,7 @@ mod tests {
         srv.chat(1, "/rubis vite".into());
         assert_eq!(chat_lines(&rx), ["ok vite essai:rubis"]);
         assert_eq!(srv.world.get([8, 100, 8]).map(|b| b.0), Some(def.id));
-        assert_eq!(items::count(&srv.clients[&1].inv, def.id as shared::items::Id), 3);
+        assert_eq!(srv.par_terre().iter().find(|s| s.id == def.id as shared::items::Id).map(|s| s.n), Some(3), "trois metres cubes : devant ses pieds");
         assert!(!srv.mod_event("break", Some(1), &[Arg::N(0.0), Arg::N(0.0), Arg::N(0.0), Arg::S("pierre".into())]));
         assert!(srv.mod_event("break", Some(1), &[Arg::N(0.0), Arg::N(0.0), Arg::N(0.0), Arg::S("terre".into())]));
         // Un message du script client revient par le script serveur.

@@ -75,7 +75,7 @@ taille ; avoir plusieurs machines selon la finesse et la grandeur, comme dans la
 - Contre les abus : une cadence par compte, des signalements qui cachent un schéma ou un message en attendant sa relecture, des modérateurs.
 - Un schéma s'exporte aussi dans un fichier.
 - Le jeu y met dix-sept schémas de départ (`shared/src/departs.rs`), de la pile de Volta à la puce de treize nanomètres, et ceux de ses
-  2 490 objets (`shared/data/schemas.bin`).
+  2 492 objets (`shared/data/schemas.bin`).
 
 ## 6. Ce qui est simplifié, et dit comme tel
 

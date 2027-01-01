@@ -628,7 +628,7 @@ mod tests {
         srv.spawn_mob(mk::KURAONI, Vec3::new(0.5, y, 0.5), 0.0, 500.0);
         srv.mobs.iter_mut().find(|m| m.id == id).unwrap().hp = 0.0;
         run(&mut srv, 1);
-        assert!(srv.drops.iter().any(|d| d.stack.id == shared::sasayaki::HAHA as shared::items::Id));
+        assert!(srv.tombes(shared::sasayaki::HAHA as shared::items::Id) > 0);
     }
 
     /// D13j : le sakebi-goke de la profondeur, au quatrieme avertissement, l'appelle ; pas un second a 48 blocs.

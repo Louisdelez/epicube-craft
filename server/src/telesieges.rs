@@ -105,24 +105,14 @@ impl Server {
             self.obstacle(portee).map(|q| format!("Quelque chose gêne le passage en {} {} {}", q[0], q[1], q[2]))
         };
         let besoin = cables::rouleaux(portee);
-        let Some(c) = self.clients.get_mut(&id) else { return true };
-        let a_lui: u32 = c.inv.iter().flatten().filter(|s| s.id == CABLE).map(|s| s.n as u32).sum();
-        let refus = refus.or_else(|| (!creatif && a_lui < besoin).then(|| format!("Il faut {besoin} rouleaux de câble pour cette portée")));
+        // (Les rouleaux que l'on porte, puis ceux qu'une charrette a amenes au pied du pylone.)
+        let refus = refus.or_else(|| (!creatif && !self.payer_autour(id, p, &[(CABLE, besoin)])).then(|| format!("Il faut {besoin} rouleaux de câble pour cette portée")));
         if let Some(r) = refus {
-            c.cordee.pylone = Some((self.dim, a));
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.cordee.pylone = Some((self.dim, a));
+            }
             self.info(id, &r);
             return true;
-        }
-        if !creatif {
-            let mut reste = besoin;
-            for s in c.inv.iter_mut() {
-                if let Some(st) = s.filter(|st| st.id == CABLE && reste > 0) {
-                    let pris = reste.min(st.n as u32);
-                    reste -= pris;
-                    *s = (st.n as u32 > pris).then(|| Stack { n: st.n - pris as u8, ..st });
-                }
-            }
-            c.inv_dirty = true;
         }
         self.vie.cables.insert((self.dim, portee.0, portee.1));
         self.refaire();

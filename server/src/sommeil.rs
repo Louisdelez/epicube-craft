@@ -797,7 +797,7 @@ mod tests {
             cl.sel = 0;
             cl.inv[0] = Some(Stack::new(red as shared::items::Id, 1));
         };
-        let dropped = |srv: &Server| srv.drops.iter().filter(|d| d.stack.id == red as shared::items::Id).map(|d| d.stack.n as u32).sum::<u32>();
+        let dropped = |srv: &Server| srv.tombes(red as shared::items::Id);
         // Le joueur regarde vers +x.
         srv.clients.get_mut(&1).unwrap().yaw = std::f64::consts::FRAC_PI_2;
         let floor = [c[0] + 2, c[1] - 1, c[2]];

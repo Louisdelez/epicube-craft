@@ -14,6 +14,7 @@ pub fn rayon(leg: i8) -> Option<f32> {
         3 => Some(1.45),
         4 => Some(0.42),
         5 => Some(0.2),
+        6 => Some(0.52),
         _ => None,
     }
 }
@@ -36,6 +37,7 @@ pub fn brut(e: Espece) -> Option<Vec<Raw>> {
         LOCOMOTIVE => locomotive(&mut v),
         VOITURE => voiture(&mut v),
         _ if shared::mobs::rame(e).is_some() => rame(&mut v, shared::mobs::rame(e)?),
+        _ if shared::mobs::a_bras(e) => return crate::vehicules_bras::brut(e),
         _ => return crate::vehicules_suisse::brut(e),
     }
     Some(v)
