@@ -217,7 +217,7 @@ fn la_lave_est_epaisse_et_lente() {
 /// Dans un relief quelconque, rien ne se perd ni ne se cree, et tout finit par dormir ; ce que le monde montre est juste.
 #[test]
 fn rien_ne_se_perd() {
-    let bruit = |x: i32, z: i32| ((x * 73_856_093 ^ z * 19_349_663).rem_euclid(7) + (x / 5 + z / 4).rem_euclid(5)) as i32;
+    let bruit = |x: i32, z: i32| ((x.wrapping_mul(73_856_093) ^ z.wrapping_mul(19_349_663)).rem_euclid(7) + (x / 5 + z / 4).rem_euclid(5)) as i32;
     let mur = move |p: P3| p[1] < bruit(p[0], p[2]) || !(0..40).contains(&p[0]) || !(0..40).contains(&p[2]) || p[1] == 14 && p[0] % 7 < 4;
     let mut m = monde(mur);
     let mut n = Nappe::default();
