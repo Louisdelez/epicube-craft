@@ -39,6 +39,7 @@ pub fn art(tile: Tile) -> Option<Art> {
             pxh(match (i + j).rem_euclid(16) { 3 | 4 => 0x2A2D36, 9 => 0x24272F, _ => 0x1C1E25 }, G::Flat, 0.5, 0.8)
         }),
         S_CARTE => carte(),
+        S_RAMURE => ramure(),
         S_NEUTRE => shape(N, 9082, false, |x, y| {
             let n = rnd(x as i32 / 2, y as i32 / 2, 9082);
             pxh(if n > 0.86 { 0xFFFFFF } else if n < 0.16 { 0xE2E2E2 } else { 0xF2F2F2 }, G::Fine, 0.5, 0.1)
@@ -368,6 +369,36 @@ pub fn charrette() -> Art {
     image(&["", "s..s...s..s", "sssssssssss", "s..s...s..s", "scccccccccs", "saaaaaaaaas", "saaaaaaaaas", "bbbbbkkkbbbssss", "ssskkfffkksbbbss", "...kfkfkfk....ss", "..kffkfkffk", "..kfffkfffk", "..kffkfkffk", "...kfkfkfk", "...kkfffkk", ".....kkk"],
         &[('s', 0x7A5432), ('c', 0xD2A46E), ('a', 0xB07E4C), ('b', 0x8A6038), ('k', 0x4A4A52), ('f', 0xC49A66)])
 }
+/// Des branches nues, qui se raccordent d'un bord a l'autre : deux tiges, leurs rameaux, leurs brindilles.
+fn ramure() -> Art {
+    let mut px = [[0u8; N]; N];
+    let mut pose = |x: f32, y: f32, v: u8| {
+        let c = &mut px[(y.floor() as i32).rem_euclid(N as i32) as usize][(x.floor() as i32).rem_euclid(N as i32) as usize];
+        *c = (*c).max(v);
+    };
+    let (mut pile, mut n) = (vec![(4.0f32, 31.5f32, -1.2f32, 31i32, 3u8, 1i32), (20.0, 31.5, -1.8, 33, 3, 2)], 0);
+    while let Some((mut x, mut y, mut a, long, gros, g)) = pile.pop() {
+        for k in 0..long {
+            pose(x, y, gros);
+            if gros == 3 && (k as f32) < long as f32 * 0.4 {
+                pose(x + 1.0, y, 2);
+            }
+            n += 1;
+            a += (rnd(n, g, 71) - 0.5) * 0.42;
+            x += a.cos();
+            y += a.sin();
+            if gros > 1 && k % 5 == 3 {
+                let cote = if (k / 5 + g) % 2 == 0 { 1.0 } else { -1.0 };
+                pile.push((x, y, a + cote * (0.65 + 0.4 * rnd(n, g, 72)), (long as f32 * (0.3 + 0.2 * rnd(n, g, 73))) as i32, gros - 1, g * 7 + k));
+            }
+        }
+    }
+    shape(N, 9083, false, move |x, y| {
+        let c = [0, 0x9A9A9A, 0x868686, 0x707070][px[y as usize % N][x as usize % N] as usize];
+        if c == 0 { None } else { pxh(c, G::Flat, 0.5, 0.0) }
+    })
+}
+
 /// Un lot de matiere, en gris clair : l'icone le teinte de sa couleur. Une loupe de metal, ou un tas de morceaux.
 pub fn lot(loupe: bool) -> Art {
     if loupe {

@@ -60,14 +60,14 @@ impl Server {
         if self.sky_kind(p[0], p[1], p[2]) != crate::meteo::Precip::Snow || self.block_lit(p, 10) {
             return false;
         }
-        matches!(self.world.get(p).map(|x| x.0), Some(AIR | SNOW_LAYER)) && self.snow_fits(p)
+        self.world.get(p).is_some_and(|(b, m)| matches!(b, AIR | SNOW_LAYER) || shared::terre::globe(self.dim) && crate::hiver::plante(b, m)) && self.snow_fits(p)
     }
 
     /// La pluie ou la neige sur une colonne (une par chunk, une fois sur 16 ticks) : `top` est le plus haut bloc
     /// non vide. Renvoie la case du dessous (celle qui gele, qui recoit la pluie).
     pub(crate) fn precipitate(&mut self, x: i32, top: i32, z: i32, pas: f64) {
         // Une couche de neige n'arrete pas la chute : la case libre est la sienne.
-        let on_snow = self.world.get([x, top, z]).is_some_and(|(b, _)| b == SNOW_LAYER);
+        let on_snow = self.world.get([x, top, z]).is_some_and(|(b, m)| b == SNOW_LAYER || shared::terre::globe(self.dim) && crate::hiver::plante(b, m));
         let (air, below) = if on_snow { ([x, top, z], [x, top - 1, z]) } else { ([x, top + 1, z], [x, top, z]) };
         let tombe = if shared::terre::globe(self.dim) { self.temps_terre(air).pluie } else { self.weather.rain };
         if !tombe {
@@ -76,22 +76,42 @@ impl Server {
         // Sur la Terre, elle s'epaissit tant qu'il neige, jusqu'au metre d'une case.
         let regle = self.game.get(shared::gamerules::MAX_SNOW_HEIGHT).clamp(0, 8) as u8;
         let max = if regle > 0 && shared::terre::globe(self.dim) { 8 } else { regle };
-        if max > 0 && self.should_snow(air) && self.arrive_en(pas, shared::temps::COUCHE_DE_NEIGE) {
-            match self.world.get(air) {
-                Some((SNOW_LAYER, m)) => {
-                    if (m & 7) + 1 < max {
-                        self.world.set(air, SNOW_LAYER, (m & 7) + 1);
-                    }
-                }
-                _ => {
-                    self.world.set(air, SNOW_LAYER, 0);
-                }
+        // Il en passe a travers les branches ; tout, si elles sont nues.
+        let nu = shared::terre::globe(self.dim) && self.world.get([x, top, z]).is_some_and(|(b, _)| crate::hiver::nu(b));
+        if !nu {
+            self.une_couche(air, max, pas, 1.0);
+        }
+        if shared::terre::globe(self.dim) {
+            if let Some(sol) = self.world.pied_de_l_arbre(x, top, z) {
+                self.une_couche(sol, max, pas, if nu { 1.0 } else { 0.6 });
             }
         }
         let kind = self.sky_kind(below[0], below[1], below[2]);
         if kind != crate::meteo::Precip::None {
             if let Some((KAMA, m)) = self.world.get(below) {
                 self.kama_precipitation(below, m, kind, pas);
+            }
+        }
+    }
+
+    /// La neige monte d'une couche dans cette case, s'il y en tombe ; `part` : ce qui en arrive jusque-la.
+    fn une_couche(&mut self, air: [i32; 3], max: u8, pas: f64, part: f64) {
+        if max == 0 || !self.should_snow(air) || !self.arrive_en(pas * part, shared::temps::COUCHE_DE_NEIGE) {
+            return;
+        }
+        match self.world.get(air) {
+            Some((SNOW_LAYER, m)) if (m & 7) + 1 < max => {
+                self.world.set(air, SNOW_LAYER, m + 1);
+            }
+            Some((SNOW_LAYER, _)) | None => {}
+            Some((AIR, _)) => {
+                self.world.set(air, SNOW_LAYER, 0);
+            }
+            // Une petite plante du pays se couche dessous ; elle reparaitra.
+            Some((b, m)) => {
+                if self.world.plante_sauvage(air, b, m) {
+                    self.world.set(air, SNOW_LAYER, crate::hiver::SAISON | crate::hiver::PLANTE);
+                }
             }
         }
     }
@@ -118,9 +138,7 @@ impl Server {
     /// Fonte au tick aleatoire : la neige au-dessus de 11 de lumiere des blocs, la glace au-dessus de 10.
     pub(crate) fn tick_melt(&mut self, p: [i32; 3], b: B, m: u8) {
         match b {
-            SNOW_LAYER if self.block_lit(p, 12) && self.arrive(shared::temps::FONTE_PRES_DU_FEU) => {
-                self.world.set(p, AIR, 0);
-            }
+            SNOW_LAYER if self.block_lit(p, 12) && self.arrive(shared::temps::FONTE_PRES_DU_FEU) => self.world.decouvrir(p, m),
             ICE if m == 0 && self.block_lit(p, 11) && self.arrive(shared::temps::FONTE_PRES_DU_FEU) => self.melt_ice(p),
             _ => {}
         }

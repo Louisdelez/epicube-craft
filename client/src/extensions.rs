@@ -1845,8 +1845,8 @@ impl App {
         } else {
             None
         };
-        if let (Some(k), 0) = (which, self.dim) {
-            let (ax, az) = (x + self.origin[0], z + self.origin[1]);
+        let (ax, az) = (x + self.origin[0], z + self.origin[1]);
+        if let (Some(k), true) = (which, shared::terre::jour(self.dim)) {
             let seed = self.graine();
             let t = tints.entry((ax >> 2, az >> 2)).or_insert_with(|| {
                 use shared::pays::Pays;
@@ -1856,6 +1856,9 @@ impl App {
                 std::array::from_fn(|i| std::array::from_fn(|j| now[i][j] as f32 / (refs[i][j] as f32).max(1.0)))
             });
             c = std::array::from_fn(|j| (c[j] as f32 * t[k][j]).clamp(0.0, 255.0) as u8);
+            if let Some(a) = self.arbres_vus(ax, az) {
+                c = a.peindre(b, c, [ax, y + self.fenetre, az]);
+            }
         }
         if depth > 0 {
             c = mul(c, 1.0 - (depth.min(12) as f32) * 0.04);
@@ -1865,6 +1868,23 @@ impl App {
             c = if y >= ceiling { [38, 38, 44] } else { mul(c, 1.0 - ((ceiling - y).min(14) as f32) * 0.045) };
         }
         Some((c, y))
+    }
+
+    /// Ou en sont les arbres et l'herbe autour de cette colonne (rien hors de la Terre).
+    fn arbres_vus(&self, x: i32, z: i32) -> Option<shared::planete::feuillage::Arbres> {
+        use shared::planete::{feuillage::Arbres, globe};
+        thread_local!(static VUS: RefCell<HashMap<(i32, i32, usize), Arbres>> = Default::default());
+        let q = self.saison_vue?;
+        VUS.with(|v| {
+            let mut v = v.borrow_mut();
+            if v.len() > 64 {
+                v.clear();
+            }
+            Some(*v.entry((x >> 8, z >> 8, q)).or_insert_with(|| {
+                let (lat, lon) = globe::latlon_de(x as f64, z as f64);
+                Arbres::en(lat, lon, q)
+            }))
+        })
     }
 
     /// Sous terre ? Du solide au-dessus de la tete (pas un feuillage ni de l'eau), ou un monde a plafond.

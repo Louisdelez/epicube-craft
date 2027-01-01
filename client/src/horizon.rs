@@ -86,7 +86,7 @@ struct Reglages {
 }
 
 /// Ce que montre chaque aspect du sol (voir `shared::planete::milieu::Aspect`) : sa couleur vue de loin et sa tuile, puis
-/// la couleur moyenne de cette tuile.
+/// la couleur moyenne de cette tuile et, d'une foret, la part de ses arbres qui perdent leurs feuilles.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Aspects {
@@ -183,6 +183,8 @@ pub struct Vue {
     pub finesse: f64,
     /// L'eau se dessine a part, par-dessus la scene, et en renvoie les rives.
     pub mer: bool,
+    /// Le pas de l'annee dont il montre la neige et les feuilles ; rien la ou il n'y a pas de saisons (l'Astral).
+    pub saison: Option<usize>,
     pub aspects: Box<Aspects>,
 }
 
@@ -199,7 +201,11 @@ pub struct Horizon {
     /// l'ecran change de taille.
     groupes: [wgpu::BindGroup; 4],
     layout: wgpu::BindGroupLayout,
-    fixes: [wgpu::TextureView; 5],
+    fixes: [wgpu::TextureView; 6],
+    /// Les saisons (voir `saisons`) : leur carte, le pas de l'annee qu'elle montre, et celui que l'on calcule.
+    saisons: wgpu::Texture,
+    montre: Option<usize>,
+    en_calcul: Option<(usize, mpsc::Receiver<Vec<u8>>)>,
     sampler: wgpu::Sampler,
     faits: [wgpu::TextureView; 2],
     taille: (u32, u32),
@@ -330,11 +336,77 @@ fn rebonds(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
     );
     t.create_view(&Default::default())
 }
+/// Les saisons, de loin : pour chaque lieu (une case de deux degres), l'altitude ou le sol commence a blanchir, et celle ou il est tout
+/// blanc ; puis celle au-dessus de laquelle les arbres sont nus, et celle ou ils ont roussi (par trente-deux metres, depuis mille metres
+/// sous la mer). Sous cette carte, une autre : l'altitude ou le gel a fane la moitie de l'herbe, et la part que la soif en a fanee.
+const SAISONS: (usize, usize) = (180, 91);
+fn saison_en(lat: f64, lon: f64, quand: usize) -> [[u8; 4]; 2] {
+    use shared::planete::{feuillage, neige::Annee};
+    let annee = Annee::en(lat, lon);
+    let arbres = feuillage::Arbres::de(&annee, lat, quand);
+    // Plus haut, il fait plus froid : la premiere altitude ou c'est vrai.
+    let des = |oui: &dyn Fn(f64) -> bool| {
+        let (mut bas, mut haut) = (0u32, 255u32);
+        while bas < haut {
+            let m = (bas + haut) / 2;
+            if oui(m as f64 * 32.0 - 1000.0) { haut = m } else { bas = m + 1 }
+        }
+        bas as u8
+    };
+    let feuilles = |y: f64| arbres.feuilles(y as f32, arbres.d_ici());
+    [
+        [des(&|y| annee.neige(y, quand) >= 0.005), des(&|y| annee.neige(y, quand) >= 0.125), des(&|y| feuilles(y).0 < 0.5), des(&|y| feuilles(y).1 > 0.5)],
+        [des(&|y| arbres.herbe(y as f32)[0] > 0.5), (arbres.herbe(0.0)[1] * 255.0) as u8, 0, 255],
+    ]
+}
+fn saisons(quand: usize) -> Vec<u8> {
+    let mut v = vec![[[255u8; 4]; 2]; SAISONS.0 * SAISONS.1];
+    let lot = SAISONS.0 * SAISONS.1.div_ceil(3);
+    std::thread::scope(|s| {
+        for (k, bande) in v.chunks_mut(lot).enumerate() {
+            s.spawn(move || {
+                for (i, c) in bande.iter_mut().enumerate() {
+                    let i = k * lot + i;
+                    *c = saison_en(90.0 - 2.0 * (i / SAISONS.0) as f64, 2.0 * (i % SAISONS.0) as f64 - 180.0, quand);
+                }
+            });
+        }
+    });
+    [0, 1].into_iter().flat_map(|k| v.iter().flat_map(move |c| c[k])).collect()
+}
+fn ecrire_les_saisons(queue: &wgpu::Queue, t: &wgpu::Texture, v: &[u8]) {
+    queue.write_texture(
+        wgpu::ImageCopyTexture { texture: t, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        v,
+        wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(SAISONS.0 as u32 * 4), rows_per_image: Some(SAISONS.1 as u32 * 2) },
+        t.size(),
+    );
+}
+/// Ni neige, ni arbre nu, ni herbe seche.
+fn sans_saison() -> Vec<u8> {
+    let n = SAISONS.0 * SAISONS.1;
+    [[255u8; 4], [255, 0, 0, 255]].into_iter().flat_map(|c| std::iter::repeat_n(c, n)).flatten().collect()
+}
+fn toile_des_saisons(m: &Moteur) -> wgpu::Texture {
+    let t = m.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("saisons"),
+        size: wgpu::Extent3d { width: SAISONS.0 as u32, height: SAISONS.1 as u32 * 2, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    ecrire_les_saisons(m.queue, &t, &sans_saison());
+    t
+}
+
 /// Les quatre groupes : la scene lit tout ; la voute ne lit ni elle-meme ni les nuages ; les nuages lisent la voute ; et pour fondre les
 /// reflets, eux a la place de la voute (`net`). `fixes` : les vrais
 /// chunks, le bruit, la voute, une toile vide, et la lumiere qui a deja rebondi.
-fn groupes(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, reglages: &wgpu::Buffer, fixes: &[wgpu::TextureView; 5], sampler: &wgpu::Sampler, faits: &[wgpu::TextureView; 2], net: &wgpu::TextureView) -> [wgpu::BindGroup; 4] {
-    let [chunks, bruit, voute, vide, diffus] = fixes;
+fn groupes(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, reglages: &wgpu::Buffer, fixes: &[wgpu::TextureView; 6], sampler: &wgpu::Sampler, faits: &[wgpu::TextureView; 2], net: &wgpu::TextureView) -> [wgpu::BindGroup; 4] {
+    let [chunks, bruit, voute, vide, diffus, saisons] = fixes;
     let un = |voute: &wgpu::TextureView, couleur: &wgpu::TextureView, loin: &wgpu::TextureView| {
         let t = |binding: u32, v| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(v) };
         device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -349,6 +421,7 @@ fn groupes(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, reglages: &wgp
                 t(6, couleur),
                 t(7, loin),
                 t(8, diffus),
+                t(9, saisons),
             ],
         })
     };
@@ -393,6 +466,7 @@ impl Horizon {
                 image(6, true, wgpu::TextureViewDimension::D2),
                 image(7, false, wgpu::TextureViewDimension::D2),
                 image(8, true, wgpu::TextureViewDimension::D2),
+                image(9, true, wgpu::TextureViewDimension::D2),
             ],
         });
         let pl = m.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("horizon"), bind_group_layouts: &[m.scene, m.deja, &layout], push_constant_ranges: &[] });
@@ -459,7 +533,8 @@ impl Horizon {
             mipmap_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let fixes = [m.vrais_chunks.create_view(&Default::default()), relief(m.device, m.queue, &bruit), toile(m.device, "voute", LUMIERE, VOUTE), toile(m.device, "vide", LUMIERE, (1, 1)), rebonds(m.device, m.queue)];
+        let saisons = toile_des_saisons(m);
+        let fixes = [m.vrais_chunks.create_view(&Default::default()), relief(m.device, m.queue, &bruit), toile(m.device, "voute", LUMIERE, VOUTE), toile(m.device, "vide", LUMIERE, (1, 1)), rebonds(m.device, m.queue), saisons.create_view(&Default::default())];
         let faits = [toile(m.device, "nuages", LUMIERE, (1, 1)), toile(m.device, "nuages : distance", DISTANCE, (1, 1))];
         let ix = indices();
         let reglages = m.device.create_buffer(&wgpu::BufferDescriptor { label: Some("horizon : reglages"), size: std::mem::size_of::<Reglages>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -475,6 +550,9 @@ impl Horizon {
             reglages,
             layout,
             fixes,
+            saisons,
+            montre: None,
+            en_calcul: None,
             sampler,
             faits,
             taille: (1, 1),
@@ -720,6 +798,26 @@ impl Horizon {
             aspects: *vue.aspects,
         };
         queue.write_buffer(&self.reglages, 0, bytemuck::bytes_of(&r));
+        self.suivre_les_saisons(queue, vue.saison);
+    }
+
+    /// Tous les cinq jours, la neige avance ou recule, les arbres changent : un fil refait leur carte.
+    fn suivre_les_saisons(&mut self, queue: &wgpu::Queue, quand: Option<usize>) {
+        let Some(quand) = quand else {
+            if self.montre.take().is_some() {
+                ecrire_les_saisons(queue, &self.saisons, &sans_saison());
+            }
+            return;
+        };
+        if let Some((q, v)) = self.en_calcul.as_ref().and_then(|(q, r)| r.try_recv().ok().map(|v| (*q, v))) {
+            (self.montre, self.en_calcul) = (Some(q), None);
+            ecrire_les_saisons(queue, &self.saisons, &v);
+        }
+        if self.montre != Some(quand) && self.en_calcul.is_none() {
+            let (envoi, retour) = mpsc::channel();
+            self.en_calcul = Some((quand, retour));
+            std::thread::spawn(move || envoi.send(saisons(quand)));
+        }
     }
 
     /// Une place libre dans la carte ; au besoin, celle de la tuile qu'on n'a pas regardee depuis le plus longtemps.
@@ -1016,6 +1114,35 @@ mod tests {
 
     fn plate(h: i16) -> Donnees {
         Donnees { h: vec![h; shared::planete::horizon::L.pow(2)], m: vec![[0, 0, 255]; shared::planete::horizon::L.pow(2)] }
+    }
+
+    /// Le shader compte les aspects comme `planete::milieu`.
+    #[test]
+    fn le_shader_connait_les_milieux() {
+        use shared::planete::milieu::{Matiere, ASPECTS, MILIEUX};
+        for (nom, v) in [("ASPECTS", ASPECTS as usize), ("DERNIER", ASPECTS as usize + MILIEUX * 2), ("NEIGE", Matiere::Neige as usize)] {
+            assert!(include_str!("horizon.wgsl").contains(&format!("const {nom}: u32 = {v}u;")), "{nom} : {v}");
+        }
+        let c = [16, 8, 0].map(|d| format!("{:.3}", (shared::planete::feuillage::PAILLE >> d & 255) as f32 / 255.0)).join(", ");
+        assert!(include_str!("horizon.wgsl").contains(&format!("const PAILLE = vec3<f32>({c});")), "{c}");
+    }
+
+    /// La limite des neiges descend en janvier et remonte en aout, a l'envers au sud ; sous l'equateur, il n'y en a pas en plaine.
+    #[test]
+    fn la_limite_des_neiges_suit_l_annee() {
+        let en = |lat: f64, lon: f64, quand: usize| saison_en(lat, lon, quand)[0].map(|v| v as i32 * 32 - 1000);
+        for (nom, lat, lon, hiver, ete) in [("Alpes", 46.0, 10.0, 4, 43), ("Siberie", 62.0, 130.0, 4, 43), ("Patagonie", -50.0, -73.0, 43, 4), ("Congo", 0.0, 24.0, 4, 43)] {
+            let (h, e) = (en(lat, lon, hiver), en(lat, lon, ete));
+            println!("{nom} : {h:?} l'hiver, {e:?} l'ete");
+            assert!(h[0] <= h[1] && e[0] <= e[1] && h[0] <= e[0], "{nom}");
+        }
+        let (h, e) = (en(46.0, 10.0, 4), en(46.0, 10.0, 43));
+        assert!((200..1100).contains(&h[0]) && h[1] < 1700 && e[0] > 2200, "{h:?} {e:?}");
+        assert!(h[2] < 0 && e[2] > 1800 && e[3] > 1800, "{h:?} {e:?}");
+        assert!(en(62.0, 130.0, 4)[1] < 0 && en(0.0, 24.0, 4)[0] > 4000);
+        // L'herbe : du Mali, seche en mars et verte en septembre ; de Siberie, fanee en plaine en janvier.
+        let herbe = |lat: f64, lon: f64, quand: usize| saison_en(lat, lon, quand)[1];
+        assert!(herbe(12.0, -8.0, 15)[1] > 220 && herbe(12.0, -8.0, 51)[1] < 30 && herbe(62.0, 130.0, 4)[0] < 31);
     }
 
     /// Le repere du joueur est droit, son haut s'eloigne du centre, et la forme de la grille y est presque une rotation.

@@ -105,6 +105,7 @@ mod meirei;
 mod kumiki;
 mod kyoku;
 mod namae;
+mod neige;
 mod kensa;
 mod kinchaku;
 mod library;
@@ -2539,6 +2540,8 @@ pub struct App {
     /// Lot C5 : l'origine en hauteur, le bas de la fenetre de 384 blocs ou se range un monde sans bornes
     /// (`shared::cube::fenetre`) ; 0 dans les pays et sur la mini-planete.
     pub fenetre: i32,
+    /// Le pas de l'annee que montrent ses arbres (voir `saison`).
+    saison_vue: Option<usize>,
     /// Les toits des colonnes d'un monde cubique (voir `shared::cube`), en coordonnees locales, recus avant leurs cubes.
     toits: HashMap<(i32, i32), Arc<[i32; 256]>>,
     /// L'horizon de la Terre : tuiles gardees, dessinees, attendues (l'ecran de mise au point).
@@ -3132,6 +3135,7 @@ impl App {
             reduced_debug: false,
             origin: [0, 0],
             fenetre: 0,
+            saison_vue: None,
             toits: HashMap::new(),
             compte_horizon: (0, 0, 0),
             recus: Default::default(),
@@ -4943,6 +4947,7 @@ impl App {
         let mut a = Box::new(horizon::Aspects { vus: [[0.0; 4]; 256], tuiles: [[0.0; 4]; 256] });
         let couleur = |b: B| ezu::color(b).map(|v| v as f32 / 255.0);
         let teinter = |c: [f32; 3], t: [u8; 3], r: [u8; 3]| std::array::from_fn::<f32, 3, _>(|k| (c[k] * (t[k] as f32 / r[k].max(1) as f32).min(2.0)).min(1.0));
+        let mut caducs = [0.0f32; 256];
         let mut mettre = |k: u8, vu: [f32; 3], tuile: [f32; 3], t: blocks::Tile| {
             // Sa case dans l'atlas : les textures des pays ne s'y chargent qu'a la demande.
             a.vus[k as usize] = [vu[0], vu[1], vu[2], pages::place(t) as f32];
@@ -4985,11 +4990,15 @@ impl App {
             mettre(milieu::herbe(m), teinter(c, p.grass_color(), Pays::Plains.grass_color()), c, blocks::tile(blocks::GRASS, 0, 2));
             // La foret : le melange des feuillages de ses arbres, sous la tuile du plus repandu.
             let arbres = contrees::flore(m).foret.1;
-            let (mut vu, mut total) = ([0.0f32; 3], 0.0f32);
+            let (mut vu, mut total, mut nus) = ([0.0f32; 3], 0.0f32, 0.0f32);
             for (f, n) in arbres {
                 let b = shared::trees::leaf(*f);
+                if shared::planete::feuillage::caduc_de(b).is_some() {
+                    nus += *n as f32;
+                }
                 let c = couleur(b);
                 let c = if mesh::tint_kind(b).is_some() { teinter(c, p.foliage_color(), Pays::Plains.foliage_color()) } else { c };
+                let c = shared::planete::feuillage::caduc_de(b).and_then(|c| c.ete).map_or(c, |v| [16, 8, 0].map(|d| (v >> d & 255) as f32 / 255.0));
                 vu = std::array::from_fn(|k| vu[k] + c[k] * *n as f32);
                 total += *n as f32;
             }
@@ -4997,6 +5006,10 @@ impl App {
             let b = shared::trees::leaf(*f);
             // Entre les feuilles, l'ombre des houppiers.
             mettre(milieu::foret(m), vu.map(|v| v / total * 0.86), couleur(b), blocks::tile(b, 0, 2));
+            caducs[milieu::foret(m) as usize] = nus / total;
+        }
+        for (t, part) in a.tuiles.iter_mut().zip(caducs) {
+            t[3] = part;
         }
         a
     }
@@ -5016,6 +5029,25 @@ impl App {
         }
         let p = self.abs(self.pos);
         extensions::bearing(shared::planete::globe::nord(p[0], p[2]) as f32)
+    }
+
+    /// Le pas de l'annee (`planete::neige`), la ou il y a des saisons : sur la Terre, pas dans l'Astral.
+    fn saison(&self) -> Option<usize> {
+        (self.dim == shared::terre::GLOBE).then(|| shared::planete::neige::pas(self.ciel_terre().jd))
+    }
+
+    /// D'un pas de l'annee a l'autre, les arbres d'ici ont-ils change d'allure ?
+    fn les_arbres_changent(&self, avant: Option<usize>, apres: Option<usize>) -> bool {
+        use shared::planete::{feuillage::{Arbres, Chute}, globe};
+        let (Some(a), Some(b)) = (avant, apres) else { return true };
+        let p = self.abs(self.pos);
+        let (lat, lon) = globe::latlon_de(p[0], p[2]);
+        let (a, b) = (Arbres::en(lat, lon, a), Arbres::en(lat, lon, b));
+        let vus = |t: Arbres| -> Vec<f32> {
+            let feuilles = |y: f32| [Chute::Froid(-1.0), Chute::Froid(0.5), Chute::Froid(2.5), Chute::Soif].into_iter().flat_map(move |c| [t.feuilles(y, c).0, t.feuilles(y, c).1, t.fleurs(y, c)]).chain(t.herbe(y));
+            [0.0, 800.0, 1600.0, 2400.0].into_iter().flat_map(feuilles).collect()
+        };
+        a.fruits() != b.fruits() || vus(a).iter().zip(vus(b)).any(|(x, y)| (x - y).abs() > 0.01)
     }
 
     /// Le soleil et la lune de la Terre, en ce moment.
@@ -5694,7 +5726,27 @@ impl App {
             let rain_at = |x: i32, y: i32, z: i32| raining && y > world.column_top(x, z);
             let seed = self.graine();
             let yomi = |x: i32, z: i32| shared::gen::yomi_biome(seed, x, z) as u8;
-            let around = tsubu::Around { get: &get, rain_at: &rain_at, dim: self.dim, yomi: &yomi };
+            let (o, bas) = (self.origin, self.fenetre);
+            let arbres = self.saison().map(|q| {
+                let p = self.abs(self.pos);
+                let (lat, lon) = shared::planete::globe::latlon_de(p[0], p[2]);
+                shared::planete::feuillage::Arbres::en(lat, lon, q)
+            });
+            let saison = |p: IVec3, b: B| {
+                use shared::planete::feuillage::{caduc, Montre};
+                let (e, t) = (shared::woods::leaves_of(b)?, arbres.as_ref()?);
+                let c = caduc(e);
+                Some(match c.map(|c| t.montre(c, [p.x + o[0], p.y + bas, p.z + o[1]])) {
+                    Some(Montre::Ramure) => (tsubu::LEAF, 0.0),
+                    Some(Montre::Fleurs) => (tsubu::PETAL, 0.1),
+                    Some(Montre::Feuilles(k)) if k > 0.5 => {
+                        let jaune = c.is_some_and(|c| c.automne >> 8 & 255 > 0x90);
+                        (if e == shared::woods::KAEDE { tsubu::MAPLE } else if jaune { tsubu::FEUILLE_JAUNE } else { tsubu::FEUILLE_ORANGE }, 0.05)
+                    }
+                    _ => (tsubu::LEAF, 0.002),
+                })
+            };
+            let around = tsubu::Around { get: &get, rain_at: &rain_at, dim: self.dim, yomi: &yomi, saison: &saison };
             let mut out = Vec::new();
             let mut murmurs = Vec::new();
             let mut bubbling = Vec::new();
@@ -8202,8 +8254,14 @@ impl App {
             }
         }
         // A la surface, les teintes des pays se lisent dans le chunk du monde (le client dessine autour de son origine).
-        let (seed, origin, surface) = (self.graine(), self.origin, shared::terre::jour(self.dim));
-        let tint = |k: (i32, i32)| surface.then_some((seed, (k.0 + origin[0] / 16, k.1 + origin[1] / 16)));
+        let (seed, origin, surface, bas, quand) = (self.graine(), self.origin, shared::terre::jour(self.dim), self.fenetre, self.saison());
+        let tint = |k: (i32, i32)| surface.then_some(mesh::Lieu { seed, chunk: (k.0 + origin[0] / 16, k.1 + origin[1] / 16), bas, quand });
+        // Tous les cinq jours, les arbres changent : ils se redessinent.
+        let avant = std::mem::replace(&mut self.saison_vue, quand);
+        if avant != quand && self.les_arbres_changent(avant, quand) {
+            let all: Vec<(i32, i32)> = self.world.chunks.keys().copied().collect();
+            self.dirty.extend(all);
+        }
         // n° 93 et 94 : les tranches touchees par un bloc, maillees ici dans la meme image, les plus proches d'abord,
         // 2 ms au plus ; plus loin que trois chunks, ou sans la lumiere des voisins, le chunk entier part aux fils.
         if !self.sections.is_empty() {
@@ -8227,7 +8285,7 @@ impl App {
                 }
                 let chunks: HashMap<(i32, i32), &Chunk> = around.iter().map(|k| (*k, &*self.world.chunks[k])).collect();
                 let lights: [&lumiere::Light; 9] = std::array::from_fn(|k| &*self.light[&around[k]]);
-                let tints = tint(key).map(|(s, w)| mesh::Tints::new(s, w.0, w.1));
+                let tints = tint(key).map(mesh::Tints::de);
                 if let Some(mut m) = mesh::mesh_sections(&chunks, key.0, key.1, tints.as_ref(), Some(lights), mask) {
                     m.packed = Some(gfx::pack(&m, key.0 as f32 * 16.0, key.1 as f32 * 16.0));
                     if let Some(l) = m.pieds.take() {
@@ -9964,6 +10022,7 @@ impl App {
             vue: if self.globe.is_some() { -1 } else { st.view },
             finesse: if self.globe.is_some() { 3.0 } else { 1.0 },
             mer: st.water > 1,
+            saison: self.saison(),
             aspects: self.aspects_de_la_terre(st.water, head),
         });
         if self.recus.back().is_none_or(|d| self.clock - d.0 >= 1.0 || self.clock < d.0) {

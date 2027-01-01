@@ -7,6 +7,7 @@
 @group(2) @binding(6) var nuages_faits: texture_2d<f32>;
 @group(2) @binding(7) var nuages_loin: texture_2d<f32>;
 @group(2) @binding(8) var diffus: texture_2d<f32>;
+@group(2) @binding(9) var saisons: texture_2d<f32>;
 
 const RAYLEIGH: vec3<f32> = vec3<f32>(7.06e-6, 14.2e-6, 32.2e-6);
 const MIE: f32 = 3.996e-6;

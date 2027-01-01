@@ -33,6 +33,8 @@ struct Fini {
     cube: Cube,
     octets: Option<Arc<Vec<u8>>>,
     toit: Option<[i32; 256]>,
+    /// Le pas de l'annee dont il montre la neige (voir `hiver`).
+    neige: Option<usize>,
 }
 
 /// La difference d'un cube a sauver, calculee par la reserve : son numero (`Etat::a_ecrire`) dit si elle vaut encore.
@@ -50,7 +52,7 @@ pub struct Etat {
     pub demandes: HashSet<Cle>,
     retour: mpsc::Sender<Fini>,
     finis: Mutex<mpsc::Receiver<Fini>>,
-    prets: rustc_hash::FxHashMap<Cle, (Cube, Option<Arc<Vec<u8>>>)>,
+    prets: rustc_hash::FxHashMap<Cle, (Cube, Option<Arc<Vec<u8>>>, Option<usize>)>,
     /// Les toits qu'elle a calcules, pour la premiere fois qu'on les demande.
     toits_prets: rustc_hash::FxHashMap<(i32, i32), [i32; 256]>,
     /// Les toits des colonnes : la plus haute case qui n'est pas de l'air (au-dessus, le plein ciel), par colonne.
@@ -118,6 +120,9 @@ impl Etat {
 
 /// La difference d'un cube avec celui de la generation : None s'il est le meme.
 pub fn difference(genere: &Cube, ici: &Cube) -> Option<Vec<u8>> {
+    // (La neige de la saison ne se sauve pas.)
+    let nu = crate::hiver::sans_neige(|| genere.clone(), ici);
+    let ici = nu.as_ref().unwrap_or(ici);
     if genere == ici {
         return None;
     }
@@ -426,7 +431,7 @@ impl World {
         }
         if let Some(c) = self.cubes.a_ecrire.get(&k).map(|e| &e.1).or(self.cubes.miroir.get(&k)) {
             let c = c.clone();
-            self.cubes.prets.insert(k, (c, None));
+            self.cubes.prets.insert(k, (c, None, None));
             return;
         }
         let lot: Vec<Cle> = if (0..cube::CUBES_PAYS).contains(&k[1]) && !shared::terre::globe(self.dim) {
@@ -437,6 +442,8 @@ impl World {
         let (dim, seed, terre, retour) = (self.dim, self.graine(), self.terre.clone(), self.cubes.retour.clone());
         let places: Vec<Option<(u64, u32)>> = lot.iter().map(|c| self.base().and_then(|b| b.place(c))).collect();
         let chemin = self.chemin_base();
+        // La ou personne n'a rien change, il arrive deja sous la neige de la saison (voir `hiver`).
+        let hiver = self.hiver.quand.filter(|_| self.terre.is_some() && self.colonne_intacte(k[0], k[2])).map(|q| (q, self.hiver.gardes.clone()));
         self.cubes.demandes.extend(lot.iter().copied());
         let envoi = lot.clone();
         if !shared::fils::confier(urgence, move || {
@@ -449,13 +456,19 @@ impl World {
             }
             for (k, place) in envoi.into_iter().zip(places) {
                 let genere = generer(&terre, dim, seed, k);
-                let c = match place.zip(chemin.clone()).and_then(|(p, c)| lire_a(&c, p)) {
+                let mut c = match place.zip(chemin.clone()).and_then(|(p, c)| lire_a(&c, p)) {
                     Some(d) => appliquer(&genere, &d).unwrap_or(genere),
                     None => genere,
                 };
+                if let (Some((q, gardes)), Some(s), Some(t)) = (&hiver, &terre, &mut toit) {
+                    if let Some(m) = crate::hiver::manteau(gardes, &**s, k, *q, t, &c) {
+                        m.monter(t);
+                        c = m.couvrir(k[1], c);
+                    }
+                }
                 let copie = shared::terre::globe(dim) && !shared::planete::globe::cube_vrai(k);
                 let octets = (!copie).then(|| Arc::new(cube::emballer(&c)));
-                let _ = retour.send(Fini { k, cube: c, octets, toit: toit.take() });
+                let _ = retour.send(Fini { k, cube: c, octets, toit: toit.take(), neige: hiver.as_ref().map(|h| h.0) });
             }
         }) {
             for c in lot {
@@ -464,18 +477,28 @@ impl World {
         }
     }
 
+    /// Personne n'a rien change dans cette colonne.
+    fn colonne_intacte(&mut self, cx: i32, cz: i32) -> bool {
+        let ici = |k: &Cle| (k[0], k[2]) == (cx, cz);
+        let touchee = self.chunks.get(&(cx, cz)).is_some_and(|c| c.c.cubes().any(|cy| self.cubes.changes.contains(&[cx, cy, cz])));
+        if touchee || self.cubes.a_ecrire.keys().any(ici) || self.cubes.miroir.keys().any(ici) {
+            return false;
+        }
+        self.base().is_none_or(|b| b.de_la_colonne(cx, cz).is_empty())
+    }
+
     /// Range les cubes que la reserve a finis.
     pub fn ranger_cubes(&mut self) {
         let finis: Vec<Fini> = self.cubes.finis.lock().unwrap_or_else(|e| e.into_inner()).try_iter().collect();
-        for Fini { k, cube, octets, toit } in finis {
+        for Fini { k, cube, octets, toit, neige } in finis {
             if let Some(t) = toit.filter(|_| !self.cubes.toits.contains_key(&(k[0], k[2]))) {
                 self.cubes.toits_prets.insert((k[0], k[2]), t);
             }
             // Demande depassee : charge sur place entre-temps.
             if self.cubes.demandes.remove(&k) && !self.cube_charge(k) {
                 // La Terre a change pendant qu'on lisait : son double suit.
-                let neuf = self.cubes.miroir.get(&k).cloned().map(|c| (c, None));
-                self.cubes.prets.insert(k, neuf.unwrap_or((cube, octets)));
+                let neuf = self.cubes.miroir.get(&k).cloned().map(|c| (c, None, None));
+                self.cubes.prets.insert(k, neuf.unwrap_or((cube, octets, neige)));
             }
         }
     }
@@ -486,14 +509,14 @@ impl World {
             return;
         }
         self.cubes.demandes.remove(&k);
-        let c = match self.cubes.prets.remove(&k) {
-            Some((c, octets)) => {
+        let (c, neige) = match self.cubes.prets.remove(&k) {
+            Some((c, octets, neige)) => {
                 if let Some(o) = octets {
                     self.cubes.emballes.insert(k, o);
                 }
-                c
+                (c, neige)
             }
-            None => self.cube_du_disque(k),
+            None => (self.cube_du_disque(k), None),
         };
         let copie = self.copie(k);
         let c = if copie { self.recopier_les_changes(k, c) } else { c };
@@ -515,6 +538,7 @@ impl World {
         }
         if !copie {
             self.reveiller_le_bord(k);
+            self.neige_arrive(k, neige);
         }
         // Les circuits et les lieux du cube (comme `ensure` pour une colonne) ; dans une copie, aucun : ils n'ont qu'une
         // adresse, la vraie.
@@ -784,7 +808,9 @@ impl World {
         for k in cles {
             if !self.copie(k) {
                 let ici = self.chunks.get(&(k[0], k[2])).and_then(|c| c.c.cube(k[1]));
-                lus.push((k, ici.unwrap_or_else(|| self.cube_du_disque(k))));
+                let c = ici.unwrap_or_else(|| self.cube_du_disque(k));
+                // (L'Astral n'a pas de saisons.)
+                lus.push((k, crate::hiver::sans_neige(|| self.cube_genere(k), &c).unwrap_or(c)));
             }
         }
         lus
@@ -799,7 +825,7 @@ impl World {
     pub fn suivre(&mut self, k: Cle, neuf: Cube) {
         self.cubes.miroir.insert(k, neuf.clone());
         if self.cubes.prets.contains_key(&k) {
-            self.cubes.prets.insert(k, (neuf.clone(), None));
+            self.cubes.prets.insert(k, (neuf.clone(), None, None));
         }
         let Some(vieux) = self.chunks.get(&(k[0], k[2])).and_then(|c| c.c.cube(k[1])) else { return };
         let (art_v, text_v) = parures(&vieux);

@@ -37,6 +37,9 @@ pub const SPLASH: shared::blocks::Tile = BASE + 19;
 pub const CRUMB: shared::blocks::Tile = BASE + 20;
 pub const LEAF: shared::blocks::Tile = BASE + 21;
 pub const MAPLE: shared::blocks::Tile = BASE + 22;
+/// Les feuilles d'automne.
+pub const FEUILLE_ORANGE: shared::blocks::Tile = BASE + 57;
+pub const FEUILLE_JAUNE: shared::blocks::Tile = BASE + 58;
 pub const COUNT: shared::blocks::Tile = shared::proto::particle::COUNT as shared::blocks::Tile;
 /// Le premier des genres venus en G25 (tous ceux de Minecraft 26.3), decrits par `MORE`.
 pub const FIRST_MORE: shared::blocks::Tile = BASE + 23;
@@ -325,6 +328,8 @@ pub struct Around<'a> {
     pub dim: shared::terre::Terre,
     /// G29 : la contree de Yomi d'une colonne (`gen::Yomi` en nombre), pour ses cendres ou ses spores.
     pub yomi: &'a dyn Fn(i32, i32) -> u8,
+    /// Ce qui tombe de ce feuillage a cette saison, et combien souvent ; rien, la ou il n'y a pas de saisons.
+    pub saison: &'a dyn Fn(IVec3, B) -> Option<(shared::blocks::Tile, f32)>,
 }
 
 fn solid(b: B) -> bool {
@@ -547,15 +552,12 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                     puff(p.as_vec3() + Vec3::new(r(), -0.05, r()), Vec3::ZERO, life, DRIP_WATER, 10.0);
                 }
                 // Une feuille tombe (les sakura bien plus souvent, en petales).
-                let sakura = shared::woods::leaves_of(b) == Some(shared::woods::SAKURA);
-                if r() < if sakura { 0.1 } else { 0.01 } {
-                    let tile = if sakura {
-                        PETAL
-                    } else if b == bk::MAPLE_LEAVES {
-                        MAPLE
-                    } else {
-                        LEAF
-                    };
+                let (tile, part) = (a.saison)(p, b).unwrap_or_else(|| match shared::woods::leaves_of(b) {
+                    Some(shared::woods::SAKURA) => (PETAL, 0.1),
+                    _ if b == bk::MAPLE_LEAVES => (MAPLE, 0.01),
+                    _ => (LEAF, 0.01),
+                });
+                if r() < part {
                     let life = fall_time(a, p.x, p.y, p.z, 0.5).min(12.0);
                     puff(p.as_vec3() + Vec3::new(r(), -0.05, r()), Vec3::new(r() - 0.5, -0.3, r() - 0.5) * 0.6, life, tile, 0.04);
                 }
@@ -655,7 +657,7 @@ mod tests {
                 _ => (bk::AIR, 0),
             }
         };
-        let a = Around { get: &world, rain_at: &|_, _, _| false, dim: 0, yomi: &|_, _| 0 };
+        let a = Around { get: &world, rain_at: &|_, _, _| false, dim: 0, yomi: &|_, _| 0, saison: &|_, _| None };
         let mut r = rng();
         let mut out = Vec::new();
         animate(IVec3::new(0, 70, 0), &a, &mut r, &mut out);

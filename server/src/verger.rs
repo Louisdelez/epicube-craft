@@ -3,6 +3,7 @@
 use super::*;
 use shared::apport::{self, *};
 use shared::blocks::*;
+use shared::planete::{feuillage::Arbres, globe, neige};
 use shared::signal::{self, add, P3};
 use shared::temps as vrai;
 use shared::usa::{arbres, plantes};
@@ -20,6 +21,23 @@ fn autour() -> impl Iterator<Item = P3> {
 }
 
 impl Server {
+    /// Ou en sont les arbres et les fruits de ce lieu, ce jour (rien hors de la Terre).
+    pub(crate) fn arbres_en(&self, p: P3) -> Option<Arbres> {
+        if !shared::terre::globe(self.dim) {
+            return None;
+        }
+        let (lat, lon) = globe::latlon_de(p[0] as f64 + 0.5, p[2] as f64 + 0.5);
+        Some(Arbres::en(lat, lon, neige::pas(self.ciel_terre().jd)))
+    }
+
+    /// La meta d'un bloc, telle qu'on la voit : un fruit n'est mur qu'a sa saison.
+    pub(crate) fn fruit_de_saison(&self, p: P3, b: B, m: u8) -> u8 {
+        if !(apport::agee(b) || b == KOKEMOMO) {
+            return m;
+        }
+        self.arbres_en(p).map_or(m, |a| a.fruit(b, m).unwrap_or(0))
+    }
+
     /// Le clic droit sur une de ces plantes, ou avec ce qui s'y rapporte. Vrai s'il a servi.
     pub(crate) fn cueille(&mut self, id: u32, p: P3, place: P3, b: B, m: u8) -> bool {
         let held = self.clients.get(&id).and_then(|c| c.held());
@@ -364,6 +382,22 @@ mod tests {
         assert_eq!(srv.world.get(fruit), Some((POMMES_BRANCHE, plantes::MUR)));
         assert!(srv.cueille(1, fruit, fruit, POMMES_BRANCHE, plantes::MUR));
         assert!(bloc(&srv, fruit) == AIR && srv.drops.iter().any(|d| d.stack.id == items::APPLE));
+    }
+
+    /// Sur la Terre, une pomme se cueille a l'automne ; l'hiver, il n'y a rien a prendre, ni a la main ni en cassant la branche.
+    #[test]
+    fn les_fruits_ne_sont_murs_qu_a_leur_saison() {
+        let (mut srv, _) = crate::champs::essai::champ(USA, c::CORNOUILLERS);
+        assert_eq!(srv.fruit_de_saison([0, 300, 0], POMMES_BRANCHE, plantes::MUR), plantes::MUR, "ailleurs, toujours");
+        srv.dim = shared::terre::GLOBE;
+        let (x, z) = globe::colonne_de(47.37, 8.54);
+        let p = [x as i32, 430, z as i32];
+        let au = |srv: &mut Server, mois: u32| {
+            srv.day = (shared::planete::astres::julien(2027, mois, 20, 12.0) - shared::planete::astres::EPOQUE) as u64;
+            (srv.fruit_de_saison(p, POMMES_BRANCHE, plantes::MUR), srv.fruit_de_saison(p, WHEAT, 7))
+        };
+        assert_eq!(au(&mut srv, 9), (plantes::MUR, 7));
+        assert_eq!(au(&mut srv, 1), (0, 7));
     }
 
     /// V6 : le manoomin se recolte assis dans une barque, jamais a pied, et ne pousse pas au Japon.

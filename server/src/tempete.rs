@@ -81,8 +81,8 @@ impl Server {
                 let (x, z) = (px + self.rng.range(-32, 33), pz + self.rng.range(-32, 33));
                 let Some(top) = self.top_solid_any(x, z) else { continue };
                 let haut = self.world.get([x, top, z]);
-                if t.foehn > 0.5 && haut.is_some_and(|(b, _)| b == SNOW_LAYER) {
-                    self.world.set([x, top, z], AIR, 0);
+                if let Some((SNOW_LAYER, m)) = haut.filter(|_| t.foehn > 0.5) {
+                    self.world.decouvrir([x, top, z], m);
                 } else if t.bise > 0.5 && haut.is_some_and(shared::liquide::pleine) && !self.block_lit([x, top, z], 10) {
                     let quai = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], top, z + d[1]]).is_some_and(|(b, _)| b != WATER && b != ICE));
                     if quai {

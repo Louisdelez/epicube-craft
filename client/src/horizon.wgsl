@@ -115,6 +115,7 @@ struct HV {
     @location(5) l: vec3<f32>,       // vers le soleil, de meme
     @location(6) creux: f32,         // la profondeur de l'eau (m) ; de sa surface, moins que zero sous la rive
     @location(7) corail: f32,        // la part de sable de corail dans son fond
+    @location(9) arbre: vec3<f32>,   // la part des arbres, celle de ceux qui perdent leurs feuilles, et celle de l'herbe
     @location(8) rive: vec2<f32>,    // entre une eau et sa rive : la part du fond dans la couleur du sol, et combien d'eau il a sur lui (m)
 };
 
@@ -123,6 +124,33 @@ fn aspect(m: vec4<u32>) -> vec4<f32> {
     let k = f32(m.z) / 255.0;
     let c = mix(hu.vus[m.y].rgb, hu.vus[m.x].rgb, k);
     return vec4<f32>(c, mix(f32(m.y < 2u), f32(m.x < 2u), k));
+}
+
+// Le premier aspect d'un milieu (`milieu::ASPECTS`) : pour chacun, son sol, puis ses arbres ; et celui de la neige.
+const ASPECTS: u32 = 40u;
+const DERNIER: u32 = 152u;
+const NEIGE: u32 = 6u;
+// L'herbe toute fanee (`feuillage::PAILLE`).
+const PAILLE = vec3<f32>(0.690, 0.627, 0.400);
+fn arbres_de(m: vec4<u32>) -> vec3<f32> {
+    let milieu = vec2<f32>(m.xy >= vec2<u32>(ASPECTS)) * vec2<f32>(m.xy < vec2<u32>(DERNIER));
+    let bois = vec2<f32>((m.xy - ASPECTS) % 2u);
+    let a = milieu * bois;
+    let h = milieu - a;
+    return mix(vec3<f32>(a.y, a.y * hu.tuiles[m.y].w, h.y), vec3<f32>(a.x, a.x * hu.tuiles[m.x].w, h.x), f32(m.z) / 255.0);
+}
+// Ce que la saison fait de ce lieu (voir `horizon::saisons`) : la neige au sol (0, un sol nu ; 1, tout blanc ; au-dela, d'autant plus
+// epaisse), la part des arbres nus, celle des arbres roux, et celle de l'herbe fanee.
+fn saison_de(p: vec3<f32>) -> vec4<f32> {
+    let v = normalize(p - hu.centre.xyz);
+    let e = hu.espace_x.xyz * v.x + hu.espace_y.xyz * v.y + hu.espace_z.xyz * v.z;
+    let q = vec2<f32>(atan2(e.y, e.x) / 6.2831853 + 0.5 + 0.5 / 180.0, (45.5 - asin(clamp(e.z, -1.0, 1.0)) * 28.64789) / 182.0);
+    let y = textureSampleLevel(saisons, repete, q, 0.0) * 8160.0 - 1000.0;
+    let sec = textureSampleLevel(saisons, repete, q + vec2<f32>(0.0, 0.5), 0.0).xy;
+    let h = altitude(p);
+    // (Le gel gagne l'herbe sur neuf degres, donc sur quatorze cents metres : voir `feuillage::herbe`.)
+    let gel = smoothstep(-700.0, 700.0, h - sec.x * 8160.0 + 1000.0) * f32(sec.x < 0.99);
+    return vec4<f32>(max(h - y.x, 0.0) / max(y.y - y.x, 16.0), smoothstep(y.z - 150.0, y.z + 150.0, h), smoothstep(y.w - 150.0, y.w + 150.0, h), 1.0 - (1.0 - gel) * (1.0 - sec.y));
 }
 
 // La profondeur de l'eau en ce point (voir `planete::horizon::Donnees`) ; la ou on ne la sait pas, on n'en voit pas le fond.
@@ -173,6 +201,7 @@ fn au_loin(s: SV, mer: bool) -> HV {
     o.couleur = mix(aspect(s.mats), aspect(s.mats_gros), k);
     o.mat = select(s.mats.x, s.mats.y, s.mats.z < 128u);
     o.corail = mix(corail_de(s.mats), corail_de(s.mats_gros), k);
+    o.arbre = mix(arbres_de(s.mats), arbres_de(s.mats_gros), k);
     let eau = mix(vec2<f32>(s.eau.xy), vec2<f32>(s.eau.zw), k) * 0.5;
     let mouille = mix(f32(s.eau.y < 0), f32(s.eau.w < 0), k);
     // L'eau s'arrete un huitieme de bloc plus bas, comme de pres.
@@ -310,6 +339,22 @@ fn sol_de_loin(i: HV, dist: f32, plat: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) 
         } else {
             base = fond;
         }
+    }
+    // Les feuilles roussissent, puis tombent : restent les branches, et le sol entre elles. La neige : sur les dessus, et, epaisse, sur les
+    // marches qu'elle comble ; une pente raide la laisse glisser, et un arbre n'en porte que sur sa tete.
+    let sec = (1.0 - eau) * (1.0 - i.rive.x);
+    let saison = saison_de(i.p);
+    let nu = i.arbre.y * saison.y * sec;
+    base = mix(base, PAILLE, i.arbre.z * saison.w * sec);
+    base = mix(base, vec3<f32>(0.62, 0.43, 0.20), i.arbre.y * saison.z * (1.0 - saison.y) * 0.75 * sec);
+    base = mix(base, vec3<f32>(0.37, 0.32, 0.27), nu * 0.85);
+    let neige = saison.x * (1.0 - smoothstep(1.0, 3.5, raide)) * sec;
+    if (neige > 0.0) {
+        let dessus = min(neige * mix(1.0, 0.5, i.arbre.x - nu), 1.0) * (1.0 - 0.55 * nu);
+        let flancs = clamp(neige * 0.25, 0.0, 1.0) * (1.0 - i.arbre.x);
+        let blanc = mix(flancs, dessus, part.y);
+        base = mix(base, hu.vus[NEIGE].rgb, blanc);
+        mat = select(mat, NEIGE, blanc > 0.5);
     }
     if (eau > 0.0) {
         base += eau * (pow(dessous_de_loin(i.creux, i.corail, max(v.y, 0.0), vec3<f32>(1.0)), 1.0 / GAMMA) - hu.vus[0].rgb);

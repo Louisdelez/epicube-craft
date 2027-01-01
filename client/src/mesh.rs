@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 /// Largeur de la zone de travail : le chunk et ses 8 voisins.
 pub const P: usize = 48;
-const LAYER: usize = P * P;
+pub const LAYER: usize = P * P;
 
 /// (normale, 4 coins) par face. Ordre des coins : bas-gauche, bas-droite, haut-droite, haut-gauche.
 pub const FACES: [([i32; 3], [[f32; 3]; 4]); 6] = [
@@ -713,8 +713,26 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                 let glow = emit(b, m) * 17;
                 let own = [ciel_en(bl, sky, i) * 17, (blk[i] * 17).max(glow), TERRAIN, 0];
                 let sh = shape(b);
+                // Un fruit n'est mur qu'a sa saison ; passee, il en reste une brindille.
+                let (m, brindille) = if sh == Shape::Cross { tint.map_or((m, None), |t| t.fruit(b, m)) } else { (m, None) };
                 let (o0, t0) = (out.ov.len(), out.tv.len());
+                // Les feuilles sortent, roussissent et tombent (`planete::feuillage`).
+                let saison = tint.and_then(|t| t.feuillage(b, x, y, z));
+                // Le gel fane les fleurs de plein air ; pas sous un toit.
+                let fanee = if brindille.is_some() { Some(brindille) } else if matches!(sh, Shape::Cross | Shape::Flat) && own[0] >= 14 * 17 { tint.and_then(|t| t.fleur(b, m, x, y, z)) } else { None };
+                // L'herbe sous la neige a les flancs blancs.
+                let blanc = b == GRASS && y + 1 < H && bl[i + LAYER] == SNOW_LAYER;
                 match sh {
+                    // La neige au sol : une nappe (voir `neige`).
+                    _ if b == SNOW_LAYER => {
+                        let l = std::array::from_fn(|k| {
+                            let (s, bk, ao) = corner(bl, sky, blk, px as i32, y as i32 - 1, pz as i32, [0, 1, 0], [(k % 2) as f32, 1.0, (k / 2) as f32]);
+                            [s, bk.max(glow), ao]
+                        });
+                        let rot = if VARIED.load(std::sync::atomic::Ordering::Relaxed) { variant(cx * 16 + x as i32, y as i32, cz * 16 + z as i32, 2) & 3 } else { 0 };
+                        crate::neige::dessiner(&mut out.ov, &mut out.oi, bl, me, i, [wx, wy, wz], l, rot);
+                    }
+                    _ if fanee == Some(None) => {}
                     // Une banniere se dessine a chaque image, avec son etoffe qui ondule (voir `nobori`).
                     Shape::None | Shape::Banner | Shape::Sign => {}
                     Shape::Cube if shared::portail::voile(b, m) => {
@@ -988,8 +1006,8 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                                 let c = corners[k];
                                 pos[k] = [wx + c[0], wy + c[1] * hgt, wz + c[2]];
                                 let (s, bk, ao) = corner(&bl, &sky, &blk, px as i32, y as i32, pz as i32, *n, c);
-                                // 128 : les feuilles fremissent (de 231 a 255, l'eau ondule : voir `liquides`).
-                                let wave = if foliage(b) {
+                                // 128 : les feuilles fremissent (de 231 a 255, l'eau ondule : voir `liquides`) ; pas les branches nues.
+                                let wave = if foliage(b) && saison.map_or(true, |s| s.0 != RAMURE) {
                                     128
                                 } else {
                                     0
@@ -1018,10 +1036,10 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                             let sd = SHADE[f];
                             let (v, ix) = if trans { (&mut out.tv, &mut out.ti) } else { (&mut out.ov, &mut out.oi) };
                             // Le carreau d'Arita tourne son motif du cote ou il regarde (meta : son sens dans DIRS4).
-                            let tl = tile(b, m, f);
+                            let tl = if blanc && !matches!(f, 2 | 3) { t::SNOW_SIDE } else { saison.map_or_else(|| tile(b, m, f), |s| s.0) };
                             let rot = if shared::dyes::glazed_color(b).is_some() {
                                 TURN[(m & 3) as usize]
-                            } else if turnable(tl) && VARIED.load(std::sync::atomic::Ordering::Relaxed) {
+                            } else if (saison.is_some() || turnable(tl)) && VARIED.load(std::sync::atomic::Ordering::Relaxed) {
                                 variant(cx * 16 + x as i32, y as i32, cz * 16 + z as i32, f)
                             } else {
                                 0
@@ -1064,7 +1082,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                     Shape::Cross => {
                         // Le haut de l'himawari : sa tige en croix, et son coeur a part, tourne vers l'est (G8).
                         let sunflower = b == shared::flowers::HIMAWARI && m & shared::flowers::UPPER != 0;
-                        let tl = if sunflower { t::TALL_FLOWERS } else { tile(b, m, 0) };
+                        let tl = if let Some(Some(t)) = fanee { t } else if sunflower { t::TALL_FLOWERS } else { tile(b, m, 0) };
                         if sunflower {
                             // Le plan du coeur (sunflower_top) : x = 9,6 seiziemes, de -1 a 15 en hauteur, penche de 22,5
                             // degres autour de z ; sa face regarde l'est, son dos l'ouest.
@@ -1094,6 +1112,9 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                             let sway = if matches!(b, TORCH | COPPER_TORCH | shared::tamashii::TORCH | SIGTORCH | LEVER) { 0 } else { 128 };
                             let top = [own[0], own[1], 0, sway];
                             quad(&mut out.ov, &mut out.oi2, pos, tl, [[255; 4]; 4], [own, own, top, top]);
+                        }
+                        if tl == RAMURE {
+                            out.ov[o0..].iter_mut().for_each(|v| v.tint = BRINDILLE);
                         }
                     }
                     Shape::Flat if !matches!(b, WIRE | shared::apport::TRINGLERIE) => {
@@ -1197,8 +1218,14 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         q.tint[3] = 254;
                     }
                 }
-                if let (Some(tn), Some(kind)) = (tint, tint_kind(b)) {
+                if let Some((_, t)) = saison {
+                    for q in &mut out.ov[o0..] {
+                        q.tint = t;
+                    }
+                }
+                if let (Some(tn), Some(kind)) = (tint, tint_kind(b).filter(|_| !blanc && saison.is_none())) {
                     let col = if kind == Tint::Water { tn.water(x, y, z) } else { tn.at(kind, x, z) };
+                    let col = if matches!(kind, Tint::Grass | Tint::GrassTop) { tn.herbe(b, col, y) } else { col };
                     let v = if kind == Tint::Water { &mut out.tv[t0..] } else { &mut out.ov[o0..] };
                     for quad in v.chunks_mut(4) {
                         // L'herbe se teint sur le dessus ; sur les flancs, seule sa bordure d'herbe (G79 : la teinte porte
@@ -1365,6 +1392,16 @@ pub fn tint_kind(b: B) -> Option<Tint> {
     }
 }
 
+/// La place d'un chunk dans le monde : sa graine, son rang, l'altitude de son bas, et le pas de l'annee (`planete::neige::pas`) la ou il y
+/// a des saisons.
+#[derive(Clone, Copy)]
+pub struct Lieu {
+    pub seed: shared::gen::Seed,
+    pub chunk: (i32, i32),
+    pub bas: i32,
+    pub quand: Option<usize>,
+}
+
 /// Les teintes des 16 x 16 colonnes d'un chunk de la surface, rapportees a celles de la plaine de susuki (128 = la
 /// texture telle quelle) : lues dans les pays tous les quatre blocs, adoucies sur huit blocs (le melange des biomes).
 pub struct Tints {
@@ -1373,9 +1410,118 @@ pub struct Tints {
     /// eau.
     io: [[Option<(i32, i32)>; 4]; 4],
     io_water: [u8; 4],
+    /// Ou en sont les arbres de la Terre (`planete::feuillage`), et la place de la premiere case du chunk.
+    arbres: Option<(shared::planete::feuillage::Arbres, [i32; 3])>,
+}
+
+/// La tuile des branches nues.
+const RAMURE: shared::blocks::Tile = shared::apport::T_SCIENCE + shared::apport::S_RAMURE;
+/// La teinte d'une brindille ou le fruit n'est plus : un brun d'ecorce.
+const BRINDILLE: [u8; 4] = [0x6E, 0x60, 0x54, 255];
+
+/// La couleur moyenne d'une tuile de feuilles ou d'herbe.
+fn moyenne_de(t: shared::blocks::Tile) -> [f32; 3] {
+    thread_local!(static VUES: std::cell::RefCell<HashMap<shared::blocks::Tile, [f32; 3]>> = Default::default());
+    VUES.with(|v| {
+        if let Some(c) = v.borrow().get(&t) {
+            return *c;
+        }
+        // (L'atlas n'est pas encore la : une valeur d'attente, qui ne se garde pas.)
+        let Some(c) = crate::pages::moyenne(t) else { return [92.0, 140.0, 72.0] };
+        let c = c.map(|c| c as f32);
+        v.borrow_mut().insert(t, c);
+        c
+    })
+}
+
+/// La teinte qui donne a une texture de cette couleur moyenne la couleur `vers`.
+fn vers(moyenne: [f32; 3], vers: u32) -> [f32; 3] {
+    std::array::from_fn(|k| ((vers >> (16 - 8 * k) & 255) as f32 / moyenne[k].max(1.0) * 128.0).min(255.0))
 }
 
 impl Tints {
+    /// Celles d'un chunk, a cette saison.
+    pub fn de(l: Lieu) -> Tints {
+        let (x, z) = (l.chunk.0 * 16, l.chunk.1 * 16);
+        let arbres = l.quand.map(|q| {
+            let (lat, lon) = shared::planete::globe::latlon_de(x as f64 + 8.0, z as f64 + 8.0);
+            (shared::planete::feuillage::Arbres::en(lat, lon, q), [x, l.bas, z])
+        });
+        Tints { arbres, ..Tints::new(l.seed, l.chunk.0, l.chunk.1) }
+    }
+
+    /// Ce que montre le feuillage `b` a cette saison, dans la case (x, y, z) du chunk : sa tuile et sa teinte. Rien : comme d'ordinaire.
+    fn feuillage(&self, b: B, x: usize, y: usize, z: usize) -> Option<(shared::blocks::Tile, [u8; 4])> {
+        use shared::planete::feuillage::{caduc, Montre};
+        use shared::woods;
+        let (arbres, o) = self.arbres.as_ref()?;
+        let e = woods::leaves_of(b)?;
+        let c = caduc(e)?;
+        match arbres.montre(c, [o[0] + x as i32, o[1] + y as i32, o[2] + z as i32]) {
+            Montre::Fleurs => None,
+            Montre::Ramure => {
+                let t = vers([128.0; 3], c.ramure).map(|v| v as u8);
+                Some((RAMURE, [t[0], t[1], t[2], 255]))
+            }
+            Montre::Feuilles(k) if e == woods::KAEDE && k > 0.5 => None,
+            Montre::Feuilles(k) => {
+                if k <= 0.0 && c.ete.is_none() {
+                    return None;
+                }
+                // (Les cerisiers et les erables du Japon ont la couleur de leur fete : le reste de l'annee, des feuilles ordinaires.)
+                let tuile = tile(if matches!(e, woods::SAKURA | woods::KAEDE) { woods::leaves(woods::KEYAKI) } else { b }, 0, 0);
+                let moyenne = moyenne_de(tuile);
+                let ete = match c.ete {
+                    Some(v) => vers(moyenne, v),
+                    None if tint_kind(b).is_some() => self.at(Tint::Foliage, x, z)[..3].try_into().map(|c: [u8; 3]| c.map(|c| c as f32)).unwrap_or([128.0; 3]),
+                    None => [128.0; 3],
+                };
+                let roux = vers(moyenne, if e == woods::KAEDE { 0xD08A30 } else { c.automne });
+                let t: [u8; 3] = std::array::from_fn(|i| (ete[i] + (roux[i] - ete[i]) * k) as u8);
+                Some((tuile, [t[0], t[1], t[2], 254]))
+            }
+        }
+    }
+
+    /// La teinte `col` de l'herbe `b`, a mesure qu'elle fane.
+    fn herbe(&self, b: B, col: [u8; 4], y: usize) -> [u8; 4] {
+        let Some((arbres, o)) = &self.arbres else { return col };
+        let [gel, soif] = arbres.herbe((o[1] + y as i32) as f32);
+        let k = 1.0 - (1.0 - gel) * (1.0 - soif);
+        if k <= 0.0 {
+            return col;
+        }
+        let paille = vers(moyenne_de(tile(b, 0, 2)), shared::planete::feuillage::PAILLE);
+        let t: [u8; 3] = std::array::from_fn(|i| (col[i] as f32 + (paille[i] - col[i] as f32) * k) as u8);
+        [t[0], t[1], t[2], col[3]]
+    }
+
+    /// Un fruit a cette saison : son age ; ou, quand elle est passee, ce qu'il en reste (une brindille, un chaume dans l'eau).
+    fn fruit(&self, b: B, m: u8) -> (u8, Option<shared::blocks::Tile>) {
+        match self.arbres.as_ref().map(|a| a.0.fruit(b, m)) {
+            None => (m, None),
+            Some(Some(m)) => (m, None),
+            Some(None) => (m, Some(if b == shared::apport::PLANT_MANOOMIN { tile(KARE_SUSUKI, 0, 0) } else { RAMURE })),
+        }
+    }
+
+    /// Ce que le gel laisse d'une fleur, l'une apres l'autre : une touffe seche, ou rien (le haut d'une grande fleur, un tapis de petales).
+    fn fleur(&self, b: B, m: u8, x: usize, y: usize, z: usize) -> Option<Option<shared::blocks::Tile>> {
+        let (arbres, o) = self.arbres.as_ref()?;
+        let p = [o[0] + x as i32, o[1] + y as i32, o[2] + z as i32];
+        let gel = arbres.herbe(p[1] as f32)[0];
+        if gel <= 0.1 || !shared::planete::feuillage::fleur(b) {
+            return None;
+        }
+        let (haut, grande) = (m & shared::flowers::UPPER != 0, shared::kusa::double(b));
+        let pied = p[1] - (grande && haut) as i32;
+        let tour = shared::util::hash(p[0], pied, p[2], 0xFE04) as f32 / u32::MAX as f32;
+        (gel > 0.1 + 0.5 * tour).then(|| match b {
+            _ if grande && haut || b == shared::flowers::NOBANA => None,
+            _ => Some(tile(if grande { KARE_SUSUKI } else { KARESHIBA }, 0, 0)),
+        })
+    }
+
     pub fn new(seed: shared::gen::Seed, wcx: i32, wcz: i32) -> Tints {
         use shared::gen::Pays;
         const N: usize = 11;
@@ -1417,7 +1563,7 @@ impl Tints {
                     }
                 }
             }
-            return Tints { cols, io, io_water };
+            return Tints { cols, io, io_water, arbres: None };
         }
         let half = 4.0 + 2.0 * blend as f32;
         for (k, cols) in cols.iter_mut().enumerate() {
@@ -1446,7 +1592,7 @@ impl Tints {
                 }
             }
         }
-        Tints { cols, io, io_water }
+        Tints { cols, io, io_water, arbres: None }
     }
 
     /// La teinte de l'eau de la case (x, y, z) du chunk : celle des grottes d'iō dans leurs cotes, sinon celle de la
@@ -1696,7 +1842,7 @@ mod tests {
         c.set_wet_i(idx(7, 11, 6), true);
         c.set(9, 11, 9, shared::woods::leaves(shared::woods::HINOKI));
         let red = [200, 100, 50, 255];
-        let tn = Tints { cols: [[[red; 16]; 16]; 3], io: [[None; 4]; 4], io_water: red };
+        let tn = Tints { cols: [[[red; 16]; 16]; 3], io: [[None; 4]; 4], io_water: red, arbres: None };
         let m = mesh_chunk(&chunks, 0, 0, Some(&tn)).unwrap();
         let at = |v: &[Vtx], x: f32, z: f32| v.iter().filter(|q| q.pos[0] >= x && q.pos[0] <= x + 1.0 && q.pos[2] >= z && q.pos[2] <= z + 1.0 && q.pos[1] > 10.5).map(|q| (q.pos[1], q.tint)).collect::<Vec<_>>();
         let grass = at(&m.ov, 3.0, 3.0);

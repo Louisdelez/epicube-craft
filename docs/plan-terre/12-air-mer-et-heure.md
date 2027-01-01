@@ -61,6 +61,5 @@ La banquise ne prend que là où elle prend vraiment, le mois où elle prend. Un
   rivières.
 - Un fuseau change là où la ville la plus proche change : à quelques kilomètres près, sauf aux frontières des pays et aux
   États-Unis, où la limite est la vraie.
-- Un pays froid est vert tant qu'il n'a pas neigé pendant que quelqu'un y est : la neige se pose et fond en jeu, le terrain
-  tout neuf ne la porte pas encore. À Iakoutsk en janvier, on arrive donc par -32 °C sur de l'herbe.
+- La neige déjà tombée, les feuilles et l'herbe suivent la saison depuis le 01/01/2027 : `docs/plan-realisme.md`, partie 5.
 - Les créatures ne sentent ni le froid, ni la canicule, ni le courant marin.

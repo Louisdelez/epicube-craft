@@ -26,6 +26,14 @@
 //! - mot 4 : quel bord de la tuile prend chaque coin, le gris, la lumiere du ciel, celle des blocs, le mouvement du
 //!   bas, `RAW` ;
 //! - mot 5 : la teinte, le mouvement du haut, la marque de la teinte, `CROSS`.
+//!
+//! La neige au sol (`CROSS` et `NAPPE`, voir `neige`) : un morceau du dessus d'un bloc, a quatre hauteurs :
+//!
+//! - mot 0 : son coin bas, comme une face (mais y en blocs et seiziemes de la neige la plus basse) ;
+//! - mot 1 : la hauteur de chaque coin au-dessus (7 bits, en 64es de bloc), son etendue en x ;
+//! - mot 2 : le gris de chaque coin (7 bits, depuis 128), son etendue en z ;
+//! - mot 3 : le creux de chaque coin (4 bits), sa tuile et sa page, d'ou partent ses coins ;
+//! - mots 4 et 5 : la lumiere du ciel, et celle des blocs, de chaque coin (6 bits) ; de combien de quarts de tour tourne sa tuile.
 use crate::gfx::TVtx;
 
 /// Le bit du mot 5 d'une face gardee en quatre sommets ; le mot 0 dit alors ou ils sont, en sommets, depuis le
@@ -33,6 +41,8 @@ use crate::gfx::TVtx;
 pub const FULL: u32 = 1 << 31;
 /// Le bit du mot 5 d'une plante en croix.
 pub const CROSS: u32 = 1 << 30;
+/// Avec `CROSS`, le bit du mot 5 d'un morceau de neige.
+const NAPPE: u32 = 1 << 29;
 /// Le bit (mot 0 d'une face, mot 4 d'une plante) d'une texture posee sans marge, au ras des bords de sa tuile.
 const RAW: u32 = 1 << 31;
 
@@ -92,6 +102,18 @@ fn light(sky: u32, block: u32, shade: u32, mov: u32) -> u32 {
 /// Les mots du sommet `c` (0 a 3) de la face `r` (pas `FULL`) : ce que redonne le shader.
 pub fn expand(r: &[u32; 6], c: u32) -> [u32; 6] {
     let [w0, w1, w2, w3, w4, w5] = *r;
+    if w5 & CROSS != 0 && w5 & NAPPE != 0 {
+        let d = corner(w3 >> 31 | 2, 1, c);
+        let (gx, gz) = ((w0 & 511) + d[0] * ((w1 >> 28) + 1), (w0 >> 9 & 511) + d[1] * ((w2 >> 28) + 1));
+        let y20 = (w0 >> 18 & 8191) * 128 + (w1 >> (7 * c) & 127) * 32;
+        let p = [gx * 128, y20 >> 4, gz * 128, (y20 & 15) | (w3 >> 26 & 31) << 4];
+        // (La texture suit le bloc : le bord de droite d'une case n'est pas celui de gauche de la suivante.)
+        let (kx, kz) = (gx - (w0 & 511 & !15), gz - (w0 >> 9 & 511 & !15));
+        let (ku, kv) = [(kx, kz), (kz, 16 - kx), (16 - kx, 16 - kz), (16 - kz, kx)][(w4 >> 24 & 3) as usize];
+        let uv = ((w3 >> 16 & 31) * 2048 + uv_edge(ku, false)) | ((w3 >> 21 & 31) * 2048 + uv_edge(kv, false)) << 16;
+        let lit = (w4 >> (6 * c) & 63) * 17 >> 2 | ((w5 >> (6 * c) & 63) * 17 >> 2) << 8 | (10 + 5 * (w3 >> (4 * c) & 15)) << 16;
+        return [p[0] | p[1] << 16, p[2] | p[3] << 16, uv, grey(128 + (w2 >> (7 * c) & 127)), lit, tint(0x80_8080, 0)];
+    }
     if w5 & CROSS != 0 {
         let [du, dw] = corner(w2 >> 29 & 3, w2 >> 31, c);
         let sext = |x: u32| ((x << 20) as i32 >> 20) as u32;
@@ -137,6 +159,44 @@ fn round_of(steps: [[u32; 2]; 4]) -> Option<(u32, u32)> {
 
 /// L'enregistrement de la face `q` (ses quatre sommets), s'il les redonne exactement.
 pub fn pack_quad(q: &[TVtx]) -> Option<[u32; 6]> {
+    pack_face(q).or_else(|| nappe(q))
+}
+
+/// Un morceau de neige : un rectangle du dessus d'un bloc, sans en sortir, sur la grille de 1/16, ses coins chacun a sa hauteur.
+fn nappe(q: &[TVtx]) -> Option<[u32; 6]> {
+    let c0 = q[0];
+    if q.iter().any(|v| v.tint != crate::gfx::NO_TINT || v.light[3] != 0 || v.p[0] % 128 != 0 || v.p[2] % 128 != 0 || v.color[0] < 128) {
+        return None;
+    }
+    let bornes = |k: usize| (q.iter().map(|v| v.p[k] as u32 / 128).min().unwrap_or(0), q.iter().map(|v| v.p[k] as u32 / 128).max().unwrap_or(0));
+    let ((x0, x1), (z0, z1)) = (bornes(0), bornes(2));
+    let y = |v: &TVtx| (v.p[1] as u32) << 4 | (v.p[3] as u32 & 15);
+    let y0 = q.iter().map(y).min()? / 128;
+    let dedans = |a: u32, b: u32| a < b && b <= (a & !15) + 16 && a <= 511;
+    if !dedans(x0, x1) || !dedans(z0, z1) || y0 > 8191 {
+        return None;
+    }
+    let mut r = [x0 | z0 << 9 | y0 << 18, (x1 - x0 - 1) << 28, (z1 - z0 - 1) << 28, 0, 0, CROSS | NAPPE];
+    for (c, v) in q.iter().enumerate() {
+        let haut = (y(v) - y0 * 128) / 32;
+        if haut > 127 {
+            return None;
+        }
+        r[1] |= haut << (7 * c);
+        r[2] |= (v.color[0] as u32 - 128) << (7 * c);
+        r[3] |= ((v.light[2] as u32).saturating_sub(10) / 5).min(15) << (4 * c);
+        for (k, x) in [(4, v.light[0]), (5, v.light[1])] {
+            r[k] |= (x as u32 * 4).div_ceil(17).min(63) << (6 * c);
+        }
+    }
+    let (u, v) = (q.iter().map(|v| v.uv[0]).min()? as u32 >> 11, q.iter().map(|v| v.uv[1]).min()? as u32 >> 11);
+    // (Le premier coin dit d'ou l'on part : le troisieme du tour, ou le quatrieme.)
+    r[3] |= u << 16 | v << 21 | (c0.p[3] as u32 >> 4 & 31) << 26 | ((c0.p[0] as u32 / 128 == x0) as u32) << 31;
+    (0..4).map(|tour| [r[0], r[1], r[2], r[3], r[4] | tour << 24, r[5]]).find(|r| (0..4).all(|c| expand(r, c) == words(&q[c as usize])))
+}
+
+/// Une face de bloc, ou une plante.
+fn pack_face(q: &[TVtx]) -> Option<[u32; 6]> {
     let c0 = q[0];
     if q.iter().any(|v| v.color != c0.color || v.tint != c0.tint || v.p[3] >> 4 != c0.p[3] >> 4) {
         return None;

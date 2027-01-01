@@ -20,7 +20,7 @@ pub fn neige(b: B) -> bool {
 
 /// La neige profonde : un bloc de neige, ou une couche de quatre epaisseurs et plus.
 pub fn profonde(b: B, m: u8) -> bool {
-    b == SNOW_BLOCK || b == SNOW_LAYER && m >= 3
+    b == SNOW_BLOCK || b == SNOW_LAYER && m & 7 >= 3
 }
 
 /// Ce que le sol retient du pas, de 0 a 1, sur la neige d'un monde de montagne. Sans rien aux pieds, la neige

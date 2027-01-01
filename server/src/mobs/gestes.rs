@@ -530,7 +530,7 @@ impl Server {
         let face = shared::signal::index4([c.yaw.sin(), 0.0, c.yaw.cos()]) & 3;
         let libre = |p: [i32; 3]| {
             let dessous = [p[0], p[1] - 1, p[2]];
-            self.world.get(p).is_some_and(|x| x.0 == AIR) && self.world.get(dessous).is_some_and(|(b, m)| blocks::solid(b, m)) && self.may_build(id, p)
+            self.world.get(p).is_some_and(|x| matches!(x.0, AIR | blocks::SNOW_LAYER)) && self.world.get(dessous).is_some_and(|(b, m)| blocks::solid(b, m)) && self.may_build(id, p)
         };
         let place = (0..4).map(|k| (face + k) & 3).find_map(|d| {
             let tete = shared::signal::add(pied, shared::signal::DIRS4[d as usize]);

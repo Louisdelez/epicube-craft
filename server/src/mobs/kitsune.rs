@@ -329,6 +329,10 @@ impl crate::tour::Tour<'_> {
             }
             m.kitsune.berry_cd = 200 + self.rng.range(0, 200);
             let c = cell(m.pos);
+            // (Hors de leur saison, il n'y a pas de baies a chercher.)
+            if self.srv.fruit_de_saison(c, KOKEMOMO, 3) < 2 {
+                return None;
+            }
             let mut best: Option<([i32; 3], i32)> = None;
             for dy in -2..=2 {
                 for dz in -BERRY_RANGE..=BERRY_RANGE {

@@ -194,7 +194,47 @@ sur trente-deux longueurs d'onde. La lumière du ciel au sol, comparée à celle
 
 Les aurores, les trombes et les orages géants gardent le dessin qu'ils avaient. Pas de mirage, pas de rayon vert, pas d'étoile filante.
 
-## 5. Ce qui reste
+## 5. Les saisons
+
+Sur la Terre, l'année se voit : la neige de la saison est déjà là quand on arrive, et les arbres changent. Rien ne s'en écrit sur le disque : la date, le lieu et l'altitude
+le disent, donc tout le monde voit la même chose. L'année avance par pas de cinq jours, au temps du monde. L'Astral n'a pas de saisons.
+
+### La neige au sol (`shared/src/planete/neige.rs`, `server/src/hiver.rs`)
+
+- **Son épaisseur** : ce qui tombe s'ajoute, chaque degré au-dessus de zéro en fond une part (le modèle des degrés-jours, celui des hydrologues), sur les
+  températures et les pluies mesurées. Comparée à seize stations, du Caire au Weissfluhjoch : dans la fourchette de ce qu'elles mesurent au premier janvier, au premier
+  avril et au premier août.
+- **Elle s'accroche ou non** : une pente raide la laisse glisser ; un toit la porte et abrite ce qu'il couvre ; un sapin en garde la moitié sur ses branches ; un hêtre nu la laisse
+  passer. La mer, les lacs et la glace n'en gardent pas.
+- **Elle couche les herbes, les fleurs et les buissons**, même hauts, qui reparaissent quand elle fond.
+- Ce qu'on en dégage reste dégagé tant qu'on est là. Ce qui tombe sous les yeux du joueur s'y ajoute, et se sauve, lui.
+- **C'est une nappe souple** : arrondie là où elle finit, tassée contre ce qui la dépasse ; épaisse, elle comble les marches du terrain.
+- **Au loin aussi**, jusqu'à l'espace : la limite des neiges monte et descend avec l'année.
+
+### Les feuilles (`shared/src/planete/feuillage.rs`)
+
+- Trente-deux essences perdent leurs feuilles : le froid les fait tomber, ou la soif (baobab, teck, acacia…). Les autres restent vertes ; sous l'équateur, rien ne tombe.
+- **Les dates** sont celles que l'on note sur place, à trois semaines près, en quatorze lieux : à Zurich, le hêtre sort ses feuilles fin avril et il est nu début novembre ; à
+  Davos, le mélèze attend la mi-mai ; à Kyoto, l'érable rougit fin novembre.
+- **Un arbre ne change pas d'un coup** : une touffe jaunit avant l'autre, chacune de la couleur de son essence, puis elles tombent une à une. Restent ses branches nues, de la
+  couleur de son écorce.
+- **Les cerisiers** fleurissent sur leurs branches nues, une dizaine de jours, du sud au nord ; le reste de l'année, ils sont verts. De même, l'érable à sucre et le
+  tremble ne sont dorés qu'à l'automne, le cornouiller, le tamaris et le jacaranda ne sont en fleurs qu'à leur saison.
+
+### L'herbe, les fleurs et les fruits
+
+- **L'herbe** ne pousse plus sous cinq degrés : elle pâlit à mesure qu'il gèle, jusqu'à la paille. La soif la sèche aussi : la savane du Mali est jaune en mars et verte en
+  septembre, la campagne de Rome jaunit en août. De près comme au loin.
+- **Les fleurs de plein air** fanent au gel l'une après l'autre ; il en reste une touffe sèche. Sous un toit, elles tiennent.
+- **Les fruits** ne sont mûrs qu'à leur saison, d'après les calendriers des récoltes : la cerise de Zurich en juin, sa pomme en septembre, la myrtille en août, la mandarine de Kyoto en
+  décembre, la pomme de Tasmanie en mars. Avant, on voit la fleur puis le fruit vert ; après, une brindille nue. Hors saison, il n'y a rien à cueillir, et le renard n'en cherche
+  pas. Sous l'équateur, il y en a toute l'année.
+- **La mini-carte** peint ce que l'on voit : neige, herbe pâle, arbres roux ou nus. Elle garde l'allure du jour où l'on y est passé.
+- **Un vert reste vert** : la teinte d'un pays froid rendait ses érables bleus, celle d'une savane ses acacias beiges en pleines pluies.
+
+Pas encore : la neige ne se tasse pas sous les pas, aucune avalanche ne part d'elle seule, et la mer ne gèle pas avec la saison (décision de Louis, 08).
+
+## 6. Ce qui reste
 
 Trouvé par l'audit, pas encore fait :
 
@@ -204,6 +244,4 @@ Trouvé par l'audit, pas encore fait :
 | Une galerie sans étais ne s'effondre jamais | la portée de chaque roche, et des étais |
 | On creuse la roche en quelques secondes | les vraies heures : un mètre cube de granite au pic en prend plusieurs |
 | On marche à 4,3 m/s et l'on court à 5,6 | 1,4 m/s au pas, 3 à 6 en courant, selon la fatigue et la charge |
-| Des outils à « toucher de soie » et à « fortune » | rien de tel sur la Terre |
 | Pas de flaque de pétrole dans la nature | les suintements réels : le moteur en a déjà les lois |
-| L'hiver ne blanchit le sol que là où il neige pendant que l'on y est | la neige de la saison, partout, selon l'altitude et la date |

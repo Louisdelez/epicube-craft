@@ -55,6 +55,8 @@ pub const S_VITRE: Tile = 208;
 pub const S_CARTE: Tile = 209;
 /// Un grain blanc, sans bord : ce qui est fait d'un objet entier prend sa couleur par-dessus.
 pub const S_NEUTRE: Tile = 210;
+/// Des branches nues, en gris clair : l'hiver, chaque arbre les teint de son ecorce (`planete::feuillage`).
+pub const S_RAMURE: Tile = 211;
 /// L'icone de chaque plan de piece connu, dans l'ordre ou le client les a appris.
 pub const T_PLANS: Tile = PAYS + 0x90_0000;
 

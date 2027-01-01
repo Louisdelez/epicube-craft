@@ -261,7 +261,7 @@ impl Server {
             // La neige sans appui disparait, sans rien laisser.
             SNOW_LAYER => {
                 if !self.snow_fits(p) {
-                    self.world.set(p, AIR, 0);
+                    self.world.decouvrir(p, m);
                 }
             }
             // Cactus, satokibi, champignons et cultures : leurs propres conditions (voir `croissance`).

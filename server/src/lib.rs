@@ -8,6 +8,7 @@ mod cordee;
 mod correspondances;
 mod horlogerie;
 mod heros;
+mod hiver;
 mod croisees;
 #[cfg(test)]
 mod equilibre;
@@ -4997,7 +4998,11 @@ impl Server {
         let entiere = b != shared::apport::PIECE || self.piece_rendue(pos);
         // Le kanju pose dans l'eau la laisse en partant.
         let wet = b == shared::kanju::KANJU && m & shared::kanju::WET != 0;
-        self.world.set(pos, if wet { WATER } else { AIR }, 0);
+        if b == blocks::SNOW_LAYER {
+            self.world.decouvrir(pos, m);
+        } else {
+            self.world.set(pos, if wet { WATER } else { AIR }, 0);
+        }
         if shared::signal::is_rail(b) {
             self.fix_rails_around(pos);
         }
@@ -5045,6 +5050,7 @@ impl Server {
             _ => {}
         }
         if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
+            let m = self.fruit_de_saison(pos, b, m);
             let mut won = items::drops_by(b, m, &mut self.rng, self.dig_ench, self.dig_tool);
             for st in won.iter_mut().filter(|st| blocks::is_banner(b) && shared::nobori::banner(st.id).is_some()) {
                 st.art = art;
@@ -5254,6 +5260,7 @@ impl Server {
                 return true;
             }
             let Some((b, bm)) = self.world.get(pos) else { return true };
+            let bm = self.fruit_de_saison(pos, b, bm);
             if !self.clients.get(&id).is_some_and(|c| c.sneaking) && self.sans_pouvoir(id, b) {
                 return true;
             }
@@ -5281,8 +5288,9 @@ impl Server {
                 return true;
             }
             // De la neige sur la neige : une couche de plus (huit au plus).
+            // (Ce que l'on y ajoute se garde : elle n'est plus a la saison.)
             if b == blocks::SNOW_LAYER && bm & 7 < 7 && self.clients.get(&id).is_some_and(|c| c.held() == Some(blocks::SNOW_LAYER as shared::items::Id) && shared::rules::builds(c.mode)) {
-                self.world.set(pos, b, bm + 1);
+                self.world.set(pos, b, (bm & 7) + 1);
                 if let Some(c) = self.clients.get_mut(&id) {
                     if c.mode != shared::rules::CREATIVE {
                         c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
@@ -7954,6 +7962,12 @@ impl Server {
         let premier = self.tick as usize % ids.len().max(1);
         ids.rotate_left(premier);
         let ghosts_explore = self.game.on(shared::gamerules::SPECTATORS_GENERATE_CHUNKS);
+        // La neige de la saison suit la date (voir `hiver`).
+        if shared::terre::globe(dim) {
+            let jd = self.ciel_terre().jd;
+            self.world.suivre_l_hiver(jd);
+            crate::chrono::mark("presence : l'hiver");
+        }
         self.world.cubes.sur_place = Default::default();
         for id in ids {
             let (center, view, ghost) = match self.clients.get(&id) {

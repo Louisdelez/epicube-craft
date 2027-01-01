@@ -608,6 +608,8 @@ pub struct World {
     /// Ce qu'il reste a bruler (J) dans chaque foyer qu'un joueur a pose. (Les autres, les gens du pays les nourrissent.)
     pub foyers: HashMap<[i32; 3], f64>,
     pub eaux_coulent: bool,
+    /// La neige de la saison (voir `hiver`).
+    pub hiver: crate::hiver::Hiver,
     /// Ce que chaque lieu a vecu (voir `temps`).
     pub vecu: crate::temps::Vecu,
     /// La vraie terre des champs, par case (voir `terroir`) ; gardee dans son propre fichier.
@@ -831,6 +833,7 @@ impl World {
             eaux: Default::default(),
             foyers: HashMap::new(),
             eaux_coulent: false,
+            hiver: Default::default(),
             vecu: Default::default(),
             champs: Default::default(),
             gibier: Default::default(),
@@ -1460,7 +1463,7 @@ impl World {
         }
         let old = c.c.b[i];
         // L'eau d'a cote l'apprend ; celle qui etait la doit passer ailleurs (voir `eaux`).
-        if !self.eaux_coulent {
+        if !self.eaux_coulent && !self.hiver.pose {
             self.eaux.brut.push(p);
             if shared::liquide::liquide(old) && old != b && !blocks::holds_fluid(b) && shared::liquide::hauteur(old, c.c.m[i]) > 0.0 {
                 self.eaux.chasse.push((p, old, c.c.m[i]));
@@ -1473,7 +1476,13 @@ impl World {
         c.c.m[i] = m;
         c.modified = true;
         if self.cubique {
-            self.cubes.change([p[0] >> 4, p[1].div_euclid(16), p[2] >> 4]);
+            let k = [p[0] >> 4, p[1].div_euclid(16), p[2] >> 4];
+            // (La neige de la saison se recalcule : elle ne se sauve pas.)
+            if self.hiver.pose {
+                self.cubes.emballes.remove(&k);
+            } else {
+                self.cubes.change(k);
+            }
         }
         // G105 : un ancien bloc accroche pose (une commande, un hinagata) deviendra une entite (voir `kakeru`).
         if (shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b) {
@@ -1514,7 +1523,7 @@ impl World {
         }
         self.changes.push((p, b, m));
         // L'eau qui monte ou baisse dans sa case ne regarde pas ses voisins.
-        if !(self.eaux_coulent && old == b) {
+        if !(self.eaux_coulent && old == b || self.hiver.pose) {
             self.updates.push_back(p);
         }
         if self.cubique {

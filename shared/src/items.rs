@@ -1701,7 +1701,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | crate::apport::HERBE_BISON | crate::apport::BARBON | crate::apport::SPARTINE | crate::apport::ARMOISE | TALLGRASS | TSUTA | crate::apport::KUZU | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
+    matches!(b, AIR | WATER | LAVA | SNOW_LAYER | crate::apport::HERBE_BISON | crate::apport::BARBON | crate::apport::SPARTINE | crate::apport::ARMOISE | TALLGRASS | TSUTA | crate::apport::KUZU | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
 }
 
 /// Durete : < 0 incassable, 0 instantane.

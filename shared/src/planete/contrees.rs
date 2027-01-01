@@ -16,7 +16,14 @@ use crate::woods as w;
 const PREMIER: u32 = PAYS + 200;
 
 const fn c(k: u32, mot: &'static str, nom: &'static str, famille: Biome, temperature: f32, humidite: f32, herbe: u32, feuillage: u32) -> Contree {
-    Contree { numero: PREMIER + k, mot, nom, famille, temperature, humidite, pluie: humidite > 0.2, mer: false, herbe, feuillage, eau: 0x3F78CC }
+    Contree { numero: PREMIER + k, mot, nom, famille, temperature, humidite, pluie: humidite > 0.2, mer: false, herbe, feuillage: sans_virer(feuillage), eau: 0x3F78CC }
+}
+/// Un feuillage se teint par son ecart a celui de la plaine (0x77AB2F), et les images des arbres sont deja vertes : un vert froid les bleuirait, celui
+/// d'une savane les roussirait en pleines pluies. L'ecart les eclaircit ou les fonce, sans les faire virer.
+const fn sans_virer(f: u32) -> u32 {
+    let (r, v, b) = (f >> 16 & 255, f >> 8 & 255, f & 255);
+    let (rouge, bleu) = (0x77 * v * 11 / (0xAB * 10), 0x2F * v * 11 / (0xAB * 10));
+    (if r < rouge { r } else { rouge }) << 16 | v << 8 | if b < bleu { b } else { bleu }
 }
 const fn eau(eau: u32, x: Contree) -> Contree {
     Contree { eau, ..x }

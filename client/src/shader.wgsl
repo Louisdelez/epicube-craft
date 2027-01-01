@@ -263,6 +263,24 @@ fn terrain_words(index: u32, fulls: u32) -> TW {
     let w2 = tq[s + 2u];
     let w3 = tq[s + 3u];
     let w4 = tq[s + 4u];
+    if ((w5 & 0x60000000u) == 0x60000000u) {
+        // Un morceau de neige : le dessus d'un bloc, chaque coin a sa hauteur, son gris et son creux.
+        let d = tw_corner((w3 >> 31u) | 2u, 1u, c);
+        let g0 = vec2<u32>(w0, w0 >> 9u) & vec2<u32>(511u);
+        let g = g0 + d * (vec2<u32>(w1 >> 28u, w2 >> 28u) + 1u);
+        let y20 = ((w0 >> 18u) & 8191u) * 128u + ((w1 >> (7u * c)) & 127u) * 32u;
+        var k = g - (g0 & vec2<u32>(0xFFFFFFF0u));
+        let tour = (w4 >> 24u) & 3u;
+        if ((tour & 1u) != 0u) { k = vec2<u32>(k.y, 16u - k.x); }
+        if (tour >= 2u) { k = vec2<u32>(16u) - k; }
+        o.a = (g.x * 128u) | ((y20 >> 4u) << 16u);
+        o.b = (g.y * 128u) | (((y20 & 15u) | (((w3 >> 26u) & 31u) << 4u)) << 16u);
+        o.uv = (((w3 >> 16u) & 31u) * 2048u + tw_edge(k.x, false)) | ((((w3 >> 21u) & 31u) * 2048u + tw_edge(k.y, false)) << 16u);
+        o.color = tw_grey(128u + ((w2 >> (7u * c)) & 127u));
+        o.light = ((((w4 >> (6u * c)) & 63u) * 17u) >> 2u) | (((((w5 >> (6u * c)) & 63u) * 17u) >> 2u) << 8u) | ((10u + 5u * ((w3 >> (4u * c)) & 15u)) << 16u);
+        o.tint = 0xFF808080u;
+        return o;
+    }
     if ((w5 & 0x40000000u) != 0u) {
         // Une plante en croix : deux pieds, deux hauteurs, une lumiere.
         let d = tw_corner((w2 >> 29u) & 3u, w2 >> 31u, c);

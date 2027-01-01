@@ -279,6 +279,7 @@ impl Server {
                 continue;
             }
             let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
+            let (x, z) = if terre { self.ou_la_neige_change(x, z) } else { (x, z) };
             self.ciel_passe(x, z, pas);
         }
     }
@@ -293,8 +294,13 @@ impl Server {
         // Sous une couche de neige, c'est la case du dessous qui gele.
         let under = if self.world.get([x, top, z]).is_some_and(|(b, _)| b == blocks::SNOW_LAYER) { top - 1 } else { top };
         let p = [x, under, z];
-        if terre && self.degeler([x, top, z], pas) {
-            return;
+        if terre {
+            if let Some(sol) = self.world.pied_de_l_arbre(x, top, z) {
+                self.degeler(sol, pas);
+            }
+            if self.degeler([x, top, z], pas) {
+                return;
+            }
         }
         // La mer ne gele que la ou la banquise prend ce mois-ci.
         if terre && under < 0 && shared::planete::climat::air_ici(p[0] as f64, 0.0, p[2] as f64, &self.ciel_terre()).glace < 50.0 {
@@ -341,9 +347,7 @@ impl Server {
             n if m & 7 >= n => {
                 self.world.set(p, b, m - n);
             }
-            _ => {
-                self.world.set(p, AIR, 0);
-            }
+            _ => self.world.decouvrir(p, m),
         }
         true
     }
