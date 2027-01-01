@@ -397,7 +397,9 @@ fn une_pompe_a_piston() {
     m.avancer(1e-4, &Rive);
     // D'abord, de quoi l'amorcer : dix tours.
     let mut tours = 0.0;
-    let haut = |m: &Machine| m.fluides.sorties.values().map(|s| s.eau).sum::<f64>();
+    // Ce qui sort en haut ; et ce que le lac y perd.
+    let haut = |m: &Machine| m.fluides.sorties.values().map(|s| s.eau.max(0.0)).sum::<f64>();
+    let pris = |m: &Machine| -m.fluides.sorties.values().map(|s| s.eau.min(0.0)).sum::<f64>();
     let elan = |m: &Machine| m.rotors.iter().map(|r| 0.5 * r.inertie * r.vitesse * r.vitesse).sum::<f64>();
     println!("rotors {:?}", m.rotors.iter().map(|r| (r.inertie, r.bloque)).collect::<Vec<_>>());
     let (mut donne, mut leve, mut depart) = (0.0, 0.0, (0.0, 0.0));
@@ -423,6 +425,10 @@ fn une_pompe_a_piston() {
     println!("{:.1} kg par tour pour {cylindree:.1} ; {joules:.0} J pour {:.0} J de poids leve", kg / 15.0, kg * G * 6.0);
     pres(kg / 15.0, cylindree, 0.12);
     assert!(joules > kg * G * 6.0 && joules < 2.0 * kg * G * 6.0);
+    // Rien ne nait dans la pompe : le lac a perdu ce qui est sorti, et ce qui la remplit.
+    let dedans = m.fluides.total().0;
+    println!("{:.1} kg pris au lac, {:.1} sortis, {dedans:.1} dans la pompe", pris(&m), haut(&m));
+    pres(pris(&m), haut(&m) + dedans, 0.01);
     println!("pire {:.1e}", m.fluides.pire);
 }
 
