@@ -126,6 +126,7 @@ mod orbes;
 mod remedes;
 pub mod party;
 mod attelage;
+mod depouille;
 mod horaires;
 mod trains;
 mod commune;
@@ -556,6 +557,11 @@ struct PlayerSaveV1 {
     hp: f32,
     hunger: f32,
     inv: Vec<Slot>,
+}
+
+/// Le geste de qui pose ou jette cela devant soi : une enclume tombe a ses pieds.
+pub(crate) fn lache(dir: Vec3, st: &Stack) -> Vec3 {
+    shared::jet::lache(dir, shared::pesee::kilos(st) * st.n.max(1) as f64)
 }
 
 fn wide(p: [f32; 3]) -> [f64; 3] {
@@ -4627,7 +4633,7 @@ impl Server {
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let pos = c.eye() - Vec3::Y * 0.3;
         // Quarante ticks avant qu'on puisse le reprendre (Player.drop).
-        self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, Stack { n, ..st }, 2.0);
+        self.spawn_drop(pos, lache(dir, &Stack { n, ..st }), Stack { n, ..st }, 2.0);
     }
 
     fn tick_drops(&mut self) {

@@ -132,6 +132,33 @@ impl App {
         self.glisser(dt, self.time as f64, self.day);
     }
 
+    /// Un eclair a `d` metres : le ciel blanchit d'autant moins qu'il est loin ; le tonnerre arrive a trois cent quarante metres par seconde,
+    /// plus faible et plus sourd de loin (l'air mange les aigus), et sous un toit.
+    pub(crate) fn eclair(&mut self, d: f32) {
+        self.flash = self.flash.max(0.35 * (1200.0 / (1200.0 + d)).powf(1.4));
+        let fort = (300.0 / (300.0 + d)).sqrt() * (1.0 - 0.4 * self.tempete.abri);
+        self.tonnerres.push((d / 340.0, fort, 1.0 - 0.35 * (d / 10_000.0).min(1.0)));
+    }
+
+    /// L'orage autour de soi : quatre eclairs par minute a douze kilometres a la ronde, et les tonnerres qui arrivent.
+    pub(crate) fn gronder(&mut self, dt: f32) {
+        self.tonnerres.retain_mut(|t| {
+            t.0 -= dt;
+            if t.0 <= 0.0 {
+                audio::play_tuned("tonnerre", None, t.1, t.2, audio::RANGE);
+            }
+            t.0 > 0.0
+        });
+        if !shared::terre::globe(self.dim) || self.thunder * self.rain < 0.6 {
+            return;
+        }
+        let r = |k: i32| (hash(k, (self.clock * 997.0) as i32, 0x0E, 0x7E57) & 0xFFFF) as f32 / 65_535.0;
+        let (tombe, d) = (r(0) < dt * 4.0 / 60.0, 300.0 + 11_700.0 * r(1).sqrt());
+        if tombe {
+            self.eclair(d);
+        }
+    }
+
     /// Le vent qu'il fait ici : sa direction dans la grille, et sa force en metres par seconde.
     pub(crate) fn vent_ici(&self) -> (Vec3, f32) {
         if self.tempete.air.is_some() {

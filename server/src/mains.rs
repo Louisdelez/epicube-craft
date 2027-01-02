@@ -443,7 +443,7 @@ impl Server {
         let pos = c.eye() - Vec3::Y * 0.3;
         self.stat(id, shared::kiroku::DROP, 1);
         self.stat_item(id, st.id, shared::kiroku::DROPPED, n as u32);
-        self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, Stack { n, ..st }, 1.5);
+        self.spawn_drop(pos, crate::lache(dir, &Stack { n, ..st }), Stack { n, ..st }, 1.5);
     }
 
     pub(crate) fn throw_slot(&mut self, id: u32, slot: SlotRef, all: bool) {
@@ -466,7 +466,7 @@ impl Server {
         for st in out {
             self.stat(id, shared::kiroku::DROP, 1);
             self.stat_item(id, st.id, shared::kiroku::DROPPED, st.n as u32);
-            self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, st, 1.5);
+            self.spawn_drop(pos, crate::lache(dir, &st), st, 1.5);
         }
     }
 

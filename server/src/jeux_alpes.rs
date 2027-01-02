@@ -399,7 +399,8 @@ impl Server {
             c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
             c.inv_dirty = true;
         }
-        let elan = if c.sprinting { 13.5 } else { 10.0 };
+        // (Une pierre de vingt kilos : ce qu'un homme a d'elan en courant y passe.)
+        let elan = shared::jet::bras(shared::pesee::kilos(&Stack { n: 1, ..st })) + if c.sprinting { 1.5 } else { 0.0 };
         let (de, vel, pied) = (c.eye(), regard(c) * elan, Vec3::from(c.pos));
         let balle = self.next_drop;
         self.spawn_shot(de, vel, ap::PIERRE_BERGER, 0.0, Some(id), Some(Stack { n: 1, ..st }));
@@ -573,7 +574,8 @@ impl Server {
         let force = puissance(tick - t0);
         let Some(yaw) = self.clients.get(&id).map(|c| c.yaw) else { return true };
         let v = 14.0 + 20.0 * force;
-        let de = centre(p) + Vec3::Y * 0.8;
+        // (Au ras du bout de la rampe : dedans, il la heurterait.)
+        let de = centre(p) + Vec3::Y * 1.05;
         let vel = Vec3::new(yaw.sin() * 0.8, 0.6, yaw.cos() * 0.8) * v;
         let palet = self.next_drop;
         self.spawn_shot(de, vel, ap::PALET, 0.0, Some(id), None);

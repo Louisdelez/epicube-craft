@@ -239,6 +239,19 @@ impl Nuages {
         ]
     }
 
+    /// La lumiere des nuages vus d'en dessous : tout ce que le soleil et le ciel y versent, et ce qui en descend ; puis de combien l'oeil
+    /// s'ouvre en plus a leur ombre. (En plein jour, pas du tout : un orage doit rester sombre.) La loi de `sous_la_nappe`, dans `ciel.wgsl`.
+    pub fn dessous(&self, altitude: f64, astres: &[Astre], expo: f32) -> (DVec3, f32) {
+        let (c, h) = (&self.couche, altitude.clamp(0.0, 6000.0));
+        let clarte = |l: DVec3| l.dot(DVec3::new(0.2126, 0.7152, 0.0722));
+        let ciel = atmosphere::moyenne(h, astres, c.brume as f64);
+        let droit: DVec3 = astres.iter().map(|a| atmosphere::traverse(h, a.vers.y, c.brume as f64) * a.force * a.vers.y.max(0.0)).sum();
+        let tau = (c.haut - c.bas) as f64 * 0.6 * EXTINCTION;
+        let l = (droit * 0.318 + DVec3::splat(clarte(ciel)).lerp(ciel, 0.6)) * (1.0 - 0.5 * c.tas as f64) / (1.0 + 0.11 * tau);
+        let perdu = (clarte(ciel).max(1e-12) / clarte(l).max(1e-12)).max(1.0).powf(0.7) as f32;
+        (l, 1.0 + (perdu - 1.0) * (1.0 - 1.0 / expo.max(1.0)))
+    }
+
     /// Ou lire le bruit pour l'oeil, en bas et en haut.
     pub fn origine(&self, oeil: DVec3) -> [DVec3; 2] {
         self.chemin.map(|c| (oeil - c).rem_euclid(DVec3::splat(GRANDE)))
@@ -326,6 +339,24 @@ mod tests {
                 assert!((n - c).abs() < 0.2, "tas {tas}, {c} : {n}");
             }
         }
+    }
+
+    /// Plus les nuages sont epais, moins il en descend de jour, et il est gris ; l'oeil n'y remedie qu'une fois le soir venu.
+    #[test]
+    fn l_orage_est_sombre() {
+        let sous = |haut: f32, tas: f32, soleil: f64, expo: f32| {
+            let n = Nuages { couche: Couche { bas: 1000.0, haut, tas, couvert: 1.0, voile: 1.0, brume: 2.0 }, ..Default::default() };
+            let a = soleil.to_radians();
+            n.dessous(400.0, &[Astre { vers: DVec3::new(0.0, a.sin(), a.cos()), force: 1.0 }], expo)
+        };
+        let [nappe, pluie, orage] = [(1500.0, 0.2), (4200.0, 0.4), (11_000.0, 1.0)].map(|(h, t)| sous(h, t, 60.0, 1.0));
+        assert!(nappe.0.y > 2.5 * pluie.0.y && pluie.0.y > 2.5 * orage.0.y, "{nappe:?} {pluie:?} {orage:?}");
+        assert!([nappe, pluie, orage].iter().all(|l| l.1 == 1.0 && (l.0.x / l.0.z - 1.0).abs() < 0.25), "{nappe:?} {pluie:?} {orage:?}");
+        let soir = sous(4200.0, 0.4, -6.0, 40.0);
+        assert!(soir.0.y < 0.2 * pluie.0.y && (3.0..10.0).contains(&soir.1), "{soir:?}");
+        // Sans lune ni soleil, rien a voir, et rien a ouvrir de plus.
+        let nuit = sous(4200.0, 0.4, -50.0, 9000.0);
+        assert!(nuit.0.is_finite() && nuit.1.is_finite(), "{nuit:?}");
     }
 
     /// Le temps fait les nuages : la base des cumulus suit l'humidite, la pluie les abaisse, l'orage les dresse.

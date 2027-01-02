@@ -372,6 +372,7 @@ impl Server {
         }
         let mut pris: HashSet<usize> = HashSet::new();
         for l in locos {
+            let mut traine = 0.0;
             let vite = |m: &Mob| Vec3::new(m.vel.x, 0.0, m.vel.z);
             let allure = vite(&self.mobs[l]).length();
             let sens = if allure > 0.05 { vite(&self.mobs[l]) / allure } else { Vec3::new(self.mobs[l].yaw.sin(), 0.0, self.mobs[l].yaw.cos()) };
@@ -385,6 +386,7 @@ impl Server {
                     .min_by(|a, b| a.1.length().total_cmp(&b.1.length()));
                 let Some((j, d)) = suivant else { break };
                 pris.insert(j);
+                traine += wagons::poids(&self.world, &self.mobs[j]);
                 let loin = d.length();
                 let tire = vite(&self.mobs[devant]).length() + (loin - ATTELAGE) * 5.0;
                 let plat = Vec3::new(-d.x, 0.0, -d.z).normalize_or_zero();
@@ -392,6 +394,8 @@ impl Server {
                 self.mobs[j].vel = plat * tire + Vec3::Y * y;
                 devant = j;
             }
+            // Sa machine les sent tous.
+            self.mobs[l].ride.traine = traine;
         }
     }
 
@@ -652,11 +656,11 @@ mod tests {
         m.ride.fuel = 3600;
         m.ride.push = Vec3::X;
         let mut rng = Rng::new(3);
-        for _ in 0..100 {
+        for _ in 0..170 {
             srv.tirer_les_wagons();
             let mut mobs = std::mem::take(&mut srv.mobs);
             for m in mobs.iter_mut() {
-                wagons::cart_tick(&srv.world, m, None, false, 8.0, &mut rng);
+                wagons::cart_tick(&srv.world, m, None, 8.0, &mut rng);
             }
             srv.mobs = mobs;
         }

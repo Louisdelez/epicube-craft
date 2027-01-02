@@ -166,8 +166,8 @@ impl crate::tour::Tour<'_> {
         m.daruma.seen = if sees { m.daruma.seen + 1 } else { 0 };
         if sees && m.daruma.cd <= 0 && flat.length() <= RANGE {
             m.daruma.cd = THROW;
-            // SnowGolem.performRangedAttack : vers ses yeux moins 1,1, un peu plus haut de loin ; dispersion 12.
-            let aim = Vec3::new(target.x - eye.x, target.y - 1.1 - eye.y + flat.length() * 0.1, target.z - eye.z).normalize_or_zero();
+            // SnowGolem.performRangedAttack : vers ses yeux moins 1,1, plus haut de loin ; dispersion 12.
+            let aim = shared::jet::vise(6, eye + dir * 0.4, target - Vec3::Y * 1.1, SPEED);
             let spread = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.09;
             acts.push(Act::Snowball(eye + dir * 0.4, (aim + spread).normalize_or_zero() * SPEED, m.id));
             acts.push(Act::Send(ServerMsg::Sound { pos: feet, kind: shared::proto::sound::YUKI_DARUMA, pitch: 0 }));

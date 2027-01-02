@@ -50,7 +50,8 @@ Un monde d'avant qui n'avait rien réglé passe donc au temps réel ; `/echelle 
 | Cabosse de cacao | 6 mois | [Floride](https://ask.ifas.ufl.edu/publication/HS307/pdf) |
 | Champignon | 1 an | [Ohio](https://ohioline.osu.edu/factsheet/f-0042), [Cornell](https://smallfarms.cornell.edu/guide/seven-stages-of-cultivation-4-7/) |
 | Kuzu, glycine, thé, airelle, coqueret, palétuvier, arbre de Josué, reishi | de 3 jours à 20 ans | choisi |
-| Dose d'engrais | 10 jours de pousse, au lieu d'un arbre d'un coup (hors créatif) | choisi |
+| Dose d'engrais | 10 jours de pousse pour un jeune arbre ou un verger, de quoi nourrir un mètre carré de champ ; rien d'autre ne pousse d'un coup (hors créatif) | choisi |
+| Un kilo de charbon dans une petite locomotive | 25 minutes, à un kilowatt et cinq pour cent de rendement | calculé |
 | Compost | 90 jours à 20 °C, bien plus s'il fait froid | [EPA](https://www.epa.gov/recycle/composting-home), [Central Bedfordshire](https://www.centralbedfordshire.gov.uk/waste-and-recycling/home-composting/how-long-does-home-composting-take) |
 | Herbe brûlée | 20 jours pour reverdir, quand il fait doux et qu'il pleut | choisi |
 

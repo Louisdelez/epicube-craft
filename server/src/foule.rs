@@ -7,7 +7,7 @@ use shared::mobs as mk;
 
 /// La place que tient une creature ou un vehicule ; rien s'il n'a pas de corps, s'il est assis dans un autre, ou si quelqu'un le porte.
 fn place(m: &mobs::Mob) -> Option<Place> {
-    if m.hp <= 0.0 || m.dead || m.seat.is_some() || m.folk.asleep || m.ride.tenu || foule::sans_corps(m.kind) {
+    if m.hp <= 0.0 || m.dead || m.seat.is_some() || m.mejiro.perch.is_some() || m.folk.asleep || m.ride.tenu || foule::sans_corps(m.kind) {
         return None;
     }
     // Les chariots sur rails ont leurs poussees a eux (voir `wagons::cart_push`).
@@ -19,7 +19,7 @@ fn place(m: &mobs::Mob) -> Option<Place> {
         let pose = !matches!(m.ride.status, Status::InWater | Status::UnderWater | Status::UnderFlowing);
         Place::vehicule(m.kind, m.pos, m.yaw, kg, pose)?
     } else {
-        Place::bete(m.kind, m.pos, m.dims(), m.age < 0.0)
+        Place::bete(m.espece(), m.pos, m.dims(), m.age < 0.0)
     };
     // Attelee, elle suit son chariot, qui la place.
     if m.leash.attele.is_some() {
@@ -131,7 +131,7 @@ mod tests {
         assert!(p.iter().all(|q| q.x > 0.4 && q.x < 2.6 && q.z > 0.4 && q.z < 2.6 && q.y == y), "et restent dans l'enclos : {p:?}");
     }
 
-    /// Un joueur ecarte une grue de son pas ; un ours, a peine ; et s'il vole, s'il est assis ou si son equipe ne se pousse pas, rien.
+    /// Un joueur ecarte une grue de son pas ; un ours de deux cents kilos, bien moins ; et s'il vole, s'il est assis ou si son equipe ne se pousse pas, rien.
     #[test]
     fn un_joueur_ecarte_ce_qu_il_touche() {
         let mut srv = Server::new(31, None);
@@ -151,7 +151,7 @@ mod tests {
             d
         };
         let (grue, ours) = (recule(&mut srv, mk::CHICKEN), recule(&mut srv, mk::HIGUMA));
-        assert!(grue > 0.055 && ours > 0.0 && ours < 0.045, "la grue {grue}, l'ours {ours}");
+        assert!(grue > 0.07 && ours > 0.0 && ours < 0.055, "la grue {grue}, l'ours {ours}");
         srv.clients.get_mut(&1).unwrap().fly = true;
         assert_eq!(recule(&mut srv, mk::CHICKEN), 0.0, "il vole");
         srv.clients.get_mut(&1).unwrap().fly = false;

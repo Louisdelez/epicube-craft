@@ -7,16 +7,18 @@ impl App {
     /// La place que tient une creature ou un vehicule, tel qu'on le voit ; rien s'il n'a pas de corps, ou si quelqu'un le tient.
     fn place_de(&self, id: u32, m: &MobView) -> Option<Place> {
         let (p, yaw) = (m.shown.as_dvec3(), m.yaw as f64);
-        let au_lit = m.kind == mk::VILLAGER && m.state > 0.0 && m.state as i16 & 0x80 != 0;
-        if foule::sans_corps(m.kind) || au_lit || mk::a_bras(m.kind) && m.state > 0.0 {
+        let etat = |k: mk::Espece, bit: i16| m.kind == k && m.state > 0.0 && m.state as i16 & bit != 0;
+        // Un villageois au lit, un oiseau sur une epaule, une charrette que l'on tient.
+        if foule::sans_corps(m.kind) || etat(mk::VILLAGER, 0x80) || etat(mk::MEJIRO, mk::mejiro::PERCHED) || mk::a_bras(m.kind) && m.state > 0.0 {
             return None;
         }
         if mk::vehicle(m.kind) {
             let gens = self.others.values().filter(|r| r.seat.is_some_and(|s| s.0 == id)).count();
-            let pose = !self.world.water_at(m.shown + Vec3::Y * 0.1);
+            // (Ce qui flotte trempe de quelques centimetres.)
+            let pose = !self.world.water_at(m.shown - Vec3::Y * 0.1);
             return Place::vehicule(m.kind, p, yaw, foule::vide(m.kind) + shared::physics::HOMME * gens as f64, pose);
         }
-        Some(Place::bete(m.kind, p, mk::size(m.espece()), m.baby))
+        Some(Place::bete(m.espece(), p, mk::size(m.espece()), m.baby))
     }
 
     /// L'equipe de ce nom, et sa regle des poussees.

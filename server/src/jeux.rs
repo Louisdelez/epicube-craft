@@ -104,14 +104,9 @@ impl Partie {
     }
 }
 
-/// La pesanteur d'une balle.
-fn g() -> f64 {
-    items::proj_gravity(ap::BALLE)
-}
-
-/// La vitesse qui mene de `a` a `b` en `t` secondes.
+/// La vitesse qui mene la balle de `a` a `b` en `t` secondes.
 fn lob(a: Vec3, b: Vec3, t: f64) -> Vec3 {
-    (b - a) / t + Vec3::Y * g() * t / 2.0
+    shared::jet::mene(ap::BALLE, a, b, t)
 }
 
 impl Server {

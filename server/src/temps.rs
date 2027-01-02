@@ -332,20 +332,36 @@ impl Server {
         self.temps.hasard = avant;
     }
 
-    /// Une dose d'engrais. Il ne fait plus surgir un arbre : ce qui a sa vraie duree y gagne dix jours de pousse ; le reste (les
-    /// herbes, les mousses, les fleurs des contes) repond comme avant.
+    /// Une dose d'engrais. Il ne fait plus surgir un arbre : ce qui a sa vraie duree y gagne dix jours de pousse, et un champ en est nourri.
+    /// Sur la vraie terre, rien d'autre : ni haute herbe, ni tapis de mousse, ni champignon geant ne naissent d'une poignee de poudre. (A Yomi, et
+    /// la ou le vrai vivant est eteint, tout repond comme avant.)
     pub(crate) fn engraisser(&mut self, p: [i32; 3], b: B, m: u8) -> bool {
+        let vrai = self.vraie_terre();
+        if vrai && crate::terroir::culture_de(b).is_some() {
+            return self.terre_refuse(p, b).is_none() && self.engrais_vivant([p[0], p[1] - 1, p[2]]);
+        }
+        let de_saison = match b {
+            blocks::WHEAT | blocks::CARROT | blocks::SOY | blocks::STEM | blocks::SUIKA_STEM => blocks::crop_stage(m) < blocks::CROP_RIPE,
+            blocks::KABU => blocks::crop_stage(m) < blocks::KABU_RIPE,
+            _ => shared::apport::agee(b) && m & 3 < shared::usa::plantes::MUR,
+        };
         let suivie = shared::woods::is_sapling(b)
             || matches!(b, blocks::BAMBOO | blocks::TAKENOKO | blocks::HIRUGI_TSURI)
             || matches!(b, blocks::TEA | blocks::KOKEMOMO) && m < 3
-            || b == blocks::KAKAO && shared::kakao::age(m) < shared::kakao::AGE_MAX;
+            || b == blocks::KAKAO && shared::kakao::age(m) < shared::kakao::AGE_MAX
+            || vrai && de_saison;
         if !suivie || self.terre_refuse(p, b).is_some() {
-            return self.fertilize(p, b, m);
+            return !vrai && self.fertilize(p, b, m);
         }
         let avant = self.temps.hasard.replace(vrai::DOSE);
         self.random_tick(p);
         self.temps.hasard = avant;
         true
+    }
+
+    /// La terre d'ici suit-elle les vraies lois du vivant ? (Yomi a les siennes.)
+    pub(crate) fn vraie_terre(&self) -> bool {
+        self.vrai_vivant() && !shared::terre::chaud(self.dim)
     }
 
     /// Ce que represente une colonne tiree sous le ciel (`tick_sky`).
@@ -441,6 +457,26 @@ mod tests {
         srv.game.set(gr::ECHELLE_DU_TEMPS, "1440").unwrap();
         let n = mesure(&mut srv);
         assert!((20..62).contains(&n), "a ×1440 : {n}");
+    }
+
+    /// Une poignee d'engrais ne fait rien surgir de la vraie terre ; un champ la prend, et n'en est pas plus haut le soir.
+    #[test]
+    fn l_engrais_nourrit_et_ne_fait_rien_surgir() {
+        let mut srv = reel();
+        let (sol, p) = ([8, 300, 8], [8, 301, 8]);
+        for (s, b) in [(blocks::GRASS, AIR), (blocks::MOSS, AIR), (DIRT, blocks::SHIITAKE), (blocks::GRASS, blocks::TALLGRASS)] {
+            srv.world.set(sol, s, 0);
+            srv.world.set(p, b, 0);
+            let (ou, quoi) = if b == AIR { (sol, s) } else { (p, b) };
+            assert!((0..20).all(|_| !srv.engraisser(ou, quoi, 0)), "{}", shared::items::name(quoi as shared::items::Id));
+            assert!((0..16).all(|x| (0..16).all(|z| [x, z] == [8, 8] || srv.world.get([x, 301, z]) == Some((AIR, 0)))) && srv.world.get(p) == Some((b, 0)));
+        }
+        srv.world.set(sol, blocks::FARMLAND, 7);
+        srv.world.set(p, blocks::WHEAT, blocks::crop_meta(0));
+        let avant = srv.champ_mut(sol).sol.offre[0];
+        assert!(srv.engraisser(p, blocks::WHEAT, blocks::crop_meta(0)));
+        assert!(srv.champ_mut(sol).sol.offre[0] > avant + 5.0);
+        assert_eq!(srv.world.get(p).map(|x| (x.0, blocks::crop_stage(x.1))), Some((blocks::WHEAT, 0)));
     }
 
     /// Un poisson a la friteuse prend son vrai temps ; ×2, deux fois moins.

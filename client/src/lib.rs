@@ -3108,6 +3108,8 @@ pub struct App {
     averse: f32,
     thunder: f32,
     flash: f32,
+    /// Les tonnerres en chemin : dans combien de secondes, leur force, leur hauteur.
+    tonnerres: Vec<(f32, f32, f32)>,
     /// Haut de chaque colonne autour du joueur (la pluie s'arrete aux toits), et ce qui y tombe (0 rien,
     /// 1 pluie, 2 neige), recalcules de temps en temps.
     sky_cols: HashMap<(i32, i32), (f32, u8)>,
@@ -3534,6 +3536,7 @@ impl App {
             averse: 0.0,
             thunder: 0.0,
             flash: 0.0,
+            tonnerres: Vec::new(),
             sky_cols: HashMap::new(),
             sky_day: ((i32::MIN, 0), [0.0; 3]),
             io_eye: ((i32::MIN, 0), None),
@@ -4218,11 +4221,8 @@ impl App {
                     (self.rain_on, self.thunder_on) = (rain, thunder);
                 }
                 ServerMsg::Lightning { pos } => {
-                    // Un eclair : le ciel blanchit, le tonnerre gronde (plus fort de pres).
-                    self.flash = 0.35;
-                    let at = self.loc(pos);
-                    let near = (1.0 - at.distance(self.pos) / 160.0).clamp(0.25, 1.0);
-                    audio::play("tonnerre", near);
+                    let d = self.loc(pos).distance(self.pos);
+                    self.eclair(d);
                 }
                 ServerMsg::Rules { mode, rules } => {
                     if self.joined && (mode != self.mode || rules.difficulty != self.rules.difficulty) {
@@ -8759,6 +8759,7 @@ impl App {
         self.averse = (self.averse - dt * self.echelle as f32 / 900.0).max(self.rain);
         self.thunder = (self.thunder + if self.thunder_on { step } else { -step }).clamp(0.0, 1.0);
         self.flash = (self.flash - dt).max(0.0);
+        self.gronder(dt);
         self.maj_tempete(dt);
         self.sky_cols_t -= dt;
         if self.sky_cols_t <= 0.0 {
@@ -9683,9 +9684,9 @@ impl App {
                 let u = p.vel.normalize_or_zero();
                 p.vel = (p.vel + u * 2.0 * dt * 20.0) * 0.95f32.powf(dt * 20.0);
             } else if p.kind != 1 && p.kind != 4 && p.kind != 15 {
-                // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur selon le projectile.
-                p.vel *= 0.99f32.powf(dt * 20.0);
-                p.vel.y -= items::proj_gravity(p.kind) as f32 * pese as f32 * dt;
+                // Comme sur le serveur : son poids, l'air ou l'eau qui le freine (voir `shared::jet`).
+                let eau = self.world.water_at(p.pos);
+                p.vel = shared::jet::pas(p.kind, p.vel.as_dvec3(), shared::physics::G * pese as f64, eau, dt as f64).as_vec3();
             }
             p.pos += p.vel * dt;
         }
@@ -9911,6 +9912,7 @@ impl App {
         if let Some(c) = &self.globe {
             ciel.soleil = c.soleil * ciel.soleil.length();
             (self.rain, self.thunder, self.flash) = (0.0, 0.0, 0.0);
+            self.tonnerres.clear();
         }
         let soleil_terre = lieu.map(|l| (l.axes.transpose() * ciel.vers_le_soleil()).as_vec3());
         // De haut, l'horizon baisse : le soleil s'y couche plus tard.
@@ -9980,12 +9982,14 @@ impl App {
             let suit = 1.0 - (-dt * 1.5).exp();
             self.rayons += (passe[0] - self.rayons) * suit;
             self.clairiere += (passe[1] - self.clairiere) * suit;
-            // Dessous un ciel couvert, tout vient des nuages : gris.
-            let gris = [0.60, 0.64, 0.70].map(|x| x * (0.05 + 0.95 * day) * assombri);
+            // Dessous un ciel couvert, tout vient des nuages : gris, trois fois plus clair en haut qu'a l'horizon.
             let dessous = ((self.nuages.couche.bas - l.altitude as f32) / 200.0).clamp(0.0, 1.0);
             let couvert = (self.nuages.couche.couvert.max(self.rain) * 1.6 - 0.6).clamp(0.0, 1.0) * dessous;
-            zenith = mix3(c.zenith, gris, 0.85 * couvert);
-            horizon = mix3(c.horizon, gris, 0.6 * couvert);
+            let (ombre, ouvre) = self.nuages.dessous(l.altitude, &astres, c.expo);
+            self.nuages.expo = c.expo * (1.0 + (ouvre - 1.0) * couvert);
+            let gris = atmosphere::ecran(ombre, self.nuages.expo as f64);
+            zenith = mix3(c.zenith, atmosphere::ecran(ombre * 1.3, self.nuages.expo as f64), 0.9 * couvert);
+            horizon = mix3(c.horizon, atmosphere::ecran(ombre * 0.6, self.nuages.expo as f64), 0.9 * couvert);
             // (Les nuages en volume, eux, sont deja dans ce que l'eau renvoie.)
             nues = [gris[0], gris[1], gris[2], if st.clouds { 0.0 } else { 0.75 * couvert }];
             let k = (0.62 + 0.38 * self.clairiere) * assombri;

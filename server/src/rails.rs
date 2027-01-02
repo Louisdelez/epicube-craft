@@ -16,26 +16,46 @@ pub(crate) const TOP_SPEED: f64 = 8.0;
 const CART_HW: f64 = 0.49;
 const CART_H: f64 = 0.7;
 
-/// Comment roule un chariot : son frein naturel par tick (getSlowdownFactor), sa vitesse de pointe en blocs par
-/// seconde (getMaxSpeed), et s'il a un moteur (le kikansha charge : il file a sa vitesse de pointe dans le sens
-/// de sa poussee).
+/// Comment roule un chariot : ce qu'il pese avec sa charge et ses gens (kg), sa vitesse de pointe (m/s : son frein ne laisse pas aller plus
+/// vite), et ce que donne sa machine (W), s'il en a une qui chauffe : ses roues ne tirent pas plus que `tient` (N).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Roll {
-    pub drag: f64,
+    pub kg: f64,
     pub top: f64,
-    pub engine: bool,
-    /// G22 : dans l'eau, la pente tire cinq fois moins, il freine de 5 % de plus par tick et tombe a 0,005 bloc par
-    /// tick (AbstractMinecart.applyNaturalSlowdown, getDefaultGravity, OldMinecartBehavior).
+    pub watts: f64,
+    pub tient: f64,
+    /// Les roues dans l'eau : elle le freine, et le porte un peu.
     pub wet: bool,
 }
 
 #[cfg(test)]
 impl Roll {
-    /// Un chariot avec un passager : 0,3 % de frein par tick.
-    pub(crate) const RIDDEN: Roll = Roll { drag: 0.997, top: TOP_SPEED, engine: false, wet: false };
+    /// Un chariot avec un passager.
+    pub(crate) const RIDDEN: Roll = Roll { kg: 135.0, top: TOP_SPEED, watts: 0.0, tient: 0.0, wet: false };
 }
 
-/// Un chariot hors des rails : pose au sol (il y frotte de moitie par tick), et la hauteur de sa chute en cours.
+impl Roll {
+    /// Sa vitesse un tick plus tard, quand rien ne le pousse : ses roues frottent un centieme de son poids, et l'air (ou l'eau) fait le reste.
+    fn ralentit(&self, v: f64) -> f64 {
+        use shared::roule as ro;
+        ro::ralentit(v, self.kg, ROUE, if self.wet { ro::EAU } else { ro::AIR }, DT)
+    }
+    /// Ce qui lui reste de poids : fait de bois et de fer, l'eau en porte la moitie.
+    fn pese(&self) -> f64 {
+        if self.wet { 0.5 } else { 1.0 }
+    }
+}
+
+/// La part de son poids que frottent ses petites roues sur un rail.
+const ROUE: f64 = 0.01;
+/// Celle que frotte un chariot hors des rails, couche dans la terre.
+const DERAILLE: f64 = 0.7;
+/// L'adherence d'une roue de fer sur un rail (part de son poids).
+pub(crate) const ADHERE: f64 = 0.25;
+/// Ce que serre le sabot d'un rail sans courant (m/s2).
+const SABOT: f64 = 8.0;
+
+/// Un chariot hors des rails : pose au sol, et la hauteur de sa chute en cours.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Loose {
     pub grounded: bool,
@@ -51,9 +71,13 @@ pub(crate) struct Moved {
     pub off: bool,
     /// Il vient de se poser (au sol ou sur un rail) apres une chute de tant de blocs.
     pub landed: f64,
+    /// Une machine que la pente fait reculer.
+    pub patine: bool,
 }
-/// Vitesse qu'un passager atteint en poussant du pied.
+
+/// Vitesse qu'un passager atteint en poussant du pied, et la force de sa jambe (N).
 const PUSH_SPEED: f64 = 3.0;
+const JAMBE: f64 = 150.0;
 
 fn v3(d: [i32; 3]) -> Vec3 {
     Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64)
@@ -68,11 +92,8 @@ fn cardinal(v: Vec3) -> Vec3 {
     }
 }
 
-/// Un chariot et ce qu'il porte (kg).
-const CART_KG: f64 = 150.0;
-
-/// Pente d'un rail, a quarante-cinq degres : ce que la pesanteur y tire a plat (m/s2), moins ce que les roues frottent.
-const SLOPE_PULL: f64 = shared::physics::G * 0.5 * 0.96;
+/// Pente d'un rail, a quarante-cinq degres : ce que la pesanteur y tire a plat (m/s2).
+const SLOPE_PULL: f64 = shared::physics::G * 0.5;
 
 /// La case du rail que suit un chariot : celle de ses roues, ou celle d'en dessous s'il est sur le haut d'une
 /// pente.
@@ -85,23 +106,26 @@ fn rail_cell(world: &World, pos: Vec3) -> Option<([i32; 3], B, u8)> {
     world.get(below).filter(|(b, m)| sg::is_rail(*b) && sg::rail_rise(*m).is_some()).map(|(b, m)| (below, b, m))
 }
 
-/// Hors des rails (comeOffTrack) : la pesanteur tire de 0,04 bloc par tick, la vitesse a plat reste sous la
-/// pointe, le sol freine de moitie a chaque tick et l'air de 5 %.
+/// Hors des rails : il tombe, et le sol ou ses roues s'enfoncent l'arrete en quelques metres.
 fn off_rail(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, roll: Roll, loose: &mut Loose) -> Moved {
     let mut moved = Moved { off: true, ..Default::default() };
     let top = roll.top * DT;
     let mut v = *vel * DT;
-    v.y -= if roll.wet { 0.005 } else { shared::physics::G * DT * DT };
+    let devant = if roll.wet { shared::roule::EAU } else { shared::roule::AIR };
+    v.y -= shared::physics::G * roll.pese() * DT * DT;
+    v.y /= 1.0 + devant * v.y.abs() / roll.kg;
     v.x = v.x.clamp(-top, top);
     v.z = v.z.clamp(-top, top);
-    if loose.grounded {
-        v *= 0.5;
+    let plat = Vec3::new(v.x, 0.0, v.z).length() / DT;
+    let flat = shared::roule::ralentit(plat, roll.kg, if loose.grounded { DERAILLE } else { 0.0 }, devant, DT);
+    if plat > 1e-9 {
+        v.x *= flat / plat;
+        v.z *= flat / plat;
     }
-    let flat = Vec3::new(v.x, 0.0, v.z).length() / DT;
     let y0 = pos.y;
     let mut vs = v / DT;
     let res = shared::physics::d::move_body(world, pos, &mut vs, CART_HW, CART_H, 0.0, DT);
-    let mut v = vs * DT;
+    let v = vs * DT;
     if res.hit_wall {
         moved.crash = flat;
     }
@@ -110,8 +134,6 @@ fn off_rail(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, roll: 
     }
     if res.on_ground {
         moved.landed = std::mem::take(&mut loose.fall);
-    } else {
-        v *= 0.95;
     }
     loose.grounded = res.on_ground;
     *vel = v / DT;
@@ -134,7 +156,7 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     let centre = Vec3::new(c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5);
     // Seule compte la vitesse a plat (celle d'une chute se perd sur le rail).
     let mut speed = Vec3::new(vel.x, 0.0, vel.z).length();
-    let mut dir = (speed > 0.01).then(|| cardinal(Vec3::new(vel.x, 0.0, vel.z)));
+    let mut dir = (speed > 1e-4).then(|| cardinal(Vec3::new(vel.x, 0.0, vel.z)));
     // G22 : une poussee de travers (une creature, un autre chariot) se range le long du rail, dans le sens ou elle
     // penche (OldMinecartBehavior.moveAlongTrack).
     if let Some(d) = dir.filter(|d| !arms.contains(d) && !arms.contains(&-*d)) {
@@ -146,11 +168,11 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     let want = look.and_then(|l| arms.into_iter().map(|a| (a.dot(l), a)).filter(|(k, _)| *k > 0.3).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1));
     // Le rail electrique : le moteur du chariot prend au troisieme rail les watts qui y arrivent vraiment, et les roues ne
     // tiennent qu'a un quart de leur poids. Arrete, il part dos au bloc plein qui borne la voie (l'ouest, sinon l'est ; le
-    // nord, sinon le sud). Sans courant, le sabot freine : la vitesse tombe de moitie a chaque tick.
+    // nord, sinon le sud). Sans courant, le sabot freine.
     if b == POWERED_RAIL {
         if m & 8 != 0 {
             let w = world.science.watts(c) * shared::usa::machines::MOTEUR;
-            let pousse = |v: f64| (v * v + 2.0 * w * DT / CART_KG).sqrt().min(v + 0.25 * 9.81 * DT).min(roll.top.max(v));
+            let pousse = |v: f64| (v * v + 2.0 * w * DT / roll.kg).sqrt().min(v + ADHERE * shared::physics::G * DT).min(roll.top.max(v));
             if speed > 0.01 / DT {
                 speed = pousse(speed);
             } else if rise.is_none() {
@@ -164,42 +186,46 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
                     speed = pousse(speed);
                 }
             }
-        } else if speed < 0.03 / DT {
-            speed = 0.0;
         } else {
-            speed *= 0.5;
+            speed = (speed - SABOT * DT).max(0.0);
         }
     }
-    if roll.engine {
-        // Le kikansha file dans le sens de sa poussee, demi-tour compris.
-        if let Some(w) = want {
-            dir = Some(w);
-        }
-        if dir.is_some() {
-            speed = roll.top;
+    if roll.watts > 0.0 {
+        // La machine tire dans le sens de sa poussee : lancee dans l'autre, elle freine d'abord. (Ici l'on compte a plat : sur une pente, la voie
+        // est plus longue, et il en faut deux fois plus.)
+        let part = if rise.is_some() { 0.5 } else { 1.0 };
+        let (w, tient) = (roll.watts * part, roll.tient * part);
+        let tire = |v: f64| shared::roule::pousse(v, roll.kg, w, tient, DT).min(roll.top.max(v));
+        match want {
+            Some(w) if speed > 0.1 && dir == Some(-w) => speed = (speed - (tient / roll.kg).min(SABOT) * DT).max(0.0),
+            Some(w) => {
+                dir = Some(w);
+                speed = tire(speed);
+            }
+            None if dir.is_some() => speed = tire(speed),
+            None => {}
         }
     } else if let Some(w) = want.filter(|_| b != POWERED_RAIL) {
         if speed < PUSH_SPEED && dir.is_none_or(|d| d == w) {
             dir = Some(w);
-            speed += 3.0 * DT;
+            speed = (speed + JAMBE / roll.kg * DT).min(PUSH_SPEED);
         }
     }
     // En pente : la gravite freine qui monte et lance qui descend ; un chariot arrete se met a rouler.
     if let Some(r) = rise {
         let d = *dir.get_or_insert(-r);
         let along = d.dot(r);
-        speed -= along * SLOPE_PULL * DT * if roll.wet { 0.2 } else { 1.0 };
+        speed -= along * SLOPE_PULL * roll.pese() * DT;
+        // Ses roues patinent : une telle pente veut une cremaillere.
+        moved.patine = roll.watts > 0.0 && speed < 0.0 && want == Some(r);
         if speed < 0.0 {
             dir = Some(-d);
             speed = -speed;
         }
         speed = speed.min(roll.top);
-        if roll.engine {
-            speed = roll.top;
-        }
     }
-    speed *= roll.drag * if roll.wet { 0.95 } else { 1.0 };
-    let Some(mut d) = dir.filter(|_| speed >= 0.02 || rise.is_some()) else {
+    speed = roll.ralentit(speed);
+    let Some(mut d) = dir.filter(|_| speed > 1e-4 || rise.is_some()) else {
         *vel = Vec3::ZERO;
         // A l'arret aussi il est dans l'axe de la voie, le nez du cote ou on l'a tourne.
         let axe = arms[1] - arms[0];

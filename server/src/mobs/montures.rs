@@ -1164,14 +1164,12 @@ impl crate::tour::Tour<'_> {
         s.spit -= 1;
         if s.spit == 0 {
             if sees {
-                // Le crachat part devant elle, sous ses yeux, vers le tiers de la hauteur de sa cible, releve de 0,2
-                // par bloc (Llama.spit, LlamaSpit).
+                // Le crachat part devant elle, sous ses yeux, vers le tiers de la hauteur de sa cible, plus haut de loin (Llama.spit).
                 let from = m.pos + dir * (2.0 * mk::size(mk::KAMOSHIKA).0 + 1.0) * 0.5 + Vec3::Y * (h * 0.85 - 0.1);
-                let mut aim = Vec3::new(at.x - from.x, at.y + th / 3.0 - from.y, at.z - from.z);
-                aim.y += (aim.x * aim.x + aim.z * aim.z).sqrt() * 0.1;
+                let aim = shared::jet::vise(SPIT, from, at + Vec3::Y * th / 3.0, SPIT_SPEED);
                 let w = 0.0172275 * SPIT_SPREAD;
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * w;
-                acts.push(Act::Spit(from, (aim.normalize_or_zero() + noise) * SPIT_SPEED, m.id));
+                acts.push(Act::Spit(from, (aim + noise) * SPIT_SPEED, m.id));
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_KAMOSHIKA_CRACHE }));
                 s.spit = 40;
                 if revenge {

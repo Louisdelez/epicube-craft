@@ -822,7 +822,7 @@ fn la_grande_cabine() {
     assert!(srv.mobs.iter().all(|m| m.kind != mk::GRANDE_CABINE));
 }
 
-/// L'express des cimes tire huit wagons, et monte a la meme allure.
+/// L'express des cimes tire huit wagons ; sa cremaillere les monte tous, aussi vite que le permet sa machine.
 #[test]
 fn l_express_monte() {
     let mut srv = Server::new(7, None);
@@ -850,7 +850,7 @@ fn l_express_monte() {
     let _rx = joueur(&mut srv, 1, Vec3::new(0.5, 200.0, 10.5), None);
     (mob(&mut srv, l).ride.fuel, mob(&mut srv, l).ride.push, mob(&mut srv, l).vel) = (20_000, Vec3::X, Vec3::X * 4.0);
     let (mut plat, mut pente) = (0.0f64, f64::MAX);
-    for _ in 0..600 {
+    for _ in 0..1200 {
         srv.tick += 1;
         srv.tick_mobs();
         srv.tirer_les_wagons();
@@ -866,7 +866,7 @@ fn l_express_monte() {
             break;
         }
     }
-    assert!(plat > 3.0 && pente < f64::MAX && pente > plat * 0.9, "a plat {plat:.1}, en pente {pente:.1}");
+    assert!(plat > 6.0 && pente < f64::MAX && pente > 0.9, "a plat {plat:.1}, en pente {pente:.1}");
     let en_haut = srv.mobs.iter().filter(|m| m.kind == mk::CART && m.pos.x > 55.0).count();
     assert!(en_haut >= 7, "{en_haut} wagons ont suivi");
 }

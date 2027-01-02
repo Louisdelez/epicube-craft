@@ -193,7 +193,7 @@ mod world_tests {
         srv.spawn_mob(mk::YUKI_BUSHI, Vec3::new(8.5, y, 8.5), 0.0, 20.0);
         srv.mobs.iter_mut().find(|m| m.id == id).unwrap().target = Some(1);
         let mut slowed = None;
-        for _ in 0..200 {
+        for _ in 0..600 {
             srv.tick_mobs();
             srv.tick_projs();
             if let Some(e) = srv.clients[&1].effects.get(fx::SLOWNESS) {
@@ -219,8 +219,11 @@ mod world_tests {
         let (a, b) = (srv.next_drop, srv.next_drop + 1);
         srv.spawn_mob(mk::SKELETON, Vec3::new(4.5, y, 4.5), 0.0, 20.0);
         srv.spawn_mob(mk::KARE_BUSHI, Vec3::new(12.5, y, 4.5), 0.0, 16.0);
-        for _ in 0..40 {
+        for _ in 0..400 {
             srv.tick_mobs();
+            if srv.mobs.iter().any(|m| m.id == a && m.fire > 0) {
+                break;
+            }
         }
         let fire = |id: u32| srv.mobs.iter().find(|m| m.id == id).map_or(0, |m| m.fire);
         assert!(fire(a) > 0 && fire(b) == 0, "{} {}", fire(a), fire(b));

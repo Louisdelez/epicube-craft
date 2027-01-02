@@ -332,7 +332,7 @@ fn en_main(id: Id) -> f64 {
         it::EZU => 0.28,
         it::MAKIMONO => 0.15,
         // La fleche pese ce que pese une fleche, et ce dont on l'a enduite.
-        it::TIPPED_ARROW => 0.1,
+        it::TIPPED_ARROW => 0.035,
         it::USAGI_FOOT | crate::shiren::KAGI | crate::shiren::KAGI_MAGA => 0.05,
         it::OMAMORI => 0.02,
         it::SENZANKO_UROKO => 0.03,
@@ -613,7 +613,7 @@ mod tests {
             (it::armor_id(it::BODY, 2), 6.0, 10.0),
             (bl::ANVIL as Id, 25.0, 60.0),
             (it::KUNAI, 0.1, 0.4),
-            (it::ARROW, 0.01, 0.6),
+            (it::ARROW, 0.02, 0.04),
             (bl::VOLT_BLOCK as Id, 8.0, 30.0),
             (bl::RAIL as Id, 2.0, 60.0),
             // Deux millimetres et demi carres, un metre.

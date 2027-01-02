@@ -81,6 +81,9 @@ impl Server {
         if let Some(voile) = self.cerf_volant(center) {
             return [voile[0], voile[1] + 1, voile[2]];
         }
+        if shared::terre::globe(self.dim) {
+            return self.ce_qui_depasse(center);
+        }
         if let Some(rod) = self.nearest_rod(center) {
             return [rod[0], rod[1] + 1, rod[2]];
         }
@@ -94,6 +97,38 @@ impl Server {
             return center;
         }
         found[self.rng.range(0, found.len() as i32) as usize]
+    }
+
+    /// Sur la vraie Terre, l'eclair descend au-dessus de `center` et s'attache au premier point dont sa pointe passe a quarante-cinq metres (le
+    /// modele electrogeometrique) : ce qui depasse, un arbre, un toit, un hiraishin, ou un homme debout au milieu d'un pre.
+    fn ce_qui_depasse(&self, center: [i32; 3]) -> [i32; 3] {
+        const PORTEE: f64 = 45.0;
+        let rang = |p: [i32; 3], haut: f64| {
+            let d2 = ((p[0] - center[0]) as f64).powi(2) + ((p[2] - center[2]) as f64).powi(2);
+            if d2 < PORTEE * PORTEE { haut + (PORTEE * PORTEE - d2).sqrt() } else { f64::MIN }
+        };
+        let colonne = |x: i32, z: i32| self.top_solid_any(x, z).map(|t| [x, t + 1, z]);
+        let mut mieux = (rang(center, center[1] as f64), center);
+        let mut essaie = |p: [i32; 3], haut: f64| {
+            let r = rang(p, haut);
+            if r > mieux.0 {
+                mieux = (r, p);
+            }
+        };
+        for (x, z) in (-45..=45).flat_map(|x| (-45..=45).map(move |z| (x, z))).filter(|(x, z)| x * x + z * z < 45 * 45) {
+            if let Some(p) = colonne(center[0] + x, center[2] + z) {
+                essaie(p, p[1] as f64);
+            }
+        }
+        let gens = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim).map(|c| (Vec3::from(c.pos), c.h()));
+        let betes = self.mobs.iter().filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind)).map(|m| (m.pos, m.dims().1));
+        for (p, h) in gens.chain(betes) {
+            let c = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
+            if self.top_solid_any(c[0], c[2]).is_none_or(|top| top < c[1]) {
+                essaie(c, p.y + h);
+            }
+        }
+        mieux.1
     }
 
     /// Le cerf-volant d'orage le plus proche, a 192 blocs au plus, qui vole a ciel ouvert : la case de sa voile.
@@ -380,6 +415,32 @@ mod tests {
         srv.world.set(rod, AIR, 0);
         let (_id, _rx) = player(&mut srv, [c[0] as f64 + 2.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
         assert_eq!(srv.lightning_target(center), [c[0] + 2, c[1] + 1, c[2]]);
+    }
+
+    /// Sur la Terre, elle frappe ce qui depasse : le mat a vingt metres, pas celui a quarante-quatre ; l'homme debout dans un pre, sauf s'il a un
+    /// arbre pres de lui.
+    #[test]
+    fn la_foudre_frappe_ce_qui_depasse() {
+        let (mut srv, c) = lab();
+        for (x, z) in [(1, 0), (2, 0), (3, 0)] {
+            srv.world.ensure((x, z));
+        }
+        for (x, z) in (-6..56).flat_map(|x| (-6..=6).map(move |z| (x, z))) {
+            srv.world.set([c[0] + x, c[1], c[2] + z], STONE, 0);
+        }
+        let la = [c[0], c[1] + 1, c[2]];
+        assert_eq!(srv.ce_qui_depasse(la), la, "rien ne depasse");
+        let mat = |srv: &mut Server, x: i32| {
+            for y in 1..=12 {
+                srv.world.set([c[0] + x, c[1] + y, c[2] + 2], STONE, 0);
+            }
+        };
+        mat(&mut srv, 44);
+        assert_eq!(srv.ce_qui_depasse(la), la, "trop loin pour lui");
+        let (_id, _rx) = player(&mut srv, [c[0] as f64 + 5.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        assert_eq!(srv.ce_qui_depasse(la), [c[0] + 5, c[1] + 1, c[2]], "l'homme seul dans le pre");
+        mat(&mut srv, 20);
+        assert_eq!(srv.ce_qui_depasse(la), [c[0] + 20, c[1] + 13, c[2] + 2], "le mat le protege");
     }
 
     /// La pose : la chaine suit l'axe de la face visee, le hiraishin s'adosse au bloc vise, le tsuri-doro pend

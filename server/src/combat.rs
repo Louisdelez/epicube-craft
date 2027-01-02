@@ -5,17 +5,20 @@
 //! d'un saut est critique (x 1,5) ; un katana a pleine charge fauche aussi les voisins de la cible.
 use super::*;
 
-/// Vitesse d'une fleche tiree a pleine tension, en blocs par seconde (3 blocs par tick, comme Minecraft).
+/// Vitesse d'une fleche tiree a pleine tension (m/s) : celle d'un grand arc de guerre.
 const ARROW_SPEED: f64 = 60.0;
+/// La vitesse a laquelle un bras jette ce genre de projectile (voir `shared::jet`).
+fn main(kind: shared::mobs::Espece) -> f64 {
+    shared::jet::bras(shared::jet::de(kind).map_or(0.3, |j| j.kg))
+}
 /// Vitesse du trait du dokyu (CrossbowItem : 3,15 blocs par tick).
 const DOKYU_SPEED: f64 = 63.0;
 /// Une fusee tiree du dokyu, en blocs par tick.
 const DOKYU_ROCKET_SPEED: f64 = 1.6;
 
 impl Server {
-    /// Lance la boule de neige, l'oeuf, la perle ou la fiole d'experience tenue (ThrowableItemProjectile) : 1,5 bloc
-    /// par tick dans le regard (la fiole d'experience, 0,7 bloc par tick, vingt degres plus haut). La perle
-    /// demande une seconde de repos entre deux lancers.
+    /// Lance la boule de neige, l'oeuf, la perle ou la fiole d'experience tenue (ThrowableItemProjectile), dans le regard, aussi vite qu'un bras
+    /// le peut (la fiole d'experience, en cloche). La perle demande une seconde de repos entre deux lancers.
     pub(crate) fn throw_held(&mut self, id: u32, item: shared::items::Id) {
         let now = Instant::now();
         let Some(c) = self.clients.get_mut(&id) else { return };
@@ -40,9 +43,9 @@ impl Server {
         }
         c.inv_dirty = true;
         let (kind, speed, lift) = match item {
-            items::SNOWBALL => (6, 30.0, 0.0),
-            items::EGG | items::AO_TAMAGO | items::CHA_TAMAGO => (7, 30.0, 0.0),
-            items::PEARL => (8, 30.0, 0.0),
+            items::SNOWBALL => (6, main(6), 0.0),
+            items::EGG | items::AO_TAMAGO | items::CHA_TAMAGO => (7, main(7), 0.0),
+            items::PEARL => (8, main(8), 0.0),
             // Le kazedama : 1,5 bloc par tick, tout droit (WindCharge).
             items::KAZEDAMA => (crate::mobs::kamaitachi::KAZEDAMA, 30.0, 0.0),
             _ => (9, 14.0, 20f64.to_radians()),
@@ -212,26 +215,26 @@ impl Server {
                     c.inv[c.sel] = None;
                 }
                 let left = st.dur.saturating_sub(1);
-                (dir * 50.0, 2, 8.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
+                (dir * main(2), 2, 8.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
             }
             items::KUNAI => {
                 if !creative {
                     c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                 }
-                (dir * 32.0, 3, 4.0, (!creative).then(|| Stack::new(items::KUNAI, 1)))
+                (dir * main(3), 3, 4.0, (!creative).then(|| Stack::new(items::KUNAI, 1)))
             }
             shared::apport::TOMAHAWK => {
                 if !creative {
                     c.inv[c.sel] = None;
                 }
                 let left = st.dur.saturating_sub(1);
-                (dir * 32.0, shared::apport::TOMAHAWK, 7.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
+                (dir * main(st.id), shared::apport::TOMAHAWK, 7.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
             }
             shared::apport::BALLE | shared::apport::FER_LANCER => {
                 if !creative {
                     c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                 }
-                (dir * if st.id == shared::apport::BALLE { 24.0 } else { 14.0 }, st.id, 0.0, (!creative).then(|| Stack::new(st.id, 1)))
+                (dir * if st.id == shared::apport::BALLE { main(st.id) } else { 14.0 }, st.id, 0.0, (!creative).then(|| Stack::new(st.id, 1)))
             }
             shared::apport::PIERRE_BERGER => return self.jeter_la_pierre(id),
             shared::apport::HARPON | shared::apport::FER_BALEINE => return self.harpon(id),
@@ -1359,7 +1362,7 @@ mod lancers_tests {
         srv.shoot(1, 0.0);
         assert_eq!(srv.projs.len(), 1);
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(15));
-        assert!((srv.projs[0].vel.length() - 30.0).abs() < 1.0, "1,5 bloc par tick");
+        assert!((srv.projs[0].vel.length() - shared::jet::bras(0.06)).abs() < 1.0, "a la force du bras");
         fly(&mut srv, 60);
         assert!(srv.projs.is_empty() && srv.drops.is_empty(), "la boule de neige s'ecrase sans rien laisser");
         // Une boule de neige blesse le wanyudo de 3 points.

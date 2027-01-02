@@ -31,6 +31,13 @@ Demande de Louis (01/01/2027) : « Fais un audit complet et repère tout ce qui 
 | Une canne à pêche sort de l'eau des livres enchantés, des arcs et des selles | un des poissons que l'on a vus dans cette rivière, ce lac ou cette mer |
 | Une barque file à vingt-neuf kilomètres à l'heure à la rame, à cent quarante sur la glace | cinq, ou sept pour qui force ; elle a son poids, glisse et dérive au vent |
 | Quelques poignées de graines font un engrais en une seconde | un bac tient soixante-dix kilos de déchets et mûrit en quatre à neuf mois |
+| Un lièvre, un cerf et un éléphant laissent les deux mêmes morceaux de viande, même à mains nues | chaque espèce a son vrai poids, et sa dépouille le suit : vingt-quatre kilos de viande pour un cerf, un cuir, des os. Il faut une lame (partie 6) |
+| Une poignée d'engrais fait surgir des herbes, des fleurs, un champignon géant | elle nourrit un champ, et avance de dix jours un jeune arbre ou un verger ; ailleurs, elle ne fait rien, et le jeu le dit |
+| Un wagonnet ne pèse rien ; une locomotive monte à quarante-cinq degrés avec huit wagons, et vit des heures d'une pelletée | chacun a son poids et celui de sa charge ; la machine a sa puissance, ses roues patinent, et il faut une crémaillère pour la pente (partie 6) |
+| Des chevaux tirent une tonne comme rien, sur le sable comme sur la route | ils tirent selon leur poids et le sol ; deux chevaux mènent deux tonnes de fer au trot sur la pierre, les arrachent à peine dans un pré, et pas du tout dans le sable |
+| On lance une lance à cent quatre-vingts kilomètres à l'heure ; une flèche, une boule de neige et un fer à cheval volent pareil ; un harpon fiché dans un mur y fait voler son pêcheur | le bras donne ce qu'il a, d'après le poids ; l'air freine chaque chose selon sa taille ; on hale la corde à la main (partie 6) |
+| Une flèche traverse parfois un mur d'un mètre, s'évapore en l'air au bout de six secondes, et au sol au bout d'une minute | elle s'arrête où elle touche, vole jusqu'où elle peut, et se retrouve |
+| La foudre tombe au hasard, et le tonnerre éclate avec l'éclair ; d'un orage, on ne voit que ce qui frappe à deux pas | elle s'attache à ce qui dépasse : un arbre, un toit, un paratonnerre, un homme debout dans un pré ; le tonnerre arrive à trois cent quarante mètres par seconde, et l'on voit les éclairs à douze kilomètres (partie 4) |
 | On démonte à la main une machine sous tension sans rien sentir | le courant traverse le corps selon sa tension et la peau, sèche ou mouillée (CEI 60479) ; douze volts ne se sentent pas, cent vingt tuent |
 | La neige qui tombe fait une couche toujours pareille | elle s'épaissit tant qu'il neige, jusqu'à un mètre, et fond couche par couche |
 | Le pétrole n'existe qu'en bidon, au pied d'un derrick | il sort de terre là où il en sort vraiment, coule, flotte sur l'eau et brûle (partie 2) |
@@ -123,7 +130,7 @@ Le monde ne compte pas sous le centimètre : une vraie nappe continue de s'éten
 centimètres, et ses bords irisés tiennent lieu du reste. Le courant d'une rivière ne l'emporte pas, et elle ne se voit pas de très loin. Aucune mesure sûre ne dit à quelle
 vitesse le feu court sur un brut : les quarante centimètres par seconde sont choisis.
 
-Les vagues de la mer restent un dessin, et elles ne poussent rien ; une nappe phréatique ne remonte pas ; au-delà de cinq mille colonnes en mouvement à la fois, l'eau va deux fois moins
+Les vagues de la mer portent ce qui flotte, mais elles ne poussent ni ne déferlent ; la mer reste à son niveau moyen, sans marée ; une nappe phréatique ne remonte pas ; au-delà de cinq mille colonnes en mouvement à la fois, l'eau va deux fois moins
 vite plutôt que de ralentir le jeu.
 
 ## 3. Ce que l'on voit de l'eau et de la lave
@@ -226,8 +233,17 @@ sur trente-deux longueurs d'onde. La lumière du ciel au sol, comparée à celle
   kilomètres sous l'orage.
 - **Ils ont un volume** : on entre dedans, on passe au-dessus. Le soleil les traverse, les borde de blanc, les rougit le soir ; leur ombre court sur la terre.
 - **Le vent les pousse**, celui de leur altitude. Plus haut, entre huit et dix kilomètres, des voiles de glace peignés par le courant-jet.
+- **Leur dessous est aussi sombre qu'ils sont épais** : tout le soleil et tout le ciel qui les frappent s'y mélangent, et il n'en descend que 1 / (1 + 0,11 τ) : un
+  dixième sous la pluie, un trentième sous l'orage, du même gris que l'air qu'ils mettent à l'ombre. Le soir, l'œil s'y habitue en partie ; en plein jour, non : un orage reste sombre.
 - **De loin et de l'espace**, la même couverture, dessinée par les données ERA5 (moyennes de 1990 à 2019), et les vrais cyclones du jour (IBTrACS) avec leur œil et
   leurs deux bras en spirale.
+
+### L'orage
+
+- **L'éclair frappe ce qui dépasse** : le premier point dont sa pointe passe à quarante-cinq mètres (le modèle électrogéométrique des paratonnerres). Un arbre attire ; un paratonnerre
+  garde ce qui est plus bas que lui alentour ; au milieu d'un pré, c'est vous.
+- **Le tonnerre a son retard** : trois secondes par kilomètre, plus sourd et plus faible de loin.
+- **L'orage entier se voit** : quatre éclairs par minute dans un rayon de douze kilomètres, d'autant plus pâles qu'ils sont loin. Le réglage qui masque les éclairs les masque aussi.
 
 ### Ce qui n'est pas simulé
 
@@ -279,7 +295,7 @@ le disent, donc tout le monde voit la même chose. L'année avance par pas de ci
 
 Pas encore : la neige ne se tasse pas sous les pas, aucune avalanche ne part d'elle seule, et la mer ne gèle pas avec la saison (décision de Louis, 08).
 
-## 6. Le feu, la pêche, les barques, les corps, le compost, les objets par terre
+## 6. Le feu, la pêche, les barques, les corps, ce qui roule et ce qui vole, le compost, les objets par terre
 
 ### Le feu (`shared/src/planete/incendie.rs`, `server/src/brulis.rs`)
 
@@ -323,6 +339,38 @@ Pas encore : la neige ne se tasse pas sous les pas, aucune avalanche ne part d'e
 - La règle `collisions` d'une équipe (toujours, jamais, pas les autres, pas les siens) compte enfin.
 - **Ce qui est simplifié** : vu d'en haut, un corps debout est rond ; rien ne blesse en se cognant, et un chariot bâché en marche écarte ceux qu'il devrait renverser.
 
+### Les bêtes et ce qu'elles laissent (`shared/donnees/masses.txt`, `shared/src/masse.rs`, `server/src/depouille.rs`)
+
+- **Chaque espèce a son poids** : plus de deux cents sont écrites une par une, des colibris aux baleines ; les autres sont estimées par leur longueur et leur forme. Un petit pèse le
+  huitième de sa mère, une bête de ferme ce que l'éleveur en a fait. C'est ce poids qui pousse, qui encaisse un coup, qui fait monter une barque dans l'eau.
+- **La dépouille suit ce poids** : quarante pour cent de viande sans os, huit d'os que l'on garde, un cuir ou une fourrure à la mesure du corps, les grandes plumes d'un oiseau.
+  D'un bison, on laisse l'essentiel sur place, ou l'on revient avec une charrette.
+- **Il faut une lame.** Un couteau ne perd rien ; une hache ou une épée gâche un cinquième ; à mains nues, on n'arrache que des lambeaux, et le jeu dit pourquoi.
+
+### Ce qui roule (`shared/src/roule.rs`, `server/src/rails.rs`, `server/src/wagons.rs`, `server/src/attelage.rs`)
+
+- **Le sol retient la roue** : neuf pour cent du poids sur du gravier, douze dans un pré, trente dans le sable (mesures de Tillers International) ; presque rien sur la pierre ou le
+  rail. Une grande roue passe mieux qu'une petite. Une brouette chargée roule au pas sur une route et s'enlise dans le sable.
+- **Un wagonnet a son poids et celui de sa charge.** Plein, il est long à lancer et long à arrêter. Deux qui se heurtent partagent leur élan. Trop vite dans une courbe, il déraille.
+- **Une machine à vapeur a sa puissance** : un kilowatt pour la petite, trois pour la Pacifique, douze pour l'express des cimes. Elle rend cinq pour cent de son charbon, et un kilo la
+  mène vingt-cinq minutes. Elle accélère selon tout ce qu'elle tire ; trop chargée, ses roues patinent ou elle peine, et le jeu le dit.
+- **Une pente de quarante-cinq degrés** ne se monte que par la crémaillère, ou sur son élan.
+- **Des bêtes attelées** donnent trois watts par kilo, et d'un coup de collier le tiers de leur poids : un cheval mène le chariot bâché au pas, deux le mènent au trot.
+- **Ce qui est simplifié** : le feu de la chaudière est toujours le même ; tout un train est réputé sur la pente de sa machine ; les bêtes ne s'épuisent pas.
+
+### Ce qui vole (`shared/src/jet.rs`)
+
+- **Le bras donne trois cents joules** : une balle part à cent kilomètres à l'heure, une lance à cinquante et retombe à vingt mètres, la pierre des bergers roule devant ses pieds, et
+  une enclume que l'on jette tombe.
+- **Chaque chose a son vrai poids** : une flèche vingt-huit grammes, un fer à cheval quatre cent cinquante, un harpon trois kilos, la pierre du berger vingt.
+- **L'air freine comme le carré de la vitesse**, chaque chose selon son poids et sa taille : une flèche garde l'essentiel de son élan à cinquante mètres, une boule de neige en perd la
+  moitié. Un grand arc porte à deux cents mètres.
+- **L'eau les arrête** en quelques mètres ; une flèche y remonte, un couteau y coule.
+- **Qui vise sait viser** : les archers visent plus haut de loin, juste ce qu'il faut.
+- **Le harpon** se hale à la main, à un mètre par seconde au mieux. Une bête trop lourde emporte la corde.
+- **La batte** renvoie une balle ; une flèche, elle la rabat.
+- **Ce qui est simplifié** : ni vent ni portance sur ce qui vole ; les boules de feu et les rafales des contes suivent leurs propres lois.
+
 ### Le compost (`server/src/compost.rs`)
 
 - Le bac tient **soixante-dix kilos**, et chaque chose y compte pour son poids.
@@ -361,7 +409,8 @@ Trouvé par l'audit, pas encore fait :
 | Une blessure ne saigne pas, un os ne casse pas | hémorragie, fracture, bandage, attelle |
 | Une galerie sans étais ne s'effondre jamais | la portée de chaque roche, et des étais |
 | On creuse la roche en quelques secondes | les vraies heures : un mètre cube de granite au pic en prend plusieurs |
-| On marche à 4,3 m/s et l'on court à 5,6 | 1,4 m/s au pas, 3 à 6 en courant, selon la fatigue et la charge |
+| On marche à 4,3 m/s, on court à 5,6, on nage et l'on grimpe une échelle à la même mesure, sans s'essouffler | 1,4 m/s au pas, 3 à 6 en courant, un demi-mètre par seconde sur une échelle, selon la fatigue et la charge |
 | Une torche brûle sans fin | une heure pour une torche de résine, son huile pour une lampe |
 | Une explosion ne blesse qu'à quelques mètres | l'onde de choc, qui porte bien plus loin, et les éclats |
+| La mer n'a pas de marée | son vrai horaire et sa vraie hauteur, côte par côte : quelques centimètres à Nice, douze mètres au Mont-Saint-Michel |
 | Le sable et le gravier tiennent en murs droits | leur talus, autour de trente-quatre degrés |

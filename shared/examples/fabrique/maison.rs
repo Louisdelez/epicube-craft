@@ -75,6 +75,14 @@ fn curling(id: Id) -> Ouvrage {
     b.o
 }
 
+/// La pierre du berger : vingt kilos de gneiss, roules par un torrent.
+fn pierre_du_berger(id: Id) -> Ouvrage {
+    let mut b = Bati::neuf(id, 20.0, [14, 11, 12]);
+    b.etape("La pierre", "Choisie au bord du torrent, qui l'a roulée mille ans : ronde, et juste assez lourde pour que l'on en doute.")
+        .met(sorte("granite", shared::ishi::block(shared::ishi::GNEISS) as Id), |x, y, z| (x / 140.0).powi(2) + ((y - 108.0) / 108.0).powi(2) + (z / 118.0).powi(2) < 1.0);
+    b.o
+}
+
 /// Le tronc de cette essence.
 fn tronc(mot: &str) -> Corps {
     let e = woods::toutes().find(|e| woods::neuve(*e).is_some_and(|n| n.mot == mot)).expect("essence");
@@ -205,15 +213,14 @@ fn batte_laquee(id: Id) -> Ouvrage {
     b.o
 }
 
-/// Un harpon de baleinier : une hampe de bois dur, un long col de fer doux, une tete a barbes.
+/// Un harpon de baleinier : trois kilos, deux metres trente ; une hampe de bois dur, un long col de fer doux, une tete a barbes.
 fn harpon(id: Id) -> Ouvrage {
-    let mut b = Bati::neuf(id, 25.0, [5, 74, 1]);
-    let fer = massif("fer");
-    b.etape("La hampe", "Du bois dur, pour son poids : c'est elle qui enfonce le fer.").case(long(planches_de("hickory"), "Rondin", 1), |x, y, _| x == 2 && y < 48);
-    b.etape("Le col", "Du fer doux, long et mince : quand la bête tire, il plie et ne casse pas.").case(fil("fer", 12_000, 1), |x, y, _| x == 2 && dans(48, 71, y));
+    let mut b = Bati::neuf(id, 40.0, [3, 58, 1]);
+    b.etape("La hampe", "Du bois dur, pour son poids : c'est elle qui enfonce le fer.").case(long(planches_de("hickory"), "Rondin", 1), |x, y, _| x == 1 && y < 38);
+    b.etape("Le col", "Du fer doux, long et mince : quand la bête tire, il plie et ne casse pas.").case(fil("fer", 16_000, 2), |x, y, _| x == 1 && dans(38, 55, y));
     b.etape("La tête", "Une pointe et deux barbes : elle entre, et ne ressort plus.")
-        .case(plaque(fer, FINE, 2, false), |x, y, _| x == 2 && dans(71, 73, y)).case(feuille("fer", 4_000, 4), |x, y, _| (x == 1 || x == 3) && y == 70 || (x == 2 && y == 73));
-    b.etape("La ligne", "Un bout de corde épissé sur le col : sans lui, la bête part avec le harpon.").case(fil("corde", 10_000, 1), |x, y, _| x == 3 && dans(30, 48, y)).case(fil("corde", 10_000, 0), |x, y, _| x == 3 && y == 48);
+        .case(feuille("fer", 6_000, 4), |x, y, _| x != 1 && y == 54 || y == 55 || x == 1 && y > 55);
+    b.etape("La ligne", "Un bout de corde épissé sur le col : sans lui, la bête part avec le harpon.").case(fil("corde", 10_000, 2), |x, y, _| x == 2 && dans(24, 38, y)).case(fil("corde", 10_000, 0), |x, y, _| x == 2 && y == 38);
     b.o
 }
 
@@ -305,6 +312,7 @@ pub fn ouvrage(id: Id) -> Option<Ouvrage> {
         _ if id == bl::EXPLOSIVE as Id => artifice(id),
         it::YUMI => arc(id),
         _ if id == ap::PIERRE_CURLING => curling(id),
+        ap::PIERRE_BERGER => pierre_du_berger(id),
         _ if id == ap::POSTE_FORGERON as Id => enclume(id),
         _ if id == ap::POSTE_CUISINIER as Id => poele(id),
         _ if id == ap::EPOUVANTAIL as Id => epouvantail(id),

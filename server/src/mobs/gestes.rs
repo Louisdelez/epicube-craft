@@ -3,8 +3,8 @@
 //!   lache. Une bete a la fois ; qui perd son lasso perd sa bete ;
 //! - la batee lave le gravier et le sable au bord de l'eau : l'or de riviere ;
 //! - la hache de bucheron abat d'un coup tout un arbre d'Amerique, un cran d'usure par tronc (accroupi : un seul) ;
-//! - le harpon part au bout de sa corde : il tire la proie, ou le pecheur s'il se fiche dans un bloc ;
-//! - la batte, levee un tiers de seconde, renvoie les projectiles qui arrivent de face ;
+//! - le harpon part au bout de sa corde, et l'on hale la proie a la main ; fiche dans un bloc, il se reprend ;
+//! - la batte, levee un tiers de seconde, renvoie les balles qui arrivent de face et rabat les fleches ;
 //! - la boussole des deux rives nomme le portail le plus proche ; l'atlas ouvre la page d'ou l'on est ; le sac de
 //!   couchage se deroule la ou l'on se tient, sans changer son lit.
 use super::*;
@@ -16,6 +16,10 @@ use shared::woods;
 /// La portee du lasso, et la longueur de sa corde avant qu'elle ne tire, puis ne casse.
 const LASSO_PORTEE: f64 = 14.0;
 pub(crate) const LASSO_CORDE: (f64, f64) = (5.0, 20.0);
+/// La force (N) et la vitesse (m/s) a laquelle un homme hale une corde, et le temps qu'il y met au plus (ticks).
+const TIRE: f64 = 400.0;
+const HALE: f64 = 1.2;
+const HALAGE: i32 = 1200;
 /// La corde du harpon.
 pub(super) const HARPON_CORDE: f64 = 30.0;
 /// Le plus gros arbre du monde, en troncs : la hache de Paul Bunyan ne s'arrete pas avant.
@@ -43,7 +47,7 @@ pub(crate) struct Gestes {
 /// Ce que le harpon a accroche.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Prise {
-    Bloc(Vec3),
+    Bloc,
     Bete(u32),
     Joueur(u32),
 }
@@ -231,10 +235,10 @@ impl Server {
         }
     }
 
-    /// Les battes levees renvoient ce qui leur arrive de face : le projectile repart ou l'on regarde, et devient a qui
-    /// l'a frappe ; plus vite et plus fort a la batte laquee.
+    /// Les battes levees frappent ce qui leur arrive de face : une balle repart ou l'on regarde, et devient a qui l'a frappee, plus vite a la
+    /// batte laquee ; une fleche, une lance, un couteau ne rebondissent pas, ils sont rabattus a terre.
     pub(super) fn battes(&mut self) {
-        let (tick, dim) = (self.tick, self.dim);
+        let (tick, dim, vrai) = (self.tick, self.dim, self.vrais_gestes());
         let leves: Vec<(u32, Vec3, Vec3, f64)> = self
             .clients
             .iter()
@@ -260,6 +264,11 @@ impl Server {
                     continue;
                 }
                 p.pos = oeil + look * 1.0;
+                if vrai && (matches!(p.kind, 0 | 2 | 3) || items::jet(p.kind) && !matches!(p.kind, BALLE | PALET)) {
+                    (p.vel, p.dmg, p.crit, p.owner, p.by, p.age) = (look * 2.5 - Vec3::Y * 3.0, 0.0, false, Some(id), None, 0.0);
+                    rendus.push(ServerMsg::ProjSpawn { id: p.id, pos: p.pos.to_array(), vel: p.vel.to_array(), kind: p.kind });
+                    continue;
+                }
                 // Une balle de baseball part d'autant plus loin qu'on la prend au bon moment, pres de soi.
                 p.vel = look * if p.kind == BALLE { (33.0 - pres.length() * 3.0) * force.min(1.15) } else { p.vel.length().max(20.0) * force };
                 p.dmg *= if p.kind == 0 { 1.0 } else { force };
@@ -292,7 +301,7 @@ impl Server {
         c.exhaustion += 0.05;
         let (look, ench) = (regard(c), c.inv[c.sel].map_or(shared::ench::Ench::NONE, |s| s.ench));
         let de = c.eye() + look * 0.3 - Vec3::Y * 0.1;
-        let (elan, mal) = if c.held() == Some(FER_BALEINE) { (44.0, 9.0) } else { (32.0, 7.0) };
+        let (elan, mal) = (shared::jet::bras(shared::jet::de(c.held().unwrap_or(HARPON) as shared::mobs::Espece).map_or(3.0, |j| j.kg)), if c.held() == Some(FER_BALEINE) { 9.0 } else { 7.0 });
         self.spawn_shot(de, look * elan, HARPON, mal, Some(id), None);
         self.enchant_last_proj(ench);
         let Some(p) = self.projs.last().map(|p| p.id) else { return };
@@ -303,27 +312,19 @@ impl Server {
         self.wear_held(id);
     }
 
-    /// La corde du harpon se tend : la proie vient, ou le pecheur va au bloc ou le fer s'est fiche.
+    /// La corde du harpon se tend : on hale la proie a la main, une brasse apres l'autre ; un fer fiche dans un bloc se reprend d'un coup sec.
     pub(super) fn harpon_tire(&mut self, id: u32, prise: Prise) {
         let Some(c) = self.clients.get_mut(&id).filter(|c| !c.dead) else { return };
         c.gestes.harpon = None;
         let ici = Vec3::from(c.pos);
         match prise {
-            Prise::Bloc(p) => {
-                let vers = p - c.eye();
-                if vers.length() < 2.0 {
-                    return;
-                }
-                let vel = vers.normalize() * (vers.length() * 1.5).clamp(8.0, 26.0) + Vec3::Y * 4.0;
-                c.garde.elan(vel.length());
-                c.fall_peak = c.pos[1];
-                c.send(ServerMsg::Knock { vel: vel.to_array() });
-            }
-            Prise::Bete(m) => self.cordes.push((id, m, 40)),
+            Prise::Bloc => {}
+            Prise::Bete(m) => self.cordes.push((id, m, HALAGE)),
             Prise::Joueur(o) => {
                 let Some(o) = self.clients.get_mut(&o) else { return };
-                let vers = ici - Vec3::from(o.pos);
-                let vel = vers.normalize_or_zero() * (vers.length() * 1.5).min(20.0) + Vec3::Y * 4.0;
+                // Une brassee : quarante kilos de force pendant une demi-seconde, sur un homme.
+                let vers = (ici - Vec3::from(o.pos)) * Vec3::new(1.0, 0.0, 1.0);
+                let vel = vers.normalize_or_zero() * TIRE * 0.5 / shared::physics::HOMME + Vec3::Y * 0.5;
                 o.garde.elan(vel.length());
                 o.send(ServerMsg::Knock { vel: vel.to_array() });
             }
@@ -336,6 +337,7 @@ impl Server {
         let dim = self.dim;
         self.battes();
         let mut cordes = std::mem::take(&mut self.cordes);
+        let mut trop = Vec::new();
         cordes.retain_mut(|(id, m, t)| {
             let Some(c) = self.clients.get(id).filter(|c| !c.dead) else { return false };
             if c.dim != dim {
@@ -344,15 +346,28 @@ impl Server {
             let Some(m) = self.mobs.iter_mut().find(|x| x.id == *m && x.hp > 0.0) else { return false };
             let vers = Vec3::from(c.pos) - m.pos;
             *t -= 1;
-            // Au bout de la corde, on ne fuit pas.
-            m.panic = 0.0;
-            if *t <= 0 || vers.length() < 2.2 {
+            if *t <= 0 || vers.length() < 2.2 || !matches!(c.held(), Some(HARPON | FER_BALEINE)) {
                 return false;
             }
-            m.vel = (vers.normalize_or_zero() * (vers.length() * 2.0).min(18.0) + Vec3::Y * 3.0) * if c.held() == Some(FER_BALEINE) { m.knock_k().clamp(0.6, 1.0) } else { m.knock_k().min(1.0) };
+            // Elle s'arc-boute de la moitie de son poids, ou ne fait que trainer dans l'eau : trop lourde, la corde file entre les mains.
+            let eau = self.world.water(cell(m.pos + Vec3::Y * 0.2));
+            let force = TIRE - crate::depouille::kilos(m) * shared::physics::G * if eau { 0.05 } else { 0.5 };
+            if force <= 0.0 {
+                trop.push(*id);
+                return false;
+            }
+            // Au bout de la corde, on ne fuit pas.
+            m.panic = 0.0;
+            let (hw, h) = m.dims();
+            let mut v = (vers * Vec3::new(1.0, if eau { 1.0 } else { 0.0 }, 1.0)).normalize_or_zero() * HALE * force / TIRE;
+            (m.vel.x, m.vel.z) = (0.0, 0.0);
+            shared::physics::d::move_body(&self.world, &mut m.pos, &mut v, hw, h, 0.6, DT);
             true
         });
         self.cordes.append(&mut cordes);
+        for id in trop {
+            self.info(id, &shared::usa::dits::dit("Elle est trop forte : la corde vous file entre les mains.", &[]));
+        }
         for c in self.clients.values().filter(|c| c.dim == dim) {
             let Some(h) = c.gestes.harpon else { continue };
             let oeil = c.eye();
@@ -700,32 +715,51 @@ mod tests {
         assert_eq!(srv.mobs[0].leash.to, None);
     }
 
-    /// Le harpon ramene la proie, ou l'autre joueur, ou tire le pecheur au bloc ; il reste en main.
+    /// Le joueur 1 leve son harpon pour qu'il tombe sur ce point.
+    fn vise(srv: &mut Server, but: Vec3) {
+        let c = srv.clients.get_mut(&1).unwrap();
+        c.pitch = shared::jet::vise(HARPON, c.eye(), but, shared::jet::bras(shared::jet::de(HARPON).unwrap().kg)).y.asin();
+    }
+
+    /// Le harpon ramene la proie a la force des bras, pas un cheval ; il reste en main, et n'a jamais fait voler personne jusqu'a un mur.
     #[test]
     fn le_harpon() {
         let mut srv = pre(USA);
         let a = joueur(&mut srv, 1, [0.5, 301.0, 0.5], false, HARPON);
         let m = bete(&mut srv, mk::COW, Vec3::new(0.5, 301.0, 9.5));
+        vise(&mut srv, Vec3::new(0.5, 301.7, 9.5));
         lance(&mut srv, 1);
         assert!(a.try_iter().any(|m| matches!(m, ServerMsg::Corde { joueur: 1, .. })), "la corde se montre");
-        avance(&mut srv, 30);
-        assert!(ou(&srv, m).z < 7.0, "{:?}", ou(&srv, m));
+        avance(&mut srv, 200);
+        let z = ou(&srv, m).z;
+        assert!((2.0..8.5).contains(&z), "{z}");
         assert_eq!(srv.clients[&1].held(), Some(HARPON));
         assert!(srv.projs.is_empty() && srv.drops.iter().all(|d| d.stack.id != HARPON), "aucun double");
-        // Un mur : le pecheur part vers lui.
+        // Trop lourde, la corde file.
+        srv.mobs.clear();
+        srv.cordes.clear();
+        bete(&mut srv, mk::UMA, Vec3::new(0.5, 301.0, 9.5));
+        a.try_iter().count();
+        let vie = srv.mobs[0].hp;
+        lance(&mut srv, 1);
+        avance(&mut srv, 40);
+        assert!(srv.cordes.is_empty() && srv.mobs[0].hp < vie, "touche, mais trop lourd");
+        // Un mur : le fer s'y fiche, et se reprend.
         srv.mobs.clear();
         for (x, y) in (-3..=3).flat_map(|x| (301..=306).map(move |y| (x, y))) {
-            srv.world.set([x, y, 14], STONE, 0);
+            srv.world.set([x, y, 12], STONE, 0);
         }
         a.try_iter().count();
+        vise(&mut srv, Vec3::new(0.5, 302.5, 12.0));
         lance(&mut srv, 1);
         avance(&mut srv, 30);
-        assert!(a.try_iter().any(|m| matches!(m, ServerMsg::Knock { vel } if vel[2] > 5.0)), "la corde le tire");
+        assert!(!a.try_iter().any(|m| matches!(m, ServerMsg::Knock { .. })), "il ne s'envole pas");
         // L'autre joueur est tire vers le premier.
         let b = joueur(&mut srv, 2, [0.5, 301.0, 10.5], true, STONE as Id);
+        vise(&mut srv, Vec3::new(0.5, 302.0, 10.5));
         lance(&mut srv, 1);
         avance(&mut srv, 30);
-        assert!(b.try_iter().any(|m| matches!(m, ServerMsg::Knock { vel } if vel[2] < -5.0)), "il vient");
+        assert!(b.try_iter().any(|m| matches!(m, ServerMsg::Knock { vel } if vel[2] < -2.0)), "il vient");
     }
 
     /// Le tomahawk vole, blesse, se fiche et se ramasse ; le jeter ne le perd pas.
@@ -743,14 +777,14 @@ mod tests {
         assert_eq!(au_sol, 1, "il se reprend");
     }
 
-    /// La batte renvoie une fleche a son tireur, la laquee plus vite ; baissee, elle ne renvoie rien.
+    /// La batte renvoie une balle, la laquee plus vite ; baissee, elle ne renvoie rien. Une fleche, elle la rabat.
     #[test]
     fn la_batte() {
-        let essai = |tient: Id, leve: bool| {
+        let essai = |tient: Id, leve: bool, quoi: shared::mobs::Espece| {
             let mut srv = pre(JAPON);
             let _a = joueur(&mut srv, 1, [0.5, 301.0, 0.5], false, tient);
             let _b = joueur(&mut srv, 2, [0.5, 301.0, 15.5], true, items::YUMI);
-            srv.spawn_shot(Vec3::new(0.5, 302.6, 6.5), Vec3::new(0.0, 0.0, -30.0), 0, 4.0, Some(2), None);
+            srv.spawn_shot(Vec3::new(0.5, 302.6, 6.5), Vec3::new(0.0, 0.0, -30.0), quoi, 4.0, Some(2), None);
             if leve {
                 srv.geste(1, None);
             }
@@ -762,11 +796,12 @@ mod tests {
             }
             0.0
         };
-        let (bois, laque) = (essai(BATTE, true), essai(BATTE_LAQUEE, true));
+        let (bois, laque) = (essai(BATTE, true, BALLE), essai(BATTE_LAQUEE, true, BALLE));
         assert!(bois > 15.0, "{bois}");
-        assert!(laque > bois * 1.4, "{laque} contre {bois}");
-        assert_eq!(essai(BATTE, false), 0.0);
-        assert_eq!(essai(items::STICK, true), 0.0);
+        assert!(laque > bois * 1.1, "{laque} contre {bois}");
+        assert_eq!(essai(BATTE, false, BALLE), 0.0);
+        assert_eq!(essai(items::STICK, true, BALLE), 0.0);
+        assert!(essai(BATTE, true, 0).abs() < 4.0, "une fleche tombe");
     }
 
     /// La batee : rien sans eau ; avec, le gravier aurifere donne de l'or et redevient du gravier.

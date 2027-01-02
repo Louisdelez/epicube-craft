@@ -115,13 +115,13 @@ impl crate::tour::Tour<'_> {
         let t = m.funa.throw.unwrap_or(-1) - 1;
         m.funa.throw = Some(if t == 0 {
             if seen {
-                // Le yari part des yeux, vise le tiers de la hauteur, releve de 0,2 par bloc, a 1,6 bloc par tick.
+                // Le yari part des yeux, vise le tiers de la hauteur, a la vitesse ou un bras le jette.
                 let from = eye - Vec3::Y * 0.1;
-                let mut aim = ppos + Vec3::Y * 0.6 - from;
-                aim.y += Vec3::new(aim.x, 0.0, aim.z).length() * 0.1;
+                let elan = shared::jet::bras(shared::jet::de(2).map_or(2.0, |j| j.kg));
+                let aim = shared::jet::vise(2, from, ppos + Vec3::Y * 0.6, elan);
                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
-                acts.push(Act::Lance(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, m.id));
+                acts.push(Act::Lance(from, (aim + noise).normalize_or_zero() * elan, m.id));
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_FUNAYUREI_LANCE }));
                 THROW_TICKS
             } else {
@@ -304,7 +304,7 @@ mod tests {
             }
         }
         assert_eq!(throws, vec![40, 80, 120, 160], "toutes les 40 ticks");
-        assert!(matches!(acts[0], Act::Lance(_, v, _) if v.z > 25.0));
+        assert!(matches!(acts[0], Act::Lance(_, v, _) if v.z > 12.0));
         srv.mobs.push(m);
         // L'oni noye devient funayurei : 600 + 300 ticks les yeux sous l'eau (au 901e, son compte partant de 0).
         srv.mobs.clear();

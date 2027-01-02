@@ -409,11 +409,23 @@ pub fn ouvrage(e: &Entrees, id: Id) -> Option<Ouvrage> {
             b.etape("Le bâton", "Refendre une planche dans son fil.").case(bois(), |_, _, _| true);
             Some(b.o)
         }
-        it::ARROW => {
-            let mut b = Bati::neuf(id, 12.5, [3, 60, 3]);
-            b.etape("La hampe", "Une hampe bien droite, aussi longue que le bras.").case(bois(), |x, y, z| x == 1 && z == 1 && y < 56);
-            b.etape("L'empennage", "Trois demi-plumes, posées de biais : la flèche tourne et vole droit.").case(sorte("plume", it::FEATHER), |x, y, z| (2..8).contains(&y) && (x == 1) != (z == 1) && z != 0);
-            b.etape("La pointe", "Débiter la pointe par pression, à la corne.").case(sorte("silex", it::FLINT), |x, y, z| z == 1 && (y >= 57 && x == 1 || y == 56));
+        it::ARROW | it::HOTARU_YA => {
+            // Trente grammes : un fut rond de huit millimetres, long comme le bras.
+            let mut b = Bati::neuf(id, 8.0, [3, 99, 3]);
+            let rond = bois().en(taille_ou("Rondin", |x, _, z| (x - 0.5).powi(2) + (z - 0.5).powi(2) < 0.25));
+            let pointe = sorte("silex", it::FLINT).en(taille_ou("Pyramide", |x, y, z| (x - 0.5).abs().max((z - 0.5).abs()) < (1.0 - y) / 2.0));
+            b.etape("La hampe", "Une hampe bien droite, aussi longue que le bras.").case(rond, |x, y, z| x == 1 && z == 1 && y < 94);
+            b.etape("L'empennage", "Trois demi-plumes, posées de biais : la flèche tourne et vole droit.").case(sorte("plume", it::FEATHER), |x, y, z| (2..12).contains(&y) && (x == 1) != (z == 1) && z != 0);
+            b.etape("La pointe", "Débiter la pointe par pression, à la corne.").case(sorte("silex", it::FLINT), |x, y, z| z == 1 && ((95..98).contains(&y) && x == 1 || y == 94));
+            b.case(pointe, |x, y, z| z == 1 && x == 1 && y == 98);
+            if id == it::HOTARU_YA {
+                b.etape("Les grains", "Quatre grammes de cristal pilé, collés à la poix derrière la pointe : ce qu'elle touche luit dix secondes.");
+                // (Chaque grain touche le fut : de quel cote il se tient, et ou est son coin plein.)
+                for ([cx, cz], [px, pz]) in [([0, 1], [false, true]), ([2, 1], [true, false]), ([1, 0], [true, false]), ([1, 2], [false, true])] {
+                    let grain = sorte("gemme", it::EMBER_CRYSTAL).en(taille_ou("Petit cube", |x, y, z| (x < 0.5) == px && y < 0.5 && (z < 0.5) == pz));
+                    b.case(grain, move |x, y, z| x == cx && z == cz && (86..94).contains(&y) && y % 2 == 0);
+                }
+            }
             Some(b.o)
         }
         it::NAGINATA => Some(lance(id, 2, 1400.0, 450.0)),

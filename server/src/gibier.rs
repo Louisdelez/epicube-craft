@@ -7,7 +7,7 @@
 //! - Les voisines comblent un peu les vides : trois pour cent de ce qui manque, chaque annee.
 //! - La ou il en reste la moitie, il en nait deux fois moins ; la ou il n'en reste pas, on n'en voit plus.
 //!
-//! Approximations : le poids d'une bete se tire de sa taille ; pas de saison des amours, d'ages ni de sexes ; les chasseurs du
+//! Le poids d'une bete est le vrai (`shared::masse`). Approximations : pas de saison des amours, d'ages ni de sexes ; les chasseurs du
 //! jeu (le loup) ne comptent pas dans les pertes. Une region est un carre de deux kilometres.
 use crate::*;
 use glam::DVec3 as Vec3;
@@ -53,7 +53,7 @@ pub(crate) fn ecrire(dir: &Path, dim: shared::terre::Terre, g: &Gibier) {
     crate::disque::ecrire_en_gardant_plus_tard(chemin, texte.into_bytes());
 }
 
-pub(crate) use shared::foule::poids;
+pub(crate) use shared::masse::poids;
 
 /// Combien de tetes une region porte (Damuth, les mangeurs d'herbe).
 pub(crate) fn tetes(e: Espece) -> f64 {

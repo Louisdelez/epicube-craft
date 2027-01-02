@@ -748,7 +748,7 @@ impl crate::tour::Tour<'_> {
             } else {
                 Vec3::ZERO
             };
-            self.dokyu_tick(m, goal, h, flat, sees, far, acts);
+            self.dokyu_tick(m, goal, h, sees, far, acts);
             return Some((want, Some(dir)));
         }
         // Au corps a corps : il court et frappe une fois par seconde.

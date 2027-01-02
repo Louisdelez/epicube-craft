@@ -156,11 +156,15 @@ fn deja(h: f32, mu: f32) -> vec3<f32> {
     return exp2(textureSampleLevel(diffus, repete, (clamp(x, vec2<f32>(0.0), vec2<f32>(1.0)) * (n - 1.0) + 0.5) / n, 0.0).rgb);
 }
 
+// La part de l'air d'ici que les nuages mettent a l'ombre (voir `couvert`, dans `lib.rs`).
+fn a_l_ombre() -> f32 {
+    return clamp(max(hu.derive.w, hu.nuages.y) * 1.6 - 0.6, 0.0, 1.0) * clamp((hu.couche.x - hu.soleil.w) / 200.0, 0.0, 1.0);
+}
 // La couleur de l'air qui voile un relief, vers `d`.
 fn couleur_de_l_air(p: vec3<f32>) -> vec3<f32> {
     let v = voute_en(normalize(p));
-    // Sous la pluie, l'air n'est plus eclaire que par les nuages.
-    return mix(ecran(v.rgb / max(1.0 - v.a, 0.04)), u.horizon.rgb, hu.couche.w * 0.85);
+    // Sous la pluie et les nuages, l'air n'est plus eclaire que par eux.
+    return mix(ecran(v.rgb / max(1.0 - v.a, 0.04)), u.horizon.rgb, max(hu.couche.w, a_l_ombre()) * min(20000.0 / max(length(p), 1.0), 1.0));
 }
 
 // Le sol vu de tres haut : tout l'air est entre lui et l'oeil, en boit sa part de chaque couleur, et y ajoute sa propre lumiere (le voile
@@ -411,6 +415,12 @@ fn jour_en(p: vec3<f32>, h: f32) -> Jour {
     return j;
 }
 
+// Le jour qui descend a travers une nappe d'epaisseur optique `tau` : tout le soleil et tout le ciel, melanges, donc gris. Il en passe un
+// dixieme sous la pluie, un trentieme sous l'orage (deux flux, g = 0,85) ; un tas en perd la moitie par ses flancs.
+fn sous_la_nappe(j: Jour, leve: f32, tau: f32) -> vec3<f32> {
+    return (j.astre * max(leve, 0.0) * 0.318 + j.ciel) * (1.0 - 0.5 * hu.couche.z) / (1.0 + 0.11 * tau);
+}
+
 fn nuages_bas(d: vec3<f32>, jitter: f32) -> N {
     var r = N(vec3<f32>(0.0), 1.0, 1e12);
     let alt = hu.soleil.w;
@@ -443,6 +453,7 @@ fn nuages_bas(d: vec3<f32>, jitter: f32) -> N {
     }
     let j = jour_en(d * a, mix(base, sommet, 0.5));
     let cs = dot(d, j.vers);
+    let leve = dot(normalize(d * a - hu.centre.xyz), j.vers);
     let long = bout - a;
     let pas = i32(clamp(long / 70.0, 22.0, 60.0));
     // De loin dans la couche, des pas plus longs.
@@ -474,8 +485,12 @@ fn nuages_bas(d: vec3<f32>, jitter: f32) -> N {
             tau += densite(q, g, (altitude(q) - base) / (sommet - base), c, lod) * large;
             l += large;
         }
+        // (Ces six pas font treize cents metres : au-dessus, il y en a autant a proportion.)
+        let sur = tau * EXTINCTION * (1.0 - h) * (sommet - base) / 1313.0;
+        let epais = sur * sur / (sur * sur + 900.0);
         let eteint = n * EXTINCTION;
-        let lum = j.astre * rebonds(tau * EXTINCTION, cs) + j.ciel * mix(0.35, 0.95, h) * (1.0 - 0.45 * hu.couche.w);
+        let lum = j.astre * rebonds(tau * EXTINCTION, cs)
+            + mix(j.ciel * mix(0.35, 0.95, h) * (1.0 - 0.45 * hu.couche.w), sous_la_nappe(j, leve, sur), epais);
         let reste = exp(-eteint * dt);
         r.l += r.passe * lum * (1.0 - reste);
         loin += r.passe * (1.0 - reste) * t;
@@ -566,15 +581,16 @@ fn voiles(d: vec3<f32>) -> N {
     return r;
 }
 
-// L'air entre le nuage et l'oeil.
-fn derriere_l_air(n: N, d: vec3<f32>, v: vec4<f32>) -> N {
+// L'air entre le nuage et l'oeil. `gris` : sa lumiere a l'ombre des nuages d'ici, qui couvrent vingt kilometres, et combien il y est.
+fn derriere_l_air(n: N, d: vec3<f32>, v: vec4<f32>, gris: vec4<f32>) -> N {
     var r = n;
     if (n.passe >= 1.0) {
         return r;
     }
     let x = epaisseur(vec3<f32>(0.0), d * n.t);
     let passe = exp(-x * (RAYLEIGH + vec3<f32>(MIE_PERDU * hu.ciel.y * 0.35)));
-    r.l = (n.l * expo() * passe + v.rgb / max(1.0 - v.a, 0.04) * (1.0 - passe) * (1.0 - n.passe));
+    let air = mix(v.rgb / max(1.0 - v.a, 0.04), gris.rgb, gris.a * min(20000.0 / max(n.t, 1.0), 1.0));
+    r.l = (n.l * expo() * passe + air * (1.0 - passe) * (1.0 - n.passe));
     return r;
 }
 
@@ -591,10 +607,16 @@ fn couches(d: vec3<f32>, jitter: f32) -> NF {
         return o;
     }
     let v = voute_en(d);
+    // Sous un ciel couvert, l'air n'est plus bleu : il n'a que la lumiere des nuages, d'en haut seulement.
+    var gris = vec4<f32>(0.0, 0.0, 0.0, a_l_ombre());
+    if (gris.a > 0.0) {
+        let j = jour_en(vec3<f32>(0.0), hu.soleil.w);
+        gris = vec4<f32>(sous_la_nappe(j, j.vers.y, (hu.couche.y - hu.couche.x) * 0.6 * EXTINCTION) * 0.6 * expo(), gris.a);
+    }
     var l: array<N, 3>;
-    l[0] = derriere_l_air(nuages_bas(d, jitter), d, v);
-    l[1] = derriere_l_air(nappe(d), d, v);
-    l[2] = derriere_l_air(voiles(d), d, v);
+    l[0] = derriere_l_air(nuages_bas(d, jitter), d, v, gris);
+    l[1] = derriere_l_air(nappe(d), d, v, gris);
+    l[2] = derriere_l_air(voiles(d), d, v, gris);
     // D'en haut, les voiles passent devant.
     if (l[2].t < min(l[0].t, l[1].t)) {
         let x = l[0];

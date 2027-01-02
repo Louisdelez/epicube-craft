@@ -161,6 +161,17 @@ impl Server {
             _ => {}
         }
         match held {
+            // Sur la vraie terre, rien ne surgit d'une poignee d'engrais : il nourrit un champ, un jeune arbre, un verger.
+            Some(items::FERTILIZER) if self.vraie_terre() && self.clients.get(&id).is_some_and(|c| c.mode != shared::rules::CREATIVE) => {
+                let pris = self.engraisser(pos, b, m);
+                if pris {
+                    self.consume_held(id);
+                    self.fertilizer_puffs(pos);
+                } else {
+                    self.info(id, &shared::usa::dits::dit("L'engrais nourrit un champ semé, un jeune arbre, un verger : ici, il ne servirait à rien.", &[]));
+                }
+                pris
+            }
             // Les umi-hotaru dans l'eau, sur un bloc de corail : quatre, et d'autres semees autour.
             Some(items::FERTILIZER) if shared::umihotaru::of(b, m).is_some_and(|(_, wet)| shared::umihotaru::fertile(wet, self.world.get(add(pos, [0, -1, 0])).map_or(AIR, |x| x.0))) => {
                 self.umihotaru_bonemeal(pos);

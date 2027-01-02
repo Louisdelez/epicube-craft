@@ -312,5 +312,11 @@ pub static DITS: &[Dit] = &[
     ["Elle est coincée : tu la lâches.", "It is stuck: you let go.", "引っかかったので、手を放しました。"],
     ["Quelqu'un la tient déjà.", "Someone is already holding it.", "ほかの人が持っています。"],
     ["Donne-lui de quoi le faire.", "Give it what it takes to make it.", "作るための材料を入れて。"],
+    ["Sans lame, on n'en tire presque rien : il faut un couteau, une hache ou un sabre pour dépecer.", "Without a blade you get almost nothing: it takes a knife, an axe or a sabre to butcher it.", "刃物がなければほとんど取れません。解体には小刀か斧か刀が要ります。"],
+    ["Trop lourd pour elles sur ce sol : allège le chariot, attelle une bête de plus, ou passe par un chemin.", "Too heavy for them on this ground: lighten the wagon, harness one more animal, or take a path.", "この地面では重すぎます。荷を減らすか、もう一頭つなぐか、道を通ってください。"],
+    ["Ses roues patinent : une telle pente veut une crémaillère.", "Its wheels are slipping: a slope like this calls for a rack railway.", "車輪が空回りしています。この坂には歯車式の機関車が要ります。"],
+    ["Trop lourd pour sa machine : allège ses wagons.", "Too heavy for its engine: lighten its wagons.", "機関車には重すぎます。貨車の荷を減らしてください。"],
+    ["L'engrais nourrit un champ semé, un jeune arbre, un verger : ici, il ne servirait à rien.", "Fertiliser feeds a sown field, a young tree or an orchard: here it would be wasted.", "肥料は、種をまいた畑や若木、果樹園に使うものです。ここでは役に立ちません。"],
+    ["Elle est trop forte : la corde vous file entre les mains.", "It is too strong: the rope runs through your hands.", "力が強すぎて、綱が手から滑り抜けていく。"],
     ["À verser devant l'étal, ou en charrette.", "Pour it by the stall, or bring it by cart.", "店の前に置くか、荷車で運んで。"],
 ];

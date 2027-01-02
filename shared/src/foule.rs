@@ -28,14 +28,8 @@ const SE_CROISENT: f64 = 1.2;
 /// La chair et la laine cedent un peu avant de pousser.
 const MOU: f64 = 0.93;
 /// Ce qu'un corps pousse d'un vehicule pose au sol (N), et la part de son poids que le sol en retient.
-const POUSSEE: f64 = 350.0;
-const FROTTE: f64 = 0.5;
-
-/// Le poids d'une bete (kg), d'apres sa boite : un corps en remplit le dixieme.
-pub fn poids(e: Espece) -> f64 {
-    let (demi, haut) = mk::size(e);
-    (100.0 * (2.0 * demi).powi(2) * haut).max(0.05)
-}
+pub const POUSSEE: f64 = 350.0;
+pub const FROTTE: f64 = 0.5;
 
 /// Cette espece n'a pas de corps que l'on heurte : un effet, un dessin, un coussin, ce qui passe a travers les murs ; ou elle a ses lois a
 /// elle (le Wyrm, l'Orochi, ce qui suit son horaire).
@@ -51,8 +45,8 @@ impl Place {
 
     /// Une bete. Un petit tient la moitie de la place, et pese huit fois moins. La sazae-oni, elle, tient a son rocher.
     pub fn bete(e: Espece, pos: DVec3, (demi, haut): (f64, f64), petit: bool) -> Place {
-        let (k, part) = if petit { (0.5, 0.125) } else { (1.0, 1.0) };
-        Place::debout(pos, demi * k, haut * k, if e == mk::SAZAE_ONI { f64::INFINITY } else { poids(e) * part })
+        let (k, part) = if petit { (0.5, crate::masse::PETIT) } else { (1.0, 1.0) };
+        Place::debout(pos, demi * k, haut * k, if e == mk::SAZAE_ONI { f64::INFINITY } else { crate::masse::poids(e) * part })
     }
 
     /// Un vehicule, et ce qu'il pese charge. Pose au sol, il faut pouvoir le faire glisser.
@@ -66,10 +60,11 @@ impl Place {
             mk::MONTGOLFIERE => (0.0, 0.8),
             mk::BROUETTE => (0.35, 0.32),
             mk::CHARRETTE => (0.6, 0.55),
-            k if mk::is_cart(k) => (0.1, 0.49),
+            // Contre un chariot de mine on s'appuie, d'une largeur de main ; c'est lui qui part (voir `wagons::cart_push`).
+            k if mk::is_cart(k) => (0.0, 0.39),
             _ => return None,
         };
-        let kg = if pose && kg * crate::physics::G * FROTTE > POUSSEE { f64::INFINITY } else { kg };
+        let kg = if mk::is_cart(k) || pose && kg * crate::physics::G * FROTTE > POUSSEE { f64::INFINITY } else { kg };
         Some(Place { pos, ligne: DVec3::new(yaw.sin(), 0.0, yaw.cos()) * ligne, rayon, haut: mk::size(k).1, kg, dur: true })
     }
 
@@ -228,6 +223,21 @@ mod tests {
         assert!(touche(&canoe(0.0, 0.0, 0.0), &canoe(0.0, 2.6, 0.0), 0).is_some() && touche(&canoe(0.0, 0.0, 0.0), &canoe(0.0, 2.8, 0.0), 0).is_none());
         let echoue = |k: Espece, kg: f64| Place::vehicule(k, DVec3::ZERO, 0.0, kg, true).unwrap().kg;
         assert!(echoue(mk::BOAT, vide(mk::BOAT)).is_infinite() && echoue(mk::CANOE, vide(mk::CANOE)).is_finite() && echoue(mk::LUGE, vide(mk::LUGE)) < 10.0);
+    }
+
+    /// Qui marche contre un chariot s'y appuie de toute sa force (voir `wagons::cart_push`) sans y entrer, leger ou lourd, et quel que soit le
+    /// nombre d'images par seconde.
+    #[test]
+    fn on_pousse_un_chariot_en_marchant() {
+        for (k, images) in [(mk::CART, 30.0), (mk::CART, 60.0), (mk::CART, 144.0), (mk::LOCO_PACIFIQUE, 60.0)] {
+            let c = Place::vehicule(k, DVec3::ZERO, 0.0, vide(k), true).unwrap();
+            let mut moi = Place::debout(DVec3::new(0.0, 0.0, -1.5), 0.3, 1.8, 75.0);
+            for _ in 0..images as usize {
+                moi.pos.z += 4.3 / images;
+                moi.pos += ecarter(&moi, &c, 0, true, 1.0 / images).map_or(DVec3::ZERO, |e| e[0]);
+            }
+            assert!((moi.pos.z + 0.69).abs() < 0.01, "{k} a {images} images : {}", moi.pos.z);
+        }
     }
 
     /// Un canoe lance sur une barque lui donne de son elan, et la masse en mouvement reste la meme.

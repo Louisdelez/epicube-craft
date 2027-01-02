@@ -3,9 +3,8 @@
 //!
 //! - Le daihachi a malle et la fune a malle portent un coffre de 27 cases, le daihachi-entonnoir une tremie de
 //!   5 cases : un clic droit les ouvre (la fune a malle prend d'abord un passager, sauf accroupi, ou si elle est
-//!   pleine ou noyee). Charges, ils roulent moins loin : leur frein vaut 0,98 par tick, plus un millieme par cran
-//!   de vide de la balance onmyo (0,995 a vide). Brises, ils lachent leur objet et tout leur contenu, par
-//!   poignees de 10 a 30.
+//!   pleine ou noyee). Charges, ils sont plus longs a lancer, et roulent plus loin. Brises, ils lachent leur objet et
+//!   tout leur contenu, par poignees de 10 a 30.
 //! - Le daihachi-entonnoir avale, a chaque tick, un objet du conteneur juste au-dessus de lui ; s'il n'y en a pas,
 //!   les objets au sol qui le touchent (a 0,25 bloc pres) ou qui sont au-dessus de lui, autant qu'il en tient.
 //!   Un rail d'eveil alimente l'arrete, un rail d'eveil eteint le remet en marche. Les tremies et les lanceurs le
@@ -14,22 +13,45 @@
 //!   bloc lance a plus de 0,1 bloc par tick, s'il tombe de 3 blocs ou plus ; le feu, la lave, une explosion qui le
 //!   brisent, ou un coup qui le brise pendant qu'il roule, l'amorcent (meche de 0 a 38 ticks). Puissance 4, plus
 //!   jusqu'a 1,5 fois sa vitesse en blocs par tick (5 au plus) ; les rails et les blocs qui les portent resistent.
-//! - Le kikansha prend 3 600 ticks de charbon par morceau (32 000 au plus) ; tant qu'il en a, il file a 4 blocs
-//!   par seconde, a l'oppose de celui qui l'a charge, puis suit la voie ; sans charbon il freine de 6 % par tick.
+//! - Le kikansha est une petite machine a vapeur : un kilowatt, un kilo de charbon toutes les vingt-cinq minutes. Il
+//!   part a l'oppose de celui qui l'a charge, puis suit la voie. Ses roues ne tiennent qu'a un quart de son poids : lance,
+//!   il passe une bosse, mais il ne gravit pas une pente ; il y faut la cremaillere de l'express des cimes.
 //! - La lave use les vehicules de 40 par tick, chaque flamme qu'ils touchent de 10 : ils brulent vite.
 use super::*;
 use shared::blocks::*;
 use shared::mobs as mk;
 
-/// Le charbon d'un kikansha : 3 600 ticks par morceau, 32 000 au plus.
-pub(crate) const COAL_TICKS: i32 = 3600;
-pub(crate) const FUEL_MAX: i32 = 32_000;
+/// Une petite machine a vapeur rend un vingtieme de ce qu'elle brule ; son coffre tient huit heures et vingt minutes de feu (ticks).
+const RENDEMENT: f64 = 0.05;
+pub(crate) const FUEL_MAX: i32 = 600_000;
 /// Meche du daihachi a poudre amorce par un rail d'eveil.
 pub(crate) const FUSE: i32 = 80;
-/// Vitesse de pointe du kikansha, en blocs par seconde.
-const ENGINE_TOP: f64 = 4.0;
-/// Celle de la locomotive du Pacifique.
-const PACIFIQUE_TOP: f64 = 7.0;
+/// La machine d'un chariot a vapeur : sa puissance (W), sa vitesse de pointe (m/s), et si elle mord dans une cremaillere (elle donne alors
+/// toute sa force des un metre vingt par seconde).
+fn machine(k: shared::mobs::Espece) -> Option<(f64, f64, bool)> {
+    Some(match k {
+        mk::FURNACE_CART => (1000.0, 4.0, false),
+        mk::LOCO_PACIFIQUE => (3000.0, 7.0, false),
+        mk::EXPRESS_CIMES => (12_000.0, 7.0, true),
+        _ => return None,
+    })
+}
+
+/// Ce que donne un kilo de ceci dans une chaudiere (J) : charbon, charbon de bois, bois, tourbe ; rien si cela ne s'y jette pas.
+fn au_kilo(de: &Stack) -> Option<f64> {
+    use shared::apport as ap;
+    if matches!(de.id, items::LAVA_BUCKET | ap::PETROLE | ap::GAZ_NATUREL) {
+        return None;
+    }
+    let j = shared::craft::fuel(de.id) * shared::craft::FOYER / shared::pesee::kilos(de);
+    (j > 8e6).then_some(j)
+}
+
+/// Ce que pese un chariot avec sa charge et ses gens (kg).
+pub(crate) fn poids(world: &World, m: &crate::mobs::Mob) -> f64 {
+    let charge = world.cargo.get(&m.id).map_or(0.0, |l| shared::rangement::kilos(l));
+    shared::foule::vide(m.kind) + charge + shared::physics::HOMME * m.ride.seats.len() as f64
+}
 
 /// La cle d'un vehicule a coffre parmi les conteneurs a renvoyer (`cont_dirty`) : hors de toute case du monde.
 pub(crate) fn cargo_key(v: u32) -> [i32; 3] {
@@ -47,56 +69,40 @@ pub(crate) struct CartEvents {
     pub primed: bool,
     /// Le daihachi a poudre saute, de cette puissance.
     pub blast: Option<f64>,
+    /// Sa machine ne gravit pas la pente.
+    pub patine: bool,
 }
 
-/// Le frein et la vitesse de pointe d'un chariot (getSlowdownFactor, getMaxSpeed, MinecartFurnace) ; `top` : la
-/// vitesse de pointe de la regle `vitesse_max_chariot` (8 blocs par seconde d'origine).
-/// G22 : dans l'eau, la vitesse de pointe tombe de moitie (OldMinecartBehavior.getMaxSpeed : 0,2 au lieu de 0,4) ;
-/// celle du kikansha passe de 0,5 a 0,75 fois la pointe mouillee.
-fn roll_of(world: &World, m: &crate::mobs::Mob, ridden: bool, top: f64) -> crate::rails::Roll {
+/// Comment roule un chariot : son poids, sa machine ; `top` : la vitesse de pointe de la regle `vitesse_max_chariot` (8 metres par seconde
+/// d'origine).
+fn roll_of(world: &World, m: &crate::mobs::Mob, top: f64) -> crate::rails::Roll {
     use crate::rails::Roll;
     let wet = world.get([m.pos.x.floor() as i32, (m.pos.y + 0.1).floor() as i32, m.pos.z.floor() as i32]).is_some_and(|(b, _)| b == WATER);
-    let top = if wet { top / 2.0 } else { top };
-    match m.kind {
-        mk::CHEST_CART | mk::HOPPER_CART => {
-            let full = world.cargo.get(&m.id).zip(shared::rangement::du_vehicule(m.kind)).map_or(0, |(s, d)| shared::signal::fullness(&d, s)).min(15);
-            Roll { drag: 0.98 + (15 - full) as f64 * 0.001, top, engine: false, wet }
+    let kg = poids(world, m);
+    let feu = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
+    match machine(m.kind) {
+        Some((watts, pointe, dents)) => {
+            let tient = if dents { watts / 1.2 } else { crate::rails::ADHERE * shared::physics::G * kg };
+            Roll { kg: kg + m.ride.traine, top: pointe.min(top), watts: if feu { watts } else { 0.0 }, tient, wet }
         }
-        mk::LOCO_PACIFIQUE => {
-            let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
-            Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: if wet { PACIFIQUE_TOP * 0.5 } else { PACIFIQUE_TOP.min(top) }, engine, wet }
-        }
-        // L'express des cimes : la meme allure en montee, voir `cart_tick`.
-        mk::EXPRESS_CIMES => {
-            let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
-            Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: if wet { PACIFIQUE_TOP * 0.5 } else { PACIFIQUE_TOP.min(top) }, engine, wet }
-        }
-        mk::FURNACE_CART => {
-            let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
-            Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: if wet { ENGINE_TOP * 0.75 } else { ENGINE_TOP }, engine, wet }
-        }
-        _ => Roll { drag: if ridden { 0.997 } else { 0.96 }, top, engine: false, wet },
+        None => Roll { kg, top, watts: 0.0, tient: 0.0, wet },
     }
 }
 
-/// La poussee d'un corps sur un chariot (AbstractMinecart.push) : de `cart` vers `body`, 0,05 bloc par tick au plus.
-fn shove(cart: Vec3, body: Vec3) -> Option<Vec3> {
-    let (mut xa, mut za) = (body.x - cart.x, body.z - cart.z);
-    let dd = xa * xa + za * za;
-    if dd < 1.0e-4 {
-        return None;
-    }
-    let dd = dd.sqrt();
-    let pow = (1.0 / dd).min(1.0);
-    xa = xa / dd * pow * 0.05;
-    za = za / dd * pow * 0.05;
-    Some(Vec3::new(xa, 0.0, za))
+/// Ce que l'on pousse un chariot (N), la ou l'on s'y appuie : toute sa force des que le corps s'y enfonce d'une largeur de main.
+fn appui(cart: Vec3, p: Vec3, large: f64, force: f64) -> Vec3 {
+    let d = Vec3::new(cart.x - p.x, 0.0, cart.z - p.z);
+    let creux = large - d.x.abs().max(d.z.abs());
+    d.normalize_or_zero() * force * (creux / 0.1).clamp(0.0, 1.0)
 }
+/// Plus vite que la course, on ne pousse plus (m/s).
+const COURSE: f64 = 5.0;
+/// Ce que garde d'elan un choc entre deux chariots.
+const REBOND: f64 = 0.3;
 
 impl Server {
-    /// G22 : les corps qui touchent un chariot le poussent (LivingEntity.pushEntities, AbstractMinecart.push) : lui
-    /// recule de la poussee, une creature d'un quart ; deux chariots qui se touchent dans l'axe de la voie mettent
-    /// leur vitesse en commun (pushOtherMinecart : le kikansha entraine l'autre).
+    /// Les corps qui touchent un chariot le poussent : un homme de ses trente-cinq kilos de poussee, une bete de la moitie de son poids ; il
+    /// bouscule celle qu'il rattrape. Deux chariots qui se heurtent dans l'axe de la voie partagent leur elan, selon ce qu'ils pesent.
     pub(crate) fn cart_push(&mut self) {
         let carts: Vec<usize> = (0..self.mobs.len()).filter(|&i| mk::is_cart(self.mobs[i].kind) && self.mobs[i].hp > 0.0 && !self.mobs[i].dead).collect();
         if carts.is_empty() {
@@ -108,13 +114,17 @@ impl Server {
         let dim = self.dim;
         let walkers: Vec<(Vec3, Option<u32>)> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == dim && c.mode != shared::rules::SPECTATOR).map(|c| (Vec3::from(c.pos), c.riding)).collect();
         for &ci in &carts {
-            let (cid, cp) = (self.mobs[ci].id, self.mobs[ci].pos);
+            let cp = self.mobs[ci].pos;
+            let kg = poids(&self.world, &self.mobs[ci]);
+            let pousse = |v: &mut Vec3, n: Vec3| {
+                if v.dot(n.normalize_or_zero()) < COURSE {
+                    *v += n * (DT / kg);
+                }
+            };
             // Les joueurs : seul le chariot bouge (le joueur se pousse lui-meme, chez lui).
             for (p, riding) in &walkers {
-                if *riding != Some(cid) && touch(cp, HW, H, *p, 0.3, 1.8) {
-                    if let Some(s) = shove(cp, *p) {
-                        self.mobs[ci].vel -= s / DT;
-                    }
+                if riding.is_none() && touch(cp, HW, H, *p, 0.3, 1.8) {
+                    pousse(&mut self.mobs[ci].vel, appui(cp, *p, HW + 0.3, shared::foule::POUSSEE));
                 }
             }
             // Les creatures vivantes : chacun sa part.
@@ -127,44 +137,40 @@ impl Server {
                 if !touch(cp, HW, H, o.pos, hw, h) {
                     continue;
                 }
-                if let Some(s) = shove(cp, o.pos) {
-                    self.mobs[ci].vel -= s / DT;
-                    let k = self.mobs[j].knock_k();
-                    self.mobs[j].vel += s / 4.0 / DT * if k > 0.0 { 1.0 } else { 0.0 };
+                let (elle, op) = (crate::depouille::kilos(o), o.pos);
+                pousse(&mut self.mobs[ci].vel, appui(cp, op, HW + hw, shared::foule::FROTTE * shared::physics::G * elle));
+                // Il la rattrape : ils vont ensemble.
+                let n = Vec3::new(op.x - cp.x, 0.0, op.z - cp.z).normalize_or_zero();
+                let u = (self.mobs[ci].vel - self.mobs[j].vel).dot(n);
+                if u > 0.0 && self.mobs[j].knock_k() > 0.0 {
+                    let elan = n * u * kg * elle / (kg + elle);
+                    self.mobs[ci].vel -= elan / kg;
+                    self.mobs[j].vel += elan / elle;
                 }
             }
         }
-        // Chariot contre chariot, a 0,2 bloc pres (OldMinecartBehavior.pushAndPickupEntities).
-        for &a in &carts {
-            for &b in &carts {
-                if a == b {
-                    continue;
-                }
+        // Chariot contre chariot, caisse contre caisse.
+        for (k, &a) in carts.iter().enumerate() {
+            for &b in &carts[k + 1..] {
                 let (pa, pb) = (self.mobs[a].pos, self.mobs[b].pos);
-                if !touch(pa, HW + 0.2, H, pb, HW, H) {
+                if !touch(pa, HW, H, pb, HW, H) {
                     continue;
                 }
-                // b.push(a) : b recule, a avance (pushOtherMinecart, vu de b).
-                let Some(x) = shove(pb, pa) else { continue };
-                let dir = Vec3::new(pa.x - pb.x, 0.0, pa.z - pb.z).normalize_or_zero();
+                let n = Vec3::new(pb.x - pa.x, 0.0, pb.z - pa.z);
+                let (loin, n) = (n.length(), n.normalize_or_zero());
                 let yaw = self.mobs[b].yaw;
-                let facing = Vec3::new(yaw.sin(), 0.0, yaw.cos());
-                if dir.dot(facing).abs() < 0.8 {
+                if n.dot(Vec3::new(yaw.sin(), 0.0, yaw.cos())).abs() < 0.8 {
                     continue;
                 }
-                let (vb, va) = (self.mobs[b].vel * DT, self.mobs[a].vel * DT);
-                let flat = |v: Vec3| Vec3::new(v.x, 0.0, v.z);
-                let (fa, fb) = (mk::a_vapeur(self.mobs[a].kind), mk::a_vapeur(self.mobs[b].kind));
-                let (nb, na) = if fa && !fb {
-                    (Vec3::new(vb.x * 0.2, vb.y, vb.z * 0.2) + flat(va) - x, Vec3::new(va.x * 0.95, va.y, va.z * 0.95))
-                } else if fb && !fa {
-                    (Vec3::new(vb.x * 0.95, vb.y, vb.z * 0.95), Vec3::new(va.x * 0.2, va.y, va.z * 0.2) + flat(vb) + x)
-                } else {
-                    let avg = flat(va + vb) / 2.0;
-                    (Vec3::new(vb.x * 0.2, vb.y, vb.z * 0.2) + avg - x, Vec3::new(va.x * 0.2, va.y, va.z * 0.2) + avg + x)
-                };
-                self.mobs[b].vel = nb / DT;
-                self.mobs[a].vel = na / DT;
+                let (ka, kb) = (poids(&self.world, &self.mobs[a]), poids(&self.world, &self.mobs[b]));
+                // Ils se rapprochent : le choc les renvoie un peu ; et ils ne restent pas l'un dans l'autre.
+                let u = (self.mobs[a].vel - self.mobs[b].vel).dot(n);
+                let change = if u > 0.0 { u * (1.0 + REBOND) } else { 0.0 }.max(u + (2.0 * HW - loin) * 3.0);
+                if change > 0.0 {
+                    let elan = n * change * ka * kb / (ka + kb);
+                    self.mobs[a].vel -= elan / ka;
+                    self.mobs[b].vel += elan / kb;
+                }
             }
         }
     }
@@ -177,27 +183,22 @@ pub(crate) fn tnt_power(speed_sq: f64, rng: &mut Rng) -> f64 {
 }
 
 /// Un tick de chariot : les rails (ou la chute), le rail d'eveil, la meche, le charbon. `look` : la poussee du
-/// passager ; `ridden` : il a un passager.
-pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Vec3>, ridden: bool, top: f64, rng: &mut Rng) -> CartEvents {
+/// passager.
+pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Vec3>, top: f64, rng: &mut Rng) -> CartEvents {
     let mut ev = CartEvents::default();
-    let ridden = ridden || !m.ride.seats.is_empty();
-    let roll = roll_of(world, m, ridden, top);
-    let steer = if roll.engine { Some(m.ride.push.normalize()) } else { look };
+    let roll = roll_of(world, m, top);
+    let steer = if roll.watts > 0.0 { Some(m.ride.push.normalize()) } else { look };
     let mut loose = m.ride.loose;
     let moved = crate::rails::cart_step(world, &mut m.pos, &mut m.vel, &mut m.yaw, steer, roll, &mut loose);
     m.ride.loose = loose;
-    // Sa cremaillere mord : la pente ne lui prend rien.
-    if m.kind == mk::EXPRESS_CIMES && roll.engine {
-        let v = Vec3::new(m.vel.x, 0.0, m.vel.z);
-        if v.length() > 0.3 {
-            let voulu = (v.length() + 0.4).min(roll.top).max(v.length());
-            m.vel = v / v.length() * voulu + Vec3::Y * m.vel.y;
-        }
-    }
+    ev.patine = moved.patine;
     let flat = Vec3::new(m.vel.x, 0.0, m.vel.z);
-    // Le kikansha suit la voie : sa poussee prend le sens ou il roule.
+    // Le kikansha suit la voie : sa poussee prend le sens ou il roule, sauf si la pente le fait reculer.
     if mk::a_vapeur(m.kind) && m.ride.push.length_squared() > 1e-4 && (flat * DT).length_squared() > 0.001 {
-        m.ride.push = flat.normalize() * m.ride.push.length();
+        let va = flat.normalize();
+        if va.dot(m.ride.push.normalize()) > -0.5 {
+            m.ride.push = va * m.ride.push.length();
+        }
     }
     // Le rail d'eveil : alimente, il fait descendre le passager, arrete l'entonnoir, amorce la poudre ; eteint, il
     // remet l'entonnoir en marche.
@@ -324,27 +325,28 @@ impl Server {
         self.open_window(id, Win::Cart(v));
     }
 
-    /// Clic droit sur le kikansha : un charbon tenu en main lui donne 3 600 ticks (s'il reste de la place sous les
-    /// 32 000) ; s'il en a, il part a l'oppose du joueur.
+    /// Clic droit sur le kikansha : on y verse le charbon, le bois que l'on tient, autant qu'il en entre ; s'il en a, il part a l'oppose du
+    /// joueur.
     fn feed_engine(&mut self, id: u32, v: u32) {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == v) else { return };
         let me = Vec3::from(c.pos);
         let creative = c.mode == shared::rules::CREATIVE;
-        let hand = if c.inv[c.sel].is_some_and(|st| st.id == items::COAL) {
-            Some(&mut c.inv[c.sel])
-        } else if c.offhand.is_some_and(|st| st.id == items::COAL) {
-            Some(&mut c.offhand)
-        } else {
-            None
+        let Some((watts, ..)) = machine(m.kind) else { return };
+        let brule = |st: &Option<Stack>| {
+            let (de, kg) = shared::portage::matiere(st.as_ref()?);
+            Some((de, kg, au_kilo(&de)? * RENDEMENT / watts / DT))
         };
-        if let Some(slot) = hand {
-            if m.ride.fuel + COAL_TICKS <= FUEL_MAX {
+        let sel = c.sel;
+        let main = if let Some(x) = brule(&c.inv[sel]) { Some((x, &mut c.inv[sel])) } else { brule(&c.offhand).map(|x| (x, &mut c.offhand)) };
+        if let Some(((de, kg, ticks), slot)) = main {
+            let pris = kg.min((FUEL_MAX - m.ride.fuel) as f64 / ticks);
+            if pris > 0.01 {
                 if !creative {
-                    *slot = slot.and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                    *slot = shared::portage::morceau(&de, kg - pris);
                     c.inv_dirty = true;
                 }
-                m.ride.fuel += COAL_TICKS;
+                m.ride.fuel = (m.ride.fuel + (pris * ticks).round() as i32).min(FUEL_MAX);
             }
         }
         if m.ride.fuel > 0 {
@@ -513,8 +515,8 @@ mod tests {
         rx
     }
 
-    /// G22 : un cochon contre le chariot le pousse le long de la voie ; deux chariots se passent leur elan ; dans
-    /// l'eau, la pointe tombe de moitie.
+    /// G22 : un sanglier contre le chariot le pousse le long de la voie ; deux chariots se passent leur elan, un plein en garde plus ; et l'eau
+    /// le freine.
     #[test]
     fn carts_are_pushed_and_slowed_by_water() {
         let mut srv = track();
@@ -536,13 +538,47 @@ mod tests {
         srv.mobs.iter_mut().find(|m| m.id == v).unwrap().vel = Vec3::new(6.0, 0.0, 0.0);
         srv.mobs.iter_mut().find(|m| m.id == w).unwrap().vel = Vec3::ZERO;
         srv.cart_push();
-        assert!(mob(&srv, w).vel.x > 1.0, "l'autre part : {}", mob(&srv, w).vel);
-        // Dans l'eau : la pointe de moitie.
+        assert!(mob(&srv, w).vel.x > 3.5 && mob(&srv, v).vel.x < 2.5, "l'autre part : {}", mob(&srv, w).vel);
+        // Un chariot plein de pierres, lui, l'envoie devant et ne ralentit guere.
+        let plein = cart(&mut srv, mk::CHEST_CART, 3.6);
+        srv.world.cargo.get_mut(&plein).unwrap()[..4].fill(Some(Stack::new(items::IRON_INGOT, 64)));
+        let (la, ici) = (mob(&srv, plein).pos + Vec3::X * 0.9, 6.0);
+        for (i, p, x) in [(plein, None, ici), (v, Some(la), 0.0)] {
+            let m = srv.mobs.iter_mut().find(|m| m.id == i).unwrap();
+            (m.vel, m.pos) = (Vec3::X * x, p.unwrap_or(m.pos));
+        }
+        srv.cart_push();
+        assert!(mob(&srv, v).vel.x > 6.0 && mob(&srv, plein).vel.x > 3.5, "{} {}", mob(&srv, v).vel, mob(&srv, plein).vel);
+        // Dans l'eau, il est vite arrete.
         srv.world.set([12, 301, 8], WATER, 0);
-        let m = srv.mobs.iter_mut().find(|m| m.id == w).unwrap();
-        m.pos = Vec3::new(12.5, 301.0, 8.5);
-        let roll = roll_of(&srv.world, mob(&srv, w), false, 8.0);
-        assert!(roll.wet && roll.top == 4.0);
+        let freine = |srv: &mut Server, x: f64| {
+            let m = srv.mobs.iter_mut().find(|m| m.id == w).unwrap();
+            (m.pos, m.vel) = (Vec3::new(x, 301.0, 8.5), Vec3::X * 4.0);
+            srv.tick_mobs();
+            mob(srv, w).vel.x
+        };
+        let (sec, mouille) = (freine(&mut srv, 10.5), freine(&mut srv, 12.2));
+        assert!(sec > 3.9 && mouille < 3.2, "{sec} {mouille}");
+    }
+
+    /// Un homme lance un chariot vide en deux pas ; plein de fer, il lui faut bien plus longtemps, mais il roule ensuite plus loin.
+    #[test]
+    fn un_chariot_plein_est_long_a_lancer() {
+        let mut srv = track();
+        srv.spawning = false;
+        let v = cart(&mut srv, mk::CHEST_CART, 3.5);
+        let _rx = player(&mut srv, 1, [2.95, 301.0, 8.5]);
+        let pousse = |srv: &mut Server| {
+            let m = srv.mobs.iter_mut().find(|m| m.id == v).unwrap();
+            (m.pos, m.vel) = (Vec3::new(3.5, 301.0, 8.5), Vec3::ZERO);
+            srv.cart_push();
+            mob(srv, v).vel.x
+        };
+        let vide = pousse(&mut srv);
+        assert!((0.15..0.3).contains(&vide), "trois cent cinquante newtons sur quatre-vingts kilos : {vide}");
+        srv.world.cargo.get_mut(&v).unwrap()[0] = Some(Stack::new(items::IRON_INGOT, 64));
+        let plein = pousse(&mut srv);
+        assert!(plein > 0.0 && plein < 0.6 * vide, "{plein} {vide}");
     }
 
     fn cart(srv: &mut Server, kind: shared::mobs::Espece, x: f64) -> u32 {
@@ -573,7 +609,7 @@ mod tests {
         let mut srv = track();
         let v = cart(&mut srv, mk::CHEST_CART, 2.5);
         let _rx = player(&mut srv, 1, [2.5, 301.0, 10.0]);
-        let empty = roll_of(&srv.world, mob(&srv, v), false, crate::rails::TOP_SPEED).drag;
+        let empty = roll_of(&srv.world, mob(&srv, v), crate::rails::TOP_SPEED).kg;
         srv.vehicle_use(1, v);
         assert_eq!(srv.clients[&1].window, Win::Cart(v));
         // On y range une pile depuis l'inventaire, d'un clic avec Maj.
@@ -581,9 +617,10 @@ mod tests {
         srv.click(1, SlotRef::Inv(0), false, true);
         assert_eq!(srv.world.cargo[&v][0], Some(Stack::new(items::DIAMOND, 64)));
         assert!(srv.cont_dirty.contains(&cargo_key(v)));
-        // Vide ou charge : le frein n'est pas le meme.
-        let loaded = roll_of(&srv.world, mob(&srv, v), false, crate::rails::TOP_SPEED).drag;
-        assert!((empty - 0.995).abs() < 1e-9 && loaded < empty, "{empty} {loaded}");
+        // Charge, il pese ce qu'il porte.
+        let loaded = roll_of(&srv.world, mob(&srv, v), crate::rails::TOP_SPEED).kg;
+        let dedans = 64.0 * shared::pesee::kilos(&Stack::new(items::DIAMOND, 1));
+        assert!((empty - shared::foule::vide(mk::CHEST_CART)).abs() < 1e-9 && (loaded - empty - dedans).abs() < 1e-6, "{empty} {loaded}");
         // Il ne prend personne.
         srv.close_window(1);
         srv.ride_toggle(1, v);
@@ -716,25 +753,67 @@ mod tests {
         let mut srv = track();
         let v = cart(&mut srv, mk::FURNACE_CART, 5.5);
         let _rx = player(&mut srv, 1, [3.6, 301.0, 8.5]);
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::COAL, 20));
-        for _ in 0..10 {
-            srv.vehicle_use(1, v);
+        let charbon = Stack::new(items::COAL, 1);
+        let main = |srv: &mut Server, kg: f64| srv.clients.get_mut(&1).unwrap().inv[0] = shared::portage::morceau(&charbon, kg);
+        main(&mut srv, 4.0);
+        srv.vehicle_use(1, v);
+        // Quatre kilos de charbon : plus d'une heure et demie de feu.
+        let feu = mob(&srv, v).ride.fuel;
+        assert!((1.2..2.5).contains(&(feu as f64 * DT / 3600.0)), "{feu}");
+        assert_eq!(srv.clients[&1].inv[0], None);
+        // Le coffre est vite plein : le reste lui revient en main.
+        main(&mut srv, 40.0);
+        srv.vehicle_use(1, v);
+        assert_eq!(mob(&srv, v).ride.fuel, FUEL_MAX);
+        let reste = srv.clients[&1].inv[0].map(|s| shared::portage::matiere(&s).1).unwrap();
+        assert!((15.0..30.0).contains(&reste), "{reste}");
+        let mut vite = 0.0f64;
+        for _ in 0..20 {
+            srv.tick_mobs();
+            vite = vite.max(mob(&srv, v).vel.x);
         }
-        // 3 600 ticks par charbon, 32 000 au plus : huit charbons.
-        assert_eq!(mob(&srv, v).ride.fuel, 8 * COAL_TICKS);
-        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(12));
+        // Ses roues de fer ne tiennent qu'a un quart de son poids : il lui faut presque deux secondes pour prendre son allure.
+        assert!((1.8..2.5).contains(&vite), "{vite}");
         for _ in 0..30 {
             srv.tick_mobs();
         }
         let m = mob(&srv, v);
-        assert!(m.pos.x > 7.0 && (m.vel.x - 4.0).abs() < 1e-6, "il file vers l'est a 4 blocs par seconde : {:?} {:?}", m.pos, m.vel);
-        assert_eq!(m.ride.fuel, 8 * COAL_TICKS - 30);
-        // A court de charbon, il s'arrete vite (6 % de frein par tick).
+        assert!(m.pos.x > 9.0 && (m.vel.x - 4.0).abs() < 0.05, "il file vers l'est a quatre metres par seconde : {:?} {:?}", m.pos, m.vel);
+        assert_eq!(m.ride.fuel, FUEL_MAX - 50);
+        // A court de charbon, il roule sur son elan, et ralentit peu a peu.
         srv.mobs.iter_mut().find(|m| m.id == v).unwrap().ride.fuel = 1;
-        for _ in 0..90 {
+        for _ in 0..20 {
             srv.tick_mobs();
         }
-        assert!(mob(&srv, v).vel.length() < 0.05, "{:?}", mob(&srv, v).vel);
+        assert!((3.0..3.95).contains(&mob(&srv, v).vel.x), "{:?}", mob(&srv, v).vel);
+    }
+
+    /// Une machine dont les roues ne font que coller au rail ne gravit pas une pente d'un pour un ; celle a cremaillere, si.
+    #[test]
+    fn il_faut_une_cremaillere_pour_monter() {
+        let monte = |k: shared::mobs::Espece| {
+            let mut srv = track();
+            for x in 9..16 {
+                for y in 301..=(x - 8 + 300) {
+                    srv.world.set([x, y, 8], STONE, 0);
+                }
+                srv.world.set([x, x - 8 + 301, 8], RAIL, 0);
+            }
+            for x in 7..16 {
+                srv.fix_rails_around([x, 301 + (x - 8).max(0), 8]);
+            }
+            let v = cart(&mut srv, k, 6.5);
+            let m = srv.mobs.iter_mut().find(|m| m.id == v).unwrap();
+            (m.ride.fuel, m.ride.push) = (10_000, Vec3::X);
+            let mut haut = 0.0f64;
+            for _ in 0..160 {
+                srv.tick_mobs();
+                haut = haut.max(mob(&srv, v).pos.y - 301.0);
+            }
+            haut
+        };
+        let (colle, mord) = (monte(mk::FURNACE_CART), monte(mk::EXPRESS_CIMES));
+        assert!(colle > 0.1 && colle < 2.0 && mord > 5.0, "{colle} {mord}");
     }
 
     #[test]
@@ -746,7 +825,7 @@ mod tests {
             srv.tick_mobs();
         }
         let m = mob(&srv, v);
-        assert!(m.pos.x > 16.0 && m.pos.x < 18.0 && m.vel.length() < 0.05, "il quitte la voie et s'arrete sur le sol : {:?}", m.pos);
+        assert!(m.pos.x > 16.0 && m.pos.x < 19.5 && m.vel.length() < 0.05, "il quitte la voie et s'arrete sur le sol : {:?}", m.pos);
         // Une voie en l'air dont on retire le rail : le chariot tombe.
         let mut srv = track();
         srv.world.set([2, 304, 2], RAIL, 0);

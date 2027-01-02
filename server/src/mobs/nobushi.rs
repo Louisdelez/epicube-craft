@@ -250,7 +250,7 @@ impl crate::tour::Tour<'_> {
     /// Le dokyu d'une creature (CrossbowAttack, RangedCrossbowAttackGoal) : il bande quand la cible est a portee, attend
     /// 20 a 39 ticks, puis tire la cible en vue.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn dokyu_tick(&mut self, m: &mut Mob, goal: Vec3, h: f64, flat: Vec3, sees: bool, far: bool, acts: &mut Vec<Act>) {
+    pub(super) fn dokyu_tick(&mut self, m: &mut Mob, goal: Vec3, h: f64, sees: bool, far: bool, acts: &mut Vec<Act>) {
         m.nob.bow = match m.nob.bow {
             Bow::Empty if !far => {
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 0 }));
@@ -266,14 +266,13 @@ impl crate::tour::Tour<'_> {
             Bow::Charged(d) if d <= 1 => Bow::Ready,
             Bow::Charged(d) => Bow::Charged(d - 1),
             Bow::Ready if sees => {
-                // Vise le tiers de sa hauteur, releve de 0,2 par bloc.
+                // Vise le tiers de sa hauteur, plus haut de loin.
                 let from = m.pos + Vec3::Y * 1.5;
-                let mut aim = goal + Vec3::Y * h / 3.0 - from;
-                aim.y += flat.length() * 0.1;
+                let aim = shared::jet::vise(0, from, goal + Vec3::Y * h / 3.0, BOLT_SPEED);
                 let difficulty = self.srv.rules.difficulty;
                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
-                acts.push(Act::Bolt(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * BOLT_SPEED, m.id));
+                acts.push(Act::Bolt(from, (aim + noise).normalize_or_zero() * BOLT_SPEED, m.id));
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 2 }));
                 Bow::Empty
             }
@@ -338,7 +337,7 @@ impl crate::tour::Tour<'_> {
             } else {
                 Vec3::ZERO
             };
-            self.dokyu_tick(m, goal, h, flat, sees, far, acts);
+            self.dokyu_tick(m, goal, h, sees, far, acts);
             return Some((want, Some(dir)));
         }
         // Sans cible, il ne bande plus ; un dokyu deja bande le reste.

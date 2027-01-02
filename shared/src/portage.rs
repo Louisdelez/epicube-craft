@@ -474,12 +474,6 @@ pub fn suivre(k: crate::mobs::Espece, pieds: [f64; 2], lacet: f64, elle: [f64; 2
     let (ux, uz) = if l < 0.05 { (son_lacet.sin(), son_lacet.cos()) } else { (dx / l, dz / l) };
     ([pieds[0] - ux * TIMON, pieds[1] - uz * TIMON], ux.atan2(uz))
 }
-/// Ce que garde d'allure celui qui la mene, chargee de tant : la brouette pese sur les bras, la charrette roule.
-pub fn allure_attelee(k: crate::mobs::Espece, kg: f64) -> f64 {
-    let plein = crate::rangement::du_vehicule(k).map_or(1.0, |d| d.charge);
-    let part = (kg / plein).clamp(0.0, 1.0);
-    if k == crate::mobs::BROUETTE { 0.92 - 0.34 * part } else { 0.90 - 0.42 * part }
-}
 
 #[cfg(test)]
 mod tests {

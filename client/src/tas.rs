@@ -469,9 +469,12 @@ impl App {
         let k = self.mobs.get(&v)?.kind;
         Some((k, self.chargements.get(&v).map_or(0.0, |c| c.1 as f64), shared::rangement::du_vehicule(k)?.charge))
     }
-    /// Ce que garde d'allure celui qui la mene.
+    /// Ce que garde d'allure celui qui la mene, selon ce qu'elle porte et le sol sous sa roue.
     pub(super) fn allure_attelee(&self) -> f32 {
-        self.sa_charge().map_or(1.0, |(k, kg, _)| pt::allure_attelee(k, kg) as f32)
+        let Some((k, kg, _)) = self.sa_charge() else { return 1.0 };
+        let p = self.brancards.and_then(|v| self.mobs.get(&v)).map_or(self.pos, |m| m.shown) - Vec3::Y * 0.1;
+        let sol = self.world.block_at(p);
+        shared::roule::allure_attelee(k, kg, sol) as f32
     }
     /// Le tas que porte cette brouette, cette charrette, dans sa caisse.
     pub(super) fn dessiner_le_chargement(&self, out: &mut Vec<Vtx>, v: u32, m: &MobView) {

@@ -1898,13 +1898,18 @@ impl Server {
                     let axis = |a: u8, b: u8| (k & a != 0) as i32 as f64 - (k & b != 0) as i32 as f64;
                     look * axis(FORWARD, BACK) + Vec3::new(look.z, 0.0, -look.x) * axis(LEFT, RIGHT)
                 });
-                let ridden = drivers.contains_key(&m.id);
-                let ev = crate::wagons::cart_tick(&ile.srv.world, m, push.filter(|p| p.length_squared() > 0.01), ridden, ile.srv.game.get(shared::gamerules::MAX_MINECART_SPEED) as f64, &mut ile.rng);
+                let ev = crate::wagons::cart_tick(&ile.srv.world, m, push.filter(|p| p.length_squared() > 0.01), ile.srv.game.get(shared::gamerules::MAX_MINECART_SPEED) as f64, &mut ile.rng);
                 if ev.eject {
                     lane.acts.push(Act::Eject(m.id));
                 }
                 if ev.command {
                     lane.acts.push(Act::Guruma(m.id));
+                }
+                if ev.patine && ile.srv.tick >= m.ride.dit {
+                    m.ride.dit = ile.srv.tick + 1200;
+                    let p = m.pos;
+                    let quoi = if m.kind == mk::EXPRESS_CIMES { "Trop lourd pour sa machine : allège ses wagons." } else { "Ses roues patinent : une telle pente veut une crémaillère." };
+                    ile.plus(move |s| s.dire_pres(p, &shared::usa::dits::dit(quoi, &[])));
                 }
                 if ev.primed {
                     lane.acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FUSE, pitch: 0 }));
@@ -1933,7 +1938,11 @@ impl Server {
                         return;
                     }
                     m.ride.damage = (m.ride.damage - 1.0).max(0.0);
-                    crate::attelage::pas(&ile.srv.world, m, drivers.get(&m.id).map(|d| d.1));
+                    let trop_lourd = crate::attelage::pas(&ile.srv.world, m, drivers.get(&m.id).map(|d| d.1));
+                    if let (true, Some(crate::bateau::Seat::Player(qui))) = (trop_lourd && ile.srv.tick >= m.ride.dit, m.ride.seats.first().copied()) {
+                        m.ride.dit = ile.srv.tick + 200;
+                        ile.plus(move |s| s.info(qui, &shared::usa::dits::dit("Trop lourd pour elles sur ce sol : allège le chariot, attelle une bête de plus, ou passe par un chemin.", &[])));
+                    }
                 }
                 if mk::a_bras(m.kind) {
                     if m.hp <= 0.0 || m.pos.y < shared::terre::sous_tout(ile.srv.dim, 10.0) {
@@ -2417,10 +2426,9 @@ impl Server {
                             if m.fuse >= 1.0 && m.atk_cd <= 0.0 {
                                 m.fuse = 0.0;
                                 m.atk_cd = bushi::interval(m.kind, difficulty >= shared::rules::HARD);
-                                // Vise le tiers de la hauteur, releve de 0,2 par bloc, avec un jeu de 14 - 4 x difficulte.
+                                // Vise le tiers de la hauteur, plus haut de loin, avec un jeu de 14 - 4 x difficulte.
                                 let from = m.pos + Vec3::Y * 1.5;
-                                let mut aim = *ppos + Vec3::Y * 0.6 - from;
-                                aim.y += flat * 0.1;
+                                let aim = shared::jet::vise(0, from, *ppos + Vec3::Y * 0.6, 32.0);
                                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                                 let noise = Vec3::new(ile.rng.d() - ile.rng.d(), ile.rng.d() - ile.rng.d(), ile.rng.d() - ile.rng.d()) * spread;
                                 // G35 : l'arc qu'il tient donne ses enchantements a la fleche (ProjectileUtil.getMobArrow) :
@@ -2431,7 +2439,7 @@ impl Server {
                                         0 => 0.0,
                                         l => 0.5 * l as f64 + 0.5,
                                     };
-                                lane.acts.push(Act::Arrow(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id, bow));
+                                lane.acts.push(Act::Arrow(from, (aim + noise).normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id, bow));
                             }
                         } else {
                             m.fuse = 0.0;
@@ -3153,7 +3161,20 @@ impl Server {
                     let at = m.pos;
                     ile.plus(move |s| s.xp_due.push((at, xp)));
                 }
-                let stacks = ile.death_loot(m, looting, drops, mounts.get(&m.id).map(|x| x.1), &mut lane.acts);
+                // Une vraie bete laisse ce que donne son poids, et le Butin n'y ajoute rien (voir `depouille`).
+                let srv = ile.srv;
+                let pesee = m.slayer.filter(|_| drops && srv.vrai_vivant()).and_then(|s| Some((s.0, srv.clients.get(&s.0)?)));
+                let pesee = pesee.and_then(|(who, c)| Some((who, crate::depouille::de(m, c, &mut ile.rng)?)));
+                let au_poids = pesee.is_some();
+                let stacks = match pesee {
+                    Some((who, (l, sans_lame))) => {
+                        if sans_lame {
+                            ile.plus(move |s| s.il_faut_une_lame(who));
+                        }
+                        l
+                    }
+                    None => ile.death_loot(m, looting, drops, mounts.get(&m.id).map(|x| x.1), &mut lane.acts),
+                };
                 // Ce que tenait ou portait la creature tombe une fois sur 12 environ quand un joueur l'abat (8,5 %, et
                 // 1 % par niveau de Butin), bien use (Mob.dropCustomDeathLoot).
                 // Ce qu'un karakuri porte tombe toujours, intact.
@@ -3221,7 +3242,7 @@ impl Server {
                 // Le poisson non plus : il tombe seul (pas de Butin dans sa table).
                 let fleece = m.kind == mk::SHEEP;
                 // L'usagi et l'umigame ont deja le leur ; le bambou du panda n'en a pas.
-                let looting = if mk::is_fish(m.kind) || matches!(m.kind, mk::USAGI | mk::UMIGAME | mk::PANDA | mk::KESARAN | mk::SAZAE_ONI) { 0 } else { looting };
+                let looting = if au_poids || mk::is_fish(m.kind) || matches!(m.kind, mk::USAGI | mk::UMIGAME | mk::PANDA | mk::KESARAN | mk::SAZAE_ONI) { 0 } else { looting };
                 let stacks: Vec<Stack> = stacks
                     .into_iter()
                     .map(|st: Stack| if fleece && st.id == WOOL as shared::items::Id { Stack::new(m.fleece(), 1) } else { Stack { n: (st.n as i32 + ile.rng.range(0, looting + 1)).min(64) as u8, ..st } })
@@ -3381,7 +3402,7 @@ impl Server {
                     let bonus = self.mobs.iter().find(|m| m.id == mob).map_or(0.0, |m| m.fx.melee_bonus());
                     let dmg = if dmg > 0.0 { (dmg + bonus).max(0.0) } else { dmg };
                     let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
-                    let kg = self.mobs.iter().find(|m| m.id == mob).filter(|_| self.vrais_chocs()).map(|m| crate::gibier::poids(m.kind) * if m.age < 0.0 { 0.25 } else { 1.0 });
+                    let kg = self.mobs.iter().find(|m| m.id == mob).filter(|_| self.vrais_chocs()).map(|m| crate::gibier::poids(m.espece()) * if m.age < 0.0 { shared::masse::PETIT } else { 1.0 });
                     let knock = kg.map_or(knock, |kg| knock * shared::physics::choc(kg, shared::physics::HOMME));
                     let struck = if dmg > 0.0 { self.strike(id, dmg, knock, axe, shared::proto::blow::PLAIN) } else { Struck::Missed };
                     // L'ushi-oni pare au bouclier (voir `ushioni`).
@@ -3724,12 +3745,13 @@ impl Server {
             if orochi::is_skull(p.kind) {
                 continue;
             }
-            // Plantee : elle attend qu'on la ramasse, une minute au plus (AbstractArrow.tickDespawn) ; le bloc parti,
-            // elle retombe (AbstractArrow.startFalling).
+            // Plantee : elle attend qu'on la ramasse ; au bout d'une minute elle tombe a terre, ou elle reste comme tout ce qu'on y laisse. Le
+            // bloc parti, elle retombe.
             if let Some((t, b)) = p.planted.as_mut() {
                 *t += DT;
                 if *t > 60.0 {
                     gone.push(p.id);
+                    left.extend(p.stack.take().filter(|_| shared::terre::globe(self.dim)).map(|st| (p.pos, st)));
                     continue;
                 }
                 if self.world.get(*b).is_none_or(|(bl, m)| blocks::solid(bl, m)) {
@@ -3783,30 +3805,29 @@ impl Server {
                 p.vel = (p.vel + u * okubi::ACCEL) * okubi::INERTIA;
             }
             if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST | okubi::FIREBALL | ryujin::RYU_FIREBALL | sazae::BULLET) {
-                // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
+                // La pesanteur, et l'air ou l'eau qui freine comme le carre de la vitesse (voir `shared::jet`).
                 wet = self.world.water(cell(p.pos));
-                // La lance garde son elan dans l'eau (ThrownTrident.getWaterInertia : 0,99).
-                p.vel *= if wet && p.kind != 2 { 0.6f64 } else { 0.99f64 }.powf(DT * 20.0);
-                p.vel.y -= items::proj_gravity(p.kind) * shared::planete::profondeur::pesanteur(self.dim, p.pos) * DT;
+                p.vel = shared::jet::pas(p.kind, p.vel, shared::physics::G * shared::planete::profondeur::pesanteur(self.dim, p.pos), wet, DT);
             }
-            // Deux demi-pas pour ne pas traverser un joueur ou un mur. Le crachat se perd dans l'eau.
+            // De petits pas, pour ne traverser ni un joueur ni un mur : une fleche fait trois metres par tick. Le crachat se perd dans l'eau.
             // La balle de la sazae-oni vole tant qu'elle n'a rien touche.
-            let mut done = (p.kind != sazae::BULLET && p.age > if matches!(p.kind, 1 | okubi::FIREBALL | ryujin::RYU_FIREBALL) { 20.0 } else { 6.0 }) || (wet && p.kind == montures::SPIT);
+            let bonds = (p.vel.length() * DT / 0.4).ceil().clamp(2.0, 16.0);
+            let mut done = (p.kind != sazae::BULLET && p.age > shared::jet::VOL) || (wet && p.kind == montures::SPIT);
             let mut in_flesh = false;
             let mut plant_at: Option<[i32; 3]> = None;
-            for _ in 0..2 {
+            for _ in 0..bonds as u32 {
                 if done {
                     break;
                 }
                 let before = p.pos;
-                p.pos += p.vel * DT * 0.5;
+                p.pos += p.vel * DT / bonds;
                 let c = cell(p.pos);
                 if self.world.get(c).is_none_or(|(b, m)| blocks::solid(b, m)) {
                     // Tout projectile touche le bloc (la cible, le bonsho, l'akita-buki) ; fleche et lance comptent
                     // comme des fleches.
                     struck.push((c, p.pos, p.owner, matches!(p.kind, 0 | 2)));
                     if let Some(o) = p.owner.filter(|_| p.kind == HARPON) {
-                        prises.push((o, gestes::Prise::Bloc(before)));
+                        prises.push((o, gestes::Prise::Bloc));
                     }
                     if p.kind == 1 || (p.kind == 0 && p.ench.level(shared::ench::FLAME) > 0) {
                         kindled.push(c);
@@ -4168,7 +4189,7 @@ impl Server {
                     }
                 }
             }
-            if let Some(b) = plant_at.filter(|_| done && !in_flesh && p.age <= 6.0) {
+            if let Some(b) = plant_at.filter(|_| done && !in_flesh && p.age <= shared::jet::VOL) {
                 p.planted = Some((0.0, b));
                 p.vel = p.vel.normalize_or_zero() * 0.01;
                 p.crit = false;
@@ -4195,7 +4216,7 @@ impl Server {
                 // et revient seule a son lanceur avec la Loyaute.
                 let keep = !in_flesh || p.kind == 2 || p.kind == TOMAHAWK || (p.kind == 3 && luck);
                 let loyal = p.kind == 2 && p.ench.level(shared::ench::LOYALTY) > 0;
-                if let Some(st) = p.stack.take().filter(|_| keep && (p.age <= 6.0 || loyal)) {
+                if let Some(st) = p.stack.take().filter(|_| keep && (p.age <= shared::jet::VOL || loyal)) {
                     match p.owner.filter(|_| loyal) {
                         Some(o) => homing.push((p.pos, o, st, p.ench.level(shared::ench::LOYALTY))),
                         None => left.push((p.pos, st)),
@@ -4928,7 +4949,7 @@ impl Server {
         // G22 : le recul des coups de l'attribut (ATTACK_KNOCKBACK) compte comme des niveaux de Recul.
         let kb = ench.level(shared::ench::KNOCKBACK) as f64 + c.attrs.value(shared::zokusei::ATTACK_KNOCKBACK, 0.0);
         let choc = |e: shared::mobs::Espece| shared::physics::ELAN * if chocs { shared::physics::choc(shared::physics::BRAS, crate::gibier::poids(e)) } else { 1.0 };
-        m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * kb) + Vec3::Y * 5.0) * w.knock * m.knock_k() * (1.0 - m.horde.steady) * choc(m.kind);
+        m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * kb) + Vec3::Y * 5.0) * w.knock * m.knock_k() * (1.0 - m.horde.steady) * choc(m.espece());
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
         // L'okami ne fuit pas : il se fache (voir `compagnons`) ; le panda non plus : il riposte (voir `panda`).
         // Un monstre ne fuit pas non plus : il s'en prend a qui l'a frappe (voir `oni::monster_struck`).
@@ -4969,7 +4990,7 @@ impl Server {
                     let d = taken(o, side);
                     o.hp -= d;
                     o.hurt_cd = 0.35;
-                    o.vel += (Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0) * choc(o.kind);
+                    o.vel += (Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0) * choc(o.espece());
                     swept.push(o.id);
                 }
             }

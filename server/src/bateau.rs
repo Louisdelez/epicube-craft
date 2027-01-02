@@ -167,8 +167,13 @@ pub(crate) struct Ride {
     pub tenu: bool,
     /// Un chariot hors des rails : pose au sol, ou en train de tomber.
     pub(crate) loose: crate::rails::Loose,
-    /// Kikansha : ticks de charbon qui restent, et sa poussee (horizontale ; sa longueur ne compte pas).
+    /// Kikansha : ticks de charbon qui restent, et sa poussee (horizontale ; sa longueur ne compte pas). Chariot bache : combien de betes.
     pub fuel: i32,
+    /// Une locomotive : ce que pesent ses wagons. Un chariot bache : ce que pesent ses betes (kg), et l'allure ou elles vont (m/s).
+    pub traine: f64,
+    pub trot: f64,
+    /// Le tick ou l'on pourra redire ce qui le retient.
+    pub dit: u64,
     pub push: Vec3,
     /// Daihachi a poudre : ticks avant l'explosion, une fois la meche allumee.
     pub fuse: Option<i32>,

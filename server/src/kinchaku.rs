@@ -133,7 +133,7 @@ impl Server {
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let pos = c.eye() - Vec3::Y * 0.3;
         let at = [pos.x.floor() as i32, pos.y.floor() as i32, pos.z.floor() as i32];
-        self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, out, 2.0);
+        self.spawn_drop(pos, crate::lache(dir, &out), out, 2.0);
         self.sound(at, shared::proto::sound::KINCHAKU, S_DROP);
     }
 
