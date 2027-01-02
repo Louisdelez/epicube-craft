@@ -261,7 +261,7 @@ pub fn ancienne_matiere(b: B) -> (&'static str, &'static str) {
 /// Bloc qui fait du bruit en continu : 0 = feu, 1 = eau, 2 = lave.
 pub fn emitter(b: B, m: u8) -> Option<usize> {
     match b {
-        TORCH | COPPER_TORCH | shared::tamashii::TORCH | EMBER | ONIBI => Some(0),
+        TORCH | COPPER_TORCH | shared::tamashii::TORCH | EMBER | ONIBI | FIRE => Some(0),
         IRORI | shared::tamashii::IRORI if m & 1 == 1 => Some(0),
         FURNACE | SMOKER if m & 1 == 1 => Some(0),
         WATER => Some(1),
@@ -792,7 +792,7 @@ pub fn speak_in(espece: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, 
 
 /// Un bloc vient de changer en `at` (centre du bloc) : bruit de casse ou de pose.
 pub fn block_changed(old: B, new: B, at: Vec3) {
-    let quiet = |b: B| matches!(b, AIR | WATER | LAVA | PISTON_HEAD | WIRE | TRIPWIRE);
+    let quiet = |b: B| matches!(b, AIR | WATER | LAVA | shared::liquide::BRUT | FIRE | PISTON_HEAD | WIRE | TRIPWIRE);
     if !quiet(old) && quiet(new) {
         audio::play_at(&casse(old), at, 0.9);
     } else if quiet(old) && !quiet(new) {

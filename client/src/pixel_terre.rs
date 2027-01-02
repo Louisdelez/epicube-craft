@@ -84,6 +84,7 @@ pub fn bloc(b: u32, f: Tile) -> Option<Art> {
         GRES_GAZIER => bulles(graine),
         SABLE_BITUMINEUX => impregne(0x4A3C2E, [0x0E0C0A, 0x1E1812], graine),
         SCHISTE_BITUMINEUX => feuillets(graine),
+        NAPPE_PETROLE => brut(graine),
         SABLE_CORAIL => art::sand(&crate::pixel_usa::trois([0xD9D2C2, 0xEAE4D5, 0xF8F4E9]), N, graine),
         HYDRATE_DE_METHANE => art::packed_ice(&[0xBCD0D8, 0xD0E2E8, 0xE4F2F6, 0xF8FEFF], 0x8AA8B4, N, graine),
         _ => return None,
@@ -141,6 +142,14 @@ fn impregne(grain: u32, huile: [u32; 2], graine: u32) -> Art {
             return pxh(huile[(n < 0.62) as usize], G::Glow, 0.25, 0.7);
         }
         pxh(art::shade(grain, if (y as i32 / 4) % 2 == 0 { 0.92 } else { 1.04 }), G::Fine, 0.5, 0.0)
+    })
+}
+
+/// Le petrole brut : noir, luisant, a peine brun ou il est mince.
+fn brut(graine: u32) -> Art {
+    shape(N, graine, true, move |x, y| {
+        let n = 0.7 * noise(x / 32.0, y / 32.0, 3, graine) + 0.3 * noise(x / 32.0, y / 32.0, 8, graine + 1);
+        pxh(if n < 0.42 { 0x0C0A08 } else if n < 0.58 { 0x13100C } else if n < 0.72 { 0x1C1710 } else { 0x2A2117 }, G::Glow, 0.2, 0.9)
     })
 }
 

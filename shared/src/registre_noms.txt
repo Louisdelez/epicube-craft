@@ -2829,6 +2829,7 @@ bloc terre:fonderie=2163082
 bloc terre:chantier_naval=2163083
 bloc terre:chassis=2163084
 bloc terre:sable_de_corail=2163085
+bloc terre:nappe_de_petrole=2163086
 objet baton=256
 objet charbon=257
 objet lingot_de_fer=258

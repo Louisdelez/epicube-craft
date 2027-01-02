@@ -2723,7 +2723,7 @@ impl Server {
             let mi = [c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]];
             let body = match ile.srv.world.liquid(mi).map(|x| x.0).unwrap_or(AIR) {
                 // Un liquide compte a sa vraie hauteur.
-                b @ (WATER | LAVA) => if ile.srv.world.bain([m.pos.x, m.pos.y + h * 0.5, m.pos.z]) == Some(b) { b } else { AIR },
+                b if shared::liquide::liquide(b) => ile.srv.world.bain([m.pos.x, m.pos.y + h * 0.5, m.pos.z]).unwrap_or(AIR),
                 b => b,
             };
             let k = (8.0 * DT).min(1.0);
@@ -2758,7 +2758,7 @@ impl Server {
                     } else {
                         m.vel.y = m.vel.y * 0.8 - 0.1;
                     }
-                } else if body == WATER {
+                } else if matches!(body, WATER | shared::liquide::BRUT) {
                     m.vel.y = (m.vel.y + 14.0 * DT).min(2.0);
                 } else if body == LAVA && m.kind == mk::YOGAN_GANI {
                     // Le yōgan-gani remonte a la surface de la lave (Strider.floatStrider : 0,5 de son elan, plus 0,05).
@@ -2812,7 +2812,8 @@ impl Server {
             }
             // Dans le feu : un point par demi-seconde (le wanyudo, esprit de feu, n'en souffre pas).
             let feet = ile.srv.world.get(c).map_or(AIR, |x| x.0);
-            if (body == FIRE || feet == FIRE) && !kusuri::fireproof(m) {
+            let au_feu = body == FIRE || feet == FIRE || ile.srv.world.petrole_en_feu(m.pos.into(), h);
+            if au_feu && !kusuri::fireproof(m) {
                 m.hp -= 2.0 * DT;
                 // Le yurei s'en echappe neuf fois sur dix.
                 if m.kind == mk::SHADE && m.hp > 0.0 && m.tp_cd <= 0.0 && ile.rng.range(0, 10) != 0 {
@@ -2842,7 +2843,7 @@ impl Server {
                 }
             }
             // Les joueurs la voient en flammes tant qu'elle brule (feu, lave, Aura de feu).
-            let lit = (m.fire > 0 || body == FIRE || feet == FIRE || body == LAVA) && !kusuri::fireproof(m);
+            let lit = (m.fire > 0 || au_feu || body == LAVA) && !kusuri::fireproof(m);
             if lit != m.fire_shown {
                 m.fire_shown = lit;
                 lane.acts.push(Act::Send(ServerMsg::MobFire { id: m.id, on: lit }));

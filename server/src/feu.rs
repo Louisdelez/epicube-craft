@@ -7,9 +7,15 @@
 //! - il s'eteint faute de combustible ; il brule sans fin sur la roche de Yomi ;
 //! - il ne se propage qu'a 128 blocs au plus d'un joueur (la regle `fire_spread_radius_around_player`) ;
 //! - la lave allume ce qui brule autour d'elle ; le briquet et la boule de feu allument un feu ;
+//! - il court sur le petrole, en mange trois millimetres a la minute, et ni la pluie ni un seau d'eau ne l'y eteignent : l'eau passe dessous ;
+//!   il faut l'etouffer, ou attendre ;
 //! - qui marche dans le feu perd 1 point (2 dans l'onibi, le feu des ames) et brule 8 secondes.
 use super::*;
 use shared::blocks::{B, AIR, FIRE};
+use shared::liquide::{self as lq, BRUT};
+
+/// Ce que le petrole perd de hauteur en brulant (m/s) : 3,3 millimetres a la minute, mesures sur des bacs de quinze metres (NIST).
+const BRULE: f64 = 5.5e-5;
 
 const FACES: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
 
@@ -31,11 +37,14 @@ impl Server {
     pub(crate) fn fire_holds(&self, p: [i32; 3]) -> bool {
         let below = self.world.get(add(p, [0, -1, 0]));
         // Il faut un dessus plein : pas une palissade, une cloison, une chaine, une porte ou la pointe d'un hiraishin.
-        below.is_some_and(|(b, m)| blocks::sturdy_up(b, m)) || self.burnable_near(p)
+        below.is_some_and(|(b, m)| blocks::sturdy_up(b, m) || b == BRUT && lq::hauteur(b, m) > 0.0) || self.burnable_near(p)
     }
 
-    /// Allume un feu en `p` s'il y a de l'air et qu'il peut y tenir (briquet, lave, boule de feu).
-    pub(crate) fn ignite(&mut self, p: [i32; 3]) -> bool {
+    /// Allume un feu en `p` s'il y a de l'air et qu'il peut y tenir (briquet, lave, boule de feu) ; le petrole, a sa surface.
+    pub(crate) fn ignite(&mut self, mut p: [i32; 3]) -> bool {
+        while self.world.get(p).is_some_and(|(b, _)| b == BRUT) {
+            p[1] += 1;
+        }
         if self.world.get(p).is_some_and(|(b, _)| b == AIR) && self.fire_holds(p) {
             self.place_fire(p, 0);
             return true;
@@ -90,19 +99,35 @@ impl Server {
             return;
         }
         let below = self.world.get(add(p, [0, -1, 0])).map_or(AIR, |x| x.0);
-        let endless = below == blocks::ABYSS_ROCK;
+        let petrole = below == BRUT;
+        let endless = below == blocks::ABYSS_ROCK || petrole;
         // La pluie l'eteint : 20 % de chance, plus 3 % par age.
         if !endless && self.rain_near(p) && self.rng.d() < 0.2 + age as f64 * 0.03 {
             self.world.set(p, AIR, 0);
             return;
         }
         // Il vieillit : + 0 ou 1.
-        let age = (age + (self.rng.range(0, 3) / 2) as u8).min(15);
+        let age = if petrole { 0 } else { (age + (self.rng.range(0, 3) / 2) as u8).min(15) };
         // Le foehn, chaud et sec, le fait courir deux fois plus vite.
         let pas = if self.temps_en(p[0], p[1], p[2]).foehn > 0.5 { 15 } else { 30 };
         self.world.schedule(p, FIRE, pas + self.rng.range(0, 10) as u64, 0);
         if age != self.world.get(p).map_or(0, |x| x.1) {
             self.world.set(p, FIRE, age);
+        }
+        if petrole {
+            // (Centimetre par centimetre : le monde ne montre rien de plus fin.)
+            let cm = BRULE * (pas as f64 + 5.0) * DT * self.echelle() * 100.0;
+            let cm = cm.trunc() + (self.rng.d() < cm.fract()) as i32 as f64;
+            if cm > 0.0 {
+                self.world.puiser(add(p, [0, -1, 0]), BRUT, cm / 100.0);
+            }
+        }
+        // Il gagne le petrole d'a cote : quarante centimetres par seconde.
+        for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] {
+            let cote = (-2..=1).rev().map(|dy| add(p, [d[0], dy, d[1]])).find(|q| self.world.get(*q).is_some_and(|(b, m)| b == BRUT && lq::hauteur(b, m) > 0.0));
+            if let Some(q) = cote.filter(|_| self.rng.d() < 0.68) {
+                self.ignite(q);
+            }
         }
         if !endless {
             if !self.burnable_near(p) {
@@ -155,6 +180,25 @@ impl Server {
                     }
                 }
             }
+        }
+    }
+
+    /// De l'eau jetee sur du petrole qui brule coule dessous et bout : il saute en flammes et prend tout autour.
+    pub(crate) fn flambee(&mut self, p: [i32; 3]) {
+        let haut = (p[1]..p[1] + 8).find(|y| self.world.get([p[0], *y, p[2]]).is_some_and(|x| x.0 == FIRE));
+        let Some(y) = haut.filter(|y| self.world.get([p[0], *y - 1, p[2]]).is_some_and(|x| x.0 == BRUT)) else { return };
+        let au = [p[0] as f64 + 0.5, y as f64 + 0.3, p[2] as f64 + 0.5];
+        self.puffs("flamme", au, [0.8, 0.9, 0.8], 0.15, 40);
+        self.puffs("nuage", au, [0.5, 0.5, 0.5], 0.1, 20);
+        self.sound([p[0], y, p[2]], shared::proto::sound::BLOC, shared::proto::sound::BLOC_LAVE_ETEINTE);
+        for (dx, dz) in (-2..=2).flat_map(|dx| (-2..=2).map(move |dz| (dx, dz))) {
+            if let Some(y) = (y - 2..=y).rev().find(|y| self.world.get([p[0] + dx, *y, p[2] + dz]).is_some_and(|x| x.0 == BRUT)) {
+                self.ignite([p[0] + dx, y, p[2] + dz]);
+            }
+        }
+        // A moins de deux metres et demi, on prend feu.
+        for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == self.dim && Vec3::from(c.pos).distance(Vec3::from(au)) < 2.5) {
+            c.set_fire(80);
         }
     }
 

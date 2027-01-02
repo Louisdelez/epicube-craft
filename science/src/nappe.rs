@@ -9,6 +9,8 @@
 //! - Un puits plein jusqu'au plafond a une pression : elle se corrige jusqu'a ce qu'il y entre autant qu'il en sort (Hirt et Cook,
 //!   1972). D'ou les vases communicants.
 //! - Ce qui tombe tombe a la gravite, puis rejoint le puits du dessous.
+//! - Un liquide peut en porter un autre, plus leger : le sol du second est la surface du premier, et il ne pese plus que de la difference de
+//!   leurs densites. Il s'y etale comme le dit Fay (1971).
 //! - Rien ne se perd : ce qui quitte un puits entre dans un autre. Une **reserve** (la mer, un grand lac) donne et prend sans
 //!   changer de niveau.
 //!
@@ -74,6 +76,11 @@ pub trait Lieu {
     fn crible(&self, _p: P3) -> bool {
         false
     }
+    /// La case `p` est la premiere d'un puits : si ce qui y coule flotte sur un autre liquide, de combien la surface de celui-ci est plus basse
+    /// qu'elle (m).
+    fn creux(&self, _p: P3) -> Option<f64> {
+        None
+    }
 }
 
 /// Un liquide.
@@ -121,6 +128,9 @@ pub struct Puits {
     pub reserve: bool,
     /// Son fond est un feuillage.
     crible: bool,
+    /// Son fond est la surface d'un autre liquide, plus basse de tant que sa premiere case (m).
+    flotte: bool,
+    creux: f64,
     /// Sa charge (m), quand il est plein jusqu'au plafond.
     h: f64,
     /// Le premier mur au-dessus, s'il est connu.
@@ -145,9 +155,10 @@ pub struct Puits {
 struct Arete {
     a: u32,
     b: u32,
-    /// Le seuil et le linteau.
+    /// Le seuil et le linteau ; le vrai seuil, si un liquide porte l'un des deux puits.
     bas: i32,
     haut: i32,
+    seuil: f64,
     /// Un linteau la ferme en haut.
     clos: bool,
     sens: u8,
@@ -218,6 +229,10 @@ impl Nappe {
     fn indice(&self, p: P3) -> Option<u32> {
         self.de.get(&(p[0], p[2]))?.iter().copied().find(|i| self.puits[*i as usize].p == p)
     }
+    /// A-t-elle affaire a cette colonne ?
+    pub fn connait(&self, p: P3) -> bool {
+        self.de.contains_key(&(p[0], p[2]))
+    }
     /// Le puits eveille qui tient cette case, et la hauteur de sa surface.
     pub fn tient(&self, p: P3) -> Option<&Puits> {
         self.de.get(&(p[0], p[2]))?.iter().map(|i| &self.puits[*i as usize]).find(|x| !x.reserve && p[1] >= x.p[1] && (p[1] as f64) < x.p[1] as f64 + x.v.max(1.0))
@@ -271,7 +286,8 @@ impl Nappe {
                 }
             }
         }
-        Some(self.ranger(Puits { v, liquide, dodo: v, montre, crible: lieu.crible(plus(fond, -1)), ..Puits::neuf(fond) }))
+        let porte = lieu.creux(fond);
+        Some(self.ranger(Puits { v, liquide, dodo: v, montre, crible: lieu.crible(plus(fond, -1)), flotte: porte.is_some(), creux: porte.unwrap_or(0.0), ..Puits::neuf(fond) }))
     }
     fn ranger(&mut self, x: Puits) -> u32 {
         if let Some(i) = self.indice(x.p) {
@@ -330,8 +346,7 @@ impl Nappe {
             return 0.0;
         }
         // De haut, cela tombe.
-        let surface = x.p[1] as f64 + x.v;
-        if p[1] as f64 > surface + 1.0 {
+        if p[1] as f64 > x.surface() + 1.0 {
             self.chutes.push(Chute { cle: x.p, y: p[1] as f64 + 0.5, vy: 0.0, v, liquide });
             (x.actif, x.calme) = (true, 0);
             return 0.0;
@@ -458,6 +473,13 @@ impl Nappe {
         }
     }
 
+    /// Montre tout de suite ce que tient le puits de cette case, a deux centimetres pres.
+    pub fn montrer_ici(&mut self, lieu: &impl Lieu, p: P3, dire: &mut impl FnMut(&Puits, i32)) {
+        if let Some(i) = self.puits_de(lieu, p) {
+            self.montrer_un(i as usize, 2, dire);
+        }
+    }
+
     /// Oublie tout ce qui touche ces cases, apres l'avoir montre au centimetre.
     pub fn rendre(&mut self, mut ici: impl FnMut(P3) -> bool, dire: &mut impl FnMut(&Puits, i32)) {
         for i in 0..self.chutes.len() {
@@ -572,7 +594,7 @@ impl Nappe {
                     }
                     None => {
                         let k = self.aretes.len() as u32;
-                        self.aretes.push(Arete { a: i as u32, b: j, bas: y, haut: y + 1, clos: false, sens: s as u8, u: 0.0, q: 0.0, aire: 0.0, frein: 1.0 });
+                        self.aretes.push(Arete { a: i as u32, b: j, bas: y, haut: y + 1, seuil: y as f64, clos: false, sens: s as u8, u: 0.0, q: 0.0, aire: 0.0, frein: 1.0 });
                         self.puits[i].aretes.push(k);
                         self.puits[j as usize].aretes.push(k);
                     }
@@ -631,16 +653,27 @@ impl Nappe {
             }
             i += 1;
         }
+        // Ce qui flotte monte et descend avec ce qui le porte ; il passe au-dessus du plus haut des deux sols, ou du mur qui les separe.
+        if l.densite < EAU.densite {
+            for x in self.puits.iter_mut().filter(|x| !x.reserve && !x.mort) {
+                let porte = lieu.creux(x.p);
+                (x.flotte, x.creux) = (porte.is_some(), porte.unwrap_or(0.0));
+            }
+            for e in &mut self.aretes {
+                let (a, b) = (&self.puits[e.a as usize], &self.puits[e.b as usize]);
+                e.seuil = if e.bas == a.p[1].max(b.p[1]) { a.sol().max(b.sol()) } else { e.bas as f64 };
+            }
+        }
         // La surface et la charge de chacun.
         let n = self.puits.len();
         let mut surf = vec![0.0f64; n];
         let mut h = vec![0.0f64; n];
         let mut plein = vec![false; n];
         for (i, x) in self.puits.iter().enumerate() {
-            surf[i] = x.p[1] as f64 + x.v;
+            surf[i] = x.surface();
             // (Presque plein vaut plein : sinon un trou noye perdrait sa pression et son elan un pas sur deux.)
-            plein[i] = !x.reserve && x.plafond != i32::MAX && surf[i] >= x.plafond as f64 - 0.02;
-            h[i] = if plein[i] { x.h.max(x.plafond as f64) } else { surf[i] };
+            plein[i] = !x.reserve && x.plafond != i32::MAX && surf[i] >= x.toit() - 0.02;
+            h[i] = if plein[i] { x.h.max(x.toit()) } else { surf[i] };
         }
         // Les vitesses.
         let puits = &self.puits;
@@ -652,13 +685,16 @@ impl Nappe {
                 (e.u, e.q) = (0.0, 0.0);
                 continue;
             }
-            let (bas, haut) = (e.bas as f64, e.haut as f64);
+            let (bas, haut) = (e.seuil, e.haut as f64);
+            // (Sur l'eau, il ne pese que de ce qu'elle n'en porte pas, et rien ne le frotte que l'eau qu'il entraine.)
+            let porte = puits[a].flotte && puits[b].flotte;
+            let g = if porte { G * (1.0 - l.densite / EAU.densite) } else { G };
             let fond = |i: usize| (surf[i] - bas).clamp(0.0, if e.clos { haut - bas } else { f64::MAX });
             let (da, db) = (fond(a), fond(b));
             // Un jet qui sort d'un trou pousse depuis son milieu.
             let noye = |i: usize| e.clos && surf[i] >= haut - 1e-9;
             let pied = if noye(a) != noye(b) { (bas + haut) * 0.5 } else { bas };
-            let moteur = G * (h[a].max(pied) - h[b].max(pied));
+            let moteur = g * (h[a].max(pied) - h[b].max(pied));
             // Ce qui peut passer vient de l'amont : sa profondeur, la section de la veine et sa plus grande vitesse. Un bord qui
             // se deverse prend la vitesse critique de toute l'energie qui arrive, elan compris. Une eau lente se contracte en
             // passant, jusqu'a la hauteur de l'aval ; une eau deja lancee passe de toute sa profondeur. (Sinon chaque bosse
@@ -670,10 +706,10 @@ impl Nappe {
                 if noye(am) {
                     return (pro, pro, f64::MAX, suit);
                 }
-                let critique = (pro + suit * suit / (2.0 * G)) * 2.0 / 3.0;
+                let critique = (pro + suit * suit / (2.0 * g)) * 2.0 / 3.0;
                 let veine = critique.max(des).min(pro);
                 let aire = (veine + (pro - veine) * (suit / u.abs().max(1e-6)).min(1.0) - retenu).max(0.0);
-                (pro, aire, if des < critique { (G * critique).sqrt().max(suit) } else { f64::MAX }, suit)
+                (pro, aire, if des < critique { (g * critique).sqrt().max(suit) } else { f64::MAX }, suit)
             };
             let sens = if e.u != 0.0 && e.u * moteur < 0.0 { e.u } else { moteur };
             let (pro, aire, _, suit) = passe(sens);
@@ -693,9 +729,10 @@ impl Nappe {
                 let retient = 1.5 * seuil / (l.densite * ep);
                 let force = if moteur.abs() > retient { moteur - retient * moteur.signum() } else { 0.0 };
                 // L'elan de ce qui arrive deja dans ce sens ne se paie pas deux fois.
-                let perd = CLAPOT + 0.5 * (u.abs() - suit).max(0.0) + G * l.rugueux * l.rugueux * u.abs() / ep.powf(4.0 / 3.0) + 3.0 * mu / (l.densite * ep * ep);
+                let fond = if porte { 0.005 * u.abs() / ep } else { G * l.rugueux * l.rugueux * u.abs() / ep.powf(4.0 / 3.0) + 3.0 * mu / (l.densite * ep * ep) };
+                let perd = CLAPOT + 0.5 * (u.abs() - suit).max(0.0) + fond;
                 let part = |i: usize| if puits[i].reserve { 0.0 } else { 4.0 };
-                frein = 1.0 / (1.0 + dt * dt * G * aire * (part(a) + part(b)));
+                frein = 1.0 / (1.0 + dt * dt * g * aire * (part(a) + part(b)));
                 // Ce qui arrive plus vite pousse.
                 let pousse = suit * (suit - u.abs()).max(0.0) * sens.signum();
                 u = (u + dt * (force * frein + pousse)) / (1.0 + dt * perd);
@@ -725,7 +762,7 @@ impl Nappe {
                 if coef <= 1e-12 {
                     continue;
                 }
-                let neuf = (h[*i] + 1.5 * trop / coef).max(x.plafond as f64);
+                let neuf = (h[*i] + 1.5 * trop / coef).max(x.toit());
                 let d = neuf - h[*i];
                 if d == 0.0 {
                     continue;
@@ -752,7 +789,7 @@ impl Nappe {
             let (am, _) = if e.q > 0.0 { (e.a as usize, e.b) } else { (e.b as usize, e.a) };
             if !self.puits[am].reserve {
                 // Un pas ne vide jamais un puits sous le seuil qu'il passe.
-                let dispo = (surf[am] - e.bas as f64).max(0.0) * 0.8;
+                let dispo = (surf[am] - e.seuil).max(0.0) * 0.8;
                 e.q = e.q.clamp(-dispo / dt, dispo / dt);
             }
             sort[am] += e.q.abs() * dt;
@@ -801,7 +838,7 @@ impl Nappe {
                 continue;
             }
             let e = &self.aretes[k];
-            let (bas, d, u) = (e.bas as f64, COTES[e.sens as usize], e.u);
+            let (bas, d, u) = (e.seuil, COTES[e.sens as usize], e.u);
             for i in [am, av] {
                 let x = &mut self.puits[i];
                 if u.abs() > x.vitesse[0].hypot(x.vitesse[1]) {
@@ -823,8 +860,7 @@ impl Nappe {
                 }
             }
             let x = &self.puits[av];
-            let creux = bas - surf[av].max(x.p[1] as f64);
-            if creux > 0.75 {
+            if bas - surf[av] > 0.75 {
                 let cle = x.p;
                 self.lacher(Chute { cle, y: bas, vy: 0.5 * G * dt, v: m, liquide });
             } else if x.reserve {
@@ -911,7 +947,8 @@ impl Nappe {
             let (cle, y) = (c.cle, c.y);
             let i = match self.indice(cle) {
                 Some(i) => i,
-                None => match self.puits_de(lieu, [cle[0], (y.floor() as i32).max(cle[1]), cle[2]]) {
+                // (Un bloc, ou un liquide plus lourd, a pu prendre la place ou il allait tomber : il se pose dessus.)
+                None => match (0..4).find_map(|k| self.puits_de(lieu, [cle[0], (y.floor() as i32).max(cle[1]) + k, cle[2]])) {
                     Some(i) => i,
                     None => {
                         self.reste += self.chutes.swap_remove(k).v * 100.0;
@@ -920,12 +957,12 @@ impl Nappe {
                 },
             };
             let x = &mut self.puits[i as usize];
-            if y > x.p[1] as f64 + x.v {
+            if y > x.surface() {
                 k += 1;
                 continue;
             }
             let c = self.chutes.swap_remove(k);
-            bilan.plouf.push(([x.p[0] as f64 + 0.5, x.p[1] as f64 + x.v, x.p[2] as f64 + 0.5], c.v, c.vy));
+            bilan.plouf.push(([x.p[0] as f64 + 0.5, x.surface(), x.p[2] as f64 + 0.5], c.v, c.vy));
             if x.reserve {
                 bilan.puise -= c.v;
                 continue;
@@ -957,7 +994,18 @@ pub fn refroidie(v: f64, liquide: f64, vitesse: f64, dt: f64) -> f64 {
 }
 
 impl Puits {
+    /// Son vrai sol, et sa surface.
+    fn sol(&self) -> f64 {
+        self.p[1] as f64 - self.creux
+    }
+    pub fn surface(&self) -> f64 {
+        self.sol() + self.v
+    }
+    /// Jusqu'ou il peut monter. (Une case tient un metre de liquide, ou qu'il commence : porte plus bas, il s'arrete plus bas.)
+    fn toit(&self) -> f64 {
+        self.plafond as f64 - self.creux
+    }
     fn neuf(p: P3) -> Puits {
-        Puits { p, v: 0.0, liquide: 1.0, reserve: false, crible: false, h: 0.0, plafond: i32::MAX, vu: p[1], actif: false, calme: 0, dodo: 0.0, montre: 0, aretes: Vec::new(), mort: false, vitesse: [0.0; 2], arrive: [0.0; 4] }
+        Puits { p, v: 0.0, liquide: 1.0, reserve: false, crible: false, flotte: false, creux: 0.0, h: 0.0, plafond: i32::MAX, vu: p[1], actif: false, calme: 0, dodo: 0.0, montre: 0, aretes: Vec::new(), mort: false, vitesse: [0.0; 2], arrive: [0.0; 4] }
     }
 }

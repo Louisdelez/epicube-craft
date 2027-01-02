@@ -1,22 +1,28 @@
-//! L'eau et la lave du monde, avec de vrais volumes (le moteur est dans `science::nappe`).
+//! L'eau, la lave et le petrole du monde, avec de vrais volumes (le moteur est dans `science::nappe`).
 //!
 //! - Une case dit sa hauteur au centimetre (voir `shared::liquide`) : un centimetre, c'est un seau de dix litres.
 //! - Une eau naturelle d'au moins `GRANDE` cases ne baisse pas quand on y puise : la mer, un lac, une riviere. Une mare se vide.
 //! - Seul ce qui bouge se calcule ; le reste dort dans les cases. Un bloc pose ou ote eveille l'eau qui le touche.
 //! - La lave fait croute et finit en roche ; l'eau qu'elle touche part en vapeur, et emporte sa chaleur. Deux fois et demie plus lourde,
 //!   elle passe sous l'eau et la pousse de cote.
+//! - Le petrole, plus leger, flotte : la surface de l'eau est son sol. L'eau passe sous lui et le souleve, case par case ; la lave aussi, et
+//!   l'allume (voir `feu`). Il sort des terres qui en sont gorgees.
 //! - L'eau d'une flaque s'evapore et rentre dans la terre ; la pluie la refait.
 use super::*;
 use crate::world::World;
 use shared::science::nappe::{self, refroidie, Case, Lieu, Nappe, Puits};
 use rustc_hash::{FxHashMap, FxHashSet};
 use shared::blocks::B;
-use shared::liquide as lq;
+use shared::liquide::{self as lq, BRUT};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 type P3 = [i32; 3];
+/// Ce qui coule, du plus leger au plus lourd : chacun se montre avant celui qui peut prendre sa place.
+const TOUS: [B; 3] = [BRUT, WATER, LAVA];
+/// Combien de pas on attend que le monde montre le petrole qui a touche le feu, et qu'il ait de l'air.
+const MECHE: u8 = 30;
 /// Tant de metres cubes d'un seul tenant, et une eau naturelle ne se vide plus.
 const GRANDE: usize = 2000;
 /// Tous les combien de ticks le monde montre ce qui coule.
@@ -61,10 +67,17 @@ pub struct Eaux {
     /// Les cases que d'autres viennent de changer, et le liquide qu'un bloc y a chasse.
     pub brut: Vec<P3>,
     pub chasse: Vec<(P3, B, u8)>,
-    /// Les cases que la lave vient de prendre a l'eau, ou de lui rendre.
-    cedees: Vec<P3>,
+    /// Les cases qu'un liquide vient de prendre a un autre, ou de lui rendre, et lequel.
+    cedees: Vec<(P3, B)>,
+    /// Le petrole dont l'eau, dessous, vient de monter ou de baisser.
+    portees: Vec<P3>,
+    /// Le petrole qui vient de toucher un feu ou la lave.
+    pub allume: Vec<(P3, u8)>,
+    /// Les terres gorgees de petrole que le monde vient de charger.
+    pub suintements: Vec<P3>,
     eau: Nappe,
     lave: Nappe,
+    huile: Nappe,
     memo: RefCell<Memo>,
     filets: FxHashMap<P3, (B, u64)>,
     pub laves: FxHashMap<P3, Lave>,
@@ -72,6 +85,15 @@ pub struct Eaux {
     pub temps: f64,
     /// L'eau et la lave qui se touchent.
     contacts: FxHashSet<(P3, P3)>,
+}
+impl Eaux {
+    fn nappe(&self, b: B) -> &Nappe {
+        match b {
+            WATER => &self.eau,
+            LAVA => &self.lave,
+            _ => &self.huile,
+        }
+    }
 }
 
 /// Ce que le moteur a fait pendant un tick.
@@ -90,10 +112,8 @@ struct Vue<'a> {
     memo: &'a RefCell<Memo>,
     laves: &'a FxHashMap<P3, Lave>,
     temps: f64,
-}
-/// Ce liquide peut-il entrer dans une case qui tient deja `x` ?
-fn passe(b: B, x: B) -> bool {
-    !lq::liquide(x) && blocks::holds_fluid(x) || b == LAVA && x == WATER
+    /// L'eau, pour ce qui flotte dessus.
+    dessous: Option<&'a Nappe>,
 }
 impl Vue<'_> {
     fn naturel(&self, p: P3) -> Option<bool> {
@@ -147,10 +167,10 @@ impl Lieu for Vue<'_> {
             }
             return if self.grande(p) { Case::Reserve } else { Case::Repos(pleine(self.w, p, x), 1.0) };
         }
-        if self.b == WATER && self.w.wet(p) {
-            return if self.grande(p) { Case::Reserve } else { Case::Mur };
+        if self.b != LAVA && self.w.wet(p) {
+            return if self.b == WATER && self.grande(p) { Case::Reserve } else { Case::Mur };
         }
-        if passe(self.b, x) {
+        if lq::entre(self.b, x) {
             Case::Libre
         } else {
             Case::Mur
@@ -162,7 +182,18 @@ impl Lieu for Vue<'_> {
         if self.w.vit(q) { q } else { self.w.place_vivante(q).unwrap_or(q) }
     }
     fn crible(&self, p: P3) -> bool {
-        self.b == WATER && self.w.get(p).is_some_and(|(b, _)| shared::woods::is_leaves(b))
+        self.b != LAVA && self.w.get(p).is_some_and(|(b, _)| shared::woods::is_leaves(b))
+    }
+    fn creux(&self, p: P3) -> Option<f64> {
+        let eau = self.dessous?;
+        let q = add(p, [0, -1, 0]);
+        if self.w.wet(q) {
+            return Some(1.0 - lq::RASE);
+        }
+        let (b, m) = self.w.get(q).filter(|(b, m)| *b != self.b && lq::liquide(*b) && lq::filet(*b, *m).is_none())?;
+        // La vraie surface de l'eau qui bouge ; sinon, celle que dit sa case.
+        let h = eau.tient(q).filter(|_| b == WATER).map_or_else(|| lq::hauteur(b, m), |x| x.surface() - q[1] as f64);
+        Some((1.0 - h).clamp(-0.3, 1.0))
     }
 }
 /// La hauteur d'une eau naturelle : pleine sous une autre, un peu rase en surface.
@@ -188,14 +219,14 @@ fn noter(w: &World, b: B, temps: f64, trempes: &FxHashMap<P3, Lave>, x: &Puits, 
             }
             let a = if lq::mesure(c, m) { (m - lq::CM) as i32 } else if lq::naturel(c, m) { (pleine(w, q, c) * 100.0).round() as i32 } else { (lq::hauteur(c, m) * 100.0).round() as i32 };
             if a != veut || !lq::mesure(c, m) && !lq::naturel(c, m) && lq::filet(c, m).is_none() {
-                out.push(if veut == 0 { (q, AIR, 0) } else { (q, WATER, lq::eau(veut)) });
+                out.push(if veut == 0 { (q, AIR, 0) } else { (q, b, lq::eau(veut)) });
             }
-        } else if veut > 0 && passe(b, c) {
+        } else if veut > 0 && lq::entre(b, c) {
             if b == LAVA {
                 laves.push((q, Some(Lave { v: veut as f32 / 100.0, epais: x.v as f32, liquide: x.liquide as f32, quand: temps, trempe: false })));
                 out.push((q, LAVA, lq::lave(veut, x.liquide)));
-            } else if c == AIR || c == blocks::FIRE || veut > HERBE {
-                out.push((q, WATER, lq::eau(veut)));
+            } else if c == AIR || c == blocks::FIRE || veut > HERBE || b == BRUT || lq::liquide(c) {
+                out.push((q, b, lq::eau(veut)));
             }
         }
     }
@@ -204,17 +235,21 @@ fn noter(w: &World, b: B, temps: f64, trempes: &FxHashMap<P3, Lave>, x: &Puits, 
 impl World {
     pub fn eaux_dorment(&self) -> bool {
         let e = &self.eaux;
-        e.brut.is_empty() && e.chasse.is_empty() && e.cedees.is_empty() && e.eau.vide() && e.lave.vide() && e.filets.is_empty()
+        e.brut.is_empty() && e.chasse.is_empty() && e.cedees.is_empty() && e.portees.is_empty() && e.allume.is_empty() && e.suintements.is_empty() && e.filets.is_empty() && TOUS.iter().all(|b| e.nappe(*b).vide())
     }
     /// Combien de puits bougent.
     #[cfg(test)]
     pub fn eaux_actives(&self) -> usize {
-        self.eaux.eau.actifs() + self.eaux.lave.actifs()
+        TOUS.iter().map(|b| self.eaux.nappe(*b).actifs()).sum()
     }
 
-    /// L'eau mesuree d'une colonne qu'on vient de relire reprend son cours.
+    /// L'eau mesuree d'une colonne qu'on vient de relire reprend son cours, et la terre gorgee de petrole fait sa flaque.
     pub fn reveiller_les_eaux(&mut self, c: &shared::chunk::Chunk, key: (i32, i32)) {
         for s in 0..shared::chunk::H / 16 {
+            if c.b.may_hold(s, |b| b == shared::apport::SUINTEMENT) {
+                let neuves = (s * 4096..(s + 1) * 4096).filter(|i| c.b[*i] == shared::apport::SUINTEMENT && c.m[*i] & 1 == 0);
+                self.eaux.suintements.extend(neuves.map(|i| [key.0 * 16 + (i % 16) as i32, (i / 256) as i32, key.1 * 16 + ((i / 16) % 16) as i32]));
+            }
             if c.b.may_hold(s, lq::liquide) && c.m.may_hold(s, |m| m > lq::CM) {
                 for i in s * 4096..(s + 1) * 4096 {
                     let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
@@ -255,9 +290,13 @@ impl World {
         let mut e = std::mem::take(&mut self.eaux);
         let (mut out, mut lav) = (Vec::new(), Vec::new());
         let r = {
-            let Eaux { eau, lave, memo, laves, temps, .. } = &mut e;
-            let v = Vue { w: self, b, memo, laves, temps: *temps };
-            let n = if b == WATER { eau } else { lave };
+            let Eaux { eau, lave, huile, memo, laves, temps, .. } = &mut e;
+            let (n, dessous) = match b {
+                WATER => (eau, None),
+                LAVA => (lave, None),
+                _ => (huile, Some(&*eau)),
+            };
+            let v = Vue { w: self, b, memo, laves, temps: *temps, dessous };
             f(n, &v, &mut |x, de| noter(self, b, v.temps, v.laves, x, de, &mut out, &mut lav))
         };
         for (p, l) in lav {
@@ -275,53 +314,132 @@ impl World {
     /// Le moteur ecrit : personne n'a touche a l'eau, c'est elle qui bouge.
     pub fn ecrire_liquide(&mut self, p: P3, b: B, m: u8) {
         let avant = self.get(p);
+        let dessus = add(p, [0, 1, 0]);
         self.eaux_coulent = true;
         self.set(p, b, m);
+        // Le feu court a la surface du petrole : il monte et descend avec elle.
+        if b != BRUT && avant.is_some_and(|x| x.0 == BRUT) && self.get(dessus).is_some_and(|x| x.0 == blocks::FIRE) {
+            self.set(dessus, AIR, 0);
+            let sous = add(p, [0, -1, 0]);
+            self.eaux.allume.push((if b == AIR { sous } else { dessus }, MECHE));
+            // L'herbe qu'il couvrait a brule avec lui.
+            if b == AIR && self.get(sous).is_some_and(|x| x.0 == blocks::GRASS) {
+                self.set(sous, blocks::DIRT, 0);
+            }
+        }
         self.eaux_coulent = false;
         match avant {
-            Some((WATER, vm)) if b == LAVA => {
-                if lq::hauteur(WATER, vm) > 0.0 {
-                    self.eaux.chasse.push((p, WATER, vm));
+            // Le plus lourd prend la place ; l'autre passe ailleurs.
+            Some((a, am)) if a != b && lq::liquide(a) && lq::liquide(b) => {
+                if lq::hauteur(a, am) > 0.0 {
+                    self.eaux.chasse.push((p, a, am));
                 }
-                self.eaux.cedees.push(p);
+                self.eaux.cedees.push((p, b));
             }
-            Some((LAVA, _)) if b == AIR => self.eaux.cedees.push(p),
+            Some((LAVA, _)) if b == AIR => self.eaux.cedees.push((p, LAVA)),
+            // L'eau qui arrive ou s'en va change le sol et les murs du petrole d'a cote.
+            Some((a, _)) if (a == WATER) != (b == WATER) && b != BRUT && self.petrole_pres(p) => self.eaux.cedees.push((p, WATER)),
+            Some((WATER, _)) if self.get(dessus).is_some_and(|x| x.0 == BRUT) => self.eaux.portees.push(dessus),
+            Some((blocks::FIRE, _)) if b == BRUT => self.eaux.allume.push((p, MECHE)),
             _ => {}
         }
         if lq::liquide(b) {
-            let autre = if b == WATER { LAVA } else { WATER };
             for d in SIX {
                 let q = add(p, d);
-                if self.get(q).is_some_and(|x| x.0 == autre) {
-                    self.eaux.contacts.insert(if b == WATER { (p, q) } else { (q, p) });
+                match (b, self.get(q).unwrap_or((AIR, 0))) {
+                    (WATER, (LAVA, _)) => {
+                        self.eaux.contacts.insert((p, q));
+                    }
+                    (LAVA, (WATER, _)) => {
+                        self.eaux.contacts.insert((q, p));
+                    }
+                    (LAVA, (BRUT, _)) => self.eaux.allume.push((q, MECHE)),
+                    (BRUT, (x, xm)) if matches!(x, LAVA | blocks::FIRE | blocks::ONIBI) || shared::tamashii::is_irori(x) && xm & 1 == 1 => self.eaux.allume.push((p, MECHE)),
+                    _ => {}
                 }
             }
         }
+    }
+    /// Du petrole touche-t-il cette case, par le dessus ou par un cote ?
+    fn petrole_pres(&self, p: P3) -> bool {
+        self.eaux.huile.connait(p) || SIX[1..].iter().any(|d| self.get(add(p, *d)).is_some_and(|x| x.0 == BRUT))
+    }
+    /// Par ou s'en va un liquide dont on vient de prendre la place : le petrole, droit au-dessus de ce qui passe sous lui ; un autre, par les
+    /// cotes, puis par le dessus ; enferme, au plus pres de la.
+    fn issues(&self, p: P3, b: B) -> Vec<P3> {
+        let ici = |q: &P3| self.get(*q).map_or(blocks::BEDROCK, |x| x.0);
+        let libre = |q: &P3| ici(q) == b || lq::entre(b, ici(q));
+        let plus_lourd = |q: &P3| lq::liquide(ici(q)) && lq::entre(ici(q), b);
+        if b == BRUT && plus_lourd(&p) {
+            let haut = (1..64).map(|k| add(p, [0, k, 0])).find(|q| !plus_lourd(q));
+            if let Some(q) = haut.filter(libre) {
+                return vec![q];
+            }
+        }
+        let cotes: Vec<P3> = COTES.iter().map(|d| add(p, *d)).filter(libre).collect();
+        if !cotes.is_empty() {
+            return cotes;
+        }
+        let (mut vus, mut file) = (FxHashSet::default(), VecDeque::from([p]));
+        while let Some(c) = file.pop_front().filter(|_| vus.len() < 600) {
+            for q in [[0, 1, 0], COTES[0], COTES[1], COTES[2], COTES[3], [0, -1, 0]].map(|d| add(c, d)) {
+                if libre(&q) {
+                    return vec![q];
+                }
+                if plus_lourd(&q) && vus.insert(q) {
+                    file.push_back(q);
+                }
+            }
+        }
+        vec![add(p, [0, 1, 0])]
     }
 
     /// Ce que d'autres ont change eveille l'eau et la lave qui y touchent.
     pub fn eaux_suivre(&mut self) {
         for _ in 0..400 {
-            if self.eaux.brut.is_empty() && self.eaux.chasse.is_empty() && self.eaux.cedees.is_empty() {
+            if self.eaux.brut.is_empty() && self.eaux.chasse.is_empty() && self.eaux.cedees.is_empty() && self.eaux.portees.is_empty() {
                 return;
             }
-            let [brut, cedees] = [std::mem::take(&mut self.eaux.brut), std::mem::take(&mut self.eaux.cedees)].map(|mut l| {
+            let (mut brut, mut portees) = (std::mem::take(&mut self.eaux.brut), std::mem::take(&mut self.eaux.portees));
+            for l in [&mut brut, &mut portees] {
                 l.sort_unstable();
                 l.dedup();
-                l
-            });
-            let chasse = std::mem::take(&mut self.eaux.chasse);
+            }
+            let mut cedees = std::mem::take(&mut self.eaux.cedees);
+            cedees.sort_unstable();
+            cedees.dedup();
+            let mut chasse = std::mem::take(&mut self.eaux.chasse);
+            // Ce que le moteur tenait la ou un plus lourd est passe s'en va aussi, meme si le monde ne l'avait pas encore montre.
+            let mut tenu: FxHashMap<(P3, B), f64> = chasse.iter().map(|x| ((x.0, x.1), -1.0)).collect();
+            for &(p, a) in cedees.iter().filter(|x| self.get(x.0).is_some_and(|c| c.0 == x.1)) {
+                for b in TOUS.into_iter().filter(|b| *b != a && self.eaux.nappe(*b).tient(p).is_some()) {
+                    if tenu.insert((p, b), -1.0).is_none() {
+                        chasse.push((p, b, lq::eau(1)));
+                    }
+                }
+            }
+            let dans = |x: &Puits, y: i32| (x.montre - (y - x.p[1]) * 100).clamp(0, 100) as f64 / 100.0;
+            for ((p, b), v) in &mut tenu {
+                *v = self.eaux.nappe(*b).tient(*p).map_or(-1.0, |x| dans(x, p[1]));
+            }
             self.eaux.memo.get_mut().petites.clear();
-            for b in [WATER, LAVA] {
-                if !(if b == WATER { &self.eaux.eau } else { &self.eaux.lave }).vide() {
+            for b in TOUS {
+                if !self.eaux.nappe(b).vide() {
                     // Ce qui vient de changer ne se recouvre pas.
-                    let vu: Vec<P3> = brut.iter().chain(cedees.iter().filter(|_| b == WATER)).copied().collect();
+                    let vu: Vec<P3> = brut.iter().copied().chain(cedees.iter().filter(|x| x.1 != b).map(|x| x.0)).collect();
                     let faites: FxHashSet<P3> = vu.iter().copied().collect();
                     let mut out = Vec::new();
                     self.avec_nappe(b, |n, v, _| {
                         let mut lav = Vec::new();
                         for p in &vu {
-                            n.relire(v, *p, &mut |x, de| noter(v.w, b, v.temps, v.laves, x, de, &mut out, &mut lav));
+                            n.relire(v, *p, &mut |x, de| {
+                                for y in x.p[1]..x.p[1] + (de.max(x.montre) + 99) / 100 {
+                                    if let Some(v) = tenu.get_mut(&([x.p[0], y, x.p[2]], b)) {
+                                        *v = dans(x, y);
+                                    }
+                                }
+                                noter(v.w, b, v.temps, v.laves, x, de, &mut out, &mut lav)
+                            });
                         }
                     });
                     for (p, b, m) in out.into_iter().filter(|x| !faites.contains(&x.0)) {
@@ -358,29 +476,32 @@ impl World {
                 }
             }
             for (p, b, m) in chasse {
-                let v = match if b == LAVA { self.eaux.laves.remove(&p) } else { None } {
-                    Some(l) => l.v as f64,
-                    None => lq::hauteur(b, m),
-                };
+                let lave = if b == LAVA { self.eaux.laves.remove(&p) } else { None };
+                let v = tenu.get(&(p, b)).copied().filter(|v| *v >= 0.0).unwrap_or_else(|| lave.map_or_else(|| lq::hauteur(b, m), |l| l.v as f64));
                 if v > 0.0 && !perdues.contains(&(p, b)) {
-                    let mut ou: Vec<P3> = COTES.iter().map(|d| add(p, *d)).collect();
-                    ou.retain(|q| self.get(*q).is_some_and(|(c, _)| c == b || passe(b, c)));
-                    if ou.is_empty() {
-                        ou.push(add(p, [0, 1, 0]));
-                    }
+                    let ou = self.issues(p, b);
                     let part = v / ou.len() as f64;
-                    self.avec_nappe(b, |n, lieu, _| ou.iter().for_each(|q| {
+                    self.avec_nappe(b, |n, lieu, dire| ou.iter().for_each(|q| {
                         n.verser(lieu, *q, part, 1.0);
+                        // (Souleve, le petrole ne disparait pas le temps d'un clin d'oeil.)
+                        if b == BRUT {
+                            n.montrer_ici(lieu, *q, &mut |x, de| dire(x, de));
+                        }
                     }));
                 }
             }
-            // (La lave sait deja ce qu'elle a pris a l'eau.)
-            let mut autour: Vec<(P3, bool)> = [(&brut, false), (&cedees, true)].into_iter().flat_map(|(l, x)| l.iter().flat_map(move |p| std::iter::once(*p).chain(SIX.iter().map(|d| add(*p, *d))).map(move |q| (q, x)))).collect();
+            let portees: Vec<P3> = portees.into_iter().filter(|p| self.get(*p).is_some_and(|x| x.0 == BRUT)).collect();
+            if !portees.is_empty() {
+                self.avec_nappe(BRUT, |n, v, _| portees.iter().for_each(|p| n.eveiller(v, *p)));
+            }
+            // (Celui qui a pris ou rendu une case le sait deja.)
+            let tour = |p: P3| std::iter::once(p).chain(SIX.iter().map(move |d| add(p, *d)));
+            let mut autour: Vec<(P3, Option<B>)> = brut.iter().flat_map(|p| tour(*p).map(|q| (q, None))).chain(cedees.iter().flat_map(|(p, a)| tour(*p).map(|q| (q, Some(*a))))).collect();
             autour.sort_unstable();
-            autour.dedup_by_key(|x| x.0);
-            for (q, eau_seule) in autour {
+            autour.dedup_by(|x, avant| x.0 == avant.0 && (avant.1.is_none() || avant.1 == x.1));
+            for (q, qui) in autour {
                 let Some((b, m)) = self.get(q) else { continue };
-                if eau_seule && b == LAVA {
+                if qui == Some(b) {
                     continue;
                 }
                 // Le rideau d'une chute naturelle : il s'en va la ou l'eau n'arrive plus, et reprend la ou elle revient.
@@ -409,7 +530,7 @@ impl World {
                 if garde || lq::naturel(b, m) {
                     // Une eau naturelle ne bouge que si quelque chose s'ouvre a cote d'elle, ou dessous.
                     let ouvert = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| {
-                        self.get(add(q, *d)).is_some_and(|(c, cm)| c == b && !lq::naturel(c, cm) && cm != lq::CHUTE || passe(b, c))
+                        self.get(add(q, *d)).is_some_and(|(c, cm)| c == b && !lq::naturel(c, cm) && cm != lq::CHUTE || lq::entre(b, c))
                     });
                     if !ouvert {
                         continue;
@@ -432,7 +553,7 @@ impl World {
 
     /// Un liquide que plus rien ne porte tombe, avec tout ce qui etait dessus.
     fn detacher(&mut self, p: P3, b: B) -> bool {
-        let libre = |w: &World, q: P3| w.get(q).is_some_and(|(c, cm)| lq::filet(c, cm).is_some() && c == b || passe(b, c));
+        let libre = |w: &World, q: P3| w.get(q).is_some_and(|(c, cm)| lq::filet(c, cm).is_some() && c == b || lq::entre(b, c));
         if !libre(self, add(p, [0, -1, 0])) || self.grande_eau(p, b) {
             return false;
         }
@@ -454,7 +575,7 @@ impl World {
     /// Cette case est-elle d'une eau (ou d'une lave) qui ne se vide pas ?
     pub fn grande_eau(&self, p: P3, b: B) -> bool {
         self.get(p).is_some_and(|(c, m)| c == b && lq::naturel(c, m) || b == WATER && c != WATER && self.wet(p))
-            && Vue { w: self, b, memo: &self.eaux.memo, laves: &self.eaux.laves, temps: self.eaux.temps }.grande(p)
+            && Vue { w: self, b, memo: &self.eaux.memo, laves: &self.eaux.laves, temps: self.eaux.temps, dessous: None }.grande(p)
     }
 
     /// Prend jusqu'a `v` metres cubes au liquide de cette case. Rend ce qu'on a eu.
@@ -474,6 +595,8 @@ impl World {
             return v;
         }
         self.eaux_suivre();
+        // Lache sous l'eau, le petrole remonte.
+        let p = if b == BRUT { (0..64).map(|k| add(p, [0, k, 0])).find(|q| self.get(*q).is_none_or(|x| x.0 != WATER && !self.wet(*q))).unwrap_or(p) } else { p };
         self.avec_nappe(b, |n, lieu, _| n.verser(lieu, p, v, 1.0))
     }
 
@@ -483,25 +606,34 @@ impl World {
         if self.wet(q) {
             return Some(WATER);
         }
-        lq::haut_en(self, q[0], q[1], q[2]).filter(|(_, h)| p[1] - (q[1] as f64) < *h).map(|x| x.0)
+        lq::au_point(self, p.into())
     }
-    /// La profondeur d'eau (ou de lave) sous la surface, a partir de cette case en descendant (m).
+    /// Ce corps, haut de `h` metres, passe-t-il par les flammes d'un petrole qui brule ?
+    pub fn petrole_en_feu(&self, p: [f64; 3], h: f64) -> bool {
+        let [x, y, z] = p.map(|v| v.floor() as i32);
+        let est = |y: i32, b: B| self.get([x, y, z]).is_some_and(|c| c.0 == b);
+        let Some(bas) = (y..=y + h.ceil() as i32).find(|y| est(*y, BRUT)) else { return false };
+        let feu = (bas..bas + 64).find(|y| !est(*y, BRUT)).is_some_and(|y| est(y, blocks::FIRE));
+        feu && lq::brut_en(self, x, bas, z).is_some_and(|(_, surface)| (p[1] - 0.05..p[1] + h).contains(&surface))
+    }
+    /// La profondeur de liquide sous la surface, a partir de cette case en descendant (m) ; sous le petrole, l'eau qui le porte compte.
     pub fn profondeur(&self, p: P3) -> f64 {
-        let Some((b, h)) = lq::haut_en(self, p[0], p[1], p[2]) else { return 0.0 };
+        let Some((mut b, h)) = lq::haut_en(self, p[0], p[1], p[2]) else { return 0.0 };
         let mut d = h;
         for k in 1..8 {
             match lq::haut_en(self, p[0], p[1] - k, p[2]) {
                 Some((c, _)) if c == b => d += 1.0,
+                Some((c, h)) if b == BRUT => (b, d) = (c, d + h),
                 _ => break,
             }
         }
         d
     }
 
-    /// Toute l'eau de cette colonne, au-dessus et au-dessous de cette case (m).
+    /// Tout le liquide de cette colonne, au-dessus et au-dessous de cette case (m).
     pub fn fond_total(&self, p: P3) -> f64 {
         let Some((b, _)) = lq::haut_en(self, p[0], p[1], p[2]) else { return 0.0 };
-        let haut = (0..8).take_while(|k| lq::haut_en(self, p[0], p[1] + k, p[2]).is_some_and(|(c, h)| c == b && h > 0.0)).last().unwrap_or(0);
+        let haut = (0..8).take_while(|k| lq::haut_en(self, p[0], p[1] + k, p[2]).is_some_and(|(c, h)| (c == b || c == BRUT) && h > 0.0)).last().unwrap_or(0);
         self.profondeur(add(p, [0, haut, 0]))
     }
 
@@ -524,6 +656,9 @@ impl World {
                 }
             });
         }
+        if !self.eaux.huile.vide() {
+            self.avec_nappe(BRUT, |n, v, _| n.pas(v, &nappe::PETROLE, dt));
+        }
         if tick % MONTRE == 0 {
             self.montrer_les_eaux(tick, &mut c);
         }
@@ -537,8 +672,8 @@ impl World {
     }
 
     fn montrer_les_eaux(&mut self, tick: u64, c: &mut Coulee) {
-        for b in [WATER, LAVA] {
-            if (if b == WATER { &self.eaux.eau } else { &self.eaux.lave }).vide() && self.eaux.filets.is_empty() {
+        for b in TOUS {
+            if self.eaux.nappe(b).vide() && self.eaux.filets.is_empty() {
                 continue;
             }
             let (mut out, mut lav, mut tombe) = (Vec::new(), Vec::new(), FxHashMap::<P3, f64>::default());
@@ -619,8 +754,14 @@ impl World {
     /// Ces cases s'en vont : l'eau y reprend sa place dans le monde. (Elles seules : endormir toute la colonne d'un cube qui part arretait net
     /// une cuve en train de se vider au-dessus.)
     pub fn eaux_rendre(&mut self, ici: impl Fn(P3) -> bool) {
-        for b in [WATER, LAVA] {
-            self.avec_nappe(b, |n, _, dire| n.rendre(&ici, &mut |x, de| dire(x, de)));
+        for _ in 0..4 {
+            for b in TOUS {
+                self.avec_nappe(b, |n, _, dire| n.rendre(&ici, &mut |x, de| dire(x, de)));
+            }
+            if self.eaux.chasse.is_empty() {
+                break;
+            }
+            self.eaux_suivre();
         }
         let l: Vec<P3> = self.eaux.filets.keys().filter(|p| ici(**p)).copied().collect();
         for p in l {
@@ -630,10 +771,17 @@ impl World {
             }
         }
     }
-    /// Avant d'ecrire le monde : chaque case dit sa hauteur au centimetre.
+    /// Avant d'ecrire le monde : chaque case dit sa hauteur au centimetre. (Un liquide y prend parfois la place d'un autre : on suit celui-ci
+    /// jusqu'a ce que chacun ait la sienne, sans quoi il manquerait a la sauvegarde.)
     pub fn eaux_au_net(&mut self) {
-        for b in [WATER, LAVA] {
-            self.avec_nappe(b, |n, _, dire| n.montrer(1, &mut |x, de| dire(x, de)));
+        for _ in 0..16 {
+            for b in TOUS {
+                self.avec_nappe(b, |n, _, dire| n.montrer(1, &mut |x, de| dire(x, de)));
+            }
+            if self.eaux.chasse.is_empty() {
+                break;
+            }
+            self.eaux_suivre();
         }
     }
 
@@ -682,8 +830,8 @@ impl Server {
     /// L'eau et la lave du monde actif vivent un tick.
     pub(crate) fn tick_eaux(&mut self) {
         if shared::terre::fige(self.dim) {
-            self.world.eaux.brut.clear();
-            self.world.eaux.chasse.clear();
+            let e = &mut self.world.eaux;
+            (e.brut, e.chasse, e.allume, e.suintements) = Default::default();
             return;
         }
         let chaud = shared::terre::chaud(self.dim);
@@ -694,6 +842,26 @@ impl Server {
         }
         for (p, v, verre) in c.roche {
             self.poser_la_roche(p, v, verre);
+        }
+        // Le petrole qui a touche le feu prend, des que le monde le montre.
+        let mut allume = std::mem::take(&mut self.world.eaux.allume);
+        allume.sort_unstable();
+        allume.dedup_by_key(|x| x.0);
+        for (p, reste) in allume {
+            // (Un filet d'eau qui tombe encore dessus l'en empeche un instant.)
+            if !(self.world.get(p).is_some_and(|x| x.0 == BRUT) && self.ignite(p)) && reste > 0 {
+                self.world.eaux.allume.push((p, reste - 1));
+            }
+        }
+        if tick % 20 == 3 {
+            for p in std::mem::take(&mut self.world.eaux.suintements) {
+                match self.world.get(p) {
+                    // (Le cube du dessus n'est pas encore la.)
+                    Some(_) if self.world.get(add(p, [0, 1, 0])).is_none() => self.world.eaux.suintements.push(p),
+                    Some((shared::apport::SUINTEMENT, m)) if m & 1 == 0 => self.suinter(p, m),
+                    _ => {}
+                }
+            }
         }
         // Quelques eclaboussures, la ou il en tombe le plus.
         if tick % 3 == 0 {
@@ -744,7 +912,7 @@ impl Server {
                 if !blocks::holds_fluid(vieux) {
                     return;
                 }
-                if b == WATER {
+                if b == WATER || b == BRUT && vieux != blocks::FIRE {
                     if vieux == blocks::FIRE {
                         self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_FEU_ETEINT);
                     }
@@ -807,18 +975,36 @@ impl Server {
         }
     }
 
-    /// Un tick au hasard sur la surface d'une eau mesuree : elle s'evapore, la terre la boit, la pluie la refait.
-    pub(crate) fn flaque_vit(&mut self, p: P3, m: u8) {
-        if !lq::mesure(WATER, m) || self.world.get(add(p, [0, 1, 0])).is_none_or(|x| x.0 == WATER) {
+    /// Entre deux ticks au hasard d'une case : 4 096 cases tirees trois par trois (s du monde).
+    fn entre_deux_passages(&self) -> f64 {
+        4096.0 / self.game.get(shared::gamerules::RANDOM_TICK_SPEED).max(1) as f64 * DT * self.echelle()
+    }
+
+    /// Une terre gorgee de petrole en laisse sourdre par ses faces a l'air : de quoi faire sa flaque la premiere fois qu'on y passe, puis deux
+    /// litres par jour. Au fond de l'eau, il remonte.
+    pub(crate) fn suinter(&mut self, p: P3, m: u8) {
+        let ouvert = |b: B| matches!(b, WATER | BRUT) || lq::entre(BRUT, b);
+        let Some(q) = SIX[1..].iter().map(|d| add(p, *d)).find(|q| self.world.get(*q).is_some_and(|x| ouvert(x.0)) || self.world.wet(*q)) else { return };
+        let neuf = m & 1 == 0;
+        let v = if neuf { 0.02 + 0.13 * self.rng.d() } else { 2.0e-3 / 86_400.0 * self.entre_deux_passages() };
+        // (Le monde ne montre pas moins d'un seau.)
+        let n = v / lq::SEAU;
+        let v = (n.trunc() + (self.rng.d() < n.fract()) as i32 as f64) * lq::SEAU;
+        if v > 0.0 && self.world.verser(q, BRUT, v) < v && neuf {
+            self.world.set(p, shared::apport::SUINTEMENT, m | 1);
+        }
+    }
+
+    /// Un tick au hasard sur la surface d'une flaque : elle s'evapore, la terre la boit, la pluie refait celle de l'eau.
+    pub(crate) fn flaque_vit(&mut self, p: P3, b: B, m: u8) {
+        if !lq::mesure(b, m) || self.world.get(add(p, [0, 1, 0])).is_none_or(|x| x.0 == b) {
             return;
         }
-        // Entre deux passages : 4 096 cases tirees trois par trois.
-        let speed = self.game.get(shared::gamerules::RANDOM_TICK_SPEED).max(1) as f64;
-        let s = 4096.0 / speed * DT * self.echelle();
+        let s = self.entre_deux_passages();
         let mut fond = add(p, [0, -1, 0]);
-        let mut epais = lq::hauteur(WATER, m);
-        while let Some((WATER, fm)) = self.world.get(fond) {
-            epais += lq::hauteur(WATER, fm);
+        let mut epais = lq::hauteur(b, m);
+        while let Some((_, fm)) = self.world.get(fond).filter(|x| x.0 == b) {
+            epais += lq::hauteur(b, fm);
             fond[1] -= 1;
         }
         let sol = self.world.get(fond).map_or(0.0, |x| boit(x.0));
@@ -826,13 +1012,15 @@ impl Server {
         let sol = if epais > 0.3 { sol * 0.05 } else { sol };
         let dehors = self.dehors(p[0] as f64 + 0.5, p[1] as f64 + 1.5, p[2] as f64 + 0.5);
         let air = 5.0e-3 / 86_400.0 * if dehors { 1.0 } else { 0.3 };
-        let pluie = if dehors { self.pluie_ici(p) } else { 0.0 };
+        let pluie = if dehors && b == WATER { self.pluie_ici(p) } else { 0.0 };
+        // Cinquante fois plus epais que l'eau, le petrole met des jours a rentrer dans la terre ; ses essences s'en vont vite, le reste lentement.
+        let (sol, air) = if b == BRUT { (sol * 0.02, air * 0.06) } else { (sol, air) };
         let cm = (pluie - sol - air) * s * 100.0;
         let n = cm.trunc() + if self.rng.d() < cm.fract().abs() { cm.signum() } else { 0.0 };
         if n > 0.0 {
-            self.world.verser(p, WATER, n.min(20.0) / 100.0);
+            self.world.verser(p, b, n.min(20.0) / 100.0);
         } else if n < 0.0 {
-            self.world.puiser(p, WATER, -n / 100.0);
+            self.world.puiser(p, b, -n / 100.0);
         }
     }
 }
@@ -1108,7 +1296,7 @@ mod tests {
         let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/essai-eaux");
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        let (mut eau, mut lave) = (0.0, 0.0);
+        let (mut eau, mut lave, mut huile) = (0.0, 0.0, 0.0);
         for tour in 0..2 {
             let mut srv = Server::new(7, Some(d.clone()));
             srv.world.ensure((0, 0));
@@ -1120,16 +1308,195 @@ mod tests {
                 couler(&mut srv, 2);
                 cuve(&mut srv, [9, 200, 9], [10, 202, 10]);
                 srv.world.verser([9, 200, 9], LAVA, 1.2);
+                srv.world.verser([4, 200, 11], BRUT, 2.0);
                 couler(&mut srv, 2);
-                (eau, lave) = (total(&mut srv, 16, WATER), total(&mut srv, 16, LAVA));
+                (eau, lave, huile) = (total(&mut srv, 16, WATER), total(&mut srv, 16, LAVA), total(&mut srv, 16, BRUT));
+                assert!((huile - 2.0).abs() < 0.05, "{huile} m3 de petrole");
                 srv.world.save(vec![]);
             } else {
-                let (e, l) = (total(&mut srv, 16, WATER), total(&mut srv, 16, LAVA));
-                assert!((e - eau).abs() < 0.02 && (l - lave).abs() < 0.02, "{eau} {lave} puis {e} {l}");
+                let (e, l, h) = (total(&mut srv, 16, WATER), total(&mut srv, 16, LAVA), total(&mut srv, 16, BRUT));
+                assert!((e - eau).abs() < 0.02 && (l - lave).abs() < 0.02 && (h - huile).abs() < 0.02, "{eau} {lave} {huile} puis {e} {l} {h}");
                 assert!(!srv.world.eaux.laves.is_empty(), "la lave sait ou elle en est");
             }
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Par terre, le petrole s'etale sans qu'il s'en perde ; un seau vide en remplit un bidon de dix litres, et le bidon se vide ou l'on veut.
+    #[test]
+    fn le_petrole_se_puise_et_se_verse() {
+        let mut srv = plateau(32);
+        srv.world.verser([6, 200, 6], BRUT, 1.0);
+        couler(&mut srv, 30);
+        let v = total(&mut srv, 32, BRUT);
+        let flaque: Vec<P3> = (0..32).flat_map(|x| (0..32).map(move |z| [x, 200, z])).filter(|p| srv.world.get(*p).is_some_and(|c| c.0 == BRUT)).collect();
+        println!("{v:.2} m3 sur {} cases", flaque.len());
+        assert!((v - 1.0).abs() < 0.03 && (25..=110).contains(&flaque.len()), "{v} m3, {} cases", flaque.len());
+        let p = *flaque.iter().find(|p| (p[0] - 3).abs() <= 2 && (p[2] - 4).abs() <= 2).unwrap();
+        main(&mut srv, items::BUCKET);
+        srv.use_item(1, Some((p, [p[0], 201, p[2]])));
+        let bidons = |srv: &Server| items::count(&srv.clients[&1].inv, shared::apport::PETROLE);
+        assert_eq!((tient(&srv), bidons(&srv)), (items::BUCKET, 1), "le seau reste en main, le petrole va dans un bidon");
+        couler(&mut srv, 5);
+        let apres = total(&mut srv, 32, BRUT);
+        assert!((v - apres - 0.01).abs() < 0.006, "{v} puis {apres} m3");
+        srv.clients.get_mut(&1).unwrap().inv.fill(None);
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(shared::apport::PETROLE, 2));
+        srv.use_item(1, Some(([1, 199, 2], [1, 200, 2])));
+        assert_eq!(bidons(&srv), 1);
+        couler(&mut srv, 5);
+        let v = total(&mut srv, 32, BRUT);
+        assert!((v - apres - 0.01).abs() < 0.006, "{apres} puis {v} m3");
+    }
+
+    /// Sur l'eau, il flotte a sa vraie hauteur. Elle monte, elle le souleve ; elle s'en va, il redescend avec elle. Rien ne s'en perd.
+    #[test]
+    fn le_petrole_flotte_et_suit_l_eau() {
+        let mut srv = plateau(16);
+        cuve(&mut srv, [3, 200, 3], [7, 204, 7]);
+        let verser = |srv: &mut Server, b: B, v: f64| {
+            for (x, z) in (3..=7).flat_map(|x| (3..=7).map(move |z| (x, z))) {
+                srv.world.verser([x, 200, z], b, v);
+            }
+        };
+        verser(&mut srv, WATER, 0.5);
+        couler(&mut srv, 2);
+        verser(&mut srv, BRUT, 0.2);
+        couler(&mut srv, 20);
+        let la = |srv: &Server, y: f64| srv.world.bain([5.5, 200.0 + y, 5.5]);
+        let niveau = |srv: &mut Server| {
+            srv.world.eaux_au_net();
+            let y = (200..206).find(|y| srv.world.get([5, *y, 5]).is_some_and(|c| c.0 == BRUT)).expect("le petrole");
+            let (bas, haut) = lq::brut_en(&srv.world, 5, y, 5).unwrap();
+            (bas - 200.0, haut - 200.0)
+        };
+        let proche = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 0.04 && (a.1 - b.1).abs() < 0.04;
+        let n = niveau(&mut srv);
+        assert!(proche(n, (0.5, 0.7)), "{n:?}");
+        assert_eq!([0.3, 0.6, 0.8].map(|y| la(&srv, y)), [Some(WATER), Some(BRUT), None]);
+        assert!((srv.world.fond_total([5, 200, 5]) - 0.7).abs() < 0.05, "on nage dans les deux");
+        // Un metre quarante d'eau de plus, versee dessous.
+        for _ in 0..7 {
+            verser(&mut srv, WATER, 0.2);
+            couler(&mut srv, 3);
+        }
+        couler(&mut srv, 20);
+        let (n, v) = (niveau(&mut srv), total(&mut srv, 16, BRUT));
+        println!("l'eau montee : {n:?}, {v:.2} m3");
+        assert!(proche(n, (1.9, 2.1)) && (v - 5.0).abs() < 0.1, "{n:?} {v}");
+        // On la puise : il redescend.
+        for _ in 0..7 {
+            for (x, z) in (3..=7).flat_map(|x| (3..=7).map(move |z| (x, z))) {
+                srv.world.puiser([x, 200, z], WATER, 0.2);
+            }
+            couler(&mut srv, 3);
+        }
+        couler(&mut srv, 20);
+        let (n, v, e) = (niveau(&mut srv), total(&mut srv, 16, BRUT), total(&mut srv, 16, WATER));
+        println!("l'eau baissee : {n:?}, {v:.2} m3 de petrole, {e:.2} d'eau");
+        assert!(proche(n, (0.5, 0.7)) && (v - 5.0).abs() < 0.1 && (e - 12.5).abs() < 0.2, "{n:?} {v} {e}");
+        // Le mur perce, l'eau part par-dessous, puis lui ; il n'en reste pas en l'air.
+        cuve(&mut srv, [1, 200, 1], [14, 200, 14]);
+        srv.world.set([8, 200, 5], AIR, 0);
+        couler(&mut srv, 40);
+        let (v, e) = (total(&mut srv, 16, BRUT), total(&mut srv, 16, WATER));
+        let pendu = (0..16).flat_map(|x| (0..16).flat_map(move |z| (200..206).map(move |y| [x, y, z]))).filter(|p| srv.world.get(*p).is_some_and(|c| c.0 == BRUT && lq::filet(c.0, c.1).is_none()) && srv.world.get(add(*p, [0, -1, 0])).is_none_or(|c| c.0 == AIR)).count();
+        println!("la cuve percee : {v:.2} et {e:.2} m3, {pendu} cases en l'air");
+        assert!((v - 5.0).abs() < 0.15 && (e - 12.5).abs() < 0.3 && pendu == 0, "{v} {e} {pendu}");
+    }
+
+    /// Une seule etincelle, et toute la nappe brule ; de l'eau jetee dessus passe dessous sans l'eteindre ; la nappe s'use, et le feu avec elle.
+    #[test]
+    fn le_petrole_brule_et_l_eau_n_y_fait_rien() {
+        let mut srv = plateau(16);
+        srv.game.set(shared::gamerules::ECHELLE_DU_TEMPS, "1").unwrap();
+        cuve(&mut srv, [3, 200, 3], [8, 202, 8]);
+        let cases = || (3..=8).flat_map(|x| (3..=8).map(move |z| (x, z)));
+        for (x, z) in cases() {
+            srv.world.verser([x, 200, z], BRUT, 0.1);
+        }
+        couler(&mut srv, 3);
+        let feux = |srv: &Server| cases().filter(|(x, z)| (200..205).any(|y| srv.world.get([*x, y, *z]).is_some_and(|c| c.0 == blocks::FIRE))).count();
+        assert!(srv.ignite([3, 200, 3]), "il prend");
+        srv.run_updates(600);
+        assert!(feux(&srv) >= 34, "{} cases brulent", feux(&srv));
+        // Dedans, on brule ; a deux metres au-dessus, non.
+        assert!(srv.world.petrole_en_feu([5.5, 200.0, 5.5], 1.8) && !srv.world.petrole_en_feu([5.5, 202.5, 5.5], 1.8));
+        // Trente centimetres d'eau : elle passe dessous, et il brule toujours.
+        for (x, z) in cases() {
+            srv.world.verser([x, 202, z], WATER, 0.3);
+        }
+        srv.run_updates(400);
+        let (v, e) = (total(&mut srv, 16, BRUT), total(&mut srv, 16, WATER));
+        println!("apres l'eau : {} cases brulent, {v:.2} m3 de petrole, {e:.2} d'eau", feux(&srv));
+        assert!(feux(&srv) >= 30 && (3.2..3.65).contains(&v) && (e - 10.8).abs() < 0.3, "{} {v} {e}", feux(&srv));
+        assert!(srv.world.get([5, 200, 5]).is_some_and(|c| c.0 == WATER) && srv.world.bain([5.5, 200.35, 5.5]) == Some(BRUT));
+        // Une heure du monde en une minute : il n'en reste rien, ni du feu.
+        srv.game.set(shared::gamerules::ECHELLE_DU_TEMPS, "60").unwrap();
+        srv.run_updates(1200);
+        let (v, e) = (total(&mut srv, 16, BRUT), total(&mut srv, 16, WATER));
+        println!("une heure apres : {} cases brulent, {v:.3} m3 de petrole, {e:.2} d'eau", feux(&srv));
+        assert!(feux(&srv) == 0 && v < 0.2 && e > 10.0, "{} {v} {e}", feux(&srv));
+    }
+
+    /// Trois centimetres de petrole sur de l'herbe : brules, il reste la terre nue.
+    #[test]
+    fn un_feu_de_petrole_brule_l_herbe() {
+        let mut srv = plateau(16);
+        srv.game.set(shared::gamerules::ECHELLE_DU_TEMPS, "60").unwrap();
+        cuve(&mut srv, [3, 200, 3], [6, 202, 6]);
+        let cases = || (3..=6).flat_map(|x| (3..=6).map(move |z| (x, z)));
+        for (x, z) in cases() {
+            srv.world.set([x, 199, z], blocks::GRASS, 0);
+            srv.world.verser([x, 200, z], BRUT, 0.03);
+        }
+        couler(&mut srv, 3);
+        assert!(cases().all(|(x, z)| srv.world.get([x, 199, z]) == Some((blocks::GRASS, 0))) && srv.ignite([4, 200, 4]));
+        srv.run_updates(800);
+        let nues = cases().filter(|(x, z)| srv.world.get([*x, 199, *z]) == Some((blocks::DIRT, 0))).count();
+        // (Un fond de flaque peut revenir la ou le feu est deja passe.)
+        assert!(nues == 16 && total(&mut srv, 16, BRUT) < 0.05, "{nues} {}", total(&mut srv, 16, BRUT));
+    }
+
+    /// La lave passe sous le petrole, et l'allume.
+    #[test]
+    fn la_lave_allume_le_petrole() {
+        let mut srv = plateau(16);
+        srv.game.set(shared::gamerules::ECHELLE_DU_TEMPS, "1").unwrap();
+        cuve(&mut srv, [3, 200, 3], [6, 202, 6]);
+        for (x, z) in (3..=6).flat_map(|x| (3..=6).map(move |z| (x, z))) {
+            srv.world.verser([x, 200, z], BRUT, 0.2);
+        }
+        couler(&mut srv, 3);
+        srv.world.verser([4, 202, 4], LAVA, 1.5);
+        srv.run_updates(300);
+        let feux = (3..=6).flat_map(|x| (3..=6).map(move |z| (x, z))).filter(|(x, z)| (200..205).any(|y| srv.world.get([*x, y, *z]).is_some_and(|c| c.0 == blocks::FIRE))).count();
+        let v = total(&mut srv, 16, BRUT);
+        println!("{feux} cases brulent, {v:.2} m3");
+        assert!(feux >= 10 && (v - 3.2).abs() < 0.15, "{feux} {v}");
+    }
+
+    /// Une terre gorgee de petrole fait sa flaque, une fois ; sous l'eau, il remonte a la surface.
+    #[test]
+    fn le_petrole_sort_de_terre() {
+        use shared::apport::SUINTEMENT;
+        let mut srv = plateau(16);
+        cuve(&mut srv, [8, 200, 8], [12, 202, 12]);
+        emplir(&mut srv, [8, 200, 8], [12, 202, 12], WATER);
+        for p in [[3, 199, 3], [10, 199, 10]] {
+            srv.world.set(p, SUINTEMENT, 0);
+            srv.world.eaux.suintements.push(p);
+        }
+        couler(&mut srv, 10);
+        for p in [[3, 199, 3], [10, 199, 10]] {
+            assert_eq!(srv.world.get(p), Some((SUINTEMENT, 1)), "une seule fois");
+        }
+        let haut = |srv: &Server, y: i32, r: std::ops::RangeInclusive<i32>| r.clone().flat_map(|x| r.clone().map(move |z| [x, y, z])).filter(|p| srv.world.get(*p).is_some_and(|c| c.0 == BRUT)).count();
+        srv.world.eaux_au_net();
+        let (terre, eau) = (haut(&srv, 200, 0..=6), haut(&srv, 203, 8..=12));
+        let v = total(&mut srv, 16, BRUT);
+        println!("{terre} cases par terre, {eau} sur l'eau, {v:.2} m3");
+        assert!(terre >= 2 && eau >= 2 && (0.03..0.31).contains(&v), "{terre} {eau} {v}");
     }
 
     /// Un metre cube verse sur un arbre en traverse les feuilles : il finit au sol, et l'arbre reste sec.

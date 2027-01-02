@@ -158,9 +158,10 @@ fn variant(x: i32, y: i32, z: i32, f: usize) -> usize {
     ((h ^ (h >> 12)) & 7) as usize
 }
 
-/// Le jour d'une case. La lave n'emplit pas la sienne : ce qui la touche voit l'air au-dessus d'elle, et non la nuit d'un bloc plein.
+/// Le jour d'une case. La lave et le petrole n'emplissent pas la leur : ce qui les touche voit l'air au-dessus d'eux, et non la nuit d'un bloc
+/// plein.
 fn ciel_en(bl: &[B], sky: &[u8], i: usize) -> u8 {
-    if bl[i] == LAVA && i + LAYER < sky.len() { sky[i + LAYER] } else { sky[i] }
+    if matches!(bl[i], LAVA | shared::liquide::BRUT) && i + LAYER < sky.len() { sky[i + LAYER] } else { sky[i] }
 }
 
 /// Lumiere lissee d'un coin de face : moyenne des cellules ouvertes autour (un mur ne fait pas la nuit a son pied : ce qu'il cache du ciel,
@@ -962,6 +963,10 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                             if if b == WATER { !g.lame(i) } else { g.plein(WATER, i) } {
                                 crate::liquides::dessiner(&mut crate::liquides::Encre { v: &mut out.tv, i: &mut out.ti }, &g, WATER, i, y, [wx, wy, wz], own, coin);
                             }
+                            // (Apres l'eau qui le porte : il la couvre.)
+                            if b == shared::liquide::BRUT {
+                                crate::liquides::dessiner(&mut crate::liquides::Encre { v: &mut out.tv, i: &mut out.ti }, &g, b, i, y, [wx, wy, wz], own, coin);
+                            }
                         }
                         let hgt = if b == SUNDIAL {
                             0.375
@@ -1074,6 +1079,17 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                     }
                     Shape::Cross if matches!(b, TORCH | COPPER_TORCH | SIGTORCH | shared::tamashii::TORCH) => {
                         torch(&mut out.ov, &mut out.oi2, [wx, wy, wz], shared::signal::attach_of(m), tile(b, m, 0), own);
+                    }
+                    // Un feu, et un petrole qui brule.
+                    Shape::Cross if matches!(b, FIRE | ONIBI) => {
+                        let hasard = |k: usize| variant(cx * 16 + x as i32, y as i32 + 7 * k as i32, cz * 16 + z as i32, k) as f32 / 7.0;
+                        let mut encre = crate::liquides::Encre { v: &mut out.ov, i: &mut out.oi2 };
+                        if b == FIRE && y > 0 && bl[i - LAYER] == shared::liquide::BRUT {
+                            let g = crate::liquides::Grille { bl, me, wet, pieds: &[] };
+                            crate::liquides::flammes(&mut encre, &g, i, [wx, wy, wz], tile(b, m, 0), own, hasard);
+                        } else {
+                            crate::liquides::feu(&mut encre, [wx, wy, wz], tile(b, m, 0), own, hasard);
+                        }
                     }
                     Shape::Cross if shared::sango::is(b) => {
                         if let Some(c) = shared::sango::of(b, m) {

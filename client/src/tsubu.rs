@@ -37,6 +37,8 @@ pub const SPLASH: shared::blocks::Tile = BASE + 19;
 pub const CRUMB: shared::blocks::Tile = BASE + 20;
 pub const LEAF: shared::blocks::Tile = BASE + 21;
 pub const MAPLE: shared::blocks::Tile = BASE + 22;
+/// La suie d'un petrole qui brule.
+pub const SUIE: shared::blocks::Tile = BASE + 240;
 /// Les feuilles d'automne.
 pub const FEUILLE_ORANGE: shared::blocks::Tile = BASE + 57;
 pub const FEUILLE_JAUNE: shared::blocks::Tile = BASE + 58;
@@ -189,6 +191,9 @@ pub fn bouffee(tile: shared::blocks::Tile) -> Option<(f32, f32)> {
         // La cheminee d'un kikansha.
         return Some((0.22, 0.5));
     }
+    if tile == SUIE {
+        return Some((0.6, 0.85));
+    }
     let l = TOUTES.get_or_init(|| {
         NAMES.iter().map(|n| match *n {
             "fumee" => Some((0.07, 0.4)),
@@ -217,6 +222,9 @@ pub struct Puff {
 
 /// L'allure d'une tsubu : sa couleur, sa demi-taille (x, y, z), si elle luit, et si c'est le coeur (tuile) tinte.
 pub fn look(tile: shared::blocks::Tile, life: f32) -> Option<([u8; 4], Vec3, bool)> {
+    if tile == SUIE {
+        return Some(([26, 23, 21, 255], Vec3::splat(0.3), false));
+    }
     if !(BASE..BASE + COUNT).contains(&tile) {
         return None;
     }
@@ -459,6 +467,12 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                     let d = Vec3::new(r() - 0.5, 0.0, r() - 0.5);
                     puff(c + d * 0.9 - Vec3::Y * 0.3, d * (1.5 + 4.0 * force) + Vec3::Y * (0.4 + 1.6 * r() * force), 0.7 + r() * (0.5 + force), CLOUD, 0.9);
                 }
+            }
+        }
+        // Le petrole brule mal : un dixieme de ce qu'il perd part en suie, en gros rouleaux noirs.
+        bk::FIRE if (a.get)(p.x, p.y - 1, p.z).0 == shared::liquide::BRUT => {
+            for _ in 0..2 {
+                puff(p.as_vec3() + Vec3::new(r(), 1.0 + r() * 2.5, r()), Vec3::Y * (1.5 + r()), 6.0 + r() * 5.0, SUIE, -1.4);
             }
         }
         bk::FIRE => {

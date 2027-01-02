@@ -1324,17 +1324,18 @@ impl World {
                 self.eaux.brut.push(p);
             }
             self.reveiller_les_eaux(&c, key);
+            for s in (0..shared::chunk::H / 16).filter(|s| c.b.may_hold(*s, |b| b == blocks::FIRE)) {
+                for i in (s * 4096..(s + 1) * 4096).filter(|i| c.b[*i] == blocks::FIRE) {
+                    self.reveiller_feu([key.0 * 16 + (i % 16) as i32, (i / 256) as i32, key.1 * 16 + ((i / 16) % 16) as i32]);
+                }
+            }
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
             let top = top_of(&c);
             self.chunks.insert(key, SChunk { c, modified: settled, top });
             for cy in 0..shared::chunk::H as i32 / 16 {
                 self.reveiller_le_bord([key.0, cy, key.1]);
             }
-            // Les ticks mis de cote pendant l'absence du chunk reprennent au tick suivant.
-            for (priority, p, b) in self.parked.remove(&key).unwrap_or_default() {
-                self.tick_seq += 1;
-                self.ticks.insert((self.now + 1, priority, self.tick_seq), (p, b));
-            }
+            self.ticks_reviennent(key, |_| true);
             if !pois.is_empty() {
                 self.pois.insert(key, pois);
             }
@@ -1687,6 +1688,24 @@ impl World {
             self.tick_seq += 1;
             self.ticks.insert((self.now + delay.max(1), priority, self.tick_seq), (p, b));
         }
+    }
+
+    /// Les ticks mis de cote pendant l'absence de ces hauteurs d'une colonne reprennent au tick suivant.
+    pub(crate) fn ticks_reviennent(&mut self, key: (i32, i32), ici: impl Fn(i32) -> bool) {
+        let Some(l) = self.parked.get_mut(&key) else { return };
+        let retour: Vec<_> = l.extract_if(.., |t| ici(t.1[1])).collect();
+        if l.is_empty() {
+            self.parked.remove(&key);
+        }
+        for (priority, p, b) in retour {
+            self.tick_seq += 1;
+            self.ticks.insert((self.now + 1, priority, self.tick_seq), (p, b));
+        }
+    }
+
+    /// Un feu relu du disque brule encore : son prochain tick ne s'y trouvait pas.
+    pub(crate) fn reveiller_feu(&mut self, p: [i32; 3]) {
+        self.schedule(p, blocks::FIRE, 30 + (p[0] ^ p[1] ^ p[2]).rem_euclid(10) as u64, 0);
     }
 
     /// Confie le chunk au fil d'ecriture : le jeu n'attend pas le disque (voir `disque::ecrire_chunk_plus_tard`).

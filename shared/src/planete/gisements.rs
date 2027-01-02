@@ -502,11 +502,7 @@ pub fn colonne(l: &Local, c: &Place, sol: i32, meuble: i32, (de, a): (i32, i32),
                     poser(s, if gaz { GAZ } else { m[0] });
                 }
             }
-            let maille = 72;
-            let (i, j) = (c.x.div_euclid(maille), c.z.div_euclid(maille));
-            let h = hash(i, 0x5e, j, 0x5e3b);
-            if h % 100 < 34 {
-                let (x, z) = (i * maille + 12 + (h >> 8) as i32 % 48, j * maille + 12 + (h >> 16) as i32 % 48);
+            if let Some((x, z, h)) = poche(c.x.div_euclid(MAILLE), c.z.div_euclid(MAILLE)) {
                 let d2 = (c.x - x).pow(2) + (c.z - z).pow(2);
                 let y = meuble.max(3) + 3 + (h >> 24) as i32 % 3;
                 for s in de.max(meuble + 1)..=a.min(y + 3) {
@@ -517,6 +513,103 @@ pub fn colonne(l: &Local, c: &Place, sol: i32, meuble: i32, (de, a): (i32, i32),
             }
         }
     }
+}
+
+/// Les poches sous le sol d'un champ de petrole : une place tous les soixante-douze blocs.
+const MAILLE: i32 = 72;
+/// La poche de cette place, s'il y en a une : son milieu, et de quoi tirer le reste.
+fn poche(i: i32, j: i32) -> Option<(i32, i32, u32)> {
+    let h = hash(i, 0x5e, j, 0x5e3b);
+    (h % 100 < 34).then(|| (i * MAILLE + 12 + (h >> 8) as i32 % 48, j * MAILLE + 12 + (h >> 16) as i32 % 48, h))
+}
+
+/// Les sources de petrole et les lacs de bitume que l'on connait le mieux : ou, sur combien de metres, combien de bouches pour cent places de
+/// vingt-quatre metres, et si tout le sol y est de bitume.
+const SOURCES: [(f64, f64, f64, u32, bool); 8] = [
+    // La Brea, McKittrick et Carpinteria, en Californie.
+    (34.0628, -118.356, 130.0, 30, false),
+    (35.2964, -119.6261, 400.0, 12, false),
+    (34.3919, -119.5212, 90.0, 25, false),
+    // Le Pitch Lake de la Trinite et le lac de Guanoco, au Venezuela : quarante et quatre cent quarante hectares.
+    (10.2325, -61.6281, 357.0, 10, true),
+    (10.1967, -62.8706, 1190.0, 4, true),
+    // Binagadi, pres de Bakou ; Oil Creek, en Pennsylvanie, ou fut fore le premier puits ; Korna, en Slovaquie.
+    (40.4678, 49.8011, 70.0, 30, false),
+    (41.6109, -79.6577, 30.0, 20, false),
+    (49.4136, 18.5414, 8.0, 0, false),
+];
+
+/// Une bouche par ou le petrole sort de terre, dans sa croute de bitume ; ou un lac de bitume.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bouche {
+    pub x: i32,
+    pub z: i32,
+    /// Jusqu'ou va le bitume (blocs).
+    large: i32,
+    lac: bool,
+}
+impl Bouche {
+    /// Ce qu'elle met sous le sol de cette colonne : sur combien de metres, et si c'est du petrole qui suinte.
+    pub fn sous(&self, x: i32, z: i32) -> Option<(i32, bool)> {
+        let d2 = ((x - self.x) as i64).pow(2) + ((z - self.z) as i64).pow(2);
+        if !self.lac && d2 <= 2 {
+            return Some((12, true));
+        }
+        let h = hash(x, 0x62, z, 0x5e3b) as i64;
+        let bord = self.large as i64 * self.large as i64;
+        // La rive est dechiquetee ; un lac se creuse vers le milieu.
+        if self.lac {
+            let reste = bord - d2 - h % (self.large as i64 * 6);
+            (reste > 0).then(|| ((3 + reste * 70 / bord) as i32, false))
+        } else {
+            (d2 < bord - h % bord * 2 / 3).then(|| (1 + (h >> 20 & 1) as i32, false))
+        }
+    }
+}
+
+/// Celles qui touchent ce carre de seize blocs : les sources connues, et, dans un champ de petrole sur trois, une poche sur cent qui fuit
+/// jusqu'au sol.
+pub fn bouches(locaux: &[Local], cx: i32, cz: i32) -> Vec<Bouche> {
+    const AUTOUR: i32 = 6;
+    let (x0, z0) = (cx * 16, cz * 16);
+    let touche = |b: &Bouche| b.x + b.large >= x0 && b.z + b.large >= z0 && b.x - b.large < x0 + 16 && b.z - b.large < z0 + 16;
+    let places = |pas: i32| {
+        let (a, b) = ((x0 - AUTOUR).div_euclid(pas), (z0 - AUTOUR).div_euclid(pas));
+        let (c, d) = ((x0 + 15 + AUTOUR).div_euclid(pas), (z0 + 15 + AUTOUR).div_euclid(pas));
+        (a..=c).flat_map(move |i| (b..=d).map(move |j| (i, j)))
+    };
+    let ou = |x: i32, z: i32| globe::direction(x as f64 + 0.5, z as f64 + 0.5);
+    let bouche = |x: i32, z: i32, h: u32| Bouche { x, z, large: 3 + (h >> 27) as i32 % 3, lac: false };
+    let mut v = Vec::new();
+    for l in locaux.iter().filter(|l| l.g.corps == Poche && l.g.m[0] != GAZ && l.sel % 3 == 0) {
+        for (i, j) in places(MAILLE).filter(|(i, j)| hash(*i, 0x5f, *j, l.sel) % 96 == 0) {
+            if let Some((x, z, h)) = poche(i, j) {
+                let e = l.ecart(ou(x, z));
+                if e[0] * e[0] + e[1] * e[1] < l.g.rayon().powi(2) {
+                    v.push(bouche(x, z, h));
+                }
+            }
+        }
+    }
+    let ici = ou(x0 + 8, z0 + 8);
+    for (k, (lat, lon, r, part, lac)) in SOURCES.into_iter().enumerate() {
+        let la = globe::direction_latlon(lat, lon);
+        if (la - ici).length() * globe::RAYON > r + 30.0 {
+            continue;
+        }
+        let (x, z) = globe::colonne_de(lat, lon);
+        let (x, z) = (x.floor() as i32, z.floor() as i32);
+        v.push(if lac { Bouche { x, z, large: r as i32, lac } } else { bouche(x, z, 0) });
+        for (i, j) in places(24) {
+            let h = hash(i, 0x60 + k as i32, j, 0x5e3b);
+            let (x, z) = (i * 24 + 4 + (h >> 8) as i32 % 16, j * 24 + 4 + (h >> 16) as i32 % 16);
+            if h % 100 < part && (la - ou(x, z)).length() * globe::RAYON < r {
+                v.push(bouche(x, z, h));
+            }
+        }
+    }
+    v.retain(touche);
+    v
 }
 
 /// Deux matieres qui ne sont pas dans le fichier : la roche des cheminees a diamants, et le petrole qui suinte.
@@ -569,6 +662,41 @@ mod tests {
         }
         assert_eq!(ENERGIES.len() + MATIERES.len(), COMBIEN);
         assert_eq!([matiere(SEL).nom, matiere(POTASSE).nom, matiere(PETROLE).nom, matiere(GAZ).nom, matiere(HYDRATE).nom, matiere(DIAMANT).nom], ["Sel", "Potasse", "Pétrole", "Gaz naturel", "Hydrate de méthane", "Diamant"]);
+    }
+
+    /// Le petrole sort de terre la ou on l'a toujours trouve, et par quelques bouches de certains champs ; deux carres voisins montrent la meme.
+    #[test]
+    fn le_petrole_sort_de_terre() {
+        let sous = |x: i32, z: i32| {
+            let (lat, lon) = globe::latlon_de((x >> 4) as f64 * 16.0 + 8.0, (z >> 4) as f64 * 16.0 + 8.0);
+            bouches(&du_carre(lat, lon), x >> 4, z >> 4).iter().filter_map(|b| b.sous(x, z)).max_by_key(|x| (x.1, x.0))
+        };
+        for (lat, lon, _, _, lac) in SOURCES {
+            let (x, z) = globe::colonne_de(lat, lon);
+            let (x, z) = (x.floor() as i32, z.floor() as i32);
+            assert_eq!(sous(x, z).map(|s| (s.1, s.0 > 60)), Some((!lac, lac)), "{lat} {lon}");
+            let (mut noir, mut brut) = (0, 0);
+            for (a, b) in (-40..=40).flat_map(|a| (-40..=40).map(move |b| (a, b))) {
+                if let Some(s) = sous(x + a * 3, z + b * 3) {
+                    (noir, brut) = (noir + 1, brut + s.1 as i32);
+                }
+            }
+            println!("{lat} {lon} : {noir} colonnes noires sur {}, {brut} ou il suinte", 81 * 81);
+            assert!(brut > 0 && (noir > 4000) == lac, "{lat} {lon} : {noir} {brut}");
+        }
+        // D'un champ a l'autre : deux sur trois ne laissent rien paraitre.
+        let champs: Vec<&'static Gisement> = tous().iter().filter(|g| g.corps == Poche && g.taille >= 1 && g.m[0] != GAZ).step_by(121).take(45).collect();
+        let (mut fuient, mut n) = (0, 0);
+        for g in champs.iter().copied() {
+            let (x, z) = globe::colonne_de(g.lat, g.lon);
+            let (cx, cz) = (x as i32 >> 4, z as i32 >> 4);
+            let l = [Local::new(g)];
+            let carres = (-30..=30).flat_map(|i| (-30..=30).map(move |j| (cx + i, cz + j)));
+            let la: usize = carres.map(|k| bouches(&l, k.0, k.1).iter().filter(|b| (b.x >> 4, b.z >> 4) == k).count()).sum();
+            (fuient, n) = (fuient + (la > 0) as usize, n + la);
+        }
+        println!("{fuient} champs sur {} fuient autour de leur milieu, par {n} bouches", champs.len());
+        assert!(fuient >= 2 && fuient * 2 < champs.len() && n < fuient * 6, "{fuient} {n}");
     }
 
     /// Chaque corps met vraiment de sa matiere sous terre, assez pres du sol pour qu'on le trouve.

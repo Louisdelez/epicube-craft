@@ -837,7 +837,7 @@ impl Server {
                 }
                 let floor = [px, y - 1, pz];
                 let Some((fb, fm)) = self.world.get(floor) else { continue };
-                if self.world.get([px, y, pz]).is_some_and(|(b, _)| matches!(b, WATER | LAVA)) {
+                if self.world.get([px, y, pz]).is_some_and(|(b, _)| shared::liquide::liquide(b)) {
                     continue;
                 }
                 let ok = if monster {

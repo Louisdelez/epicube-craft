@@ -216,6 +216,29 @@ fn les_vrais_gisements_sont_sous_les_pieds() {
     assert!(faux.is_empty(), "{}", faux.join("\n"));
 }
 
+/// A La Brea, le petrole affleure dans sa croute de bitume ; le Pitch Lake est noir, et rien n'y pousse. Une partie d'avant n'en sait rien.
+#[test]
+fn le_petrole_affleure_ou_il_affleure() {
+    if !prete() {
+        return;
+    }
+    use shared::apport as ap;
+    let t = editions::Locale::ouvrir(std::path::Path::new(&std::env::var("EPICUBE_RECETTE").unwrap_or_else(|_| RECETTE.into())), HORIZON.into()).unwrap();
+    for (regles, sait) in [(5, false), (editions::REGLES, true)] {
+        let s = t.service(&editions::Editions::neuve(editions::Version { recette: 1, regles })).unwrap();
+        for (nom, lat, lon, b) in [("La Brea", 34.0628, -118.356, ap::SUINTEMENT), ("le Pitch Lake", 10.2325, -61.6281, ap::ROCHE_ASPHALTE), ("Guanoco", 10.1967, -62.8706, ap::ROCHE_ASPHALTE)] {
+            let (x, z) = globe::colonne_de(lat, lon);
+            let (x, z) = (x.floor() as i32, z.floor() as i32);
+            let y = s.sol(x, z).0;
+            let lire = |y: i32| s.cube(x >> 4, y >> 4, z >> 4).get((x & 15) as usize, (y & 15) as usize, (z & 15) as usize).0;
+            let dessus = [0, 1].map(|k| lire(y + k));
+            println!("regles {regles}, {nom} : {} sous {:?}", shared::items::name(lire(y - 1)), dessus.map(shared::items::name));
+            assert_eq!(lire(y - 1) == b && lire(y - 2) == b, sait, "{nom}, regles {regles}");
+            assert!(!sait || dessus == [AIR; 2], "{nom} : {dessus:?}");
+        }
+    }
+}
+
 /// V6 et V7 : la bonne roche sous le Jura et sous l'Islande, et les arbres du pays ou l'on est.
 #[test]
 fn chaque_pays_a_ses_roches_et_ses_arbres() {

@@ -1470,7 +1470,7 @@ pub fn place_block(id: Id) -> Option<B> {
         // Le corps d'une liane de Yomi vient de lui-meme ; on pose son bout.
         _ if id == crate::yomi::SHIDARE_PLANT as Id || id == crate::yomi::NEJIRE_PLANT as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
-        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | PISTON_HEAD | TRIPWIRE | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | FIRE) => Some(id as B),
+        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | crate::apport::NAPPE_PETROLE | WHEAT | CARROT | PISTON_HEAD | TRIPWIRE | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | FIRE) => Some(id as B),
         _ => None,
     }
 }
@@ -1701,7 +1701,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | SNOW_LAYER | crate::apport::HERBE_BISON | crate::apport::BARBON | crate::apport::SPARTINE | crate::apport::ARMOISE | TALLGRASS | TSUTA | crate::apport::KUZU | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
+    matches!(b, AIR | WATER | LAVA | crate::apport::NAPPE_PETROLE | SNOW_LAYER | crate::apport::HERBE_BISON | crate::apport::BARBON | crate::apport::SPARTINE | crate::apport::ARMOISE | TALLGRASS | TSUTA | crate::apport::KUZU | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -2244,7 +2244,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         return crate::usa::mines::rend(b, m, rng, 0);
     }
     match b {
-        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::HINAGATA | crate::meirei::MEIREI | crate::meirei::MEIREI_KURI | crate::meirei::MEIREI_RENSA | crate::hinagata::KUHAKU | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN | crate::kori::ASSHUKU | crate::kori::AOGORI | crate::kori::KONAYUKI | crate::kurayami::FUIN | crate::shiren::SHIREN | crate::shiren::HOKO => vec![],
+        AIR | WATER | LAVA | crate::apport::NAPPE_PETROLE | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::HINAGATA | crate::meirei::MEIREI | crate::meirei::MEIREI_KURI | crate::meirei::MEIREI_RENSA | crate::hinagata::KUHAKU | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN | crate::kori::ASSHUKU | crate::kori::AOGORI | crate::kori::KONAYUKI | crate::kurayami::FUIN | crate::shiren::SHIREN | crate::shiren::HOKO => vec![],
         // Les parois et les cloisons shoji, teintes ou non, se dechirent : il faut le Toucher de soie (le verre et
         // les vitres de Minecraft).
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],

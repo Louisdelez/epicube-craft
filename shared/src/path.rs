@@ -119,7 +119,7 @@ fn stand(w: &impl BlockSource, q: &Query, x: i32, y: i32, z: i32) -> Option<f64>
         return None;
     }
     // Dans l'eau, on nage : pas besoin d'appui.
-    if b == blocks::WATER {
+    if matches!(b, blocks::WATER | crate::apport::NAPPE_PETROLE) {
         let p = DVec3::new(c.x, y as f64, c.z);
         return (!overlaps(w, p, q.hw, q.h)).then_some(y as f64);
     }
@@ -135,7 +135,7 @@ fn stand(w: &impl BlockSource, q: &Query, x: i32, y: i32, z: i32) -> Option<f64>
 
 /// Cout en plus de la case ou se tiennent les pieds.
 fn malus(w: &impl BlockSource, x: i32, y: i32, z: i32) -> f64 {
-    if cell_of(w, x, y, z) == blocks::WATER {
+    if matches!(cell_of(w, x, y, z), blocks::WATER | crate::apport::NAPPE_PETROLE) {
         return MALUS_WATER;
     }
     for dz in -1..=1 {

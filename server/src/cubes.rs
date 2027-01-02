@@ -536,9 +536,21 @@ impl World {
                 }
             }
         }
+        if let Cube::Plein(p) = &c {
+            // Une terre gorgee de petrole fait sa flaque avant qu'on y soit.
+            if !copie && p.b.palette(|b| b == shared::apport::SUINTEMENT) {
+                let ou = (0..4096usize).map(|i| (i % 16, (i / 16) % 16, i / 256)).filter(|(x, z, y)| matches!(c.get(*x, *y, *z), (shared::apport::SUINTEMENT, m) if m & 1 == 0));
+                self.eaux.suintements.extend(ou.map(|(x, z, y)| [k[0] * 16 + x as i32, k[1] * 16 + y as i32, k[2] * 16 + z as i32]));
+            }
+        }
         if !copie {
             self.reveiller_le_bord(k);
             self.neige_arrive(k, neige);
+            self.ticks_reviennent((k[0], k[2]), |y| y >> 4 == k[1]);
+            if matches!(&c, Cube::Plein(p) if p.b.palette(|b| b == blocks::FIRE)) {
+                let feux = (0..4096usize).map(|i| (i % 16, i / 256, (i / 16) % 16)).filter(|(x, y, z)| c.get(*x, *y, *z).0 == blocks::FIRE);
+                feux.for_each(|(x, y, z)| self.reveiller_feu([k[0] * 16 + x as i32, k[1] * 16 + y as i32, k[2] * 16 + z as i32]));
+            }
         }
         // Les circuits et les lieux du cube (comme `ensure` pour une colonne) ; dans une copie, aucun : ils n'ont qu'une
         // adresse, la vraie.
@@ -900,6 +912,25 @@ mod tests {
         let mut r = monde(&d);
         r.charger_cube(cle_de(p));
         assert_eq!(r.get(p).unwrap().0, blocks::DIRT);
+    }
+
+    /// Un feu relu du disque brule encore, au lieu de rester fige ; un tick qui attendait le retour de son cube le retrouve.
+    #[test]
+    fn un_feu_relu_du_disque_brule_encore() {
+        let d = dossier("feu-relu");
+        let (p, q) = ([5, 200, 5], [5, 216, 5]);
+        let mut w = monde(&d);
+        w.charger_cube(cle_de(p));
+        w.set(p, blocks::FIRE, 3);
+        w.sauver_cubes();
+        drop(w);
+        let mut r = monde(&d);
+        r.parked.insert((0, 0), vec![(0, q, blocks::SAND)]);
+        r.charger_cube(cle_de(p));
+        assert!(r.ticked.contains(&(p, blocks::FIRE)) && r.ticks.len() == 1 && r.parked.len() == 1);
+        r.charger_cube(cle_de(q));
+        assert!(r.ticks.values().any(|t| *t == (q, blocks::SAND)) && r.parked.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// Un cube casse puis repose a l'identique ne pese plus rien ; un cube change se rouvre change.

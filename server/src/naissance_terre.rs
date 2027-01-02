@@ -228,7 +228,7 @@ impl Server {
             y += 0.13;
             b = SNOW_BLOCK;
         }
-        if (sol - haut).abs() > 3 || !ou_marcher(e, b) || self.world.get([x, sol + 1, z]).is_some_and(|(n, _)| matches!(n, WATER | LAVA)) {
+        if (sol - haut).abs() > 3 || !ou_marcher(e, b) || self.world.get([x, sol + 1, z]).is_some_and(|(n, _)| shared::liquide::liquide(n)) {
             return None;
         }
         let pos = Vec3::new(x as f64 + 0.5, y, z as f64 + 0.5);

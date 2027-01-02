@@ -231,7 +231,7 @@ pub enum Push {
 
 pub fn push_kind(b: B, m: u8) -> Push {
     match b {
-        AIR | WATER | LAVA => Push::Empty,
+        AIR | WATER | LAVA | crate::apport::NAPPE_PETROLE => Push::Empty,
         BEDROCK | OBSIDIAN | CHEST | TRAPPED_CHEST | YAKUEN | FURNACE | DROPPER | DISPENSER | ARTISAN | HOPPER | SUNDIAL | VOLT_BLOCK | SPAWNER | GATEWAY | ABYSS_PORTAL | ZENITH_PORTAL | PISTON_HEAD | crate::kekkai::KEKKAI | crate::hinagata::HINAGATA | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN => Push::Fixed,
         _ if crate::blocks::is_chest(b) || crate::portail::mene(b).is_some() => Push::Fixed,
         PISTON | STICKY_PISTON if m & 8 != 0 => Push::Fixed,

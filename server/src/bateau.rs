@@ -96,10 +96,11 @@ const H: f64 = 0.5625;
 /// sa quantite (8 pour une source ou une chute) sur 9.
 fn water_at(world: &World, c: [i32; 3]) -> Option<(f64, bool)> {
     let (b, m) = world.get(c)?;
-    if b != WATER {
+    // (Une mare de petrole la porte aussi ; une nappe sur l'eau, c'est l'eau qui la porte.)
+    if b != WATER && (b != shared::liquide::BRUT || shared::liquide::creux(world, c[0], c[1], c[2]) > 0.0) {
         return None;
     }
-    let full = world.get([c[0], c[1] + 1, c[2]]).is_some_and(|(a, _)| a == WATER);
+    let full = world.get([c[0], c[1] + 1, c[2]]).is_some_and(|(a, _)| a == b);
     let h = shared::liquide::hauteur(b, m);
     // Un filet ne porte rien ; une eau mesuree porte autant qu'une autre, si elle est assez profonde.
     (h > 0.0).then_some((if full { 1.0 } else { h }, blocks::fluid_source(b, m) || shared::liquide::mesure(b, m)))

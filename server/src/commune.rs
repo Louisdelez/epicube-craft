@@ -169,7 +169,7 @@ impl Server {
     /// Pose un bloc s'il n'y a rien la, et personne : vrai s'il est pose.
     pub(crate) fn poser_libre(&mut self, (p, b, m): Bloc) -> bool {
         self.ouvrir_autour(p);
-        let libre = self.world.get(p).is_some_and(|(x, _)| x == AIR || items::replaceable(x) && !matches!(x, blocks::WATER | blocks::LAVA));
+        let libre = self.world.get(p).is_some_and(|(x, _)| x == AIR || items::replaceable(x) && !shared::liquide::liquide(x));
         let dedans = |q: Vec3, hw: f64, h: f64| q.x + hw > p[0] as f64 && q.x - hw < p[0] as f64 + 1.0 && q.z + hw > p[2] as f64 && q.z - hw < p[2] as f64 + 1.0 && q.y < p[1] as f64 + 1.0 && q.y + h > p[1] as f64;
         let occupe = blocks::solid(b, m) && self.clients.values().any(|c| c.ready && c.dim == self.dim && dedans(Vec3::from(c.pos), c.hw(), c.h()));
         libre && !occupe && self.world.set(p, b, m)
@@ -199,7 +199,7 @@ impl Server {
                 for h in y + 1..=y + haut {
                     match self.world.get([x, h, z]).map_or(AIR, |b| b.0) {
                         b if shared::woods::is_log(b) || shared::woods::is_leaves(b) => arbres += 1,
-                        b if b == AIR || items::replaceable(b) && !matches!(b, blocks::WATER | blocks::LAVA) || Self::sauvage(b) => {}
+                        b if b == AIR || items::replaceable(b) && !shared::liquide::liquide(b) || Self::sauvage(b) => {}
                         _ => continue 'lieux,
                     }
                 }

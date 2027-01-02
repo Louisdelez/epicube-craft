@@ -632,7 +632,7 @@ impl App {
             }
         }
         if self.underlava {
-            ui.rect(0.0, 0.0, w, h, [0.75, 0.2, 0.02, 0.55]);
+            ui.rect(0.0, 0.0, w, h, if self.brut { [0.01, 0.008, 0.005, 0.97] } else { [0.75, 0.2, 0.02, 0.55] });
         }
         // La kabocha sculptee sur la tete : on voit par ses yeux, le reste est d'une ecorce orangee.
         let masked = self.armor.first().copied().flatten().is_some_and(|st| st.id == shared::blocks::CARVED_KABOCHA as shared::items::Id);

@@ -225,7 +225,7 @@ pub fn pack(m: &MeshData, ox: f32, oz: f32) -> Packed {
                         let v = &verts[q[0] as usize..q[0] as usize + 4];
                         out.extend(v.iter().map(|v| TVtx::pack(v, ox, oz)));
                         if k == 3 {
-                            let c = v.iter().fold(Vec3::ZERO, |a, v| a + Vec3::from(v.pos)) * 0.25;
+                            let c = v.iter().fold(Vec3::ZERO, |a, v| a + Vec3::from(v.pos)) * 0.25 + if crate::liquides::huileux(v[0].light[3]) { Vec3::Y * DESSUS } else { Vec3::ZERO };
                             p.flat &= matches!(quad_dir(v), 2 | 3) && p.tc.first().map_or(true, |f| f[1] == c.y);
                             p.tc.push(c.to_array());
                         }
@@ -1205,6 +1205,13 @@ impl Sight {
 
 /// La boite [lo, hi] touche-t-elle la pyramide de vue ?
 /// n° 27 : les centres a garder d'un maillage : tous, ou celui qui dit le plan d'un maillage plat (jamais range).
+/// Ce qui flotte sur l'eau se dessine apres elle : le centre de ses carres est note tant plus haut, et ils se rangent un metre et demi plus
+/// pres qu'ils ne sont.
+const DESSUS: f32 = 4096.0;
+fn loin_de(c: &[f32; 3], oeil: Vec3) -> f32 {
+    if c[1] >= DESSUS { Vec3::new(c[0], c[1] - DESSUS, c[2]).distance(oeil) - 1.5 } else { Vec3::from(*c).distance(oeil) }
+}
+
 fn kept_centers(tc: &[[f32; 3]], flat: bool) -> Vec<[f32; 3]> {
     if flat {
         tc.first().copied().into_iter().collect()
@@ -4705,7 +4712,7 @@ impl Gfx {
                     continue;
                 }
                 m.sorted = Some(cell);
-                let d: Vec<f32> = m.centers.iter().map(|c| Vec3::from(*c).distance_squared(cam)).collect();
+                let d: Vec<f32> = m.centers.iter().map(|c| loin_de(c, cam)).collect();
                 let mut order: Vec<u32> = (0..m.centers.len() as u32).collect();
                 order.sort_unstable_by(|a, b| d[*b as usize].total_cmp(&d[*a as usize]));
                 let idx: Vec<u32> = order.iter().flat_map(|&q| [0, 1, 2, 0, 2, 3].map(|k| q * 4 + k)).collect();

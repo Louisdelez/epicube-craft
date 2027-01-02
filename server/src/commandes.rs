@@ -244,9 +244,10 @@ impl Server {
         if matches!(cmd::plain(word).trim_start_matches("minecraft:"), "air" | "cave_air" | "air_de_grotte" | "void_air" | "air_du_vide") {
             return Ok(AIR);
         }
-        // Un objet qui se pose, ou un bloc par son nom (l'eau et la lave, qui ne sont pas des objets, comme dans
-        // Minecraft).
-        cmd::item_from(word).and_then(items::place_block).or_else(|| shared::props::by_key(&cmd::plain(word))).ok_or_else(|| format!("Bloc inconnu : {word}"))
+        // Un objet qui se pose, ou un bloc par son nom (l'eau, la lave et le petrole, qui ne sont pas des objets).
+        let mot = cmd::plain(word);
+        let nu = || shared::apport::par_mot_nu(&mot).filter(|b| shared::apport::est_bloc(*b));
+        cmd::item_from(word).and_then(items::place_block).or_else(|| shared::props::by_key(&mot)).or_else(nu).ok_or_else(|| format!("Bloc inconnu : {word}"))
     }
 
     /// /regle [nom] [valeur]

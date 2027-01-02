@@ -131,7 +131,7 @@ struct VO {
     @location(0) @interpolate(perspective, centroid) uv: vec2<f32>,
     @location(1) color: vec4<f32>,
     // n° 24 de l'audit Horizon : peu d'emplacements entre les deux shaders (6 au lieu de 8), les valeurs regroupees.
-    // light.w tel quel : 1 = surface d'eau, 0.5 = vegetation, (16 + raccords) / 255 = vitre raccordee.
+    // light.w tel quel : 1 = surface d'eau, 0.5 = vegetation, (16 + raccords) / 255 = vitre raccordee, de 217 a 229 = petrole.
     @location(2) light: vec4<f32>,
     @location(3) tint: vec4<f32>,
     @location(4) wpos: vec3<f32>,
@@ -552,13 +552,14 @@ fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, 
         tint = NEUTRAL;
     } else if (code == RAIN || code == SNOW) {
         return precipitation(pos, uv, light, tint, code == RAIN);
-    } else if (light.w > 0.9) {
-        // Une flaque n'ondule pas ; une eau profonde d'un demi-metre, pleinement.
+    } else if (light.w > 0.85) {
+        // Une flaque n'ondule pas ; une eau profonde d'un demi-metre, pleinement ; le petrole, comme l'eau qui le porte.
         // Entre les coins d'une case, la houle est droite : ses voisines, decoupees autrement, gardent le meme bord.
         let q = floor(pos.xz + 1e-3);
         let f = clamp(pos.xz - q, vec2<f32>(0.0), vec2<f32>(1.0));
         let dos = mix(mix(houle(q), houle(q + vec2<f32>(1.0, 0.0)), f.x), mix(houle(q + vec2<f32>(0.0, 1.0)), houle(q + 1.0), f.x), f.y);
-        p.y += dos * clamp((light.w * 255.0 - 231.0) / 24.0, 0.0, 1.0);
+        let c = light.w * 255.0;
+        p.y += dos * clamp(select((c - 218.0) / 11.0, (c - 231.0) / 24.0, c > 230.0), 0.0, 1.0);
     } else if (light.w > 0.3 && light.w < 0.7) {
         p.x += sin(t * 1.6 + pos.x * 1.3 + pos.z * 1.7 + pos.y) * 0.05;
         p.z += sin(t * 1.3 + pos.x * 1.1 - pos.z * 1.5) * 0.05;
@@ -754,7 +755,17 @@ fn tex_d(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
         let pg = floor(tile / 1024.0);
         let k = tile - pg * 1024.0;
         let o = vec2<f32>(floor(k % 32.0) / 32.0, pg + floor(k / 32.0) / 32.0);
-        return tex_raw(o + fract(uv * 32.0) / 32.0, dx, dy);
+        // Une langue, pas une couronne : vers ses bords la flamme est plus courte et moins chaude, et son pied est rond. (Par
+        // colonnes entieres de pixels, qui restent nets.)
+        let f = fract(uv * 32.0);
+        let m = atlas_size() / 32.0;
+        let c = 2.0 * (floor(f.x * m) + 0.5) / m - 1.0;
+        let y = f.y - floor(0.95 * abs(c) * sqrt(abs(c)) * m) / m;
+        let pied = max(0.0, 1.0 - (1.0 - (floor(f.y * m) + 0.5) / m) * 4.0);
+        if (y < 0.0 || c * c + pied * pied > 1.0) {
+            return vec4<f32>(0.0);
+        }
+        return tex_raw(o + vec2<f32>(f.x, y) / 32.0, dx, dy);
     }
     let kind = select(select(select(0, 3, id == u.anim.z), 2, id == u.anim.y), 1, id == u.anim.x);
     if (kind == 0) {
@@ -1849,6 +1860,66 @@ fn eau_qui_tombe(i0: VO, n0: vec3<f32>, sunlit: f32, pas: f32) -> vec4<f32> {
     return vec4<f32>(mix(mix(clair, ecume, blanc * 0.95), u.fog.rgb, fog_of(i)), plein);
 }
 
+// ---- Le petrole : un miroir noir. Un quart de millimetre arrete toute la lumiere. Vers ses bords il n'en reste que des microns : bruns,
+// puis irises, puis gris (l'echelle de Bonn, qui sert a jauger les marees noires vues d'avion) ; ce que renvoient ses deux faces s'ajoute ou
+// s'annule, selon la couleur.
+fn petrole_vue(i0: VO, n: vec3<f32>, dx: vec2<f32>, dy: vec2<f32>, sunlit: f32) -> vec4<f32> {
+    var i = i0;
+    let incline = i.color.a < 0.998;
+    // (Le monde ne compte pas sous le centimetre : le dernier tient lieu de tout ce qui est plus fin.)
+    let mince = clamp(select(i.color.r, i.color.b, incline) / 0.12, 0.0, 1.0);
+    var coule = vec2<f32>(0.0);
+    if (incline) {
+        coule = coule_la(i.color.rg);
+    }
+    i.color = vec4<f32>(1.0);
+    i.tint = vec4<f32>(1.0);
+    let porte = i.light.w * 255.0 - 217.0;
+    let v = normalize(u.cam.xyz - i.wpos);
+    let dist = i.uvd.z;
+    var haut = n;
+    var w0 = n;
+    var flou = 6e-4;
+    // (Une couche mince sur le flanc d'une marche brille comme lui.)
+    if (abs(n.y) > select(0.7, 0.35, incline)) {
+        haut = normalize(vec3<f32>(-coule.x, 1.0, -coule.y));
+        // Il eteint les rides courtes : la pente moyenne d'une eau huilee est moitie de celle d'une eau propre (Cox et Munk, 1954).
+        let r = rides(i.wpos.xz, dx, dy, clamp((porte - 1.0) / 11.0, 0.0, 1.0), 0, 11);
+        w0 = normalize(vec3<f32>(-coule.x - r.x, 1.0, -coule.y - r.y));
+        flou = max(r.z * 0.35, 6e-4);
+    }
+    if (dot(v, haut) < 0.0) {
+        // Vu d'en dessous, il bouche le jour.
+        return vec4<f32>(select(vec3<f32>(0.0), vu_dans_l_eau(vec3<f32>(0.0), dist), u.vent.w > 0.0), smoothstep(0.1, 0.6, mince));
+    }
+    let ouvert = smoothstep(0.45, 1.0, i.light.x);
+    let corps = pow(shade(i, vec4<f32>(mix(vec3<f32>(0.24, 0.15, 0.08), vec3<f32>(0.10, 0.085, 0.07), smoothstep(0.65, 1.0, mince)), 1.0), sunlit), GAMMA);
+    // (Plus refringent que l'eau : de face, il renvoie 3,6 % du jour, elle deux.)
+    let r = renvoie(v, haut, w0);
+    let jour = pow(mix(u.fog.rgb, u.zenith.rgb, clamp(r.y * 1.6, 0.0, 1.0)), GAMMA) * max(ouvert, 0.03);
+    var col = vec3<f32>(0.0);
+    if (u.fx.w > 1.5) {
+        let eclat = pow(u.sun.rgb, GAMMA) * u.light.w * ouvert * sunlit;
+        col = surface_de_l_eau(u.view_proj, i.wpos, v, dist, haut, w0, flou, corps + 0.016 * jour, u.light.xyz, eclat, true, ouvert);
+    } else {
+        let f = 0.036 + 0.964 * pow(1.0 - clamp(dot(v, w0), 0.0, 1.0), 5.0);
+        col = pow(mix(corps, jour, f), 1.0 / GAMMA);
+    }
+    var a = smoothstep(0.0, 0.6, mince);
+    if (porte > 0.5) {
+        // Son epaisseur, en microns, de 0,04 a 200 ; le chemin de plus que fait la lumiere renvoyee par le fond du film.
+        let e = 0.04 * pow(5000.0, mince);
+        let c = clamp(dot(v, w0), 0.0, 1.0);
+        let s = sin(6.2832 * 1.47 * e * sqrt(1.0 - (1.0 - c * c) / 2.16) / vec3<f32>(0.61, 0.54, 0.46));
+        let pas = sqrt(length(dx) * length(dy));
+        let irise = mix(vec3<f32>(0.5), s * s, exp(-e / 1.5) * (1.0 - smoothstep(0.03, 0.15, pas)));
+        let film = smoothstep(0.02, 0.2, mince) * (1.0 - smoothstep(0.55, 0.8, mince));
+        col = pow(pow(col, GAMMA) + irise * 0.06 * jour * film, 1.0 / GAMMA);
+        a = 0.35 * smoothstep(0.0, 0.15, mince) + 0.65 * smoothstep(0.5, 0.85, mince);
+    }
+    return vec4<f32>(mix(col, u.fog.rgb, fog_of(i)), a);
+}
+
 @fragment
 fn fs_trans(i0: VO) -> @location(0) vec4<f32> {
     let quoi = anim_code(i0.light);
@@ -1893,6 +1964,9 @@ fn fs_trans(i0: VO) -> @location(0) vec4<f32> {
     }
     if (i.light.w > 0.7 && i.light.w < 0.85 && !unlit) {
         return eau_qui_tombe(i, n, sunlit, max(length(wdx.xz), length(wdy.xz)));
+    }
+    if (i.light.w > 0.85 && i.light.w < 0.9 && !unlit) {
+        return petrole_vue(i, n, wdx.xz, wdy.xz, sunlit);
     }
     if (i.light.w > 0.9 && !unlit) {
         if (u.fx.w > 1.5) {

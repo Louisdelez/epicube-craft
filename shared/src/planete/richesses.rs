@@ -93,8 +93,8 @@ mod tests {
         let trouve = |id: Id| RICHESSES.iter().any(|x| x.bloc as Id == id || x.rend == id || x.cuit == id) || crate::modeles::de(id).is_some();
         // Les roches a cristaux, les elements et les mineraux ont leurs propres essais (`mineraux`, `elements`).
         // Une piece se fait a l'atelier, un lot au four, une chute reste d'un ouvrage ; la tringlerie est celle des vieux temples ; le
-        // sable de corail fait les plages des iles chaudes.
-        let a_part = |id: Id| id >= ELEMENTS || [PIECE as Id, TRINGLERIE as Id, SABLE_CORAIL as Id, LOT, OUVRAGE, CHUTE].contains(&id) || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
+        // sable de corail fait les plages des iles chaudes ; une nappe de petrole sort d'un suintement.
+        let a_part = |id: Id| id >= ELEMENTS || [PIECE as Id, TRINGLERIE as Id, SABLE_CORAIL as Id, NAPPE_PETROLE as Id, LOT, OUVRAGE, CHUTE].contains(&id) || crate::planete::mineraux::CRISTAUX.iter().any(|c| c.0 as Id == id);
         for id in blocs().chain(objets()).filter(|id| d_ici(*id) && !plante_de(*id) && !a_part(*id)) {
             assert!(trouve(id), "{} est introuvable", crate::items::name(id));
         }

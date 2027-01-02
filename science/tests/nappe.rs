@@ -1,4 +1,4 @@
-//! Les liquides a l'air libre contre les vraies lois : deversoir, orifice, vases communicants, rupture de barrage, lave.
+//! Les liquides a l'air libre contre les vraies lois : deversoir, orifice, vases communicants, rupture de barrage, lave, nappe de petrole.
 use science::nappe::*;
 use std::collections::HashMap;
 
@@ -37,6 +37,68 @@ fn pres(quoi: &str, x: f64, vrai: f64, a: f64) {
 }
 fn tourner(n: &mut Nappe, m: &impl Lieu, l: &Liquide, s: f64) -> f64 {
     (0..(s / 0.05).round() as usize).map(|_| n.pas(m, l, 0.05).puise).sum()
+}
+
+/// Un etang calme, vu par ce qui flotte dessus ; autour, des berges a la cote un.
+struct Etang<F: Fn(P3) -> bool> {
+    niveau: std::cell::Cell<f64>,
+    berge: F,
+}
+impl<F: Fn(P3) -> bool> Lieu for Etang<F> {
+    fn case(&self, p: P3) -> Case {
+        if p[1] < 1 { Case::Mur } else { Case::Libre }
+    }
+    fn creux(&self, p: P3) -> Option<f64> {
+        (!(self.berge)(p)).then(|| p[1] as f64 - self.niveau.get())
+    }
+}
+
+/// Dix metres cubes de petrole sur un lac calme s'etalent comme le dit la loi de Fay (1971), en racine quatrieme de g' V t2, ou l'eau porte
+/// presque tout leur poids ; puis la nappe s'arrete, mince, et il n'en manque rien.
+#[test]
+fn une_nappe_de_petrole_s_etale_comme_le_dit_fay() {
+    let m = Etang { niveau: 0.3.into(), berge: |_| false };
+    let mut n = Nappe::default();
+    (0..9).for_each(|k| assert_eq!(n.verser(&m, [k % 3, 1, k / 3], 10.0 / 9.0, 1.0), 0.0));
+    let g = G * (1.0 - PETROLE.densite / EAU.densite);
+    let mut t = 0.0;
+    for but in [4.0, 8.0, 16.0f64] {
+        tourner(&mut n, &m, &PETROLE, but - t);
+        t = but;
+        // Le rayon du disque egal qui aurait le meme moment.
+        let r2 = n.puits.iter().map(|x| x.v * ((x.p[0] as f64 - 1.0).powi(2) + (x.p[2] as f64 - 1.0).powi(2) + 1.0 / 6.0)).sum::<f64>() / n.volume();
+        pres(&format!("rayon apres {t} s"), (2.0 * r2).sqrt(), 1.14 * (g * 10.0 * t * t).powf(0.25), 0.28);
+    }
+    tourner(&mut n, &m, &PETROLE, 200.0);
+    let haut = n.puits.iter().map(|x| x.v).fold(0.0, f64::max);
+    println!("puis {:.1} cm au plus, {} actifs", haut * 100.0, n.actifs());
+    assert!(haut < 0.045 && n.actifs() == 0);
+    pres("volume", n.volume(), 10.0, 1e-9);
+}
+
+/// Dix centimetres de petrole sur un etang enferme entre ses berges : il n'en sort pas. L'eau monte, le souleve, et il passe par-dessus.
+#[test]
+fn l_eau_qui_monte_souleve_le_petrole() {
+    let m = Etang { niveau: 0.4.into(), berge: |p| !(0..6).contains(&p[0]) || !(0..6).contains(&p[2]) };
+    let mut n = Nappe::default();
+    let dehors = |n: &Nappe| n.puits.iter().filter(|x| !(0..6).contains(&x.p[0]) || !(0..6).contains(&x.p[2])).map(|x| x.v).sum::<f64>();
+    n.verser(&m, [2, 1, 3], 3.6, 1.0);
+    tourner(&mut n, &m, &PETROLE, 60.0);
+    let haut = n.au([0, 1, 0]).map_or(0.0, |x| x.surface());
+    println!("surface a {haut:.3}, {:.3} m3 dehors", dehors(&n));
+    assert!((haut - 0.5).abs() < 0.02 && dehors(&n) == 0.0);
+    for k in 1..=55 {
+        m.niveau.set(0.4 + k as f64 * 0.01);
+        // (Le monde eveille chaque case de petrole dont l'eau a bouge.)
+        (0..36).for_each(|k| n.eveiller(&m, [k % 6, 1, k / 6]));
+        tourner(&mut n, &m, &PETROLE, 1.0);
+    }
+    tourner(&mut n, &m, &PETROLE, 120.0);
+    // Il n'en reste dedans que les cinq centimetres qui tiennent sous le bord, et le film qu'un sol retient.
+    let reste = n.volume() - dehors(&n);
+    println!("l'eau a 0,95 : {reste:.2} m3 dedans, {:.2} dehors", dehors(&n));
+    assert!((1.7..2.8).contains(&reste));
+    pres("volume", n.volume(), 3.6, 1e-9);
 }
 
 /// Trois metres cubes verses dans un bassin de cent metres carres font trois centimetres, et plus rien ne bouge.

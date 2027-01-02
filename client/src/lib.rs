@@ -152,6 +152,7 @@ use settings::Settings;
 use shared::blocks::{self, shape, t, Shape, AIR, B, LAVA, WATER};
 use shared::chunk::{idx, Chunk, H};
 use shared::items::{self, Slot};
+use shared::liquide::BRUT;
 use shared::mobs as mk;
 use shared::physics::{move_body, step_drop, BlockSource};
 use shared::proto::{ClientMsg, ServerMsg, WindowKind, PROTOCOL_VERSION};
@@ -407,7 +408,14 @@ impl World {
     /// Le liquide ou trempe ce point : il compte a sa vraie hauteur.
     fn liquide_en(&self, p: Vec3) -> Option<B> {
         let y = p.y.floor();
-        self.haut_liquide(p.x.floor() as i32, y as i32, p.z.floor() as i32).filter(|x| p.y - y < x.1).map(|x| x.0)
+        if self.brut_en(p.x.floor() as i32, y as i32, p.z.floor() as i32).is_some_and(|(bas, haut)| (bas..haut).contains(&p.y)) {
+            return Some(BRUT);
+        }
+        self.haut_liquide(p.x.floor() as i32, y as i32, p.z.floor() as i32).filter(|x| x.0 != BRUT && p.y - y < x.1).map(|x| x.0)
+    }
+    /// Le petrole qui passe par cette case, a sa vraie place : son fond et sa surface.
+    fn brut_en(&self, x: i32, y: i32, z: i32) -> Option<(f32, f32)> {
+        shared::liquide::brut_en(self, x, y, z).map(|k| (k.0 as f32, k.1 as f32))
     }
     /// Le liquide de cette case et la hauteur qu'il y prend (0 a 1).
     fn haut_liquide(&self, x: i32, y: i32, z: i32) -> Option<(B, f32)> {
@@ -422,11 +430,14 @@ impl World {
         }
         shared::liquide::haut_en(self, x, y, z).map(|(b, h)| (b, h as f32)).filter(|x| x.1 > 0.0)
     }
-    /// Le liquide ou l'on a les pieds, et de combien sa surface est au-dessus d'eux (m, jusqu'a `max`).
+    /// Le liquide ou l'on a les pieds, et de combien sa surface est au-dessus d'eux (m, jusqu'a `max`), le petrole qui flotte dessus compris.
     fn bain(&self, p: Vec3, max: f32) -> Option<(B, f32)> {
         let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
         let mut y = p.y.floor() as i32;
-        let (b, mut h) = self.haut_liquide(x, y, z)?;
+        if let Some((_, haut)) = self.brut_en(x, y, z).filter(|k| k.0 < p.y + 1e-3 && k.1 > p.y) {
+            return Some((BRUT, (haut - p.y).min(max)));
+        }
+        let (b, mut h) = self.haut_liquide(x, y, z).filter(|k| k.0 != BRUT)?;
         let mut haut = y as f32 + h;
         while h >= 1.0 && haut < p.y + max {
             y += 1;
@@ -434,6 +445,9 @@ impl World {
                 Some((_, k)) => (h, haut) = (k, y as f32 + k),
                 None => break,
             }
+        }
+        if let Some((_, sur)) = self.brut_en(x, haut.floor() as i32, z).filter(|k| k.0 < haut + 0.01) {
+            haut = haut.max(sur);
         }
         (haut > p.y).then(|| (b, (haut - p.y).min(max)))
     }
@@ -446,7 +460,7 @@ impl World {
     }
 
     /// Premier bloc touche par le rayon : (bloc, case juste avant).
-    /// `fluids` : 0 traverse les fluides, 1 vise leur surface, 2 vise toute eau ou lave ; plus 4, on vise aussi les
+    /// `fluids` : 0 traverse les fluides, 1 vise leur surface, 2 vise toute eau ou lave, 3 le petrole seul ; plus 4, on vise aussi les
     /// akari (on en tient un).
     fn raycast(&self, o: Vec3, d: Vec3, max: f32, fluids: u8) -> Option<(IVec3, IVec3)> {
         let mut p = o.floor().as_ivec3();
@@ -473,7 +487,16 @@ impl World {
             let surface = || self.haut_liquide(p.x, p.y, p.z).is_some_and(|k| bas < k.1);
             // Avec un seau vide, on vise aussi les sources de fluide ; le kombu se vise dans son eau.
             let (fl, akari) = (fluids & 3, fluids & 4 != 0);
-            if b != AIR && shared::kekkai::aimed(b, akari) && (shape(b) != Shape::Fluid || fl == 1 && surface() || fl == 2 || blocks::sea_plant(b, m)) {
+            // Le petrole se vise a sa vraie surface, souvent plus bas que sa case : depuis elle, on regarde jusqu'ou le rayon quitte la colonne.
+            let noir = matches!(fl, 1 | 3) && self.brut_en(p.x, p.y, p.z).is_some_and(|(sous, sur)| {
+                let sort = if b == BRUT { tm.x.min(tm.z).min(max) } else { t1 };
+                let (de, vers) = (o.y + d.y * t0, o.y + d.y * sort);
+                de.min(vers) < sur && de.max(vers) > sous
+            });
+            if noir {
+                return Some((if b == BRUT { p } else { p + IVec3::Y }, prev));
+            }
+            if b != AIR && shared::kekkai::aimed(b, akari) && (shape(b) != Shape::Fluid || fl == 1 && b != BRUT && surface() || fl == 2 || blocks::sea_plant(b, m)) {
                 return Some((p, prev));
             }
             prev = p;
@@ -492,6 +515,48 @@ impl World {
                 tm.z += td.z;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod essais_du_petrole {
+    use super::*;
+
+    /// Un lac d'un metre, de l'eau jusqu'aux sept huitiemes de sa case, et dessus douze centimetres de petrole ; a cote, il est par terre.
+    fn lac() -> World {
+        let mut c = Chunk::new();
+        for (x, z) in (0..16).flat_map(|x| (0..16).map(move |z| (x, z))) {
+            c.set(x, 60, z, blocks::STONE);
+            let (bas, haut) = if x < 8 { ((WATER, 0), (BRUT, shared::liquide::eau(12))) } else { ((BRUT, shared::liquide::eau(12)), (AIR, 0)) };
+            for (y, (b, m)) in [(61, bas), (62, haut)] {
+                c.set(x, y, z, b);
+                c.m[idx(x, y, z)] = m;
+            }
+        }
+        World { chunks: HashMap::from([((0, 0), Arc::new(c))]), planete: false }
+    }
+
+    /// On le vise, on y trempe et on y marche la ou il est vraiment : pose sur l'eau.
+    #[test]
+    fn le_petrole_est_la_ou_on_le_voit() {
+        let w = lac();
+        let la = |x: f32, y: f32| w.liquide_en(Vec3::new(x, y, 8.5));
+        assert_eq!([61.1, 61.86, 61.9, 61.98, 62.01].map(|y| la(4.5, y)), [Some(WATER), Some(WATER), Some(BRUT), Some(BRUT), None]);
+        assert_eq!([61.01, 61.11, 61.2].map(|y| la(12.5, y)), [Some(BRUT), Some(BRUT), None]);
+        let (b, h) = w.bain(Vec3::new(4.5, 61.0, 8.5), 1.8).unwrap();
+        assert!(b == WATER && (h - 0.995).abs() < 1e-3, "{b} {h}");
+        let (b, h) = w.bain(Vec3::new(12.5, 61.0, 8.5), 1.8).unwrap();
+        assert!(b == BRUT && (h - 0.12).abs() < 1e-3, "{b} {h}");
+        // De haut, avec un seau : sa case, et celle d'au-dessus ; avec un briquet, de meme ; les mains vides, on passe au travers.
+        let vise = |x: f32, fl: u8| w.raycast(Vec3::new(x, 64.0, 8.5), Vec3::new(0.1, -1.0, 0.0).normalize(), 5.0, fl).map(|(p, q)| (p.to_array(), q.to_array()));
+        for fl in [1, 3] {
+            assert_eq!(vise(4.5, fl), Some(([4, 62, 8], [4, 63, 8])));
+            assert_eq!(vise(12.5, fl), Some(([12, 61, 8], [12, 62, 8])));
+        }
+        assert_eq!(vise(4.5, 0), Some(([4, 60, 8], [4, 61, 8])));
+        // De biais, par le cote, sous le bord de sa case mais dans son epaisseur.
+        let rase = w.raycast(Vec3::new(8.5, 61.99, 8.5), Vec3::new(-1.0, -0.05, 0.0).normalize(), 5.0, 1);
+        assert_eq!(rase.map(|k| k.0.to_array()), Some([7, 62, 8]));
     }
 }
 
@@ -2994,8 +3059,10 @@ pub struct App {
     eau_ici: [f32; 3],
     /// La tete dans la neige poudreuse.
     underpowder: bool,
-    /// La tete dans la lave : on n'y voit presque rien.
+    /// La tete dans la lave, ou dans le petrole : on n'y voit presque rien.
     underlava: bool,
+    /// C'est du petrole.
+    brut: bool,
     /// Avancement du pas (balancement de la camera et de la main).
     bob: f32,
     /// Temps restant du mouvement de la main.
@@ -3406,6 +3473,7 @@ impl App {
             eau_ici: [1.0; 3],
             underpowder: false,
             underlava: false,
+            brut: false,
             bob: 0.0,
             swing: 0.0,
             fov: st.fov,
@@ -5539,7 +5607,8 @@ impl App {
                 // Une goutte touche l'eau a sa vraie hauteur.
                 let (b, m) = self.world.block(x, floor as i32 - 1, z);
                 let eau = b == shared::blocks::WATER;
-                let sol = if eau { floor - 1.0 + shared::liquide::hauteur(b, m) as f32 } else { floor };
+                let creux = shared::liquide::creux(&self.world, x, floor as i32 - 1, z);
+                let sol = if eau || b == BRUT { floor - 1.0 + (shared::liquide::hauteur(b, m) - creux) as f32 } else { floor };
                 let l = self.light_at(Vec3::new(x as f32 + 0.5, floor.max(eye.y), z as f32 + 0.5));
                 let code = if kind == 1 { gfx::RAIN } else { gfx::SNOW };
                 for k in 0..if d2 <= 9 { 16 } else if d2 <= 25 { 9 } else { 5 } {
@@ -5931,7 +6000,12 @@ impl App {
         }
         match self.light.get(&(x >> 4, z >> 4)) {
             Some(l) => {
-                let v = l.get(idx((x & 15) as usize, y as usize, (z & 15) as usize));
+                let jour = |y: i32| l.get(idx((x & 15) as usize, y as usize, (z & 15) as usize));
+                // (Ce qui flotte sur un petrole voit le jour d'au-dessus, et non la nuit du dedans.)
+                let v = match jour(y) {
+                    0 if y + 1 < H as i32 && self.world.block(x, y, z).0 == shared::liquide::BRUT => jour(y + 1),
+                    v => v,
+                };
                 [(v >> 4) * 17, (v & 15) * 17, 0, 0]
             }
             None => [255, 0, 0, 0],
@@ -6927,7 +7001,9 @@ impl App {
         }
         let held = self.inv.get(self.sel).copied().flatten().map(|s| s.id);
         let fluids = match held {
-            Some(items::BUCKET | items::FISHING_ROD | items::TOKKURI) => 1,
+            Some(items::BUCKET | items::FISHING_ROD | items::TOKKURI | shared::apport::PETROLE) => 1,
+            // Le petrole s'allume a sa surface.
+            Some(items::LIGHTER | items::HIDAMA) => 3,
             // La fune se pose sur toute eau.
             Some(id) if items::fune_of(id).is_some() => 2,
             _ => 0,
@@ -7237,8 +7313,8 @@ impl App {
                 // (can_break, G11).
                 let allowed = self.inv.get(self.sel).copied().flatten().as_ref().and_then(kinchaku::rights).is_some_and(|r| r.breaks(b));
                 let time = match self.mode {
-                    // Rien ne se casse dans l'Astral.
-                    _ if shared::terre::fige(self.dim) => None,
+                    // Rien ne se casse dans l'Astral, et un liquide ne se casse pas.
+                    _ if shared::terre::fige(self.dim) || shape(b) == Shape::Fluid => None,
                     shared::rules::CREATIVE => Some(0.0),
                     shared::rules::ADVENTURE if allowed => {
                         let efficiency = self.inv.get(self.sel).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::EFFICIENCY));
@@ -7651,7 +7727,8 @@ impl App {
         // (Sous la taille, on marche dedans ; au-dessus, on nage.)
         let bain = self.world.bain(self.pos, height).filter(|_| !self.au_sec(self.pos + Vec3::Y * 0.1));
         let trempe = bain.map_or(0.0, |b| b.1);
-        let in_water = bain.is_some_and(|b| b.0 == WATER && b.1 > if self.on_ground { 1.1 } else { 0.9 });
+        // (Dans le petrole, plus leger qu'un corps, on coule des qu'on cesse de nager.)
+        let in_water = bain.is_some_and(|b| b.0 != LAVA && b.1 > if self.on_ground { 1.1 } else { 0.9 });
         // La lave est epaisse, et deux fois et demie plus dense qu'un corps : on n'y coule pas, on y brule.
         let in_lava = bain.is_some_and(|b| b.0 == LAVA && b.1 > 0.3);
         let in_fluid = in_water || in_lava;
@@ -7874,7 +7951,12 @@ impl App {
                     _ => {
                         let part = trempe as f64 / height as f64;
                         let lest = if self.mode == shared::rules::CREATIVE { 0.0 } else { self.charge };
-                        shared::physics::flotte(part, if in_lava { 2.6 } else { 1.0 }, lest, jump as i32 as f64 - down as i32 as f64) as f32
+                        let rho = match bain {
+                            Some((LAVA, _)) => 2.6,
+                            Some((BRUT, _)) => 0.87,
+                            _ => 1.0,
+                        };
+                        shared::physics::flotte(part, rho, lest, jump as i32 as f64 - down as i32 as f64) as f32
                     }
                 };
                 let (end_y, mid_y) = ease(self.vel.y, rise + drift.y, keep);
@@ -10096,14 +10178,16 @@ impl App {
             fog = [0.623, 0.734, 0.785, 0.0];
             fog_end = 2.0;
         }
-        self.underlava = self.world.liquide_en(eye) == Some(LAVA);
+        let noye = self.world.liquide_en(eye);
+        self.brut = noye == Some(BRUT);
+        self.underlava = self.brut || noye == Some(LAVA);
         let noyau = lieu.as_ref().is_some_and(|l| shared::planete::profondeur::fer_liquide(l.altitude));
         if self.underlava {
-            // Le fer en fusion du noyau eblouit.
-            horizon = if noyau { [1.0, 0.78, 0.42] } else { [0.6, 0.16, 0.02] };
+            // Le fer en fusion du noyau eblouit ; dans le petrole, il fait nuit.
+            horizon = if self.brut { [0.006, 0.005, 0.003] } else if noyau { [1.0, 0.78, 0.42] } else { [0.6, 0.16, 0.02] };
             zenith = horizon;
             fog = [horizon[0], horizon[1], horizon[2], 0.0];
-            fog_end = 2.0;
+            fog_end = if self.brut { 0.3 } else { 2.0 };
         } else if enfoui {
             // Sous la croute, le fond est noir, ou de la couleur du fer en fusion.
             horizon = if noyau { [1.0, 0.78, 0.42] } else { [0.02, 0.02, 0.025] };

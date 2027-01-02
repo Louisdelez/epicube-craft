@@ -128,6 +128,10 @@ impl Service {
         if !(is_dirt(dessous) || matches!(dessous, GRASS | MOSS) || matches!(dessous, SAND | AKASUNA | ap::SABLE_CORAIL) && matches!(tr::essence(forme), shared::woods::PALMIER | shared::woods::SAXAOUL | shared::woods::TAMARIS)) {
             return None;
         }
+        // Ni dans le petrole qui suinte, ni sur son bitume.
+        if self.regles(x as f64, z as f64) >= editions::TENUES && self.depots(x >> 4, z >> 4).noir(&v.carre(x >> 4, z >> 4), x, z).is_some() {
+            return None;
+        }
         // Rien ne pousse sur les maisons ni contre leurs murs.
         let large = tr::crown(forme) as i32 + 1;
         let la = v.carre(x >> 4, z >> 4);
@@ -253,6 +257,7 @@ impl Service {
         let regles = self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0);
         let neuves = regles >= 2;
         let laminaires = regles < editions::TENUES || ici.c.iter().any(|c| matches!(c.milieu, MER_TEMPEREE | MER_FROIDE)) && eau_a_laminaires(lat, lon);
+        let petrole = (regles >= editions::TENUES).then(|| self.depots(cx, cz)).filter(|d| !d.bouches.is_empty());
         for (k, c) in ici.c.iter().enumerate() {
             let (x, z) = (k as i32 % 16, k as i32 / 16);
             let mut poser = |y: i32, b: B, m: u8| {
@@ -270,6 +275,9 @@ impl Service {
             let herbier = neuves.then(|| ecoregions::herbier(ecoregions::melee(lat, lon, hash(gx, 0x83, gz, SEL)), c.milieu)).flatten();
             // Un tronc est la, ou la racine d'un arbre.
             if t.get(&(c.haut as i16, z as i8, x as i8)).is_some() {
+                continue;
+            }
+            if petrole.as_ref().is_some_and(|d| d.noir(&ici, gx, gz).is_some()) {
                 continue;
             }
             let seul = |b: B| b != CACTUS || [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|d| {
@@ -357,7 +365,7 @@ impl Service {
         let (bas, haut) = ici.c.iter().fold((i32::MAX, i32::MIN), |(a, b), c| (a.min(c.fond()), b.max(c.haut)));
         // Les vrais gisements, qui descendent parfois a des kilometres.
         let depots = (y0 < haut && y1 > bas - 4_200 && self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= 2).then(|| self.depots(cx, cz));
-        let ici_dessous = depots.as_ref().is_some_and(|d| d.locaux.iter().any(|l| l.touche(bas - y1, haut - y0)));
+        let ici_dessous = depots.as_ref().is_some_and(|d| d.locaux.iter().any(|l| l.touche(bas - y1, haut - y0)) || !d.bouches.is_empty() && y1 > bas - 80);
         let bati = ici.bourgs.iter().filter_map(|b| b.carres.get(&(cx, cz))).filter_map(|k| k.cases.first()).map(|c| c.0 as i32).chain(ici.rails.as_ref().and_then(|r| r.bas())).min();
         if y1 <= bas - ROCHES && !ici_dessous && bati.is_none_or(|b| y1 <= b) {
             // Sous les roches nommees de la surface : la croute, puis le manteau.
@@ -476,9 +484,20 @@ impl Service {
 /// Ce que le sous-sol d'un carre a de connu : ses gisements, et ce dont sa region est riche.
 pub(super) struct Depots {
     locaux: Vec<gisements::Local>,
+    /// Par ou le petrole en sort.
+    bouches: Vec<gisements::Bouche>,
     province: Vec<(u8, f32)>,
     /// On y a decrit un mineral pour la premiere fois.
     celebre: bool,
+}
+
+impl Depots {
+    /// Le petrole ou le bitume de cette colonne (voir `gisements::Bouche::sous`) ; rien sous une maison, une rue ou une voie ferree.
+    fn noir(&self, ici: &Carre, x: i32, z: i32) -> Option<(i32, bool)> {
+        let s = self.bouches.iter().filter_map(|b| b.sous(x, z)).max_by_key(|s| (s.1, s.0))?;
+        let bati = ici.bourgs.iter().any(|b| b.tient(x, z, 1)) || ici.rails.as_ref().is_some_and(|r| r.tient(((z & 15) * 16 + (x & 15)) as usize, 1.0));
+        (!bati).then_some(s)
+    }
 }
 
 impl Service {
@@ -487,7 +506,9 @@ impl Service {
             return d;
         }
         let (lat, lon) = globe::latlon_de(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0);
-        self.depots.garder((cx, cz), Depots { locaux: gisements::du_carre(lat, lon), province: gisements::province(lat, lon), celebre: !mineraux::decouvertes(lat, lon, mineraux::AUTOUR).is_empty() })
+        let locaux = gisements::du_carre(lat, lon);
+        let bouches = if self.regles(cx as f64 * 16.0 + 8.0, cz as f64 * 16.0 + 8.0) >= editions::TENUES { gisements::bouches(&locaux, cx, cz) } else { Vec::new() };
+        self.depots.garder((cx, cz), Depots { locaux, bouches, province: gisements::province(lat, lon), celebre: !mineraux::decouvertes(lat, lon, mineraux::AUTOUR).is_empty() })
     }
 }
 
@@ -509,6 +530,12 @@ fn gisements_du_cube(ici: &Carre, d: &Depots, [cx, cy, cz]: [i32; 3], t: &mut [(
                     t[q << 8 | k] = gisements::bloc(m, y < c.fond() && est_sombre(c, y));
                 }
             });
+        }
+        // Une source de petrole, jusqu'a sa poche ; et le bitume qu'elle a laisse.
+        if let Some((n, brut)) = d.noir(ici, x, z) {
+            for y in (sol - n).max(y0)..sol.min(y0 + 16) {
+                t[((y - y0) as usize) << 8 | k] = (if brut { ap::SUINTEMENT } else { ap::ROCHE_ASPHALTE }, 0);
+            }
         }
     }
 }

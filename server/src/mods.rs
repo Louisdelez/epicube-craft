@@ -201,7 +201,7 @@ pub(crate) struct Host {
 
 /// Mot qui designe un bloc dans un script : celui de `/donner`, ou « mod:bloc ».
 /// Ce qui n'est pas un objet n'a pas de nom affiche : voici son mot, le meme que pour les extensions du joueur.
-const SANS_OBJET: [(B, &str); 3] = [(AIR, "air"), (blocks::WATER, "eau"), (blocks::LAVA, "lave")];
+const SANS_OBJET: [(B, &str); 4] = [(AIR, "air"), (blocks::WATER, "eau"), (blocks::LAVA, "lave"), (shared::liquide::BRUT, "nappe_de_petrole")];
 
 pub(crate) fn block_word(b: B) -> String {
     if let Some((_, mot)) = SANS_OBJET.iter().find(|x| x.0 == b) {

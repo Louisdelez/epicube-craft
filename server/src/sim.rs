@@ -24,6 +24,8 @@ pub(crate) fn ticks_randomly(b: B) -> bool {
         matches!(
             b,
             LAVA | ABYSS_PORTAL
+                | shared::liquide::BRUT
+                | shared::apport::SUINTEMENT
                 | shared::apport::EMPREINTE
                 | shared::apport::GLACE_GLACIER
                 | blocks::UMIGAME_TAMAGO
@@ -149,7 +151,7 @@ impl Server {
                 self.world.place_vivante(p).or_else(|| shared::planete::globe::bloc(p)).unwrap_or(p)
             };
             let ck = (p[0] >> 4, p[2] >> 4);
-            if !self.world.chunks.contains_key(&ck) {
+            if !self.world.chunks.contains_key(&ck) || self.world.cubique && !self.world.cube_charge(p.map(|v| v >> 4)) {
                 self.world.parked.entry(ck).or_default().push((key.1, p, b));
                 continue;
             }
@@ -640,10 +642,13 @@ impl Server {
             return self.lava_ignites(p);
         }
         if shared::liquide::mesure(b, m) {
-            return self.flaque_vit(p, m);
+            return self.flaque_vit(p, b, m);
         }
         if b == shared::apport::EMPREINTE {
             return self.efface_empreinte(p);
+        }
+        if b == shared::apport::SUINTEMENT {
+            return self.suinter(p, m);
         }
         // La glace bleue de glacier fond au chaud (voir `suisse_glace`).
         if b == shared::apport::GLACE_GLACIER {

@@ -2799,7 +2799,7 @@ fn opacity_slow(b: B) -> u8 {
         HIRUGI_NE => 1,
         // La neige poudreuse, comme un feuillage.
         crate::kori::KONAYUKI => 1,
-        LAVA => 15,
+        LAVA | crate::apport::NAPPE_PETROLE => 15,
         // Le kage-shōji laisse voir mais arrete la lumiere.
         crate::suisho::KAGE_SHOJI => 15,
         // Un toit de demi-tuiles fait de l'ombre ; le bloc prend alors la lumiere de ses voisins.
@@ -2839,7 +2839,7 @@ pub fn washed_away(b: B) -> bool {
 
 /// Ou un fluide peut couler : l'air, un fluide, ou ce qu'il emporte.
 pub fn holds_fluid(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA) || washed_away(b)
+    matches!(b, AIR | WATER | LAVA | crate::apport::NAPPE_PETROLE) || washed_away(b)
 }
 
 /// Stade d'une culture (riz, daikon, soja, tige de kabocha), de 0 a 7 comme dans Minecraft. La metadonnee

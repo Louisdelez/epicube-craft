@@ -24,8 +24,10 @@ Demande de Louis (01/01/2027) : « Fais un audit complet et repère tout ce qui 
 | On abat un tronc à coups de poing, et la roche aussi | un tronc veut une hache, la roche une pioche assez dure ; les premières se font de branches et de silex ramassés à la main |
 | On retire le bas d'un arbre, le reste flotte | l'arbre entier se couche, loin du bûcheron, chaque tronc là où il tombe ; son feuillage part avec lui, sauf celui qu'un voisin tient |
 | Un foyer se pose allumé et brûle sans fin | il se pose vide, veut du bois puis une flamme, et s'éteint quand il a tout mangé (1,5 kg par heure) |
+| Un feu est deux planches de flammes en croix ; quitté puis retrouvé, il reste figé pour toujours | des langues inégales, claires au cœur et pointues ; retrouvé, il reprend et finit de brûler |
 | On démonte à la main une machine sous tension sans rien sentir | le courant traverse le corps selon sa tension et la peau, sèche ou mouillée (CEI 60479) ; douze volts ne se sentent pas, cent vingt tuent |
 | La neige qui tombe fait une couche toujours pareille | elle s'épaissit tant qu'il neige, jusqu'à un mètre, et fond couche par couche |
+| Le pétrole n'existe qu'en bidon, au pied d'un derrick | il sort de terre là où il en sort vraiment, coule, flotte sur l'eau et brûle (partie 2) |
 | Le fond des lagons et les plages des îles chaudes sont de sable jaune | du sable de corail, blanc, là où les coraux vivent : c'est lui qui rend l'eau turquoise |
 | Des nuages carrés, toujours à la même hauteur ; un soleil et une lune carrés, trop gros | partie 4 |
 
@@ -46,6 +48,7 @@ sort en jet ; au-dessus d'un vide, elle tombe à la pesanteur.
 | Un lac dévale une pente raide | une nappe lisse, à la vitesse critique, qui s'amincit au front | idem |
 | Deux vases communicants | même niveau à 2 % | même niveau |
 | Deux cents mètres cubes lâchés, écrits puis relus | 200,000 m³ | rien ne se perd |
+| Dix mètres cubes de pétrole sur un lac (Fay) | un cinquième plus large que la loi | le rayon croît comme la racine du temps |
 
 - **L'eau de la nature** (mer, lac, fleuve) reste à son niveau tant que rien ne la dérange ; ouvrir un lac le fait couler pour de bon. Une mare de moins de
   deux mille mètres cubes se vide ; un grand lac et la mer, non.
@@ -83,10 +86,39 @@ Le terrain posait lui-même des murs d'eau : au bord d'un lac, l'eau que voit le
 - **Deux fois et demie plus lourde que l'eau, elle passe dessous** et la pousse de côté. Là où elles se touchent, l'eau bout : il faut deux milliards et demi de
   joules pour changer un mètre cube d'eau en vapeur, et la lave les perd. Le front de la coulée fige le premier.
 
+### Le pétrole
+
+Un brut léger, tel qu'il sort de terre : 870 kg par mètre cube, cinquante fois plus épais que l'eau.
+
+- **Il flotte.** La surface de l'eau est son sol, et l'eau porte presque tout son poids : seuls le poussent les 13 % qui lui manquent pour peser autant qu'elle. Un
+  mètre cube fait un rond de dix mètres en dix secondes.
+- **L'eau monte, il monte avec elle** ; elle fuit par une brèche, il la suit. Versée dans une flaque de pétrole, elle passe dessous et la soulève. La lave aussi, et
+  elle l'allume.
+- **Par terre**, il gagne les creux, et enduit les marches qu'il descend ; la terre et le sable le boivent cinquante fois moins vite que l'eau, et ses essences
+  s'envolent.
+- **Il brûle par sa surface**, de 3,3 mm par minute (mesures du NIST sur de grands bacs) : un centimètre dure trois minutes. Ses flammes ont deux mètres sur une flaque,
+  cinq au milieu d'une grande, sous une épaisse fumée noire. Le feu court d'un bout à l'autre de la nappe ; de l'herbe qu'elle couvrait, il ne laisse que la terre.
+- **L'eau ne l'éteint pas** : ni la pluie, ni un seau, qui coule dessous, bout, et fait tout sauter en flammes. Il faut l'étouffer, ou le laisser finir.
+- **Un corps y coule** dès qu'il cesse de nager ; on n'y respire pas, on n'y voit rien. Une barque y flotte.
+- **On le puise** au seau, dix litres par bidon, et on le reverse où l'on veut. Il s'allume au briquet, à une torche, à tout ce qui brûle à côté.
+
+**D'où il sort.** Huit lieux connus : La Brea, McKittrick et Carpinteria en Californie, le Pitch Lake de la Trinité, le lac de Guanoco au Venezuela, Binagadi près de
+Bakou, Oil Creek en Pennsylvanie (le premier puits y fut foré à côté d'un suintement), et la source de Korňa en Slovaquie. Ailleurs, un champ de pétrole sur trois
+fuit par quelques bouches. Chaque bouche a sa croûte de bitume et rend deux litres par jour ; les deux lacs sont de bitume figé, sur lequel on marche. Rien ne sort sous une
+maison, une rue ou une voie ferrée.
+
+**Ce que l'on voit.** Un miroir noir : un quart de millimètre arrête toute la lumière. Il suit la houle de l'eau qui le porte, mais en éteint les rides (Cox et Munk ont
+mesuré des pentes moitié moindres). Vers le bord il n'en reste que des microns : brun, puis irisé, puis gris, comme dans l'échelle de Bonn, qui sert à jauger les
+marées noires vues d'avion.
+
 ### Ce qui n'est pas simulé
 
+Le monde ne compte pas sous le centimètre : une vraie nappe continue de s'étendre des heures, jusqu'à n'avoir plus que quelques microns ; celle-ci s'arrête à un ou deux
+centimètres, et ses bords irisés tiennent lieu du reste. Le courant d'une rivière ne l'emporte pas, et elle ne se voit pas de très loin. Aucune mesure sûre ne dit à quelle
+vitesse le feu court sur un brut : les quarante centimètres par seconde sont choisis.
+
 Les vagues de la mer restent un dessin, et elles ne poussent rien ; une nappe phréatique ne remonte pas ; au-delà de cinq mille colonnes en mouvement à la fois, l'eau va deux fois moins
-vite plutôt que de ralentir le jeu. Le pétrole a ses lois dans le moteur, mais le monde n'en a pas encore de flaques.
+vite plutôt que de ralentir le jeu.
 
 ## 3. Ce que l'on voit de l'eau et de la lave
 
@@ -250,4 +282,3 @@ Trouvé par l'audit, pas encore fait :
 | Une galerie sans étais ne s'effondre jamais | la portée de chaque roche, et des étais |
 | On creuse la roche en quelques secondes | les vraies heures : un mètre cube de granite au pic en prend plusieurs |
 | On marche à 4,3 m/s et l'on court à 5,6 | 1,4 m/s au pas, 3 à 6 en courant, selon la fatigue et la charge |
-| Pas de flaque de pétrole dans la nature | les suintements réels : le moteur en a déjà les lois |

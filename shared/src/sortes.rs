@@ -310,6 +310,7 @@ fn du_bloc_mot(b: B) -> &'static str {
         bl::VERMILION => return "pin",
         ap::CROUTE_SEL => return "sel",
         ap::SABLE_CORAIL => return "calcaire",
+        ap::NAPPE_PETROLE => return "petrole",
         ap::GYPSE | ap::SABLE_GYPSE => return "platre",
         _ => {}
     }

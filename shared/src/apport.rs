@@ -107,6 +107,8 @@ pub enum Genre {
     Piece,
     /// A plat sur le sol, reliee a ses pareilles.
     Plate,
+    /// Ce qui coule : comme l'eau, sa meta dit combien il y en a (voir `liquide`).
+    Liquide,
 }
 
 /// Un bloc seul.
@@ -616,6 +618,8 @@ pub static NEUFS: &[Neuf] = &[
     globe(Neuf { textures: 1, genre: Genre::Cube, ..fer("chassis", "Châssis de machine", 1) }),
     // Des debris de coraux et de coquilles : le fond des lagons, les plages des iles chaudes.
     globe(Neuf { genre: Genre::Sable, ..cube("sable_de_corail", "Sable de corail", 0.5, T_PELLE) }),
+    // Le petrole hors de ses roches : la flaque d'un suintement, ce qu'on a verse. Il coule, flotte sur l'eau et brule.
+    globe(Neuf { genre: Genre::Liquide, resistance: 100.0, ..cube("nappe_de_petrole", "Nappe de pétrole", -1.0, T_AUCUN) }),
 ];
 
 /// Une machine d'atelier : un bati d'acier, sa facade.
@@ -705,7 +709,7 @@ suite! { LABORATOIRE + 1; ATELIER PIECE TRINGLERIE }
 // Les machines de l'atelier.
 suite! { TRINGLERIE + 1; TOUR_HORLOGER CENTRE_USINAGE GRAVEUSE_CARTES ALIGNEUR SCANNER_DUV SCANNER_EUV PRESSE_PNEUS FONDERIE CHANTIER_NAVAL CHASSIS }
 // Les sols de la vraie Terre.
-suite! { CHASSIS + 1; SABLE_CORAIL }
+suite! { CHASSIS + 1; SABLE_CORAIL NAPPE_PETROLE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -1363,8 +1367,8 @@ fn fiche(n: &Neuf) -> Props {
         tier: n.palier,
         needs_tool: n.besoin,
         flame: n.feu,
-        replaceable: false,
-        piston: if plante || matches!(n.genre, Genre::Lit | Genre::Cloche | Genre::Meuble | Genre::Plate) { P_DETRUIT } else if matches!(n.genre, Genre::Machine | Genre::Piece) { P_BLOQUE } else { P_NORMAL },
+        replaceable: n.genre == Genre::Liquide,
+        piston: if plante || matches!(n.genre, Genre::Lit | Genre::Cloche | Genre::Meuble | Genre::Plate | Genre::Liquide) { P_DETRUIT } else if matches!(n.genre, Genre::Machine | Genre::Piece) { P_BLOQUE } else { P_NORMAL },
     }
 }
 
@@ -1406,6 +1410,7 @@ pub fn forme(b: B) -> Option<Shape> {
         Genre::Cloture => Shape::Fence,
         Genre::Piece => Shape::Pod,
         Genre::Plate => Shape::Flat,
+        Genre::Liquide => Shape::Fluid,
         _ => Shape::Cross,
     })
 }
@@ -1495,7 +1500,7 @@ pub fn tile(b: B, m: u8, f: usize) -> Option<Tile> {
             }
         }
         // Le lit : la courtepointe, le bois, l'icone. La cloche : ses flancs, son dessus, l'icone.
-        Genre::Lit | Genre::Vitre | Genre::Cloture | Genre::Piece | Genre::Plate => 0,
+        Genre::Lit | Genre::Vitre | Genre::Cloture | Genre::Piece | Genre::Plate | Genre::Liquide => 0,
         // Un meuble d'un seul morceau de texture : celle de sa plus grande boite (ses eclats, son bruit de pas).
         Genre::Meuble | Genre::Machine => return Some(crate::usa::meubles::teinte(b, f)),
         Genre::Cloche => matches!(f, 2 | 3) as Tile,
@@ -1579,7 +1584,7 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, SABLE_CORAIL + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, NAPPE_PETROLE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
         assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, CHARRETTE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));

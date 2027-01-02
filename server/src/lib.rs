@@ -4656,6 +4656,7 @@ impl Server {
                 match self.world.get([d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32]).map(|x| x.0) {
                     Some(blocks::LAVA) if self.world.bain(d.pos.into()).is_some() => d.hp -= 4.0,
                     Some(blocks::FIRE | blocks::ONIBI) => d.hp -= 1.0,
+                    Some(shared::liquide::BRUT) if self.world.petrole_en_feu(d.pos.into(), 0.3) => d.hp -= 1.0,
                     _ => {}
                 }
             }
@@ -5821,7 +5822,7 @@ impl Server {
             }
             items::WATER_BUCKET if !shared::terre::chaud(self.dim) && !self.world.wet(pos) && shared::mizu::holds(b, m) && self.mouiller(pos) => items::BUCKET,
             items::BUCKET => {
-                if !matches!(b, WATER | LAVA) || shared::liquide::filet(b, m).is_some() {
+                if !shared::liquide::liquide(b) || shared::liquide::filet(b, m).is_some() {
                     return false;
                 }
                 if self.fer_liquide(pos) {
@@ -5833,6 +5834,11 @@ impl Server {
                 if self.world.puiser(pos, b, plein) < shared::liquide::SEAU * 0.5 {
                     self.info(id, "Il n'y a pas de quoi remplir un seau");
                     return false;
+                }
+                if b == shared::liquide::BRUT {
+                    // Il se garde en bidon.
+                    self.give(id, Stack::new(shared::apport::PETROLE, 1));
+                    return true;
                 }
                 if b == WATER {
                     items::WATER_BUCKET
@@ -5889,8 +5895,26 @@ impl Server {
                 } else {
                     // Dix litres s'etalent ; en creatif, le seau emplit sa case.
                     self.world.verser(cell, if st.id == items::WATER_BUCKET { WATER } else { LAVA }, if creatif { 1.0 } else { shared::liquide::SEAU });
+                    if st.id == items::WATER_BUCKET {
+                        self.flambee(cell);
+                    }
                 }
                 items::BUCKET
+            }
+            // Un bidon de petrole se vide par terre, ou sur l'eau.
+            shared::apport::PETROLE => {
+                let cell = if items::replaceable(b) { pos } else { place };
+                let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
+                if dist > 1 || !self.world.get(cell).is_some_and(|(cb, _)| items::replaceable(cb)) {
+                    return false;
+                }
+                self.world.verser(cell, shared::liquide::BRUT, if creatif { 1.0 } else { shared::liquide::SEAU });
+                self.sound(cell, shared::proto::sound::SPLASH, 0);
+                if let Some(c) = self.clients.get_mut(&id).filter(|_| !creatif) {
+                    c.inv[c.sel] = (st.n > 1).then(|| Stack { n: st.n - 1, ..st });
+                    c.inv_dirty = true;
+                }
+                return true;
             }
             _ => return false,
         };
@@ -7235,7 +7259,7 @@ impl Server {
                 let head = [p.x.floor() as i32, (p.y + 1.62).floor() as i32, p.z.floor() as i32];
                 let before = c.air;
                 // Sous l'eau sans souffle de kappa : le souffle s'use ; dans une colonne de bulles, il revient.
-                if self.world.bain([p.x, p.y + 1.62, p.z]) == Some(WATER) && self.world.get(head).is_none_or(|(b, m)| shared::awa::column(b, m).is_none()) && !c.effects.breathes_water() {
+                if matches!(self.world.bain([p.x, p.y + 1.62, p.z]), Some(WATER | shared::liquide::BRUT)) && self.world.get(head).is_none_or(|(b, m)| shared::awa::column(b, m).is_none()) && !c.effects.breathes_water() {
                     // G22 : le souffle de l'attribut (OXYGEN_BONUS, que la Respiration nourrit) espace la perte.
                     // Un vrai plongeur sans entrainement tient trois quarts de minute.
                     c.air -= AIR_PER_SECOND * DT / if vrai { 3.0 } else { 1.0 } / (1.0 + c.worn(shared::ench::RESPIRATION) as f64 + c.attrs.value(shared::zokusei::OXYGEN_BONUS, 0.0));
@@ -7340,7 +7364,7 @@ impl Server {
             }
             // Dans le feu : 1 point (2 dans l'onibi), et l'on brule au moins 8 secondes.
             let flames = [0.2, 1.2].map(|dy| self.world.get([p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32]).map(|x| x.0));
-            if flames.contains(&Some(blocks::FIRE)) || flames.contains(&Some(blocks::ONIBI)) {
+            if flames.contains(&Some(blocks::FIRE)) || flames.contains(&Some(blocks::ONIBI)) || self.world.petrole_en_feu([p.x, p.y, p.z], 1.8) {
                 let soul = flames.contains(&Some(blocks::ONIBI));
                 hurts.push((*id, if soul { 2.0 } else { 1.0 }, blessure::Dmg::InFire));
                 c.set_fire(160);

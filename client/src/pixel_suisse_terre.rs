@@ -237,14 +237,14 @@ pub fn bloc(b: u32, f: Tile) -> Option<Art> {
     use ap::*;
     let graine = 16000 + (b - BLOCS) * 16 + f;
     let gneiss = || gneiss(400, true);
-    let calcaire = || art::stone(&vec![('d', 0xB89E62), ('a', 0xC8AE70), ('b', 0xD6BE82), ('c', 0xE6D29C)], N, 401);
     let fente = |tons: [u32; 3]| art::ore(&gneiss(), &vec![('k', tons[0]), ('o', tons[1]), ('h', tons[2])], 0.6, graine);
     Some(match b {
         FENTE_CRISTAL => fente([0x9AB0BC, 0xDCEEF6, 0xFFFFFF]),
         FENTE_FUME => fente([0x2E2620, 0x5E4E42, 0x9C8A7C]),
         FENTE_FLUORITE => fente([0x9A3E6A, 0xD87EA8, 0xF6C6DC]),
         SEL_GEMME => art::ore(&art::stone(&pierre(0xB8A49C), N, graine), &vec![('k', 0xD0B8B4), ('o', 0xEEDEDA), ('h', 0xFFF8F6)], 0.3, graine),
-        ROCHE_ASPHALTE => art::ore(&calcaire(), &vec![('k', 0x121212), ('o', 0x242220), ('h', 0x3A3632)], 0.1, graine),
+        // Le calcaire boit le bitume de part en part : il n'en reste que le grain (mines de Travers, et le sol du Pitch Lake).
+        ROCHE_ASPHALTE => art::ore(&art::stone(&vec![('d', 0x26221E), ('a', 0x312C27), ('b', 0x3C3630), ('c', 0x4B443B)], N, 401), &vec![('k', 0x0E0D0D), ('o', 0x181615), ('h', 0x2E2A27)], 0.1, graine),
         OR_FILON => art::ore(&gneiss(), &vec![('k', 0x8A6A16), ('o', 0xDCB42C), ('h', 0xFFF0A0)], 0.7, graine),
         BLOC_CRISTAL => shape(N, graine, true, move |x, y| {
             // Des prismes debout, chacun avec sa face claire.
