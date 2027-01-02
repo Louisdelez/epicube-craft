@@ -773,6 +773,29 @@ mod tests {
         }
     }
 
+    /// Ce que le jeu met a faire ce qu'un script lui demande ne compte pas dans son temps : trois secondes de travail du jeu ne le
+    /// coupent pas, meme s'il n'a que dix millisecondes a lui.
+    #[test]
+    fn a_long_work_of_the_game_does_not_cut_the_script() {
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../essais-go/essai/mod.wasm")).unwrap();
+        let told = Rc::new(std::cell::Cell::new(0));
+        let n = told.clone();
+        let api: Api = Rc::new(move |code, a: &[Val]| match code {
+            // Le role « evenements » salue chaque joueur qui arrive.
+            op::CONFIG => Ok(vec![Val::Str("evenements".into())]),
+            op::COMMAND => Ok(a[..1].to_vec()),
+            op::TELL => {
+                std::thread::sleep(Duration::from_secs(3));
+                n.set(n.get() + 1);
+                Ok(Vec::new())
+            }
+            _ => Ok(vec![Val::Str("essai:rubis".into())]),
+        });
+        let mut script = Script::wasm(&bytes, api, Side::Server).unwrap();
+        script.handle(kind::EVENT, &[Val::Str("join".into()), Val::Num(1.0), Val::Str("Aki".into())], 10).unwrap();
+        assert_eq!((told.get(), script.restarts), (1, 0));
+    }
+
     /// Un script qui depasse son temps de loin en loin (un ramasse-miettes, une carte a relire) puise dans ce qu'il a
     /// mis de cote ; toujours trop lent, il epuise sa reserve et il est coupe.
     #[test]
