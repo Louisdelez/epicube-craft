@@ -53,11 +53,7 @@ pub(crate) fn ecrire(dir: &Path, dim: shared::terre::Terre, g: &Gibier) {
     crate::disque::ecrire_en_gardant_plus_tard(chemin, texte.into_bytes());
 }
 
-/// Le poids d'une bete (kg), d'apres sa boite : un corps en remplit le dixieme.
-pub(crate) fn poids(e: Espece) -> f64 {
-    let (demi, haut) = mk::size(e);
-    (100.0 * (2.0 * demi).powi(2) * haut).max(0.05)
-}
+pub(crate) use shared::foule::poids;
 
 /// Combien de tetes une region porte (Damuth, les mangeurs d'herbe).
 pub(crate) fn tetes(e: Espece) -> f64 {

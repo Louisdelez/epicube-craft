@@ -411,7 +411,7 @@ fn plain_items() -> impl Iterator<Item = Id> {
 }
 
 /// Ce que le jeu lui-meme donne a tenir, sans les mods : ses blocs posables, puis ses objets.
-pub(crate) fn du_jeu() -> impl Iterator<Item = Id> {
+pub fn du_jeu() -> impl Iterator<Item = Id> {
     game_items()
 }
 fn game_items() -> impl Iterator<Item = Id> {

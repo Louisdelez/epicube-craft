@@ -1,5 +1,6 @@
 //! Les familles de matieres, ce que le feu fait de chaque chose, et les combustibles. Rien ne se fabrique ici : tout se batit a
 //! l'atelier, cube par cube (voir `modeles` et `ateliers`).
+use crate::apport;
 use crate::blocks::*;
 use crate::items::*;
 
@@ -129,8 +130,12 @@ pub fn have(inv: &[Slot], need: Id) -> u32 {
 /// vide du miel.
 pub fn remainder(id: Id) -> Option<Id> {
     match id {
-        MILK_BUCKET | WATER_BUCKET | LAVA_BUCKET => Some(BUCKET),
+        MILK_BUCKET | WATER_BUCKET | LAVA_BUCKET | IO_MOCHI_BUCKET | crate::kori::KONAYUKI_BUCKET => Some(BUCKET),
         HACHIMITSU => Some(TOKKURI),
+        // La seve, le lait de chaque etage et ce lait empresure, un poisson dans son eau.
+        apport::SEAU_SEVE | apport::LAIT_PLAINE | apport::LAIT_MONTAGNE | apport::LAIT_ALPAGE => Some(BUCKET),
+        apport::EMPRESURE_PLAINE | apport::EMPRESURE_MONTAGNE | apport::EMPRESURE_ALPAGE => Some(BUCKET),
+        _ if fish_bucket(id).is_some() => Some(BUCKET),
         _ => None,
     }
 }

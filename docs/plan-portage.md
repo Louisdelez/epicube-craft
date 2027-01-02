@@ -9,7 +9,8 @@ poids ; ce qu'aucun corps ne porte se déplace en plusieurs voyages, ou sur des 
 |---|---|
 | **La ceinture** (neuf passants) | une sacoche (26 × 26 × 18 cm, 10 kg) ou une chose pendue : un outil, une épée, un arc (12 kg, 2,30 m) |
 | **Le sac à dos** | 45 × 60 × 30 cm, 81 litres, 35 kg ; chaque chose y garde sa taille |
-| **Les bras** | une seule charge à la fois : jusqu'à 50 kg, 2,50 m de long |
+| **Les bras** | une seule charge à la fois, 2,50 m de long au plus : jusqu'à 50 kg et 450 litres (un sac de blé) ; 550 litres si cela pèse moins de 30 kg (une porte, une brouette vide) ; un mètre cube sous 15 kg (un fauteuil, un ballot de laine) |
+| **L'épaule ou la tête** | ce qui est long, étroit et léger (4 m, 30 kg) : un canoë d'écorce (23 kg), un cor des Alpes ; les bras sont pris |
 | **La main gauche** | ce que l'on y tient |
 | **En tout** | 60 kg, le plus que l'on puisse encore marcher avec |
 
@@ -35,6 +36,7 @@ Un bloc de pierre d'un mètre pèse 2 650 kg. Cassé, il ne devient pas un petit
 - Un tas a la hauteur de ce qu'il pèse. Il ne disparaît jamais, il est gardé avec le monde ; il tombe si son sol s'en va, s'écarte si l'on bâtit dessus,
   et la lave le mange (sauf ce qui ne brûle pas).
 - Une case ne tient qu'une matière ; ce qui n'y entre pas coule à côté.
+- **Ce que l'on reconnaît se voit entier** : une barque, une enclume, un meuble posés là sont une barque, une enclume, un meuble, à leur taille, et non un monticule.
 - Un coffre, un chariot prennent les morceaux au kilo ; deux charges de la même matière s'y rejoignent.
 - Un meuble, une machine trop lourds se portent de même en pièces : leur contenu, leur dessin et leur nom ne se perdent pas.
 

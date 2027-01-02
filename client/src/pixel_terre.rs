@@ -25,6 +25,9 @@ pub fn bloc(b: u32, f: Tile) -> Option<Art> {
     if b == LABORATOIRE || shared::planete::mineraux::CRISTAUX.iter().any(|c| c.0 == b) {
         return crate::pixel_cristaux::bloc(b, f);
     }
+    if b == HERBE_BRULEE {
+        return Some(brulee(f));
+    }
     if f > 0 {
         return None;
     }
@@ -89,6 +92,28 @@ pub fn bloc(b: u32, f: Tile) -> Option<Art> {
         HYDRATE_DE_METHANE => art::packed_ice(&[0xBCD0D8, 0xD0E2E8, 0xE4F2F6, 0xF8FEFF], 0x8AA8B4, N, graine),
         _ => return None,
     })
+}
+
+/// L'herbe brulee : de la suie, des chaumes et un peu de cendre sur la terre ; son bord noirci retombe sur les cotes.
+fn brulee(f: Tile) -> Art {
+    let terre = || art::dirt(&vec![('a', 0x5E4030), ('b', 0x7A5540), ('c', 0x8E6A4E), ('d', 0xA88462)], N, 21);
+    match f {
+        0 => {
+            let mut a = art::grass(&vec![('a', 0x1B1816), ('b', 0x26221F), ('c', 0x332D28), ('d', 0x453C33)], N, 9700);
+            for k in 0..30 {
+                let (x, y) = ((rnd(k, 0, 9700) * N as f32) as usize % N, (rnd(k, 1, 9700) * N as f32) as usize % N);
+                // Un chaume, deux pixels debout ; ou une paillette de cendre.
+                let (c, long) = if k % 3 == 0 { (0x8A847C, 1) } else { ([0x6E5A3A, 0x59482F][k as usize % 2], 2) };
+                for dy in 0..long {
+                    let i = (y + dy) % N * N + x;
+                    (a.px[i], a.h[i]) = (0xFF00_0000 | c, 210);
+                }
+            }
+            a
+        }
+        1 => terre().over(&art::cap(&vec![('g', 0x26221F), ('h', 0x3A332D), ('d', 0x1B1816)], N, 17, true)),
+        _ => terre(),
+    }
 }
 
 /// Une couche : la roche tendre toute de sa couleur, en lits.
@@ -538,6 +563,11 @@ pub fn objet(id: u32) -> Option<Art> {
     }
     let verre = [('k', 0x4A5660), ('v', 0xC4DCE4), ('w', 0xF4FCFF), ('m', 0xA8B0B8), ('M', 0xE8EEF2), ('n', 0x6A727C), ('b', 0x7A5230), ('r', 0xC43A2C), ('R', 0xE86A54), ('s', 0x8A2018), ('l', 0xD8DEE4)];
     match id {
+        // Une brassee de terre noire, des coquilles d'oeuf et des bouts de paille.
+        COMPOST_MUR => Some(image(
+            &["", "", "", "", "", "......aab", "....aabcbab", "...abbbbobbb", "..abbwbbbabbc", ".aabbbbcbbbobbc", ".abobbbbbbbbbbc", "abbbbcbbwbabbbcc", "bbabbbbbbbbbcbbc", "bcbbbobbcbbbbbcc", "cbbbbbbbbbbcbccc", ".cccccccccccccc"],
+            &[('a', 0x6E5138), ('b', 0x4A3524), ('c', 0x2C1F15), ('o', 0xB59A6C), ('w', 0xDCD2C0)],
+        )),
         MERCURE => Some(image(&["", "......bbb", "......bbb", ".....kkkkk", "......kvk", "......kvk", ".....kvwvk", "....kvwvvvk", "...kvMMMmmvk", "...kMMMmmmnk", "...kMMmmmmnk", "...kmmmmmnnk", "....kmmnnnk", ".....kkkkk"], &verre)),
         GAZ_NATUREL => Some(image(&["......nn", ".....nllnn", "......ln", ".....ssss", "....sRRrrs", "...sRRrrrrs", "...sRrrrrrs", "...slllllls", "...slllllls", "...sRrrrrrs", "...sRrrrrrs", "...srrrrrss", "...srrrrrss", "....ssssss", "....nn..nn"], &verre)),
         _ => None,

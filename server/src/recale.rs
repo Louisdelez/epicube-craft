@@ -81,7 +81,8 @@ fn the_bubbles_carry_creatures_and_items() {
     let cow = srv.mobs.iter().find(|m| m.kind == mk::COW).unwrap().pos.y;
     assert!(cow > 203.0, "la vache monte : {cow}");
     let stick = srv.drops.iter().find(|d| d.stack.id == shared::items::STICK).unwrap().pos.y;
-    assert!(stick < 201.5, "l'objet descend : {stick}");
+    // (Un baton flotte : l'eau qui plonge l'emmene quand meme, de deux metres en une seconde.)
+    assert!(stick < 203.0, "l'objet descend : {stick}");
 }
 
 /// Une tete posee sur le taiko lui prete la voix de sa creature ; un autre bloc le rend muet.

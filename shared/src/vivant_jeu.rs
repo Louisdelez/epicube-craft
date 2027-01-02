@@ -137,9 +137,9 @@ pub fn terre_sous(dessous: B, pluie_annuelle: f64) -> (u8, f64, f64) {
         _ => match mot {
             "tourbe" => (4, 0.300, 4.6),
             "terre_rouge" => (2, 0.012, 6.0),
-            "sable_gypse" | "sable_bitumineux" => (1, 0.003, 7.8),
+            "sable_de_gypse" | "sable_bitumineux" => (1, 0.003, 7.8),
             "sable_de_corail" => (1, 0.003, 8.4),
-            "croute_sel" => (1, 0.002, 8.2),
+            "croute_de_sel" => (1, 0.002, 8.2),
             // Les autres terres des pays : une terre ordinaire ; tout le reste (roche, neige) : une terre maigre.
             _ if ap::terre(dessous) => (0, 0.022, 6.5),
             _ => (2, 0.012, 6.8),

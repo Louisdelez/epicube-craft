@@ -17,6 +17,8 @@ Demande de Louis (01/01/2027) : « Fais un audit complet et repère tout ce qui 
 | On flotte ou on coule pareil, chargé ou non | la poussée d'Archimède, et le poids de ce que l'on porte |
 | La pompe du village donne de l'eau sans puits | elle puise dans l'eau qui est là |
 | Un objet par terre disparaît au bout de cinq minutes | sur la Terre, il reste, en tas |
+| Il flotte à vingt centimètres du sol et tourne ; une épée et une pomme ont la même taille ; cinq n'en font qu'un à l'œil ; tout coule | il est couché où il est tombé, à sa vraie taille ; cinq se voient cinq ; le bois et les fruits flottent et suivent le courant, la pierre et le fer coulent |
+| Un canoë pèse un kilo, une trousse de médecin soixante-treize ; une naginata couchée fait vingt centimètres | la table des dix mille trois cents choses du jeu a été relue ; par terre, en main, au mur et sur l'étagère, chacune a sa vraie longueur (partie 6) |
 | Des billes vertes d'expérience sortent des bêtes et des minerais | plus rien de tel sur la Terre ; l'expérience reste à l'Astral, et la mort n'y touche plus ici |
 | Une blessure se referme en quelques secondes si l'on a mangé | un point de vie en quatre heures éveillé, deux fois plus vite en dormant ; rien si l'on a faim ou soif |
 | On retient son souffle quinze secondes | quarante-cinq |
@@ -25,6 +27,10 @@ Demande de Louis (01/01/2027) : « Fais un audit complet et repère tout ce qui 
 | On retire le bas d'un arbre, le reste flotte | l'arbre entier se couche, loin du bûcheron, chaque tronc là où il tombe ; son feuillage part avec lui, sauf celui qu'un voisin tient |
 | Un foyer se pose allumé et brûle sans fin | il se pose vide, veut du bois puis une flamme, et s'éteint quand il a tout mangé (1,5 kg par heure) |
 | Un feu est deux planches de flammes en croix ; quitté puis retrouvé, il reste figé pour toujours | des langues inégales, claires au cœur et pointues ; retrouvé, il reprend et finit de brûler |
+| Il saute au hasard d'un bloc à l'autre, sur l'herbe verte comme sur la sèche, avec ou sans vent | il court sous le vent, sur ce qui est sec, à la vitesse mesurée ; derrière lui, la terre est noire (partie 6) |
+| Une canne à pêche sort de l'eau des livres enchantés, des arcs et des selles | un des poissons que l'on a vus dans cette rivière, ce lac ou cette mer |
+| Une barque file à vingt-neuf kilomètres à l'heure à la rame, à cent quarante sur la glace | cinq, ou sept pour qui force ; elle a son poids, glisse et dérive au vent |
+| Quelques poignées de graines font un engrais en une seconde | un bac tient soixante-dix kilos de déchets et mûrit en quatre à neuf mois |
 | On démonte à la main une machine sous tension sans rien sentir | le courant traverse le corps selon sa tension et la peau, sèche ou mouillée (CEI 60479) ; douze volts ne se sentent pas, cent vingt tuent |
 | La neige qui tombe fait une couche toujours pareille | elle s'épaissit tant qu'il neige, jusqu'à un mètre, et fond couche par couche |
 | Le pétrole n'existe qu'en bidon, au pied d'un derrick | il sort de terre là où il en sort vraiment, coule, flotte sur l'eau et brûle (partie 2) |
@@ -161,7 +167,8 @@ nue.
 
 ### La fumée et la vapeur
 
-Ce ne sont plus de petits carrés : des bouffées rondes, qui montent avec l'air chaud, suivent le vent dehors, s'étalent sous un plafond, gonflent et se diluent.
+Ce ne sont plus de petits carrés : des bouffées rondes, qui montent avec l'air chaud, suivent le vent dehors, s'étalent sous un plafond, gonflent et se diluent. Un feu de bois
+fume gris, d'un filet qui monte de plusieurs mètres, et lance quelques étincelles ; l'herbe fume plus pâle, le pétrole noir.
 
 ### Ce qui reste un dessin
 
@@ -272,7 +279,80 @@ le disent, donc tout le monde voit la même chose. L'année avance par pas de ci
 
 Pas encore : la neige ne se tasse pas sous les pas, aucune avalanche ne part d'elle seule, et la mer ne gèle pas avec la saison (décision de Louis, 08).
 
-## 6. Ce qui reste
+## 6. Le feu, la pêche, les barques, les corps, le compost, les objets par terre
+
+### Le feu (`shared/src/planete/incendie.rs`, `server/src/brulis.rs`)
+
+- **Ce qui brûle, c'est la paille.** La saison dit combien de brins sont morts (partie 5) : sous un cinquième, la prairie ne prend pas ; une savane en saison sèche, d'un coup.
+- **L'eau des brins** suit la chaleur et l'humidité de l'air (McArthur), et la pluie des douze dernières heures. Trop humide, rien ne prend.
+- **Il court sous le vent**, à la vitesse que le CSIRO a mesurée sur cent vingt et un feux d'essai (Cheney, Gould et Catchpole) : un mètre par seconde sous un vent de vingt
+  kilomètres à l'heure. Sur les côtés et contre le vent, bien moins : la tache s'allonge en ellipse, d'autant plus que le vent est fort. Dix degrés de pente doublent sa
+  vitesse vers le haut.
+- **Il laisse la terre noire**, qui reverdit en trois semaines quand il fait doux et qu'il pleut.
+- **Un chemin l'arrête**, si le vent est faible ; trois mètres de terre nue ne suffisent plus sous trente kilomètres à l'heure : les flammes se couchent et des brandons volent.
+- **Les arbres** : un feuillu vert ne prend pas ; un sapin, quand l'air est très sec ; du bois coupé et sec, toujours. Un tronc debout noircit plus qu'il ne brûle.
+- **La lave** grille l'herbe verte à son bord et allume la sèche.
+- Un briquet qui ne fait rien dit pourquoi : trop vert, trop humide, ou rien à brûler.
+- **Ce qui est simplifié** : le feu avance de mètre en mètre ; sous les arbres, le vent est seulement affaibli ; le feu ne fait pas son propre vent ; de très loin, la terre brûlée ne se
+  voit pas. Les vitesses des feux de forêt, la hauteur des flammes et l'effet de la pente viennent des formules courantes, pas d'une source vérifiée ici.
+
+### La pêche (`server/src/peche.rs`)
+
+- **Ce qui mord vit là** : une des espèces observées dans ces eaux, avec son nom. La mer n'a pas les poissons du lac.
+- Rien ne mord dans une flaque ni dans un trou rempli au seau. Une eau trop pêchée se vide, et met des années à se refaire, comme la chasse.
+- Une fois sur douze, l'hameçon ne tenait qu'une branche ou une algue. Une bête lourde casse la ligne.
+
+### Les barques (`server/src/bateau.rs`)
+
+- **Soixante newtons aux rames**, contre une eau qui freine comme le carré de la vitesse : cinq kilomètres à l'heure, sept pour qui force (touche de course), un peu plus en canoë.
+  Ramer fatigue.
+- **Elle a son poids**, le sien et celui de ses gens : elle met quelques secondes à partir, et glisse une dizaine de mètres les rames levées. Elle vire de trente degrés par seconde.
+- **Le vent et le courant comptent** : quarante-cinq kilomètres à l'heure de vent debout arrêtent le rameur. Vide, elle reste où on la laisse.
+- **Au sec**, elle racle ; sur la glace, on la pousse au pas.
+- **Elle s'enfonce de ce qu'elle pèse** (Archimède) : quatre centimètres à vide, huit avec un rameur, douze à deux, dix-huit avec un coffre plein. Tombée de haut, elle plonge,
+  remonte et se calme.
+- **La houle la soulève et la penche**, elle, ses gens et tout ce qui flotte. Son creux est sec : on n'y voit plus passer l'eau.
+
+### Les corps qui se touchent (`shared/src/foule.rs`, `server/src/foule.rs`, `client/src/foule.rs`)
+
+- **On ne se traverse plus** : ni les bêtes entre elles, ni les gens, ni les barques. Deux corps qui se touchent s'écartent, et **le plus léger cède le plus** : une grue se pousse
+  du genou, un ours vous pousse.
+- **En insistant, on se faufile** entre deux bêtes de son poids, à deux mètres par seconde ; contre bien plus lourd que soi, non. Personne ne reste donc coincé dans un couloir.
+- **Une coque est longue, étroite et dure.** On en fait le tour ; qui saute dedans n'en est pas rejeté. Échouée, trop lourde, elle ne glisse pas ; une luge, un canoë, si.
+- **Deux barques qui se heurtent** partagent leur élan selon leurs poids.
+- La règle `collisions` d'une équipe (toujours, jamais, pas les autres, pas les siens) compte enfin.
+- **Ce qui est simplifié** : vu d'en haut, un corps debout est rond ; rien ne blesse en se cognant, et un chariot bâché en marche écarte ceux qu'il devrait renverser.
+
+### Le compost (`server/src/compost.rs`)
+
+- Le bac tient **soixante-dix kilos**, et chaque chose y compte pour son poids.
+- Plein, il mûrit **à la chaleur du lieu** : quatre mois pour un bac rempli au printemps à Zurich, neuf s'il est rempli en octobre, quatorze à Davos. On le regarde, et il dit
+  combien de jours il lui faut encore. Il mûrit aussi quand personne n'est là.
+- Mûr, il rend **vingt-huit kilos de compost**, en quatre brassées. Une brassée fume un mètre carré de champ : un peu d'azote tout de suite, le reste au fil des ans.
+
+### Les objets par terre (`shared/src/physics.rs::Corps`, `client/src/au_sol.rs`)
+
+- **À leur vraie taille, couchés, immobiles.** Ce qui est long se range le long du mur. Plusieurs pareils font un petit tas où chacun se voit ; un gros tas montre ceux du dessus.
+- **Ils tombent comme ils pèsent** : l'air retient une plume et une feuille, pas un lingot. Jetés devant soi, ils frottent et s'arrêtent vite.
+- **Dans l'eau**, ce qui est moins dense qu'elle remonte, flotte à sa ligne et suit le courant ; le reste coule, d'autant plus vite qu'il est lourd pour sa surface. Dans le
+  pétrole, plus léger que l'eau, davantage de choses coulent ; dans la lave, seuls les métaux. Un canoë jeté à l'eau flotte haut : c'est un creux. Des bulles qui montent emportent
+  ce qui est léger.
+- **Ce qui est simplifié** : pour les murs, un objet n'est qu'une petite boîte de vingt-cinq centimètres ; deux choses jetées au même endroit se croisent sans se pousser.
+
+### Les poids et les tailles (`shared/src/pesee.rs`, `shared/src/taille.rs`, `outils/fabrique/vrais.txt`)
+
+- **La table entière a été relue** : poids, longueur et densité de chaque chose du jeu, côte à côte. Plus de quatre cents ont changé d'un tiers au moins : lits, foyers, barques,
+  chariots, selles, lunettes, cartes, fioles, billets, clés…
+- **Ce que coûte une chose est ce dont elle est vraiment faite**, au kilo : cent trente-quatre recettes ont reçu leurs vraies quantités (`vrais.txt`), et une quarantaine d'objets un
+  schéma bâti à la main, avec ses étapes : barques, canoës, chariot, charrettes, wagonnets, skis, luge, lit, feu de camp, yumi, enclume, poêle, haches, harpon, longue-vue, clé…
+- **On voit ce que l'on a bâti** : une barque posée est la barque où l'on monte ; un outil couché a sa longueur, et non plus celle d'un dessin réduit.
+- **En main aussi** : une lance se tient par son tiers, un yumi dépasse la tête ; un canoë se porte retourné sur la tête, un cor des Alpes sur l'épaule, un fauteuil à pleins bras,
+  une luge au flanc. Devant les yeux, un petit objet reste petit ; un grand est borné, pour que l'on voie encore devant soi.
+- **Un essai le tient** : chaque objet du jeu, couché, doit avoir sa longueur à dix pour cent près (`au_sol::tests::tout_se_pose_a_sa_longueur`).
+- **Ce qui est simplifié** : les vêtements, les plats et les petits outils restent découpés dans leur image ; une plaque très mince est montrée un peu plus épaisse. Ce qu'aucun
+  objet réel ne permet de peser (les choses de l'Astral) garde un poids de convention.
+
+## 7. Ce qui reste
 
 Trouvé par l'audit, pas encore fait :
 
@@ -282,3 +362,6 @@ Trouvé par l'audit, pas encore fait :
 | Une galerie sans étais ne s'effondre jamais | la portée de chaque roche, et des étais |
 | On creuse la roche en quelques secondes | les vraies heures : un mètre cube de granite au pic en prend plusieurs |
 | On marche à 4,3 m/s et l'on court à 5,6 | 1,4 m/s au pas, 3 à 6 en courant, selon la fatigue et la charge |
+| Une torche brûle sans fin | une heure pour une torche de résine, son huile pour une lampe |
+| Une explosion ne blesse qu'à quelques mètres | l'onde de choc, qui porte bien plus loin, et les éclats |
+| Le sable et le gravier tiennent en murs droits | leur talus, autour de trente-quatre degrés |

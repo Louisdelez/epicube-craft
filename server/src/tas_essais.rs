@@ -69,6 +69,45 @@ fn un_bloc_de_pierre_voyage_par_morceaux() {
     assert!(reste < 0.2, "{reste} kg restent");
 }
 
+/// Sept pommes oubliees cinq minutes dans l'herbe de la Terre font un tas de sept pommes, pas d'une.
+#[test]
+fn rien_ne_se_perd_de_ce_qu_on_oublie() {
+    let (mut srv, _) = plaine();
+    srv.dim = shared::terre::GLOBE;
+    let pommes = Stack::new(it::APPLE, 7);
+    srv.spawn_drop(Vec3::new(0.5, 300.0, 0.5), Vec3::ZERO, pommes, 0.5);
+    srv.drops[0].age = 299.9;
+    for _ in 0..8 {
+        srv.tick_drops();
+    }
+    assert!(srv.drops.is_empty() && (total(&srv) - 7.0 * shared::pesee::kilos(&pommes)).abs() < 1e-6, "{} kg, {:?}", total(&srv), srv.drops.len());
+}
+
+/// Des pommes qui se touchent ne font qu'un tas, et les joueurs savent combien elles sont ; deux matelas restent deux.
+#[test]
+fn ce_qui_est_petit_se_tasse_et_se_compte() {
+    let (mut srv, _) = plaine();
+    let rx = quelqu_un(&mut srv, [9.5, 300.0, 0.5]);
+    let grand = (256..it::APPLE + 400).map(|id| st(id, 1)).find(|s| !shared::taille::ensemble(s, 2) && shared::items::max_stack(s.id) > 1 && !pt::lourd(s));
+    for k in 0..4 {
+        srv.spawn_drop(Vec3::new(0.3 + k as f64 * 0.1, 300.0, 0.5), Vec3::ZERO, Stack::new(it::APPLE, 1), 0.0);
+        if let Some(g) = grand {
+            srv.spawn_drop(Vec3::new(4.3 + k as f64 * 0.1, 300.0, 0.5), Vec3::ZERO, g, 0.0);
+        }
+    }
+    for _ in 0..6 {
+        tour(&mut srv);
+    }
+    let pommes: Vec<u8> = srv.drops.iter().filter(|d| d.stack.id == it::APPLE).map(|d| d.stack.n).collect();
+    assert_eq!(pommes, [4]);
+    let dit = rx.try_iter().filter_map(|m| if let ServerMsg::DropSpawn { item: it::APPLE, n, .. } = m { Some(n) } else { None }).last();
+    assert_eq!(dit, Some(4), "on a redit combien elles sont");
+    if let Some(g) = grand {
+        println!("grand : {} {:?}", it::name(g.id), shared::taille::boite(&g));
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == g.id).count(), 4);
+    }
+}
+
 /// Un bloc que l'on vient de casser se redresse sur place ; deux tas ne se melent pas ; un tas tombe si son sol s'en va.
 #[test]
 fn un_tas_se_dresse_tombe_et_ne_se_mele_pas() {

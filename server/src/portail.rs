@@ -611,7 +611,7 @@ impl Server {
         self.broadcast(ServerMsg::DropRemove { id }, None);
         d.pos = a.place(&de, d.pos, 0.125, 0.25);
         self.enter(vers);
-        self.broadcast(ServerMsg::DropSpawn { id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art }, None);
+        self.broadcast(d.dit(), None);
         self.drops.push(d);
         self.arrives.insert(id);
         self.traverse = true;

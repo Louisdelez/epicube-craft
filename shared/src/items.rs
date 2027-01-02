@@ -1570,6 +1570,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 
 /// Le bloc `b` peut-il tenir sur `below` ?
 pub fn support_ok(b: B, below: B) -> bool {
+    // Sous ses cendres, la terre brulee est une terre comme une autre.
+    let below = if below == crate::apport::HERBE_BRULEE { DIRT } else { below };
     if let Some(g) = crate::apport::genre(b) {
         return crate::usa::contrees::tient(b, g, below);
     }

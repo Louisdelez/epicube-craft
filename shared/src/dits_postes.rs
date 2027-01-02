@@ -66,6 +66,15 @@ pub static DITS: &[Dit] = &[
     ["La pompe grince à vide : l'eau est à {} m sous terre, son tube n'en descend que 45.", "The pump creaks dry: the water is {} m down, its pipe only reaches 45.", "ポンプは空回りします：水は地下{}m、管は45mまでしか届きません。"],
     ["Il n'y a pas de quoi remplir un seau", "There is not enough to fill a bucket", "バケツ一杯分もありません"],
     ["Il faut une flamme : un briquet, un silex ou une torche.", "You need a flame: a lighter, a flint or a torch.", "火種が必要です：ライター、火打石、たいまつ。"],
+    ["Il n'y a rien à brûler ici", "There is nothing to burn here", "ここに燃える物はありません"],
+    ["C'est trop vert pour brûler", "It is too green to burn", "青々としていて燃えません"],
+    ["Tout est trop humide pour prendre", "Everything is too damp to catch", "湿りすぎて火がつきません"],
+    // La pêche et le compost.
+    ["Au bout de la ligne : {}.", "On the line: {}.", "釣れたのは{}です。"],
+    ["La ligne casse : c'est trop lourd.", "The line snaps: it is too heavy.", "糸が切れました：重すぎます。"],
+    ["Aucun poisson ne vit dans cette eau.", "No fish lives in this water.", "この水に魚はいません。"],
+    ["Cette terre en a déjà assez.", "This soil already has enough.", "この土にはもう十分です。"],
+    ["Le compost mûrit : encore {} jours.", "The compost is maturing: {} more days.", "堆肥は熟成中です：あと{}日。"],
     // Les machines.
     ["Rien ici pour cette machine.", "Nothing here for this machine.", "この機械に使える物はありません。"],
     ["Prends dans ton sac de quoi la garnir.", "Take something from your bag to load it.", "袋から入れる物を取って。"],

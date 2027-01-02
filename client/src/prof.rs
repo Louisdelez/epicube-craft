@@ -11,6 +11,9 @@ struct Prof {
     phase: Option<(&'static str, Instant)>,
     /// (etape, secondes cumulees), dans l'ordre de premiere apparition.
     total: Vec<(&'static str, f64)>,
+    /// Les etapes de l'image en cours, et celles de l'image la plus lente.
+    image: Vec<(&'static str, f64)>,
+    pire: Vec<(&'static str, f64)>,
     /// G31 : la mesure du graphique F3 + 1, a part de celle de F3 + L : (etape, secondes) depuis le dernier releve.
     live_on: bool,
     live: Vec<(&'static str, f64)>,
@@ -68,6 +71,15 @@ pub fn mark(name: &'static str) {
                     Some(slot) => slot.1 += dt,
                     None => p.total.push((prev, dt)),
                 }
+                p.image.push((prev, dt));
+                // (Une image commence par lire le reseau.)
+                if name == "reseau" {
+                    let image = std::mem::take(&mut p.image);
+                    let duree = |v: &[(&str, f64)]| v.iter().map(|x| x.1).sum::<f64>();
+                    if duree(&image) > duree(&p.pire) {
+                        p.pire = image;
+                    }
+                }
             }
             if p.live_on {
                 match p.live.iter_mut().find(|(n, _)| *n == prev) {
@@ -98,6 +110,11 @@ pub fn report(frames: &mut [f32]) -> String {
     PROF.with(|p| {
         for (name, secs) in &p.borrow().total {
             out += &format!("  {name:<12} {:.3} ms\n", secs * 1000.0 / n as f64);
+        }
+        let mut pire = p.borrow().pire.clone();
+        pire.sort_by(|a, b| b.1.total_cmp(&a.1));
+        if !pire.is_empty() {
+            out += &format!("  la plus lente : {}\n", pire.iter().take(4).map(|(n, s)| format!("{n} {:.0} ms", s * 1000.0)).collect::<Vec<_>>().join(", "));
         }
     });
     out

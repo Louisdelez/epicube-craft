@@ -49,18 +49,25 @@ impl Vitrine {
     }
 }
 
-/// Un outil, une arme : ce qui a un manche et un bout, et que l'on couche.
+/// Un outil, une arme : ce qui a un manche et un bout, et que l'on couche. (Un manteau, des crampons s'usent aussi : ce ne sont pas des
+/// outils.)
 pub fn longue(st: &Stack) -> bool {
-    items::max_dur(st.id) > 0 && items::armor(st.id).is_none() && st.id != items::SHIELD || items::jet(st.id)
+    if items::jet(st.id) {
+        return true;
+    }
+    if items::max_dur(st.id) == 0 || items::armor(st.id).is_some() || st.id == items::SHIELD {
+        return false;
+    }
+    crate::pages::fixe(items::icon(st.id)) || {
+        let [long, large, _] = shared::taille::boite(st);
+        long > 2.0 * large
+    }
 }
-/// Sa longueur (unites de cinq centimetres).
+/// Sa vraie longueur (unites de cinq centimetres) ; une lance depasse un peu moins de l'image que de l'enclume.
 pub fn longueur(st: &Stack) -> f32 {
     match st.id {
-        id if !longue(st) => if shared::blocks::is_block_item(id) { 5.0 } else { 6.5 },
-        items::TANTO => 9.0,
-        items::NAGINATA | items::TETSUBO => 23.0,
-        id if items::tool(id).is_some_and(|t| t.0 == items::SWORD) => 19.0,
-        _ => 15.0,
+        id if shared::blocks::is_block_item(id) => 5.0,
+        _ => (shared::taille::boite(st)[0] as f32 * 20.0).clamp(3.0, 26.0),
     }
 }
 /// Comment elle est posee.
@@ -72,20 +79,29 @@ pub enum Pose {
     Debout,
 }
 
+/// Le modele de cet outil se dresse-t-il, le manche en bas ? Sinon ce n'est qu'un dessin, en biais dans son carre.
+pub fn dresse(id: Id, art: u64) -> bool {
+    crate::pages::fixe(items::icon(id)) || crate::pieces::dessine(id, art) || crate::pieces::bati(id).is_some()
+}
+/// Les axes d'une chose que l'on couche, le bout vers +x ; un bloc, et ce qui se montre tel qu'on le batit, restent droits.
+pub fn couche(st: &Stack) -> [Vec3; 3] {
+    let (id, art) = crate::pieces::reel(st.id, st.art);
+    let r = std::f32::consts::FRAC_1_SQRT_2;
+    match longue(st) {
+        true if dresse(id, art) => [Vec3::Z, Vec3::X, Vec3::Y],
+        true => [(Vec3::X + Vec3::Z) * r, (Vec3::X - Vec3::Z) * r, Vec3::Y],
+        false if !shared::blocks::is_block_item(id) && crate::pieces::bati(id).is_none() => [Vec3::X, -Vec3::Z, Vec3::Y],
+        _ => [Vec3::X, Vec3::Y, Vec3::Z],
+    }
+}
+
 /// Pose cette chose au milieu du repere de `m`, longue de `long`, chaude de `t` degres.
 pub fn poser(v: &mut Vitrine, m: &mut Meca, st: &Stack, pose: Pose, long: f32, t: f32) {
     let (id, art) = crate::pieces::reel(st.id, st.art);
     let mut l: Vec<Vtx> = Vec::new();
     let (couche, bout) = (pose == Pose::Couchee, longue(st));
-    let r = std::f32::consts::FRAC_1_SQRT_2;
-    let dessine = crate::pieces::dessine(id, art);
-    // Les outils du jeu sont dessines en biais dans leur carre ; ceux d'un joueur se dressent.
-    let (basis, taille) = match (couche, bout) {
-        (true, true) if dessine => ([Vec3::Z, Vec3::X, Vec3::Y], long),
-        (true, true) => ([(Vec3::X + Vec3::Z) * r, (Vec3::X - Vec3::Z) * r, Vec3::Y], long / 1.34),
-        (true, false) if !shared::blocks::is_block_item(id) => ([Vec3::X, -Vec3::Z, Vec3::Y], long),
-        _ => ([Vec3::X, Vec3::Y, Vec3::Z], long),
-    };
+    let basis = if couche { self::couche(st) } else { [Vec3::X, Vec3::Y, Vec3::Z] };
+    let taille = long;
     let clair = [255; 4];
     match v.modele(id) {
         None => return,
@@ -94,6 +110,13 @@ pub fn poser(v: &mut Vitrine, m: &mut Meca, st: &Stack, pose: Pose, long: f32, t
             crate::nobori::push_item_cloth(&mut l, Vec3::ZERO, basis, taille, id, art, clair);
         }
         Some(None) => crate::push_box(&mut l, Vec3::ZERO, basis, Vec3::ZERO, Vec3::splat(taille * 0.42), [255; 4], crate::Tex::Tile(items::icon(id)), clair),
+    }
+    // Un outil couche a la longueur que l'on a dite, et son milieu au milieu.
+    if couche && bout {
+        let (a, b) = l.iter().map(|q| q.pos[0]).fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        if b - a > 1e-3 {
+            l.iter_mut().for_each(|q| q.pos = (Vec3::new(q.pos[0] - (a + b) * 0.5, q.pos[1], q.pos[2]) * (long / (b - a))).to_array());
+        }
     }
     // Une fois couche, un outil epais repose sur ce qu'il touche.
     let bas = l.iter().map(|q| q.pos[1]).fold(f32::MAX, f32::min);

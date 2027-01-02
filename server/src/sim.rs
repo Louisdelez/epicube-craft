@@ -28,6 +28,7 @@ pub(crate) fn ticks_randomly(b: B) -> bool {
                 | shared::apport::SUINTEMENT
                 | shared::apport::EMPREINTE
                 | shared::apport::GLACE_GLACIER
+                | shared::apport::HERBE_BRULEE
                 | blocks::UMIGAME_TAMAGO
                 | blocks::GAMA_TAMAGO
                 | blocks::BAKU_TAMAGO
@@ -520,6 +521,7 @@ impl Server {
             self.tick += 1;
             self.tick_updates();
             self.tick_eaux();
+            self.tick_brulis();
             self.tick_falling();
         }
     }
@@ -653,6 +655,9 @@ impl Server {
         // La glace bleue de glacier fond au chaud (voir `suisse_glace`).
         if b == shared::apport::GLACE_GLACIER {
             return self.fond_glace_glacier(p);
+        }
+        if b == shared::apport::HERBE_BRULEE {
+            return self.herbe_repousse(p, m);
         }
         // Un gaki sort parfois du voile d'un torii (voir `mobs::gaki`).
         if b == ABYSS_PORTAL && m & 2 != 0 {

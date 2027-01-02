@@ -1,17 +1,17 @@
-//! Le feu, comme celui de Minecraft 26.3 (FireBlock) :
+//! Le feu. Sur la Terre, l'air, la saison et le vent en decident (voir `brulis`) ; ici, comment il ronge le bois, et ce qu'il fait au petrole.
 //! - un feu tient sur un bloc plein, ou contre un bloc inflammable ; il a un age (0 a 15) et repasse
 //!   toutes les 30 a 39 ticks ;
 //! - a chaque passage il vieillit, consume ses voisins (chance de bruler de la fiche du bloc : le bloc part
 //!   en fumee, ou prend feu a son tour, et l'explosif s'amorce), et embrase l'air pres des blocs
-//!   inflammables, jusqu'a 4 blocs au-dessus de lui (chance d'embrasement de la fiche, selon la difficulte) ;
-//! - il s'eteint faute de combustible ; il brule sans fin sur la roche de Yomi ;
+//!   inflammables, jusqu'a 4 blocs au-dessus de lui (chance d'embrasement de la fiche) ;
+//! - il s'eteint faute de combustible ; dans les mondes inventes, il prend partout, et brule sans fin sur la roche de Yomi ;
 //! - il ne se propage qu'a 128 blocs au plus d'un joueur (la regle `fire_spread_radius_around_player`) ;
 //! - la lave allume ce qui brule autour d'elle ; le briquet et la boule de feu allument un feu ;
 //! - il court sur le petrole, en mange trois millimetres a la minute, et ni la pluie ni un seau d'eau ne l'y eteignent : l'eau passe dessous ;
 //!   il faut l'etouffer, ou attendre ;
 //! - qui marche dans le feu perd 1 point (2 dans l'onibi, le feu des ames) et brule 8 secondes.
 use super::*;
-use shared::blocks::{B, AIR, FIRE};
+use shared::blocks::{B, AIR, FEU_AGE, FIRE};
 use shared::liquide::{self as lq, BRUT};
 
 /// Ce que le petrole perd de hauteur en brulant (m/s) : 3,3 millimetres a la minute, mesures sur des bacs de quinze metres (NIST).
@@ -45,6 +45,9 @@ impl Server {
         while self.world.get(p).is_some_and(|(b, _)| b == BRUT) {
             p[1] += 1;
         }
+        if self.feu_vrai() {
+            return self.allumer(p);
+        }
         if self.world.get(p).is_some_and(|(b, _)| b == AIR) && self.fire_holds(p) {
             self.place_fire(p, 0);
             return true;
@@ -55,7 +58,10 @@ impl Server {
     /// Pose un feu neuf en `p` ; dans un torii d'obsidienne, c'est le voile qui se leve (BaseFireBlock.onPlace :
     /// n'importe quel feu, du briquet, de la lave, d'une boule de feu ou qui s'etend).
     pub(crate) fn place_fire(&mut self, p: [i32; 3], age: u8) {
-        if !self.fire_in_torii(p) {
+        if self.feu_vrai() {
+            self.world.set(p, FIRE, age);
+            self.feu_prend(p);
+        } else if !self.fire_in_torii(p) {
             self.world.set(p, FIRE, age);
         }
     }
@@ -93,34 +99,10 @@ impl Server {
     }
 
     /// Le passage d'un feu (son tick planifie).
-    pub(crate) fn fire_tick(&mut self, p: [i32; 3], age: u8) {
+    pub(crate) fn fire_tick(&mut self, p: [i32; 3], m: u8) {
         if !self.fire_holds(p) {
             self.world.set(p, AIR, 0);
             return;
-        }
-        let below = self.world.get(add(p, [0, -1, 0])).map_or(AIR, |x| x.0);
-        let petrole = below == BRUT;
-        let endless = below == blocks::ABYSS_ROCK || petrole;
-        // La pluie l'eteint : 20 % de chance, plus 3 % par age.
-        if !endless && self.rain_near(p) && self.rng.d() < 0.2 + age as f64 * 0.03 {
-            self.world.set(p, AIR, 0);
-            return;
-        }
-        // Il vieillit : + 0 ou 1.
-        let age = if petrole { 0 } else { (age + (self.rng.range(0, 3) / 2) as u8).min(15) };
-        // Le foehn, chaud et sec, le fait courir deux fois plus vite.
-        let pas = if self.temps_en(p[0], p[1], p[2]).foehn > 0.5 { 15 } else { 30 };
-        self.world.schedule(p, FIRE, pas + self.rng.range(0, 10) as u64, 0);
-        if age != self.world.get(p).map_or(0, |x| x.1) {
-            self.world.set(p, FIRE, age);
-        }
-        if petrole {
-            // (Centimetre par centimetre : le monde ne montre rien de plus fin.)
-            let cm = BRULE * (pas as f64 + 5.0) * DT * self.echelle() * 100.0;
-            let cm = cm.trunc() + (self.rng.d() < cm.fract()) as i32 as f64;
-            if cm > 0.0 {
-                self.world.puiser(add(p, [0, -1, 0]), BRUT, cm / 100.0);
-            }
         }
         // Il gagne le petrole d'a cote : quarante centimetres par seconde.
         for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] {
@@ -129,7 +111,38 @@ impl Server {
                 self.ignite(q);
             }
         }
-        if !endless {
+        let below = self.world.get(add(p, [0, -1, 0])).map_or(AIR, |x| x.0);
+        let petrole = below == BRUT;
+        let endless = below == blocks::ABYSS_ROCK || petrole;
+        let vrai = self.feu_vrai().then(|| self.air_du_feu(p));
+        let mut age = m & FEU_AGE;
+        if let Some(ici) = vrai.as_ref().filter(|_| !petrole) {
+            let Some(a) = self.feu_vit(p, m, ici) else { return };
+            age = a;
+        } else {
+            // La pluie l'eteint : 20 % de chance, plus 3 % par age.
+            if !endless && self.rain_near(p) && self.rng.d() < 0.2 + age as f64 * 0.03 {
+                self.world.set(p, AIR, 0);
+                return;
+            }
+            // Il vieillit : + 0 ou 1.
+            age = if petrole { 0 } else { (age + (self.rng.range(0, 3) / 2) as u8).min(15) };
+            // Le foehn, chaud et sec, le fait courir deux fois plus vite.
+            let pas = if !petrole && self.temps_en(p[0], p[1], p[2]).foehn > 0.5 { 15 } else { 30 };
+            self.world.schedule(p, FIRE, pas + self.rng.range(0, 10) as u64, 0);
+            if age != m {
+                self.world.set(p, FIRE, age);
+            }
+        }
+        if petrole {
+            // (Centimetre par centimetre : le monde ne montre rien de plus fin.)
+            let cm = BRULE * 35.0 * DT * self.echelle() * 100.0;
+            let cm = cm.trunc() + (self.rng.d() < cm.fract()) as i32 as f64;
+            if cm > 0.0 {
+                self.world.puiser(add(p, [0, -1, 0]), BRUT, cm / 100.0);
+            }
+        }
+        if !endless && vrai.is_none() {
             if !self.burnable_near(p) {
                 let sturdy = self.world.get(add(p, [0, -1, 0])).is_some_and(|(b, m)| blocks::solid(b, m));
                 if !sturdy || age > 3 {
@@ -143,20 +156,21 @@ impl Server {
             }
         }
         // Loin de tout joueur, le feu brule sans se propager.
-        let radius = self.game.get(shared::gamerules::FIRE_SPREAD_RADIUS);
-        let near = radius < 0 || self.clients.values().any(|c| c.ready && c.dim == self.dim && Vec3::from(c.pos).distance(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) <= radius as f64);
-        if !near {
+        if !self.feu_suivi(p) {
             return;
         }
+        // Comment prend et brule un bloc : sa fiche, et ce qu'en font l'air et la saison.
+        let prise = |s: &Server, q: [i32; 3]| s.world.get(q).map_or((0, 0.0), |x| (flame(x.0).0 as i32, vrai.as_ref().map_or(1.0, |ici| s.ardeur(q, x, ici))));
         // Il consume ses voisins : 300 sur les cotes, 250 dessus et dessous ; 50 de moins dans les contrees humides
         // (jungles, marais, ile des shiitake, pentes et pics enneiges : INCREASED_FIRE_BURNOUT).
-        let humid = self.humid(p);
+        let humid = vrai.is_none() && self.humid(p);
         for d in FACES {
             let chance = if d[1] != 0 { 250 } else { 300 } - if humid { 50 } else { 0 };
-            self.burn_out(add(p, d), chance, age);
+            let ardeur = prise(self, add(p, d)).1;
+            self.burn_out(add(p, d), chance, age, ardeur);
         }
         // Il embrase l'air autour de lui, jusqu'a 4 blocs au-dessus.
-        let difficulty = self.rules.difficulty as i32;
+        let difficulty = if vrai.is_some() { shared::rules::NORMAL } else { self.rules.difficulty } as i32;
         for dx in -1..=1 {
             for dz in -1..=1 {
                 for dy in -1..=4 {
@@ -168,13 +182,15 @@ impl Server {
                     if !self.world.get(q).is_some_and(|(b, _)| b == AIR) {
                         continue;
                     }
-                    let odds = FACES.iter().filter_map(|f| self.world.get(add(q, *f))).map(|(b, _)| flame(b).0 as i32).max().unwrap_or(0);
-                    if odds <= 0 {
+                    let (odds, ardeur) = FACES.iter().map(|f| prise(self, add(q, *f))).max_by(|a, b| (a.0 as f32 * a.1).total_cmp(&(b.0 as f32 * b.1))).unwrap_or((0, 0.0));
+                    if odds <= 0 || ardeur <= 0.0 {
                         continue;
                     }
-                    // Deux fois moins dans les contrees humides ; jamais la ou il pleut.
+                    // Deux fois moins dans les contrees humides ; jamais la ou il pleut ; sous le vent plus que contre lui.
                     let adjusted = (odds + 40 + difficulty * 7) / (age as i32 + 30) / if humid { 2 } else { 1 };
-                    if adjusted > 0 && self.rng.range(0, chance) <= adjusted && !self.rain_near(q) {
+                    let pousse = vrai.as_ref().map_or(1.0, |ici| Server::pousse(ici, [dx, dy, dz]));
+                    let trempe = |s: &Server| vrai.as_ref().map_or_else(|| s.rain_near(q), |ici| s.mouille(q, ici));
+                    if adjusted > 0 && self.rng.d() < (adjusted + 1) as f64 / chance as f64 * (ardeur * pousse) as f64 && !trempe(self) {
                         let new_age = (age as i32 + self.rng.range(0, 5) / 4).min(15) as u8;
                         self.place_fire(q, new_age);
                     }
@@ -209,10 +225,10 @@ impl Server {
     }
 
     /// Le feu ronge le bloc `q` : il part en fumee, ou prend feu ; l'explosif s'amorce.
-    fn burn_out(&mut self, q: [i32; 3], chance: i32, age: u8) {
+    fn burn_out(&mut self, q: [i32; 3], chance: i32, age: u8, ardeur: f32) {
         let Some((b, _)) = self.world.get(q) else { return };
-        let odds = flame(b).1 as i32;
-        if odds == 0 || self.rng.range(0, chance) >= odds {
+        let odds = flame(b).1 as f64 * ardeur as f64;
+        if odds <= 0.0 || self.rng.d() * chance as f64 >= odds {
             return;
         }
         // Une buche se consume bien plus lentement qu'une feuille : au temps reel, des minutes par bloc.
@@ -234,6 +250,9 @@ impl Server {
 
     /// La lave allume ce qui brule autour d'elle (son tick au hasard), comme LavaFluid.randomTick.
     pub(crate) fn lava_ignites(&mut self, p: [i32; 3]) {
+        if self.feu_vrai() {
+            return self.lave_grille(p);
+        }
         let tries = self.rng.range(0, 3);
         if tries > 0 {
             let mut q = p;

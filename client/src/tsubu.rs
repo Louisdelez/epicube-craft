@@ -39,6 +39,8 @@ pub const LEAF: shared::blocks::Tile = BASE + 21;
 pub const MAPLE: shared::blocks::Tile = BASE + 22;
 /// La suie d'un petrole qui brule.
 pub const SUIE: shared::blocks::Tile = BASE + 240;
+/// La fumee d'une prairie ou d'un bois en feu.
+pub const FUMEE_GRISE: shared::blocks::Tile = BASE + 241;
 /// Les feuilles d'automne.
 pub const FEUILLE_ORANGE: shared::blocks::Tile = BASE + 57;
 pub const FEUILLE_JAUNE: shared::blocks::Tile = BASE + 58;
@@ -194,6 +196,9 @@ pub fn bouffee(tile: shared::blocks::Tile) -> Option<(f32, f32)> {
     if tile == SUIE {
         return Some((0.6, 0.85));
     }
+    if tile == FUMEE_GRISE {
+        return Some((0.45, 0.5));
+    }
     let l = TOUTES.get_or_init(|| {
         NAMES.iter().map(|n| match *n {
             "fumee" => Some((0.07, 0.4)),
@@ -224,6 +229,9 @@ pub struct Puff {
 pub fn look(tile: shared::blocks::Tile, life: f32) -> Option<([u8; 4], Vec3, bool)> {
     if tile == SUIE {
         return Some(([26, 23, 21, 255], Vec3::splat(0.3), false));
+    }
+    if tile == FUMEE_GRISE {
+        return Some(([172, 168, 160, 255], Vec3::splat(0.25), false));
     }
     if !(BASE..BASE + COUNT).contains(&tile) {
         return None;
@@ -475,9 +483,23 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                 puff(p.as_vec3() + Vec3::new(r(), 1.0 + r() * 2.5, r()), Vec3::Y * (1.5 + r()), 6.0 + r() * 5.0, SUIE, -1.4);
             }
         }
+        // L'herbe qui brule : une fumee claire, epaisse, et des bouts de paille rouges que le vent emporte.
+        bk::FIRE if bk::flammes_d_herbe(m).is_some() => {
+            let haut = bk::flammes_d_herbe(m).map_or(1.0, |x| x.0);
+            for _ in 0..1 + (r() * haut * 0.6) as i32 {
+                puff(p.as_vec3() + Vec3::new(r(), 0.5 + r() * haut * 0.8, r()), Vec3::Y * (0.8 + r()), 4.0 + r() * 4.0, FUMEE_GRISE, -1.0);
+            }
+            if r() < 0.1 * haut {
+                puff(p.as_vec3() + Vec3::new(r(), 0.5 + r() * haut, r()), Vec3::new(r() * 2.0 - 1.0, 2.0 + r() * 2.0, r() * 2.0 - 1.0), 1.5 + r(), LAVA, 1.0);
+            }
+        }
+        // Le bois qui brule : sa fumee monte a un ou deux metres par seconde, avec des etincelles.
         bk::FIRE => {
-            for _ in 0..3 {
-                puff(p.as_vec3() + Vec3::new(r(), r() * 0.5 + 0.5, r()), Vec3::ZERO, 0.8 + r() * 0.6, BIG_SMOKE, -0.6);
+            for _ in 0..1 + (r() * 1.5) as i32 {
+                puff(p.as_vec3() + Vec3::new(r(), 0.9 + r() * 0.6, r()), Vec3::Y * (1.0 + r()), 4.0 + r() * 4.0, FUMEE_GRISE, -1.2);
+            }
+            if r() < 0.15 {
+                puff(p.as_vec3() + Vec3::new(r(), 0.5 + r() * 0.5, r()), Vec3::new(r() * 2.0 - 1.0, 2.0 + r() * 2.0, r() * 2.0 - 1.0), 1.5 + r(), LAVA, 1.0);
             }
         }
         // L'irori allume (le feu de camp) : une colonne de fumee qui monte haut, et parfois une braise ; sur une botte

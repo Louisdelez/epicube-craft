@@ -10,6 +10,7 @@ pub mod account;
 pub mod tranches;
 pub mod solo;
 pub mod fils;
+pub mod foule;
 pub mod memoire;
 pub mod ayashi;
 pub mod blocks;

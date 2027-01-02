@@ -1,15 +1,18 @@
-//! La peche, comme FishingHook de Minecraft 26.3 :
-//! - la canne lance un flotteur (0,6 bloc par tick dans le regard, un peu de jeu ; la pesanteur tire de 0,03,
-//!   l'air freine de 8 % par tick) ; il flotte sur l'eau, se pose sur un bloc ou s'accroche a une creature ;
-//! - sur l'eau, le poisson tarde 100 a 600 ticks (100 de moins par niveau d'Appat), deux fois plus vite une
-//!   fois sur quatre sous la pluie, deux fois moins vite une fois sur deux a couvert ; il s'approche 20 a
-//!   80 ticks, puis mord 20 a 40 ticks : le flotteur plonge ;
-//! - ferrer pendant la touche remonte la prise (elle vole vers le pecheur), 1 a 6 points d'experience, la canne
-//!   s'use d'un cran ; une creature accrochee est tiree vers lui (5 crans d'usure), un flotteur pose au sol 2 ;
-//! - la ligne casse si le pecheur s'eloigne a plus de 32 blocs ou range sa canne.
+//! La peche a la ligne :
+//! - la canne lance un flotteur, que la pesanteur et l'air ramenent ; il flotte sur l'eau, se pose sur un bloc ou
+//!   s'accroche a une creature ;
+//! - sur l'eau, un poisson mord en moyenne au bout de quarante-deux minutes du monde (`temps::TOUCHE`), un peu plus tot
+//!   sous la pluie, plus tard a couvert ; il s'approche, puis mord une a deux secondes : le flotteur plonge ;
+//! - sur la Terre, ce qui mord vit la : un des poissons que l'on a vus dans cette riviere, ce lac ou cette mer
+//!   (`planete::especes`, `planete::faune`), tant que la peche n'a pas vide les lieux (voir `gibier`). Rien ne mord dans une
+//!   flaque ni dans un trou qu'on vient de remplir. Une fois sur douze, l'hamecon ne tenait qu'une branche ou une algue ;
+//! - ferrer pendant la touche remonte la prise, et la canne s'use d'un cran ; une creature accrochee est tiree vers le
+//!   pecheur (5 crans d'usure), un flotteur pose au sol 2. Sur la Terre, une bete lourde casse la ligne ;
+//! - la ligne casse aussi si le pecheur s'eloigne a plus de 32 blocs, et se releve s'il range sa canne.
 use super::*;
 use shared::blocks::*;
 use shared::mobs as mk;
+use shared::usa::dits::dit;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum HookState {
@@ -30,6 +33,8 @@ pub(crate) struct Hook {
     pub wait: i32,
     pub approach: i32,
     pub nibble: i32,
+    /// Sur la Terre, le poisson qui vient.
+    prise: Option<mk::Espece>,
     /// Ce qui a ete envoyé aux joueurs : position, touche.
     sent: (Vec3, bool),
 }
@@ -40,7 +45,50 @@ fn attente(rng: &mut Rng, echelle: f64, lure: i32) -> i32 {
     ((part * shared::temps::TOUCHE / echelle / DT) as i32).max(20)
 }
 
+/// Une fois sur douze, l'hamecon ne tient pas un poisson.
+const ACCROC: f64 = 1.0 / 12.0;
+/// Ce qu'une ligne tire sans casser (kg).
+const TIENT: f64 = 15.0;
+
+/// Ce qu'un poisson sorti de l'eau donne a manger.
+fn chair(e: mk::Espece) -> shared::items::Id {
+    if let Some(b) = shared::betes::fiche(e).and_then(|f| f.butin.first()) {
+        return b.0;
+    }
+    match mk::base(e) {
+        mk::SAKE => items::RAW_SAKE,
+        mk::NETTAIGYO => items::NETTAIGYO,
+        mk::FUGU => items::FUGU,
+        _ => items::RAW_FISH,
+    }
+}
+
 impl Server {
+    /// Des poissons vivent-ils dans cette eau ? Il leur faut une eau que la nature a faite, pas une flaque ni un trou rempli.
+    fn eau_vivante(&self, p: [i32; 3]) -> bool {
+        let cases = (0..98).filter(|k| {
+            let q = [p[0] + 2 * (k % 7) - 6, p[1] - k / 49, p[2] + 2 * (k / 7 % 7) - 6];
+            self.world.get(q).is_some_and(|(b, m)| b == WATER && shared::liquide::naturel(b, m))
+        });
+        cases.count() >= 10
+    }
+
+    /// Le poisson qui vient mordre, sur la vraie Terre : un de ceux qui vivent dans cette eau, s'il en reste.
+    fn qui_mord(&mut self, p: [i32; 3]) -> Option<mk::Espece> {
+        let e = self.eau_vivante(p).then(|| self.poisson_du_lieu(p[0], p[1], p[2])).flatten()?;
+        (self.gibier_nait(e, p[0] as f64, p[2] as f64) && !self.se_cache(e, p)).then_some(e)
+    }
+
+    /// Ce que la ligne remonte : ce poisson, et l'eau en a un de moins ; ou une branche, une algue.
+    fn prise_vraie(&mut self, id: u32, e: mk::Espece, at: Vec3) -> Stack {
+        if self.rng.chance(ACCROC) {
+            return Stack::new(if at.y <= 1.5 { KOMBU as shared::items::Id } else { items::STICK }, 1);
+        }
+        self.info(id, &dit("Au bout de la ligne : {}.", &[&mk::label(e)]));
+        self.gibier_tue(id, e, at);
+        Stack::new(chair(e), 1)
+    }
+
     /// Clic droit avec la canne : lancer le flotteur, ou ferrer s'il est deja a l'eau.
     pub(crate) fn rod_use(&mut self, id: u32) {
         let has_hook = self.clients.get(&id).is_some_and(|c| c.fishing.is_some());
@@ -53,7 +101,7 @@ impl Server {
         let jitter = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * 0.0103365 * 20.0;
         let vel = dir * 12.0 + jitter;
         let Some(c) = self.clients.get_mut(&id) else { return };
-        c.fishing = Some(Hook { pos: from, vel, state: HookState::Flying, wait: 0, approach: 0, nibble: 0, sent: (Vec3::ZERO, false) });
+        c.fishing = Some(Hook { pos: from, vel, state: HookState::Flying, wait: 0, approach: 0, nibble: 0, prise: None, sent: (Vec3::ZERO, false) });
         self.sound([from.x.floor() as i32, from.y.floor() as i32, from.z.floor() as i32], shared::proto::sound::BUTTON, 2);
     }
 
@@ -69,10 +117,13 @@ impl Server {
         self.broadcast(ServerMsg::Hook { id, pos: None, bite: false }, None);
         let wear = match h.state {
             HookState::Water if h.nibble > 0 => {
-                let mut catch = crate::farm::fishing_loot(&mut self.rng, luck);
+                let mut catch = match h.prise {
+                    Some(e) => self.prise_vraie(id, e, h.pos),
+                    None => crate::farm::fishing_loot(&mut self.rng, luck),
+                };
                 // Les rivieres et les lacs d'un pays ont leurs poissons.
                 let du_pays = self.nation_ici().map_or(&[][..], |n| n.nature.poissons);
-                if !du_pays.is_empty() && matches!(catch.id, items::RAW_FISH | items::FUGU | items::NETTAIGYO) && !shared::gen::pays_at(self.world.graine(), h.pos.x.floor() as i32, h.pos.z.floor() as i32).is_ocean() {
+                if h.prise.is_none() && !du_pays.is_empty() && matches!(catch.id, items::RAW_FISH | items::FUGU | items::NETTAIGYO) && !shared::gen::pays_at(self.world.graine(), h.pos.x.floor() as i32, h.pos.z.floor() as i32).is_ocean() {
                     catch = Stack::new(du_pays[self.rng.range(0, du_pays.len() as i32) as usize], 1);
                 }
                 self.peser_la_prise(id, &catch);
@@ -87,8 +138,11 @@ impl Server {
                 1
             }
             HookState::Caught(mob) => {
-                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob) {
-                    m.vel += (me - m.pos) * 0.1 * 20.0;
+                let terre = shared::terre::globe(self.dim);
+                match self.mobs.iter_mut().find(|m| m.id == mob) {
+                    Some(m) if terre && crate::gibier::poids(m.espece()) > TIENT => self.info(id, &dit("La ligne casse : c'est trop lourd.", &[])),
+                    Some(m) => m.vel += (me - m.pos) * 0.1 * 20.0,
+                    None => {}
                 }
                 5
             }
@@ -151,6 +205,9 @@ impl Server {
                                 h.pos = Vec3::new(next.x, cell[1] as f64 + 0.9, next.z);
                                 h.vel = Vec3::ZERO;
                                 h.wait = attente(&mut self.rng, self.game.echelle(), lure);
+                                if shared::terre::globe(dim) && !self.eau_vivante(cell) {
+                                    self.info(id, &dit("Aucun poisson ne vit dans cette eau.", &[]));
+                                }
                             }
                             Some((b, m)) if blocks::solid(b, m) => {
                                 h.state = HookState::Ground;
@@ -190,7 +247,14 @@ impl Server {
                         }
                         h.wait -= step;
                         if h.wait <= 0 {
-                            h.approach = self.rng.range(20, 81);
+                            if shared::terre::globe(dim) {
+                                h.prise = self.qui_mord(cell);
+                            }
+                            if h.prise.is_some() || !shared::terre::globe(dim) {
+                                h.approach = self.rng.range(20, 81);
+                            } else {
+                                h.wait = attente(&mut self.rng, self.game.echelle(), lure);
+                            }
                         }
                     }
                 }
@@ -276,6 +340,59 @@ mod tests {
         }
         srv.rod_use(1);
         assert_eq!(srv.drops.len(), 1);
+    }
+
+    /// Sur la Terre, on ne sort du Leman que ce qui y vit, et jamais un tresor ; la mer a d'autres poissons ; un trou rempli au seau n'en a
+    /// aucun ; et une eau trop pechee se vide.
+    #[test]
+    fn sur_la_terre_on_prend_ce_qui_vit_la() {
+        use shared::planete::{especes, faune, globe, milieu};
+        use std::collections::HashSet;
+        let mut srv = Server::new(7, None);
+        let _rx = {
+            let (tx, rx) = mpsc::channel();
+            srv.clients.insert(1, Client::new(tx, [0.0; 3]));
+            rx
+        };
+        srv.dim = shared::terre::GLOBE;
+        let (lat, lon) = (46.45, 6.60);
+        let (x, z) = globe::colonne_de(lat, lon);
+        let p = [x.floor() as i32, 300, z.floor() as i32];
+        let eau = |srv: &mut Server, m: u8| {
+            for (dx, dz) in (-8..=8).flat_map(|a| (-8..=8).map(move |b| (a, b))) {
+                srv.world.ensure(((p[0] + dx) >> 4, (p[2] + dz) >> 4));
+                (0..3).for_each(|k| {
+                    srv.world.set([p[0] + dx, p[1] - k, p[2] + dz], WATER, m);
+                });
+            }
+        };
+        eau(&mut srv, 0);
+        let lac: HashSet<mk::Espece> = (0..600).filter_map(|_| srv.qui_mord(p)).collect();
+        let mut noms: Vec<String> = lac.iter().map(|e| mk::label(*e)).collect();
+        noms.sort();
+        println!("le Leman : {}", noms.join(", "));
+        let douces: HashSet<mk::Espece> =
+            especes::naissances(lat, lon, especes::Vie::Poisson, false).iter().chain(&faune::eaux_de(milieu::EUROPE_OUEST, lat, lon, false).1).map(|n| n.0).collect();
+        assert!(lac.len() > 3 && lac.is_subset(&douces) && lac.iter().all(|e| mk::is_fish(mk::base(*e))));
+        // L'Atlantique, sous l'equateur.
+        let (mx, mz) = globe::colonne_de(0.0, -30.0);
+        let mer: HashSet<mk::Espece> = (0..600).filter_map(|_| srv.poisson_du_lieu(mx as i32, 0, mz as i32)).collect();
+        assert!(mer.len() > 3 && mer.is_disjoint(&lac), "{:?}", mer.iter().map(|e| mk::label(*e)).collect::<Vec<_>>());
+        // Ce qui sort : de la chair de poisson, une branche, une algue.
+        let e = *lac.iter().min().unwrap();
+        let la = Vec3::new(x, 300.0, z);
+        for (at, accroc) in [(la, items::STICK), (Vec3::new(mx, 0.0, mz), KOMBU as shared::items::Id)] {
+            let vus: HashSet<_> = (0..300).map(|_| srv.prise_vraie(1, e, at).id).collect();
+            assert_eq!(vus, HashSet::from([chair(e), accroc]));
+        }
+        // Un trou qu'on vient de remplir.
+        eau(&mut srv, shared::liquide::eau(100));
+        assert!(!srv.eau_vivante(p) && srv.qui_mord(p).is_none());
+        // Une region videe de cette espece n'en donne plus.
+        eau(&mut srv, 0);
+        assert!(srv.gibier(e, x, z) < 1.0, "l'eau en a moins");
+        (0..crate::gibier::tetes(e).ceil() as u32).for_each(|_| srv.gibier_tue(1, e, la));
+        assert!(srv.gibier(e, x, z) == 0.0 && (0..600).all(|_| srv.qui_mord(p) != Some(e)));
     }
 
     /// Le tick complet passe par les trois dimensions : un flotteur lance dans le monde normal reste a l'eau.

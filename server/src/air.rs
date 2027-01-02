@@ -53,6 +53,14 @@ fn pas(a: &Air, l: Lieu) -> [f32; 3] {
 }
 
 impl Server {
+    /// Le vent de ce point de la Terre, dans la grille du monde (m/s).
+    pub(crate) fn vent_en(&self, p: Vec3) -> [f64; 2] {
+        if !shared::terre::globe(self.dim) {
+            return [0.0; 2];
+        }
+        climat::dans_la_grille(p.x, p.z, climat::air_ici(p.x, p.y, p.z, &self.ciel_terre()).vent).map(f64::from)
+    }
+
     /// L'air de ce point de la Terre, avec la pluie qu'une commande force.
     pub(crate) fn air_terre(&self, p: Vec3) -> Air {
         let mut a = climat::air_ici(p.x, p.y, p.z, &self.ciel_terre());

@@ -18,7 +18,12 @@ pub const SACOCHE: Dedans = Dedans { dims: [0.26, 0.26, 0.18], charge: 10.0, ron
 const PENDU: (f64, f64, f64) = (12.0, 45.0, 2.3);
 /// Ce que l'on tient a pleins bras : une seule charge a la fois.
 pub const BRAS: f64 = 50.0;
-const BRASSEE: (f64, f64) = (450.0, 2.5);
+/// Plus c'est leger, plus cela peut etre gros (kg, litres) : un sac de ble ; une porte, une brouette vide ; un fauteuil, un ballot de laine.
+const BRASSEES: [(f64, f64); 3] = [(BRAS, 450.0), (30.0, 550.0), (15.0, 1000.0)];
+/// Et sa longueur (m) ; plus long, il va sur l'epaule.
+const BRASSE: f64 = 2.5;
+/// Ce qui est long, etroit et leger se porte a l'epaule ou sur la tete, comme un canoe ou un cor des Alpes (kg, metres de long, de large).
+const EPAULE: (f64, f64, f64) = (30.0, 4.0, 1.15);
 /// Tout ce que l'on emmene, hors de ce que l'on a vetu (kg).
 pub const TOTAL: f64 = 60.0;
 /// Ce que l'on prend a la fois dans un tas, dans les bras (kg).
@@ -44,7 +49,10 @@ pub fn port(st: &Stack) -> Option<Port> {
     if divise(st).is_none() && kg <= PENDU.0 && l <= PENDU.1 && b[0] <= PENDU.2 && b[1] <= 0.75 {
         return Some(Port::Pendu);
     }
-    (kg <= BRAS * (1.0 + 1e-9) && l <= BRASSEE.0 && b[0] <= BRASSEE.1 && b[1] <= 1.3).then_some(Port::Bras)
+    let tient = |x: f64, plus: f64| x <= plus * (1.0 + 1e-9);
+    let brassee = b[0] <= BRASSE && b[1] <= 1.3 && BRASSEES.iter().any(|(k, v)| tient(kg, *k) && tient(l, *v));
+    let epaule = st.n == 1 && kg <= EPAULE.0 && b[0] > BRASSE && b[0] <= EPAULE.1 && b[1] <= EPAULE.2;
+    (brassee || epaule).then_some(Port::Bras)
 }
 /// Trop lourd, ou trop grand, pour qu'un corps en porte un seul.
 pub fn lourd(st: &Stack) -> bool {
@@ -500,6 +508,16 @@ mod tests {
         assert!(reste.is_some_and(|r| r.n > 0) && va(&l));
         assert!((30..62).contains(&n_de(&l, it::IRON_INGOT)), "{} lingots, {:.1} kg", n_de(&l, it::IRON_INGOT), kilos(&l));
         assert_eq!(regler(&corps(), &mut l.clone(), 0), vec![], "rien a redire");
+        // Ce qui est gros mais leger se prend d'un coup, un a la fois ; un metre cube de bambou, non.
+        let de = |nom: &str| Stack::new(crate::commands::du_jeu().into_iter().find(|id| it::name(*id) == nom).unwrap_or_else(|| panic!("{nom} ?")), 1);
+        for nom in ["Brouette", "Fusuma de hinoki", "Fauteuil à bascule", "Fourrure blanche", "Banc"] {
+            assert_eq!(port(&de(nom)), Some(Port::Bras), "{nom}");
+            let (mut l, deux) = (corps(), Stack { n: 2, ..de(nom) });
+            assert!(ranger(&mut l, 0, deux).is_none_or(|r| r.n >= 1) && l.iter().flatten().map(|s| s.n).sum::<u8>() == 1, "{nom} : {l:?}");
+        }
+        for nom in ["Botte de bambou", "Chariot bâché", "Centre d'usinage"] {
+            assert_eq!(port(&de(nom)), None, "{nom}");
+        }
     }
 
     /// Un bloc se porte par morceaux : chaque voyage en emmene une charge, et tout y passe au gramme pres.

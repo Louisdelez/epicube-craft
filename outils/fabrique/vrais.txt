@@ -1,0 +1,134 @@
+# Ce dont chaque chose est vraiment faite, au kilo (shared/examples/fabrique/vrais.rs). Sans cela, la fabrique compte les couleurs de
+# l'image : une bougie etait de corde, une enclume de planches, la poudre n'avait pas de salpetre.
+# numero | nom | taille | de quoi. Taille : `bloc`, un metre de cote, aussi creux qu'il le faut ; `poids`, a l'echelle de ce qu'il pese ;
+# ou sa longueur (m). `@` : des pieces entieres, comptees.
+# --- Poudres, encres, petits outils
+274 | Poudre de lanterne | poids | Potasse 1.5 + Braise 0.3 + Iō 0.2
+280 | Briquet | poids | Fer 0.08 + Silex 0.05
+343 | Ciseaux | 0.24 | Fer 0.35
+536 | Poche d'encre sumi | poids | Braise 0.17 + Pétrole brut 0.07
+555 | Cahier et fude | poids | Livre 0.9 + Plume 0.004 + Teinture noire (sumi) 0.02
+602 | Hidama | poids | Braise 0.5 + Poudre de lanterne 0.5 + @Bâton de braise 1
+603 | Hōi-ban | poids | Cuivre 0.12 + Fer 0.01 + Paroi shoji 0.03
+636 | Hake | poids | Planches 0.09 + Cuivre 0.05 + Plume 0.01
+627 | Rekōdo « Go » | 0.25 | Éclat de rekōdo 0.18
+606 | Boussole des âmes | poids | Éclat de hibiki 0.25 + @Hōi-ban 1
+609 | Ezu vierge | 0.32 | Papier washi 0.12 + @Hōi-ban 1
+834 | Sceau japonais | poids | Cuivre 0.5 + Zinc 0.07 + @Hōi-ban 1
+835 | Sceau américain | poids | Cuivre 0.55 + Plume 0.004 + @Hōi-ban 1
+836 | Sceau suisse | poids | Cuivre 0.5 + Corde shimenawa 0.02 + @Hōi-ban 1
+660 | Yoroi-kake | poids | Planches 4 + Pierre lisse 3
+774 | Kinchaku | poids | Cuir 0.22 + Corde shimenawa 0.02
+444 | Daikon au bout d'un baton | poids | Planches 0.35 + Daikon 0.6 + Corde shimenawa 0.02
+594 | Reishi au bout d'un baton | poids | Planches 0.35 + Reishi 0.12 + Corde shimenawa 0.02
+591 | Arbalète dōkyū | poids | Planches 1.6 + Fer 1.1 + Corde shimenawa 0.03
+438 | Selle | poids | Cuir 5 + Fer 1.2
+3211414 | Selle aux deux étriers | poids | Cuir de bison 3.5 + Cuir 2 + Fer 1.2 + Amas d'urushi 0.02
+3211296 | Batée | 0.36 | Cuivre 0.8
+3211388 | Chapeau à large bord | 0.4 | Cuir 0.28
+3211390 | Salopette | poids | Fourrure bleue 0.95 + Cuivre 0.03
+3211391 | Santiags | poids | Cuir 1.7 + Cuivre 0.04
+3211398 | Banjo | poids | Planches 1.6 + Cuir 0.1 + Corde shimenawa 0.02
+3211400 | Fer à cheval | 0.13 | Fer 0.45
+3211579 | Bouquet final | poids | Papier washi 0.16 + Poudre de lanterne 0.5 + Borax 0.08 + Iō 0.06 + Cristal de roche alpin 0.02
+3211417 | Compost des deux terres | poids | Haigoke 4.2 + Gypse 0.6 + Os 0.5
+3211431 | Carte des cols | poids | Papier washi 0.09 + Cristal de roche alpin 0.03 + Teinture noire (sumi) 0.003
+3211432 | Dentelle | poids | Corde shimenawa 0.06
+3211433 | Masque de fête sculpté | poids | Planches d'arole 0.55 + Teinture rouge (akane) 0.004
+3211434 | Lentille de cristal | poids | Cristal de roche alpin 0.12
+3211435 | Colis postal | poids | Papier washi 0.12 + Corde shimenawa 0.03
+3211481 | Crampons | 0.3 | Fer 0.9
+3211491 | Lunettes de neige | poids | Cristal de roche alpin 0.06 + Turquoise 0.02 + Corde shimenawa 0.05
+3211550 | Bredzon du vacher | poids | Fourrure bleue 1.1 + Edelweiss 0.01
+3211551 | Souliers cloutés | poids | Cuir 1.6 + Fer 0.3
+3211552 | Bonnet de laine de nez-noir | poids | Laine de nez-noir 0.12
+3211553 | Gants de guide | poids | Cuir 0.22 + Corde shimenawa 0.02
+3211556 | Cor de postillon | 0.3 | Cuivre 0.55 + Fourrure rouge 0.02
+3211561 | Carnet de Suisse | poids | Livre 0.5 + Cristal de roche alpin 0.05
+3211575 | Accordéon des deux rives | poids | Planches d'érable à sucre 1.6 + Planches d'arole 1.6 + Cuir 0.8
+3211641 | Multimètre | poids | Cuivre 0.16 + Fer 0.1 + Paroi shoji 0.16
+3211642 | Analyseur | poids | Fer 1.4 + Cuivre 0.5 + Paroi shoji 0.9
+# --- A table
+3211364 | Homard au beurre | poids | Homard cuit 0.45 + Seau de lait 0.08 + Sel 0.004
+3211377 | Saumon sur planche de cèdre | poids | Planches de séquoia côtier 0.25 + Sake cru 0.35
+3211429 | Tresse au beurre | poids | Farine de froment 0.32 + Seau de lait 0.14 + Oeuf 0.06
+3211430 | Biscôme | poids | Farine de froment 0.24 + Hachimitsu 0.12 + Fève de kakao 0.03
+3211516 | Chocolat au lait | poids | Chocolat noir 0.3 + Seau de lait d'alpage 0.12
+3211523 | Filets de perche | poids | Sake grillé 0.35 + Farine de froment 0.06 + Sel 0.004
+3211530 | Meringues à la crème double | poids | Hachimitsu 0.16 + Oeuf 0.12 + Seau de lait d'alpage 0.2
+3211532 | Assiette de viande séchée | poids | Viande des Grisons 0.16 + Fromage à racler jeune 0.16 + Pain de seigle 0.14
+3211533 | Choléra aux pommes de terre | poids | Pomme de terre cuite 0.24 + Pomme 0.1 + Poireau 0.08 + Farine de froment 0.1 + Fromage à racler jeune 0.1
+3211545 | Tourte au pain | poids | Pain de seigle 0.32 + Seau de lait de plaine 0.14 + Raisin 0.04 + Chocolat noir 0.04
+# --- Blocs : ce que l'on pose chez soi
+56 | Batterie au plomb | poids | Plomb 10.5 + Eau douce 3.2 + Iō 1.3 + Planches 1.6 + Cuivre 0.1
+72 | Bac a compost | bloc | Demi-bloc 42
+112 | Meule toishi | bloc | Pierre 95 + Planches 16
+113 | Alambic yakuen | poids | Pierre de muraille 18 + @Bâton de braise 1
+52 | Poussoir karakuri | bloc | Pierre 160 + Planches 40 + Fer 6 + Cuivre 0.3
+53 | Poussoir karakuri gluant | bloc | Pierre 160 + Planches 40 + Fer 6 + Cuivre 0.3 + @Mochi 1
+58 | Distributeur karakuri | bloc | Pierre 380 + Fer 4 + Cuivre 0.3
+135 | Lanceur karakuri | bloc | Pierre 380 + Fer 4 + Cuivre 0.3 + Bambou 1.4 + Corde shimenawa 0.1
+136 | Artisan karakuri | bloc | Pierre 200 + Planches 30 + Fer 8 + Cuivre 0.4
+2183 | Kabocha-chochin | bloc | Kabocha sculptee 343 + Braise 0.66 + Planches 0.44
+2476 | Bougie rōsoku | poids | Cire 0.25 + Corde de chanvre 0.004
+3025 | Boue tassee | bloc | Boue 1450 + Botte de wara 18
+3386 | Hachi | poids | Tuile kawara 1.6
+3401 | Kagami-mochi | poids | Botte de wara 1.1 + Satokibi 0.25 + Seau de lait 0.5 + Oeuf 0.12
+1114148 | Adobe | bloc | Sable 1050 + Boule d'argile 560 + Gerbe de blé 15
+1114240 | Béton | bloc | Gravier 820 + Sable 420 + Calcaire 390 + Argile 70 + Eau douce 70
+1114316 | Crépi blanc | bloc | Sable 1000 + Calcaire 550 + Eau douce 165
+1114328 | Colombage | bloc | Tronc d'épicéa 130 + Crépi blanc 800
+2162728 | Établi de menuisier | bloc | Planches 55 + Tronc de hickory 25 + Fer 3
+2162730 | Meule à grains | bloc | Granite gris 420 + Planches 30
+2162733 | Rampe de lavage | bloc | Gravier 60 + Planches 38 + Cuivre 1.1
+2162734 | Trousse du docteur | poids | Planches 2.2 + Paroi shoji 1.8 + Échinacée 0.4
+2162763 | Fauteuil à bascule | bloc | Tronc de hickory 7 + Planches 5
+2162769 | Horloge haute | bloc | Planches 32 + Cuivre 3.5 + Fer 4
+2162770 | Baignoire à pieds | bloc | Fonte 120 + Plâtre 4
+2162774 | Abreuvoir | bloc | Tronc de hickory 95
+2162781 | Fonte ouvragée | bloc | Fonte 90
+2162783 | Bitume | bloc | Gravier 1150 + Sable 560 + Pétrole brut 110
+2162791 | Réverbère de fonte | bloc | Fonte 48 + Cuivre 0.6 + Paroi shoji 1.5 + Pétrole brut 0.9
+2162795 | Piano droit | bloc | Planches 20 + Tronc d'érable à sucre 60 + Fonte 75 + Acier 5
+2162803 | Machine à coudre | bloc | Fonte 12 + Planches 9 + Toile de coton 0.3
+2162832 | Lampe-tempête | poids | Fer 0.5 + Paroi shoji 0.25 + Papier washi 0.02 + Pétrole brut 0.45
+2162836 | Cerf-volant d'orage | 0.7 | Bambou 0.25 + Papier washi 0.08 + Coton 0.06
+2162876 | Horloge de gare | bloc | Fer 9 + Paroi shoji 6 + Borax 0.5 + @Mouvement d'horlogerie 1
+2162914 | Télescope de terrasse | bloc | Fer 3 + Cuivre 4 + Cristal 0.4
+2162900 | Jardinière de géraniums | bloc | Terre 15 + Demi-bloc 5 + Nadeshiko 0.3
+2162901 | Bassin de tronc | bloc | Tronc de mélèze 140
+2162903 | Vaisselier | bloc | Planches de noyer 50 + Terre cuite suyaki 9
+2163072 | Atelier de montage | bloc | Pierre 160 + Planches 70 + Fer 12
+# --- Seize couleurs
+2360 | Bougie rōsoku blanche | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture blanche (gofun) 0.002
+2361 | Bougie rōsoku orange | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture orange (kaki) 0.002
+2362 | Bougie rōsoku magenta | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture magenta (botan) 0.002
+2363 | Bougie rōsoku bleu clair | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture bleu clair (sora) 0.002
+2364 | Bougie rōsoku jaune | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture jaune (kuchinashi) 0.002
+2365 | Bougie rōsoku vert clair | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture vert clair (moegi) 0.002
+2366 | Bougie rōsoku rose | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture rose (momo) 0.002
+2367 | Bougie rōsoku grise | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture grise (nezumi) 0.002
+2368 | Bougie rōsoku gris clair | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture gris clair (gin-nezu) 0.002
+2369 | Bougie rōsoku cyan | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture cyan (asagi) 0.002
+2370 | Bougie rōsoku violette | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture violette (murasaki) 0.002
+2371 | Bougie rōsoku bleue | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture bleue (ai) 0.002
+2372 | Bougie rōsoku brune | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture brune (cha) 0.002
+2373 | Bougie rōsoku verte | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture verte (tokiwa) 0.002
+2374 | Bougie rōsoku rouge | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture rouge (akane) 0.002
+2375 | Bougie rōsoku noire | poids | Cire 0.25 + Corde de chanvre 0.004 + Teinture noire (sumi) 0.002
+2280 | Poudre de shikkui blanche | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture blanche (gofun) 0.15
+2281 | Poudre de shikkui orange | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture orange (kaki) 0.15
+2282 | Poudre de shikkui magenta | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture magenta (botan) 0.15
+2283 | Poudre de shikkui bleu clair | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture bleu clair (sora) 0.15
+2284 | Poudre de shikkui jaune | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture jaune (kuchinashi) 0.15
+2285 | Poudre de shikkui vert clair | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture vert clair (moegi) 0.15
+2286 | Poudre de shikkui rose | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture rose (momo) 0.15
+2287 | Poudre de shikkui grise | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture grise (nezumi) 0.15
+2288 | Poudre de shikkui gris clair | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture gris clair (gin-nezu) 0.15
+2289 | Poudre de shikkui cyan | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture cyan (asagi) 0.15
+2290 | Poudre de shikkui violette | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture violette (murasaki) 0.15
+2291 | Poudre de shikkui bleue | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture bleue (ai) 0.15
+2292 | Poudre de shikkui brune | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture brune (cha) 0.15
+2293 | Poudre de shikkui verte | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture verte (tokiwa) 0.15
+2294 | Poudre de shikkui rouge | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture rouge (akane) 0.15
+2295 | Poudre de shikkui noire | bloc | Calcaire 1300 + Sable 750 + Corde de chanvre 14 + Teinture noire (sumi) 0.15

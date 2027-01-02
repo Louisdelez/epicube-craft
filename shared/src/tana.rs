@@ -49,6 +49,8 @@ pub fn slot_at(m: u8, local: [f64; 3]) -> usize {
 
 /// Les boites du tana dessine facade vers +z, en seiziemes : le dos, la planche du haut, celle du bas.
 const FRAME: [Box6; 3] = [[0.0, 0.0, 0.0, 16.0, 16.0, 3.0], [0.0, 12.0, 3.0, 16.0, 16.0, 5.0], [0.0, 0.0, 3.0, 16.0, 4.0, 5.0]];
+/// Le dessus de la planche du bas (m) : ce que l'on y pose est dessus.
+pub const PLANCHE: f32 = 0.25;
 /// Les deux cloisons qui separent les places quand le tana n'est pas lie.
 const WALLS: [Box6; 2] = [[5.0, 4.0, 3.0, 6.0, 12.0, 4.0], [10.0, 4.0, 3.0, 11.0, 12.0, 4.0]];
 

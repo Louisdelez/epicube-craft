@@ -458,13 +458,10 @@ impl Engin {
     }
     /// Le dessus de ce creux, que l'eau du monde ne doit pas montrer.
     fn couvrir(&self, out: &mut Vec<Vtx>, base: Vec3) {
-        let (u, v) = atlas::tile_uv(t::WHITE);
         let c = Vec3::from(self.vu.centre);
         for [a, b, y, z] in &self.dessus {
             let coin = |x: i32, z: i32| base + self.q * (Vec3::new(x as f32, (y + 1) as f32, z as f32) / 16.0 - c) * self.vu.cote;
-            let p = [coin(*a, *z), coin(*b, *z), coin(*b, z + 1), coin(*a, z + 1)];
-            // Un centieme d'encre : assez pour que sa profondeur s'ecrive, trop peu pour se voir.
-            out.extend([0, 1, 2, 0, 2, 3].map(|i| Vtx { pos: p[i].to_array(), uv: [u + 0.5 / 32.0, v + 0.5 / 32.0], color: [60, 44, 30, 4], light: [0, 0, 255, 0], tint: gfx::NO_TINT }));
+            coques::cacher(out, [coin(*a, *z), coin(*b, *z), coin(*b, z + 1), coin(*a, z + 1)]);
         }
     }
 

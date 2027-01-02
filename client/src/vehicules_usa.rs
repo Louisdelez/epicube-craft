@@ -85,20 +85,20 @@ fn canoe(v: &mut Vec<Raw>, [ecorce, couture, cedre, clair]: [Col; 4]) {
 fn luge(v: &mut Vec<Raw>) {
     let (frene, sombre, fer) = ([206, 170, 118], [150, 112, 70], [84, 86, 92]);
     for x in [-0.32, -0.16, 0.0, 0.16, 0.32] {
-        b(v, [x, 0.36, -0.1], [0.065, 0.03, 0.62], frene);
+        b(v, [x, 0.36, -0.1], [0.065, 0.03, 0.52], frene);
     }
     for s in [1.0, -1.0] {
         // Les montants et les patins, releves a l'avant.
-        for z in [-0.5, 0.25] {
+        for z in [-0.42, 0.2] {
             b(v, [0.38 * s, 0.22, z], [0.04, 0.12, 0.04], sombre);
         }
-        b(v, [0.38 * s, 0.07, -0.08], [0.05, 0.035, 0.66], sombre);
-        b(v, [0.38 * s, 0.04, -0.08], [0.055, 0.012, 0.66], fer);
-        r(v, [0.38 * s, 0.22, 0.66], [0.05, 0.035, 0.2], sombre, [-50.0, 0.0, 0.0]);
+        b(v, [0.38 * s, 0.07, -0.1], [0.05, 0.035, 0.54], sombre);
+        b(v, [0.38 * s, 0.04, -0.1], [0.055, 0.012, 0.54], fer);
+        r(v, [0.38 * s, 0.22, 0.52], [0.05, 0.035, 0.2], sombre, [-50.0, 0.0, 0.0]);
     }
-    // La traverse de l'avant, ou l'on pose les pieds, et la corde pour tirer.
-    b(v, [0.0, 0.32, 0.62], [0.42, 0.03, 0.05], sombre);
-    r(v, [0.0, 0.34, 0.82], [0.015, 0.015, 0.2], [222, 210, 180], [-20.0, 0.0, 0.0]);
+    // La traverse de l'avant, ou l'on pose les pieds, et la corde pour tirer, qui pend.
+    b(v, [0.0, 0.32, 0.5], [0.42, 0.03, 0.05], sombre);
+    r(v, [0.0, 0.22, 0.58], [0.015, 0.1, 0.015], [222, 210, 180], [-12.0, 0.0, 0.0]);
 }
 
 fn chariot(v: &mut Vec<Raw>) {

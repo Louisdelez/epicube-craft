@@ -20,12 +20,14 @@ mod banniere;
 mod grille;
 mod reseau;
 mod bateau;
+mod brulis;
 mod blessure;
 mod champs;
 mod fromage;
 mod terroir;
 mod temps;
 mod forge;
+mod foule;
 mod fours;
 mod cuisson;
 mod portees;
@@ -127,6 +129,7 @@ mod attelage;
 mod horaires;
 mod trains;
 mod commune;
+mod compost;
 mod bourgs;
 mod reel;
 mod contes;
@@ -1108,6 +1111,19 @@ pub(crate) struct Drop {
     delay: f64,
     /// Sa vie : cinq points, que le feu ronge d'un par tick et la lave de quatre (ItemEntity.health).
     hp: f64,
+    /// Ce qu'il est pour l'air et l'eau, et combien on a dit qu'ils etaient.
+    corps: shared::physics::Corps,
+    dits: u8,
+}
+
+impl Drop {
+    fn neuf(id: u32, pos: Vec3, vel: Vec3, stack: Stack, delay: f64) -> Drop {
+        Drop { id, pos, vel, stack, age: 0.0, delay, hp: 5.0, corps: shared::physics::Corps::de(&stack), dits: stack.n }
+    }
+    /// Ce qu'en savent les joueurs : ils en rejouent le mouvement.
+    fn dit(&self) -> ServerMsg {
+        ServerMsg::DropSpawn { id: self.id, pos: self.pos.to_array(), vel: self.vel.to_array(), item: self.stack.id, art: self.stack.art, n: self.stack.n }
+    }
 }
 
 struct Server {
@@ -3672,7 +3688,7 @@ impl Server {
         let drops: Vec<ServerMsg> = self
             .drops
             .iter()
-            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art })
+            .map(Drop::dit)
             .collect();
         let courroies = std::iter::once(ServerMsg::Courroies { list: self.world.science.courroies.clone() });
         let drops: Vec<ServerMsg> = drops.into_iter().chain(courroies).chain(self.mob_msgs()).chain(self.attrs_msgs()).chain(self.seat_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
@@ -4574,14 +4590,16 @@ impl Server {
     fn lacher_objet(&mut self, pos: Vec3, vel: Vec3, stack: Stack, delay: f64) {
         let id = self.next_drop;
         self.next_drop += 1;
-        self.broadcast(ServerMsg::DropSpawn { id, pos: pos.to_array(), vel: vel.to_array(), item: stack.id, art: stack.art }, None);
-        self.drops.push(Drop { id, pos, vel, stack, age: 0.0, delay, hp: 5.0 });
+        let d = Drop::neuf(id, pos, vel, stack, delay);
+        self.broadcast(d.dit(), None);
+        self.drops.push(d);
     }
 
     /// Fait tomber une pile a l'emplacement d'un bloc.
     fn drop_at_block(&mut self, p: [i32; 3], stack: Stack) {
         let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.4, p[2] as f64 + 0.5);
-        let vel = Vec3::new(self.rng.d() - 0.5, 2.0 + self.rng.d(), self.rng.d() - 0.5) * 1.5;
+        // Il s'ecroule a sa place, a peine pousse.
+        let vel = Vec3::new(self.rng.d() - 0.5, 0.3 + 0.4 * self.rng.d(), self.rng.d() - 0.5) * 1.5;
         // Dix ticks avant de pouvoir le ramasser (ItemEntity : setDefaultPickUpDelay).
         self.spawn_drop(pos, vel, stack, 0.5);
     }
@@ -4624,30 +4642,14 @@ impl Server {
         let mut drops = std::mem::take(&mut self.drops);
         for d in drops.iter_mut() {
             d.age += DT;
-            // Le courant emporte les objets (0,014 bloc par tick a chaque tick, comme Minecraft).
-            let flow = shared::physics::fluid_flow(&self.world, d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32);
-            d.vel += flow * 5.6 * DT;
-            // Le courant de la mer aussi, a sa vitesse.
+            // Le courant de la mer l'emporte, a sa vitesse. (Celui des rivieres est dans `step_drop`.)
             let mer = self.courant_marin(d.pos);
             if mer != [0.0; 2] {
                 d.vel.x += (mer[0] - d.vel.x) * 0.1;
                 d.vel.z += (mer[1] - d.vel.z) * 0.1;
             }
-            // Les colonnes de bulles portent les objets (Entity.onInsideBubbleColumn : +0,1 par tick jusqu'a 1,8 vers le
-            // haut, -0,03 jusqu'a -0,9 vers le bas ; au sommet, sous l'air, onAboveBubbleColumn : +0,06 jusqu'a 0,7, -0,03
-            // jusqu'a -0,3) ; la pesanteur d'un objet de Minecraft (0,04 par tick) est un peu plus faible que celle-ci.
-            let at = [d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32];
-            if let Some(up) = self.world.get(at).and_then(|(b, bm)| shared::awa::column(b, bm)) {
-                let top = self.world.get([at[0], at[1] + 1, at[2]]).is_some_and(|(b, _)| b == AIR);
-                let v = d.vel.y;
-                d.vel.y = match (up, top) {
-                    (true, false) => (v + 2.0).min(36.0),
-                    (true, true) => (v + 1.2).min(14.0),
-                    (false, false) => (v - 0.6).max(-18.0),
-                    (false, true) => (v - 0.6).max(-6.0),
-                } + (22.0 - 16.0) * DT;
-            }
-            step_drop(&self.world, &mut d.pos, &mut d.vel, DT);
+            let g = shared::physics::G * shared::planete::profondeur::pesanteur(dim, d.pos);
+            step_drop(&self.world, &mut d.pos, &mut d.vel, &d.corps, g, DT);
             // Un objet qui touche un cactus est detruit, comme dans Minecraft.
             let in_lava_kama = self.in_kama(d.pos).is_some_and(|(_, km)| chaudron::kama_kind(km) == chaudron::KAMA_LAVA);
             // L'etoile d'Orochi ne disparait jamais (ItemEntity.setExtendedLifetime).
@@ -4724,7 +4726,8 @@ impl Server {
                     let (a, b) = (&drops[i], &drops[j]);
                     let max = items::max_stack(a.stack.id);
                     let near = (a.pos.x - b.pos.x).abs() < 0.75 && (a.pos.z - b.pos.z).abs() < 0.75 && (a.pos.y - b.pos.y).abs() < 0.25;
-                    if !near || !items::same(&a.stack, &b.stack) || a.stack.n as u16 + b.stack.n as u16 > max as u16 || a.age > 300.0 || b.age > 300.0 || a.delay.max(b.delay) > 1e9 {
+                    let n = a.stack.n as usize + b.stack.n as usize;
+                    if !near || !items::same(&a.stack, &b.stack) || n > max as usize || !shared::taille::ensemble(&a.stack, n) || a.age > 300.0 || b.age > 300.0 || a.delay.max(b.delay) > 1e9 {
                         continue;
                     }
                     let (big, small) = if b.stack.n > a.stack.n { (j, i) } else { (i, j) };
@@ -4745,8 +4748,16 @@ impl Server {
         for id in removed {
             self.broadcast(ServerMsg::DropRemove { id }, None);
         }
+        // On redit ou en est ce qui derive, toutes les deux secondes, et combien ils sont quand cela change.
+        let tick = self.tick;
+        let derive = |d: &Drop| (tick + d.id as u64) % 40 == 0 && d.vel.length_squared() > 1e-3 && self.world.water([d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32]);
+        let neufs: Vec<(usize, ServerMsg)> = self.drops.iter().enumerate().filter(|(_, d)| d.dits != d.stack.n || derive(d)).map(|(i, d)| (i, d.dit())).collect();
+        for (i, m) in neufs {
+            self.drops[i].dits = self.drops[i].stack.n;
+            self.broadcast(m, None);
+        }
         for (pos, st) in poses {
-            let (de, kg) = (st, shared::pesee::kilos(&st));
+            let (de, kg) = shared::portage::matiere(&st);
             self.mettre_en_tas([pos.x.floor() as i32, pos.y.floor() as i32, pos.z.floor() as i32], de, kg);
         }
         for (pos, st) in spilled {
@@ -5641,7 +5652,7 @@ impl Server {
         let mut msgs: Vec<ServerMsg> = self
             .drops
             .iter()
-            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art })
+            .map(Drop::dit)
             .collect();
         msgs.extend(self.mob_msgs());
         msgs.extend(self.orb_msgs());
@@ -5670,7 +5681,7 @@ impl Server {
         let mut msgs: Vec<ServerMsg> = self
             .drops
             .iter()
-            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art })
+            .map(Drop::dit)
             .collect();
         msgs.extend(self.mob_msgs());
         msgs.extend(self.orb_msgs());
@@ -5773,7 +5784,7 @@ impl Server {
                     self.drop_at_block(place, Stack::new(blocks::HIGENE as items::Id, 1));
                 } else {
                     let free = self.world.get(up).is_some_and(|(a, _)| a == AIR);
-                    if !matches!(b, blocks::GRASS | blocks::DIRT | blocks::ARETSUCHI | shared::tsuika::MICHI) || !free {
+                    if !matches!(b, blocks::GRASS | blocks::DIRT | blocks::ARETSUCHI | shared::tsuika::MICHI | shared::apport::HERBE_BRULEE) || !free {
                         return false;
                     }
                     // La terre aretsuchi redevient de la terre ; l'herbe et la terre se labourent.
@@ -5847,6 +5858,7 @@ impl Server {
                 }
             }
             items::LIGHTER => {
+                let place = if self.feu_vrai() { self.ou_allumer(pos, place) } else { place };
                 if self.light_candle(pos) {
                     // Une bougie eteinte s'allume, avant tout feu (FlintAndSteelItem.useOn).
                 } else if b == blocks::EXPLOSIVE && m == 0 {
@@ -5854,6 +5866,9 @@ impl Server {
                 } else if !(b == blocks::OBSIDIAN && self.light_torii(place)) && !self.ignite(place) {
                     // Le briquet allume aussi un torii d'obsidienne, par l'interieur du cadre, et sinon un feu
                     // sur la face visee.
+                    if let Some(mot) = self.feu_vrai().then(|| self.prendrait(place).err()).flatten() {
+                        self.info(id, mot);
+                    }
                     return false;
                 }
                 wear = true;
@@ -7709,9 +7724,6 @@ impl Server {
             for m in self.mobs.iter_mut().filter(|m| m.vel.y < 0.0) {
                 m.vel.y += shared::physics::G * rendu(m.pos);
             }
-            for d in &mut self.drops {
-                d.vel.y += shared::physics::G * rendu(d.pos);
-            }
             return;
         }
         if !shared::terre::planete(self.dim) {
@@ -7779,6 +7791,7 @@ impl Server {
         crate::chrono::mark("tick_clouds");
         self.tick_irori();
         self.tick_foyers();
+        self.tick_composts();
         crate::chrono::mark("tick_irori");
         self.tick_drops();
         crate::chrono::mark("tick_drops");
@@ -7818,6 +7831,7 @@ impl Server {
         self.par_pays(Server::tick_passeurs);
         self.tick_tables();
         crate::chrono::mark("tick_commune");
+        self.serrer();
         self.cram();
         crate::chrono::mark("cram");
         self.cart_push();
@@ -7876,6 +7890,7 @@ impl Server {
         crate::chrono::mark("random_ticks");
         self.tick_updates();
         self.tick_eaux();
+        self.tick_brulis();
         crate::chrono::mark("tick_updates");
         self.tick_falling();
         crate::chrono::mark("tick_falling");

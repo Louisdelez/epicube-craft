@@ -161,15 +161,7 @@ impl Server {
             let especes = if self.rng.chance(0.5) && milieu != m::GLACES { especes::naissances(lat, lon, Vie::Sol, false) } else { Default::default() };
             if especes.is_empty() { faune::betes_du_lieu(milieu, lat, lon, haut, rive) } else { especes.to_vec() }
         } else {
-            let especes = if self.rng.chance(0.6) { especes::naissances(lat, lon, if sorte == 1 { Vie::Eau } else { Vie::Poisson }, haut <= 0) } else { Default::default() };
-            let (nageuses, poissons) = faune::eaux_de(milieu, lat, lon, haut <= 0);
-            if !especes.is_empty() {
-                especes.to_vec()
-            } else if sorte == 1 {
-                nageuses
-            } else {
-                poissons
-            }
+            self.dans_l_eau(if sorte == 1 { Vie::Eau } else { Vie::Poisson }, x, haut, z)
         };
         let Some((e, _, min, max)) = self.tire(&liste) else { return 0 };
         // La chasse a pu vider la region (voir `gibier`) ; l'hiver en cache.
@@ -191,6 +183,24 @@ impl Server {
             nees += 1;
         }
         nees
+    }
+
+    /// Ce qui vit dans l'eau de cette colonne : les nageuses, ou les poissons. Une fois sur deux, une des vraies especes d'ici que le jeu
+    /// n'a pas a son nom.
+    fn dans_l_eau(&mut self, v: Vie, x: i32, haut: i32, z: i32) -> Vec<Naissance> {
+        let (lat, lon) = globe::latlon_de(x as f64 + 0.5, z as f64 + 0.5);
+        let especes = if self.rng.chance(0.6) { especes::naissances(lat, lon, v, haut <= 0) } else { Default::default() };
+        if !especes.is_empty() {
+            return especes.to_vec();
+        }
+        let (nageuses, poissons) = faune::eaux_de(source::milieu_de(x, z), lat, lon, haut <= 0);
+        if v == Vie::Eau { nageuses } else { poissons }
+    }
+
+    /// Un des poissons de cette eau, d'autant plus souvent qu'on l'y voit.
+    pub(crate) fn poisson_du_lieu(&mut self, x: i32, haut: i32, z: i32) -> Option<shared::mobs::Espece> {
+        let liste = self.dans_l_eau(Vie::Poisson, x, haut, z);
+        self.tire(&liste).map(|n| n.0)
     }
 
     fn tire(&mut self, liste: &[Naissance]) -> Option<Naissance> {

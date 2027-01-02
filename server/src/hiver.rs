@@ -51,7 +51,7 @@ fn porte(b: B, m: u8) -> bool {
 }
 /// Une petite plante, que la neige couche et recouvre : une herbe, une fleur, un semis.
 pub(crate) fn plante(b: B, m: u8) -> bool {
-    b != AIR && !blocks::foliage(b) && !haute(b) && (blocks::shape(b) == Shape::Cross && blocks::emit(b, m) == 0 || blocks::segmented(b) || crate::tempete::sauvage(b, m))
+    b != AIR && b != blocks::FIRE && !blocks::foliage(b) && !haute(b) && (blocks::shape(b) == Shape::Cross && blocks::emit(b, m) == 0 || blocks::segmented(b) || crate::tempete::sauvage(b, m))
 }
 /// Une plante de deux cases.
 fn haute(b: B) -> bool {

@@ -50,8 +50,40 @@ pub struct Grille<'a> {
     pub wet: &'a HashSet<usize>,
     /// Les pieds des chutes de toute la grille.
     pub pieds: &'a [Pied],
+    /// Ce que l'on sait deja des cases sous un plafond.
+    pub charge: &'a Charge,
 }
+/// Les cases sous un plafond, et si leur liquide l'emplit jusqu'en haut.
+pub type Charge = std::cell::RefCell<std::collections::HashMap<(B, usize), bool>>;
+
 impl Grille<'_> {
+    /// Sous un plafond, un liquide monte jusqu'a lui si, la ou ce plafond s'arrete, il monte plus haut : un ponton noye, une roche en
+    /// surplomb, une grotte sous un lac.
+    fn en_charge(&self, b: B, i: usize) -> bool {
+        if i + LAYER >= self.bl.len() || !self.mur(b, i + LAYER) {
+            return false;
+        }
+        if let Some(oui) = self.charge.borrow().get(&(b, i)) {
+            return *oui;
+        }
+        let (mut vus, mut oui, mut k) = (vec![i], false, 0);
+        let mut deja = HashSet::from([i]);
+        while let Some(&j) = vus.get(k) {
+            k += 1;
+            for (d, dedans) in [(1, j % P < P - 1), (-1, !j.is_multiple_of(P)), (P as isize, j / P % P < P - 1), (-(P as isize), j / P % P > 0)] {
+                let la = (j as isize + d) as usize;
+                if !dedans || !self.plein(b, la) {
+                    continue;
+                }
+                oui |= self.plein(b, la + LAYER);
+                if self.mur(b, la + LAYER) && deja.insert(la) {
+                    vus.push(la);
+                }
+            }
+        }
+        self.charge.borrow_mut().extend(vus.into_iter().map(|j| ((b, j), oui)));
+        oui
+    }
     fn mouille(&self, b: B, i: usize) -> bool {
         b == WATER && !self.wet.is_empty() && self.wet.contains(&i)
     }
@@ -107,9 +139,9 @@ impl Grille<'_> {
     fn dessous(&self, b: B, i: usize) -> bool {
         i >= LAYER && self.plein(b, i - LAYER)
     }
-    /// La hauteur du liquide dans une case qui en a (mm) : toute la case, s'il y en a au-dessus.
+    /// La hauteur du liquide dans une case qui en a (mm) : toute la case, s'il y en a au-dessus, ou s'il pousse contre un plafond.
     fn mm(&self, b: B, i: usize) -> i32 {
-        if self.plein(b, i + LAYER) {
+        if self.plein(b, i + LAYER) || self.en_charge(b, i) {
             1000
         } else if self.bl[i] == b {
             (lq::hauteur(b, self.me[i]) * 1000.0).round() as i32
@@ -548,7 +580,7 @@ fn filet(out: &mut Encre, g: &Grille, b: B, i: usize, ou: [f32; 3], own: [u8; 4]
     }
 }
 
-/// Dessine le liquide `b` d'une case (l'eau, aussi, d'une case de lave qu'elle recouvre)./// Dessine le liquide `b` d'une case (l'eau, aussi, d'une case de lave qu'elle recouvre). `ou` : son coin dans le monde ; `own` : sa
+/// Dessine le liquide `b` d'une case (l'eau, aussi, d'une case de lave qu'elle recouvre). `ou` : son coin dans le monde ; `own` : sa
 /// lumiere ; `coin(x, z)` : la lumiere d'un coin du dessus.
 #[allow(clippy::too_many_arguments)]
 pub fn dessiner(out: &mut Encre, g: &Grille, b: B, i: usize, y: usize, ou: [f32; 3], own: [u8; 4], coin: impl Fn(f32, f32) -> [u8; 3]) {
@@ -617,7 +649,8 @@ pub fn dessiner(out: &mut Encre, g: &Grille, b: B, i: usize, y: usize, ou: [f32;
         let own = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].into_iter().map(|(x, z)| coin(x, z)).fold(own, |o, c| [o[0].max(c[0]), o[1].max(c[1]), o[2], o[3]]);
         return filet(out, g, b, i, ou, own);
     }
-    let plein = y + 1 < H && g.plein(b, i + LAYER);
+    let plafond = y + 1 < H && i + LAYER < g.bl.len() && g.mur(b, i + LAYER);
+    let plein = y + 1 < H && (g.plein(b, i + LAYER) || plafond && blocks::opaque(g.bl[i + LAYER]) && g.en_charge(b, i));
     let flotte = g.dessous(b, i);
     // Les colonnes d'alentour. (Au milieu d'une eau calme et profonde, rien ne sert de les mesurer.)
     let niveau = g.mm(b, i);
@@ -634,7 +667,11 @@ pub fn dessiner(out: &mut Encre, g: &Grille, b: B, i: usize, y: usize, ou: [f32;
     let tombe = |x: i32, z: i32| matches!(autour[(z + 1) as usize][(x + 1) as usize], Cote::Sec(g, true) | Cote::Eau(g, _, true) if g < 0);
     let h = (!plein || [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(x, z)| tombe(*x, *z))).then(|| {
         let autour = if plein { std::array::from_fn(|z| std::array::from_fn(|x| cote(x as i32 - 1, z as i32 - 1))) } else { autour };
-        neuf(&autour, huile)
+        let mut h = neuf(&autour, huile);
+        if plafond {
+            h.iter_mut().flatten().for_each(|p| p.h = p.h.min(1.0));
+        }
+        h
     });
     let sol = match autour[1][1] {
         Cote::Eau(_, f, _) => f as f32 / 1000.0,
@@ -744,12 +781,18 @@ pub fn dessiner(out: &mut Encre, g: &Grille, b: B, i: usize, y: usize, ou: [f32;
 
 /// Une langue de flamme : deux plans en croix autour de `pied`, tournes de `a`, hauts de `haut` et larges de deux fois `large`. Son pied rond
 /// trempe un peu dans ce qu'elle brule.
-fn langue(out: &mut Encre, tuile: blocks::Tile, pied: [f32; 3], [large, haut, a]: [f32; 3], envers: bool, [l0, l1]: [[u8; 4]; 2]) {
+fn langue(out: &mut Encre, tuile: blocks::Tile, pied: [f32; 3], forme: [f32; 3], envers: bool, clair: [[u8; 4]; 2]) {
+    langue_couchee(out, tuile, pied, forme, [0.0; 2], envers, clair);
+}
+
+/// De meme, le haut pousse par le vent de tant de metres.
+fn langue_couchee(out: &mut Encre, tuile: blocks::Tile, pied: [f32; 3], [large, haut, a]: [f32; 3], vent: [f32; 2], envers: bool, [l0, l1]: [[u8; 4]; 2]) {
     let (g, d) = if envers { (1.0, 0.0) } else { (0.0, 1.0) };
     let (y0, y1) = (pied[1] - 0.15, pied[1] - 0.15 + haut);
     for q in [a, a + std::f32::consts::FRAC_PI_2] {
         let (s, c) = (q.sin() * large, q.cos() * large);
-        let p = [[pied[0] - c, y0, pied[2] - s], [pied[0] + c, y0, pied[2] + s], [pied[0] + c, y1, pied[2] + s], [pied[0] - c, y1, pied[2] - s]];
+        let (x1, z1) = (pied[0] + vent[0], pied[2] + vent[1]);
+        let p = [[pied[0] - c, y0, pied[2] - s], [pied[0] + c, y0, pied[2] + s], [x1 + c, y1, z1 + s], [x1 - c, y1, z1 - s]];
         out.carre_de(tuile, p, [[g, 1.0], [d, 1.0], [d, 0.0], [g, 0.0]], [[255; 4]; 4], [l0, l0, l1, l1]);
     }
 }
@@ -761,6 +804,34 @@ pub fn feu(out: &mut Encre, ou: [f32; 3], tuile: blocks::Tile, own: [u8; 4], has
         let o = [0, 1].map(|c| 0.5 + (hasard(k * 2 + c + 8) - 0.5) * if k == 0 { 0.3 } else { 0.8 });
         let a = hasard(k + 14) * std::f32::consts::FRAC_PI_2;
         langue(out, tuile, [ou[0] + o[0], ou[1], ou[2] + o[1]], [large, haut, a], hasard(k + 17) < 0.5, [own, [own[0], own[1], 0, 128]]);
+    }
+}
+
+/// Un feu qui court dans l'herbe : de petites flammes partout, et dans certaines cases une grande, haute de `haut` metres. Le vent les couche
+/// vers `vers` (un huitieme de tour).
+pub fn feu_d_herbe(out: &mut Encre, ou: [f32; 3], tuile: blocks::Tile, own: [u8; 4], (haut, vers): (f32, Option<u8>), hasard: impl Fn(usize) -> f32) {
+    let cap = vers.map_or([0.0; 2], |v| {
+        let (s, c) = (v as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+        [c, s]
+    });
+    let clair = |k: usize| [[own[0], own[1], if k == 0 { own[2] } else { 0 }, if k == 0 { own[3] } else { 128 }], [own[0], own[1], 0, 128]];
+    for k in 0..3 {
+        let (large, h) = (0.2 + 0.2 * hasard(k + 2), (0.35 + 0.2 * haut.min(3.0)) * (0.7 + 0.7 * hasard(k + 4)));
+        let o = [0, 1].map(|c| 0.5 + (hasard(k * 2 + c + 8) - 0.5) * 0.9);
+        langue_couchee(out, tuile, [ou[0] + o[0], ou[1], ou[2] + o[1]], [large, h, hasard(k + 14) * std::f32::consts::FRAC_PI_2], cap.map(|c| c * h * 0.6), hasard(k + 17) < 0.5, clair(0));
+    }
+    // La grande : des rideaux l'un au-dessus de l'autre, de plus en plus etroits. (Un front n'est pas un mur : elles montent par endroits.)
+    let haut = haut * (0.55 + 0.6 * hasard(0));
+    if haut < 1.0 || hasard(1) < 0.35 {
+        return;
+    }
+    let (mut y, mut k) = (0.0f32, 0);
+    while y < haut * 0.8 && haut - y > 0.5 {
+        let (t, grand) = (y / haut, 1.5f32.min(haut - y));
+        let (large, a) = ((0.45 + 0.3 * hasard(k + 20)) * (1.0 - 0.5 * t), hasard(k + 3) * std::f32::consts::FRAC_PI_2);
+        let o = [0, 1].map(|c| 0.5 + cap[c] * y * 0.6 + (hasard(k * 3 + c + 5) - 0.5) * 0.4);
+        langue_couchee(out, tuile, [ou[0] + o[0], ou[1] + y, ou[2] + o[1]], [large, grand, a], cap.map(|c| c * grand * 0.6), hasard(k + 30) >= 0.5, clair(k));
+        (y, k) = (y + grand * 0.55, k + 1);
     }
 }
 
@@ -817,7 +888,7 @@ mod tests {
     }
     fn tout(bl: &[B], me: &[u8], b: B, y: usize) -> Vec<Vtx> {
         let wet = HashSet::new();
-        let g = Grille { bl, me, wet: &wet, pieds: &[] };
+        let g = Grille { bl, me, wet: &wet, pieds: &[], charge: &Default::default() };
         let (mut v, mut n) = (Vec::new(), Vec::new());
         for i in (LAYER * y..LAYER * (y + 1)).filter(|i| bl[*i] == b) {
             let (x, z) = (i % P, i / P % P);
@@ -850,6 +921,32 @@ mod tests {
         assert!((1.5..4.6).contains(&pres), "{pres}");
     }
 
+    /// Un plancher pose au fond d'un lac : rien ne se dessine que la surface, tout en haut.
+    #[test]
+    fn un_lac_n_a_qu_une_surface() {
+        let (mut bl, me) = (vec![blocks::AIR; LAYER * 10], vec![0u8; LAYER * 10]);
+        // (Un plancher de trois blocs, un de onze, et une dalle de verre.)
+        for i in 0..LAYER * 8 {
+            let (x, y, z) = (i % P, i / LAYER, i / P % P);
+            let dans = |a: usize, b: usize, c: usize| (a..b).contains(&x) && (a..b).contains(&z) && y == c;
+            bl[i] = if y == 0 { blocks::STONE } else if dans(20, 23, 4) || dans(28, 39, 5) { blocks::PLANKS } else if dans(8, 11, 4) { blocks::GLASS } else { WATER };
+        }
+        for y in 1..8 {
+            let v = tout(&bl, &me, WATER, y);
+            let verre = |p: &Vtx| (8.0..=11.0).contains(&p.pos[0]) && (8.0..=11.0).contains(&p.pos[2]) && p.pos[1] <= 5.01;
+            assert!(v.iter().all(|p| p.pos[1] > 7.5 || verre(p)), "{y} : {:?}", v.iter().map(|p| p.pos).find(|p| p[1] <= 7.5));
+        }
+        // Un pont pose au ras de l'eau : elle passe dessous, a son niveau, comme a cote.
+        for i in LAYER * 8..LAYER * 9 {
+            if (20..23).contains(&(i % P)) {
+                bl[i] = blocks::PLANKS;
+            }
+        }
+        let v = tout(&bl, &me, WATER, 7);
+        let sous = v.iter().filter(|p| (20.5..22.5).contains(&p.pos[0])).count();
+        assert!(sous > 100 && v.iter().all(|p| (p.pos[1] - v[0].pos[1]).abs() < 0.01), "{sous}");
+    }
+
     /// Contre une berge, il va jusqu'a elle, a plat, et ne monte pas dessus ; par terre, il n'a pas de houle.
     #[test]
     fn le_petrole_s_arrete_a_la_berge() {
@@ -879,7 +976,7 @@ mod tests {
             }
         }
         let wet = HashSet::new();
-        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[] };
+        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[], charge: &Default::default() };
         let case = |x: usize, y: usize| {
             let (mut v, mut n) = (Vec::new(), Vec::new());
             dessiner(&mut Encre { v: &mut v, i: &mut n }, &g, lq::BRUT, place_de(x, y, 24), y, [x as f32, y as f32, 24.0], [255, 0, 0, 0], |_, _| [255, 0, 0]);
@@ -906,7 +1003,7 @@ mod tests {
             (bl[h * LAYER + k], me[h * LAYER + k]) = (lq::BRUT, lq::eau(1 + tirer(3) as i32));
         }
         let wet = HashSet::new();
-        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[] };
+        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[], charge: &Default::default() };
         let (mut perce, mut pire) = (0, String::new());
         for (x, z) in (4..P - 4).flat_map(|x| (4..P - 4).map(move |z| (x, z))) {
             let y = haut[z * P + x];
@@ -939,7 +1036,7 @@ mod tests {
         let feux: Vec<usize> = (LAYER * 3..LAYER * 4).filter(|i| bl[*i] == lq::BRUT).map(|i| i + LAYER).collect();
         feux.iter().for_each(|i| bl[*i] = blocks::FIRE);
         let wet = HashSet::new();
-        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[] };
+        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[], charge: &Default::default() };
         let monte = |i: usize| {
             let (mut v, mut n) = (Vec::new(), Vec::new());
             flammes(&mut Encre { v: &mut v, i: &mut n }, &g, i, [0.0, 4.0, 0.0], 0, [255; 4], |_| 0.5);
@@ -1010,7 +1107,7 @@ mod tests {
                 }
             }
             let wet = HashSet::new();
-            let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[] };
+            let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[], charge: &Default::default() };
             noyees += (LAYER..LAYER * 10).filter(|i| bl[*i] == LAVA && g.plein(WATER, *i)).count();
             // La surface de chaque colonne : a quel etage, ses neuf points, et ce qui l'entoure.
             let case = |x: usize, z: usize| {
@@ -1057,7 +1154,7 @@ mod tests {
                 }
             }
             let wet = HashSet::new();
-            let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[] };
+            let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[], charge: &Default::default() };
             let (mut v, mut n) = (Vec::new(), Vec::new());
             for z in 8..16 {
                 for x in 1..16 {
@@ -1111,7 +1208,7 @@ mod tests {
             }
         }
         let wet = HashSet::new();
-        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[] };
+        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[], charge: &Default::default() };
         let (mut v, mut n) = (Vec::new(), Vec::new());
         for i in LAYER..LAYER * 8 {
             let (x, y, z) = (i % P, i / LAYER, i / P % P);
@@ -1219,7 +1316,7 @@ mod tests {
         assert_eq!((pieds.len(), pieds[0].case, pieds[0].haut, pieds[0].large), (35, [10, 1, 5], 30.0, [1.0, -1.0]));
         assert_eq!(pieds[20].large, [1.0, 0.0]);
         let wet = HashSet::new();
-        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &pieds };
+        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &pieds, charge: &Default::default() };
         // (L'ecume est dans le bleu, de 0 a 120 ; 255 : une eau calme.)
         let mousse = |x: usize| {
             let (mut v, mut n) = (Vec::new(), Vec::new());
@@ -1240,11 +1337,11 @@ mod tests {
         (bl[i], me[i]) = (LAVA, lq::lave(20, 1.0));
         (bl[i + LAYER], me[i + LAYER]) = (WATER, lq::eau(2));
         let wet = HashSet::new();
-        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[] };
+        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[], charge: &Default::default() };
         assert!(g.lame(i + LAYER) && !g.plein(WATER, i + LAYER) && g.plein(WATER, i));
         assert_eq!(g.mm(WATER, i), 220);
         me[i + LAYER] = lq::eau(70);
-        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[] };
+        let g = Grille { bl: &bl, me: &me, wet: &wet, pieds: &[], charge: &Default::default() };
         assert!(!g.lame(i + LAYER) && g.plein(WATER, i + LAYER) && g.plein(WATER, i));
         assert_eq!(g.mm(WATER, i), 1000);
     }

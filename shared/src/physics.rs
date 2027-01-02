@@ -191,17 +191,47 @@ pub fn move_body(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, hw: f32, 
 /// Ce que la glace prend a la vitesse d'un objet qui file, par seconde.
 pub const FROTTE_GLACE: f64 = 0.6;
 
-/// Un pas de simulation d'un objet au sol ; identique sur le client et le serveur.
-pub fn step_drop(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, dt: f32) {
+/// Ce qu'est un objet jete, pour l'air, l'eau et le sol.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Corps {
+    /// Ce que pese un metre cube de sa matiere (kg) : plus leger que l'eau, il flotte.
+    pub rho: f64,
+    /// Ce qu'il pese par metre carre, couche (kg) : plus c'est peu, plus l'air et l'eau le retiennent.
+    pub plat: f64,
+    /// Son epaisseur, couche (m).
+    pub haut: f64,
+}
+impl Corps {
+    pub fn de(st: &crate::items::Stack) -> Corps {
+        let b = crate::taille::boite(st);
+        let kg = crate::pesee::kilos(&crate::items::Stack { n: 1, ..*st }).max(1e-4);
+        // (Une coque deplace l'eau de tout son creux, et non de son seul bois.)
+        let plein = if coque(st.id) { b[0] * b[1] * b[2] * 0.5 } else { crate::taille::plein(st) };
+        Corps { rho: (kg / plein.max(1e-7)).clamp(5.0, 23_000.0), plat: (kg / (b[0] * b[1])).max(0.05), haut: b[2].clamp(0.005, 1.0) }
+    }
+}
+/// Cet objet est une barque, un canoe : il garde l'eau dehors. (Un radeau, non.)
+pub fn coque(id: crate::items::Id) -> bool {
+    use crate::mobs as mk;
+    matches!(mk::vehicle_of_item(id), Some(mk::BOAT | mk::CHEST_BOAT | mk::CANOE | mk::CANOE_LAQUE)) && crate::items::fune_of(id).is_none_or(|(e, _)| e != crate::woods::TAKE)
+}
+/// Ce que le sol retient d'un objet qui glisse, au regard de son poids ; et ce que l'air pese (kg/m3).
+const FROTTE: f64 = 0.6;
+const AIR: f64 = 1.2;
+
+/// Un pas d'un objet jete ; identique sur le client et le serveur. `g` : la pesanteur du lieu (m/s2).
+pub fn step_drop(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, c: &Corps, g: f64, dt: f32) {
     let (mut p, mut v) = (pos.as_dvec3(), vel.as_dvec3());
-    d::step_drop(w, &mut p, &mut v, dt as f64);
+    d::step_drop(w, &mut p, &mut v, c, g, dt as f64);
     (*pos, *vel) = (p.as_vec3(), v.as_vec3());
 }
 
 /// Les collisions en double precision, pour le serveur : a des dizaines de millions de blocs de l'origine,
 /// un flottant simple ne sait plus placer une creature a moins de deux blocs pres.
 pub mod d {
-    use super::{ashiba_floor, hits, BlockSource, EPS};
+    use super::{ashiba_floor, hits, BlockSource, Corps, EPS};
+    use crate::blocks::B;
+    use crate::liquide as lq;
     use glam::DVec3;
 
     /// `pos` = centre des pieds, `hw` = demi-largeur, `h` = hauteur.
@@ -290,13 +320,52 @@ pub mod d {
         res
     }
 
-    /// Un pas de simulation d'un objet au sol ; identique sur le client et le serveur.
-    pub fn step_drop(w: &impl BlockSource, pos: &mut DVec3, vel: &mut DVec3, dt: f64) {
-        vel.y = (vel.y - super::G * dt).max(-40.0);
+    /// Le liquide ou trempe un objet, et la hauteur de sa surface. (Un filet qui tombe ne porte rien.)
+    fn bain(w: &impl BlockSource, p: DVec3) -> Option<(B, f64)> {
+        let [x, y, z] = p.to_array().map(|v| v.floor() as i32);
+        if let Some((_, haut)) = lq::brut_en(w, x, y, z).filter(|(bas, haut)| (*bas..*haut).contains(&p.y)) {
+            return Some((lq::BRUT, haut));
+        }
+        w.cell(x, y, z).filter(|(b, m)| lq::filet(*b, *m).is_none())?;
+        let (b, h) = lq::haut_en(w, x, y, z).filter(|k| k.0 != lq::BRUT)?;
+        // (Deux cases au plus : plus bas, il est bien au fond.)
+        let dessus = if h >= 1.0 { lq::haut_en(w, x, y + 1, z).filter(|k| k.0 == b).map_or(0.0, |k| k.1) } else { 0.0 };
+        Some((b, y as f64 + h + dessus)).filter(|k| k.1 > p.y)
+    }
+
+    /// Un pas d'un objet jete : il tombe, l'air le retient, l'eau le porte, l'emporte ou le laisse couler, et le sol le freine.
+    pub fn step_drop(w: &impl BlockSource, pos: &mut DVec3, vel: &mut DVec3, c: &Corps, g: f64, dt: f64) {
+        match bain(w, *pos) {
+            Some((b, surface)) => {
+                let (rho, trempe) = (lq::densite(b), ((surface - pos.y) / c.haut).min(1.0));
+                // L'eau d'une colonne de bulles monte, ou descend : ce qui y est va avec elle.
+                let flux = w.cell(pos.x.floor() as i32, pos.y.floor() as i32, pos.z.floor() as i32).and_then(|(b, m)| crate::awa::column(b, m)).map_or(0.0, |haut| crate::awa::push(haut, false) as f64);
+                let frein = rho / (2.0 * c.plat);
+                let e = lq::courant(w, pos.x.floor() as i32, pos.y.floor() as i32, pos.z.floor() as i32);
+                let (dx, dz) = (vel.x - e.x, vel.z - e.z);
+                let k = 1.0 / (1.0 + trempe * (frein * dx.hypot(dz) + 0.8) * dt);
+                (vel.x, vel.z) = (e.x + dx * k, e.z + dz * k);
+                if c.rho < rho {
+                    // Il remonte, et s'arrete a sa ligne de flottaison.
+                    let monte = (g * (rho / c.rho - 1.0) / frein).sqrt();
+                    let but = ((surface - c.haut * c.rho / rho - pos.y) * 4.0).clamp(flux - monte, flux + monte);
+                    vel.y += (but - vel.y) * (10.0 * dt).min(1.0);
+                } else {
+                    vel.y -= g * (1.0 - trempe * rho / c.rho) * dt;
+                    vel.y = flux + (vel.y - flux) / (1.0 + trempe * frein * (vel.y - flux).abs() * dt);
+                }
+            }
+            None => {
+                vel.y -= g * dt;
+                *vel /= 1.0 + super::AIR / (2.0 * c.plat) * vel.length() * dt;
+            }
+        }
+        let tape = (-vel.y).max(0.0);
         let r = move_body(w, pos, vel, 0.125, 0.25, 0.0, dt);
         // Sur la glace, il file (une pierre de curling y fait quinze blocs).
         let glace = r.on_ground && w.cell(pos.x.floor() as i32, (pos.y - 0.1).floor() as i32, pos.z.floor() as i32).is_some_and(|c| crate::suisse::montagne::glace(c.0));
-        let k = if glace { 1.0 - super::FROTTE_GLACE * dt } else if r.on_ground { (1.0 - 8.0 * dt).max(0.0) } else { (1.0 - 0.5 * dt).max(0.0) };
+        // Ailleurs, il frotte selon ce qu'il pese la, et d'autant plus qu'il tombe fort.
+        let k = if glace { 1.0 - super::FROTTE_GLACE * dt } else if r.on_ground { (1.0 - super::FROTTE * tape / vel.x.hypot(vel.z).max(1e-9)).max(0.0) } else { 1.0 };
         vel.x *= k;
         vel.z *= k;
     }
@@ -359,6 +428,71 @@ mod tests {
         assert!(equilibre(1.0, 60.0, 1.0).is_none(), "et trop charge, meme en nageant");
         assert!(equilibre(2.6, 0.0, 0.0).unwrap() < 0.45, "la lave porte");
         assert!(patauge(0.05) > 0.98 && patauge(1.0) < 0.35);
+    }
+
+    /// Une pomme et un bout de bois flottent, une pierre et du fer coulent, chacun a sa vitesse ; la plume tombe lentement ; le courant
+    /// emporte ce qui flotte ; et un objet jete s'arrete bientot.
+    #[test]
+    fn les_objets_flottent_coulent_et_s_arretent() {
+        use crate::items::{self as it, Stack};
+        /// Un etang de trois metres, sa surface a 2,9 ; au-dela de x = 20, un pre sec.
+        struct Etang;
+        impl BlockSource for Etang {
+            fn cell(&self, x: i32, y: i32, _z: i32) -> Option<(B, u8)> {
+                Some(if y < 0 { (blocks::STONE, 0) } else if x >= 20 { (blocks::AIR, 0) } else if y < 3 { (blocks::WATER, if y == 2 { crate::liquide::eau(90) } else { 0 }) } else { (blocks::AIR, 0) })
+            }
+        }
+        let va = |id, x: f64, y: f64, v: DVec3, s: f64| {
+            let c = Corps::de(&Stack::new(id, 1));
+            let (mut p, mut v) = (DVec3::new(x, y, 0.5), v);
+            for _ in 0..(s * 20.0) as usize {
+                d::step_drop(&Etang, &mut p, &mut v, &c, G, 0.05);
+            }
+            (p, v, c)
+        };
+        for id in [it::APPLE, it::STICK, it::RAW_FISH, it::FLINT, it::IRON_INGOT, it::FEATHER, it::BREAD, it::LEATHER] {
+            let (p, v, c) = va(id, 0.5, 3.5, DVec3::ZERO, 10.0);
+            println!("{} : {:.0} kg/m3, {:.1} kg/m2, {:.1} cm : a {:.2} m du fond, {:.2} m/s", it::name(id), c.rho, c.plat, c.haut * 100.0, p.y, v.y);
+        }
+        for id in [it::APPLE, it::STICK, it::BREAD, it::FEATHER] {
+            let (p, v, c) = va(id, 0.5, 4.5, DVec3::ZERO, 10.0);
+            assert!((p.y + c.haut * c.rho / 1000.0 - 2.9).abs() < 0.01 && v.y.abs() < 0.01, "{} : {p:?}", it::name(id));
+            // Lache au fond, il remonte.
+            assert!(va(id, 0.5, 0.1, DVec3::ZERO, 20.0).0.y > 2.5, "{}", it::name(id));
+        }
+        for id in [it::FLINT, it::IRON_INGOT] {
+            assert!(va(id, 0.5, 4.5, DVec3::ZERO, 10.0).0.y < 0.01, "{} coule", it::name(id));
+        }
+        // Un canoe jete a l'eau y flotte haut : il deplace l'eau de son creux. Un radeau de bambou n'en a pas.
+        let (p, _, c) = va(crate::apport::CANOE_ECORCE, 0.5, 3.2, DVec3::ZERO, 10.0);
+        assert!(c.rho < 60.0 && (p.y - 2.9).abs() < 0.05, "{c:?} {p:?}");
+        assert!(coque(it::FUNE) && coque(it::CHEST_FUNE) && !coque(it::fune(crate::woods::TAKE)) && !coque(it::APPLE));
+        // En une seconde, d'un metre et demi : la pierre est au sol, la plume en chemin.
+        assert!(va(it::FLINT, 30.5, 1.5, DVec3::ZERO, 0.6).0.y < 0.01 && va(it::FEATHER, 30.5, 1.5, DVec3::ZERO, 0.6).0.y > 0.5);
+        // Jete devant soi.
+        let (p, v, _) = va(it::APPLE, 30.5, 1.3, DVec3::new(3.0, 0.5, 0.0), 4.0);
+        assert!((1.5..3.5).contains(&(p.x - 30.5)) && v.length() < 1e-6, "{p:?} {v:?}");
+        // Au centre de la Terre, rien ne tombe.
+        let c = Corps::de(&Stack::new(it::APPLE, 1));
+        let (mut p, mut v) = (DVec3::new(30.5, 5.0, 0.5), DVec3::ZERO);
+        (0..40).for_each(|_| d::step_drop(&Etang, &mut p, &mut v, &c, 0.0, 0.05));
+        assert_eq!(p.y, 5.0);
+        // Une riviere : sa surface descend de cinq centimetres par metre.
+        struct Riviere;
+        impl BlockSource for Riviere {
+            fn cell(&self, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
+                Some(if y < 0 || z != 0 { (blocks::STONE, 0) } else if y == 0 && (0..18).contains(&x) { (blocks::WATER, crate::liquide::eau((98 - 5 * x).max(8))) } else { (blocks::AIR, 0) })
+            }
+        }
+        let porte = |id| {
+            let c = Corps::de(&Stack::new(id, 1));
+            let (mut p, mut v) = (DVec3::new(1.5, 0.8, 0.5), DVec3::ZERO);
+            (0..80).for_each(|_| d::step_drop(&Riviere, &mut p, &mut v, &c, G, 0.05));
+            p.x - 1.5
+        };
+        let (bois, fer) = (porte(it::STICK), porte(it::IRON_INGOT));
+        println!("en quatre secondes, la riviere emporte un baton de {bois:.1} m, un lingot de {fer:.1} m");
+        assert!(bois > 2.0 && fer < 0.3 * bois);
     }
 
     /// Bassin : sol plein sous y = 0, berge pleine pour x >= 1 jusqu'a y = 1.

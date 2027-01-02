@@ -16,7 +16,7 @@ mod metier;
 #[cfg(test)]
 mod planche;
 mod scenes;
-mod tas;
+pub mod tas;
 
 use crate::bureau::{Commun, Genre as App};
 use crate::fenetres::{dedans, ligne, mot, num, Appli, Coul, Dessin, Genre, Gui, Ligne, Rect};

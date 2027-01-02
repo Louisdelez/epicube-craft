@@ -32,6 +32,11 @@ impl Vox {
     pub fn compte(&self) -> usize {
         self.c.iter().filter(|c| **c != 0).count()
     }
+    /// De bout en bout, dans son plus long sens (cubes).
+    pub fn etendue(&self) -> usize {
+        let l: Vec<[usize; 3]> = (0..self.c.len()).filter(|i| self.c[*i] != 0).map(|i| self.p(i)).collect();
+        (0..3).filter_map(|k| Some(l.iter().map(|p| p[k]).max()? - l.iter().map(|p| p[k]).min()? + 1)).max().unwrap_or(1)
+    }
     pub fn surface(&self, i: usize) -> bool {
         let p = self.p(i).map(|x| x as i32);
         shared::science::geometrie::FACES.iter().any(|f| !self.plein([p[0] + f[0], p[1] + f[1], p[2] + f[2]]))

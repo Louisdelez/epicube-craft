@@ -109,6 +109,10 @@ fn ce_que_donne(pays: Terre, sortes_: &'static [shared::villages::Sorte], tables
             tout.extend(shared::pesee::METAUX.iter().filter(|m| elements.contains(&su::fiches()[su::de(m.2)].atomes[0].0)).map(|m| m.0));
             if tout.contains(&items::IRON_INGOT) {
                 tout.insert(items::TAMA_SHARD);
+                // Et le fer trop chaud, reste au charbon, coule : c'est la fonte, et tout ce que l'on en moule.
+                let fonte = |s: &shared::sortes::Sorte| s.n == 0 && s.mot() == "fonte";
+                let coules: Vec<Id> = shared::modeles::catalogue().iter().filter(|m| m.cout.iter().any(|x| fonte(&x.0)) && m.cout.iter().all(|x| fonte(&x.0) || shared::sortes::trouvable(x.0, &|id| tout.contains(&id)))).map(|m| m.id).collect();
+                tout.extend(coules);
             }
             if corps.contains("silice") && corps.contains("natron") && corps.contains("calcaire") {
                 tout.insert(shared::blocks::GLASS as Id);

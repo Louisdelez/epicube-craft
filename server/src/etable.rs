@@ -334,7 +334,7 @@ impl Server {
             self.spawn_drop(pos + Vec3::Y * 0.3, Vec3::ZERO, Stack::new(oeuf, 1), 0.5);
         }
         if f.fumier >= 1.0 {
-            f.fumier = self.fumer_autour(case, f.fumier);
+            f.fumier = self.fumer_autour(case, &shared::science::vivant::sol::FUMIER, f.fumier, 0.5);
         }
         let petits = if ne { f.bete.mettre_bas(self.rng.d()) } else { 0 };
         self.mobs[i].ferme = Some(Box::new(f));
@@ -372,9 +372,9 @@ impl Server {
         f.donner(g, kilos * f.faim() / tous);
     }
 
-    /// Le fumier va aux champs laboures a huit blocs, un demi-kilo par metre carre et par fois, au plus pauvre d'abord. Rend ce qui
-    /// reste ; sans champ, il se perd sur le pre au bout de cent kilos.
-    fn fumer_autour(&mut self, c: [i32; 3], mut kilos: f64) -> f64 {
+    /// Le fumier va aux champs laboures a huit blocs, un demi-kilo par metre carre et par fois (`au_plus`), au plus pauvre d'abord.
+    /// Rend ce qui reste ; sans champ, il se perd sur le pre au bout de cent kilos.
+    pub(crate) fn fumer_autour(&mut self, c: [i32; 3], quoi: &shared::science::vivant::sol::Apport, mut kilos: f64, au_plus: f64) -> f64 {
         let mut champs: Vec<([i32; 3], f64)> = Vec::new();
         for dy in -2..=1 {
             for dz in -8..=8 {
@@ -388,12 +388,13 @@ impl Server {
             }
         }
         champs.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let dose = (kilos / champs.len().max(1) as f64).clamp(0.5, au_plus);
         for (p, riche) in champs {
-            if kilos < 0.5 || riche > 30.0 {
+            if kilos < dose || riche > 30.0 {
                 break;
             }
-            self.champ_mut(p).sol.apporter(&shared::science::vivant::sol::FUMIER, 0.5);
-            kilos -= 0.5;
+            self.champ_mut(p).sol.apporter(quoi, dose);
+            kilos -= dose;
         }
         kilos.min(100.0)
     }

@@ -2861,6 +2861,24 @@ pub fn crop_meta(stage: u8) -> u8 {
 /// Stade d'une culture mure.
 pub const CROP_RIPE: u8 = 7;
 
+/// La meta d'un feu de bois : son age. Celle d'un feu qui court dans l'herbe (voir `feu_d_herbe`) : d'ou le vent couche ses flammes, leur hauteur,
+/// et s'il laisse ses voisins eclairer pour lui.
+pub const FEU_AGE: u8 = 15;
+const FEU_SOMBRE: u8 = 128;
+/// Un cran de hauteur de ses flammes (m).
+const FLAMME: f32 = 0.75;
+
+/// Un feu dans l'herbe : des flammes de `haut` metres, que le vent couche vers `vers` (un huitieme de tour, de 0 a 7).
+pub fn feu_d_herbe(haut: f32, vers: Option<u8>, sombre: bool) -> u8 {
+    ((haut / FLAMME).round().clamp(1.0, 7.0) as u8) << 4 | vers.map_or(0, |v| v % 8 + 1) | if sombre { FEU_SOMBRE } else { 0 }
+}
+
+/// La hauteur de ses flammes (m), et vers ou le vent les couche ; None : un feu de bois.
+pub fn flammes_d_herbe(m: u8) -> Option<(f32, Option<u8>)> {
+    let n = m >> 4 & 7;
+    (n > 0).then(|| (n as f32 * FLAMME, (m & 15).checked_sub(1)))
+}
+
 /// Lumiere emise, comme dans Minecraft : les blocs qui s'allument (four, gril, lanterne andon, lanterne
 /// hitodama) n'eclairent qu'allumes ; les autres prennent la valeur de leur fiche (`props`).
 pub fn emit(b: B, m: u8) -> u8 {
@@ -2869,6 +2887,8 @@ pub fn emit(b: B, m: u8) -> u8 {
     }
     match b {
         FURNACE | SMOKER | TATARA | LAMP | SIGTORCH if m & 1 == 0 => 0,
+        // Des flammes basses eclairent moins.
+        FIRE => if m & FEU_SOMBRE != 0 { 0 } else { flammes_d_herbe(m).map_or(15, |(h, _)| (9.0 + 1.5 * h).min(15.0) as u8) },
         // Sous sa croute, la lave luit de moins en moins.
         LAVA => [15, 13, 10, 7, 4][crate::liquide::croute(b, m) as usize],
         // Le foyer irori n'eclaire qu'allume (CampfireBlock.LIT) ; le tōrō de rappel selon sa charge.

@@ -212,6 +212,8 @@ fn premieres() -> HashMap<Id, Fiche> {
     met(ap::SABLE_GYPSE as Id, 1500.0, &[("gypse", 1.0)]);
     met(ap::SABLE_CORAIL as Id, 1300.0, &[("calcaire", 1.0)]);
     met(ap::NAPPE_PETROLE as Id, 870.0, &[]);
+    met(ap::HERBE_BRULEE as Id, 1300.0, &[]);
+    met(ap::COMPOST_MUR, 7.0, &[]);
     met(ishi::block(ishi::PLATRE) as Id, 1200.0, &[("anhydrite", 1.0)]);
     met(crate::yomi::SEKIEI, 5.0, &[("silice", 1.0)]);
     met(ap::CRISTAL_ROCHE, 5.0, &[("silice", 1.0)]);
@@ -225,6 +227,25 @@ fn premieres() -> HashMap<Id, Fiche> {
     met(bl::NENDO as Id, 1700.0, ARGILE);
     met(it::KAWARA_HEN, 400.0, ARGILE);
     met(it::NAFUDA, 0.06, &[]);
+    // Dix litres de lait font un kilo de fromage, et du petit-lait ; en cave, il seche.
+    for (l, kg) in [
+        ([ap::CAILLE_PLAINE, ap::CAILLE_MONTAGNE, ap::CAILLE_ALPAGE], 1.6),
+        ([ap::MEULE_PLAINE as Id, ap::MEULE_MONTAGNE as Id, ap::MEULE_ALPAGE as Id], 1.1),
+        ([ap::PATE_MOLLE_JEUNE, ap::RACLER_JEUNE, ap::ALPAGE_JEUNE], 1.05),
+        ([ap::PATE_MOLLE_MI_VIEILLE, ap::RACLER_MI_VIEUX, ap::ALPAGE_MI_VIEILLE], 1.0),
+        ([ap::PATE_MOLLE_VIEILLE, ap::RACLER_VIEUX, ap::ALPAGE_VIEILLE], 0.95),
+    ] {
+        l.iter().for_each(|id| met(*id, kg, &[]));
+    }
+    // L'ecorce d'un metre de tronc, levee d'un seul tenant.
+    met(ap::ECORCE_BOULEAU, 2.8, &[]);
+    // Dix litres de seve font un quart de litre de sirop.
+    met(ap::SIROP_ERABLE, 0.33, &[]);
+    // Le bard d'un cheval : ses plaques, sur leur cuir.
+    for (k, kg, de) in [(1, 22.0, "fer"), (2, 44.0, "or"), (3, 22.0, "fer"), (4, 22.0, "fer")] {
+        met(it::BAJO_BASE + k, kg, &[(de, 0.93)]);
+    }
+    met(it::BAJO_COPPER, 25.0, &[("cuivre", 0.93)]);
     met(bl::GLASS as Id, VERRE, &[("silice", 0.58), ("silicate_soude", 0.27), ("wollastonite", 0.15)]);
     for b in (0..crate::dyes::COUNT).map(crate::dyes::glass) {
         met(b as Id, VERRE, &[("silice", 0.58), ("silicate_soude", 0.27), ("wollastonite", 0.15)]);
@@ -277,6 +298,16 @@ fn premieres() -> HashMap<Id, Fiche> {
 
 /// Ce que l'on tient en main et qui n'est ni un bloc ni un metal : a peu pres, au kilo.
 fn en_main(id: Id) -> f64 {
+    // Une plaquette de cypres peinte ; une gourde de terre et le tiers de litre qu'elle tient ; un cahier releve.
+    if crate::ema::kind_of(id).is_some() {
+        return 0.06;
+    }
+    if matches!(id, it::POTION | it::SPLASH_POTION | it::LINGERING_POTION | it::XP_BOTTLE | it::RYUJIN_BREATH | it::OMINOUS_BOTTLE) {
+        return 0.8;
+    }
+    if it::omugai_yoroi(id).is_some() {
+        return 8.0;
+    }
     if it::meal(id).is_some() && craft::remainder(id).is_none() {
         return 0.3;
     }
@@ -284,7 +315,11 @@ fn en_main(id: Id) -> f64 {
         return 0.06;
     }
     match id {
-        it::WATER_BUCKET | it::MILK_BUCKET => 10.0,
+        // Dix litres : d'eau et de ce qui y nage, de lait, de seve ; de neige fraiche ; de lave.
+        it::WATER_BUCKET | it::MILK_BUCKET | it::IO_MOCHI_BUCKET | ap::SEAU_SEVE => 10.0,
+        ap::LAIT_PLAINE | ap::LAIT_MONTAGNE | ap::LAIT_ALPAGE | ap::EMPRESURE_PLAINE | ap::EMPRESURE_MONTAGNE | ap::EMPRESURE_ALPAGE => 10.3,
+        _ if it::fish_bucket(id).is_some() => 10.0,
+        crate::kori::KONAYUKI_BUCKET => 1.2,
         it::LAVA_BUCKET => 27.0,
         it::DIAMOND => 0.02,
         ap::TURQUOISE | ap::EMERAUDE | ap::RUBIS | ap::SAPHIR | ap::OPALE | ap::JADE | ap::AMETHYSTE | ap::TOPAZE | ap::GRENAT => 0.25,
@@ -293,12 +328,37 @@ fn en_main(id: Id) -> f64 {
         it::GUNJO => 0.5,
         it::LEATHER | ap::CUIR_BISON => 2.0,
         it::STRING => 0.25,
+        it::WRITTEN_BOOK | crate::kaseki::DENSHO => 1.24,
+        it::EZU => 0.28,
+        it::MAKIMONO => 0.15,
+        // La fleche pese ce que pese une fleche, et ce dont on l'a enduite.
+        it::TIPPED_ARROW => 0.1,
+        it::USAGI_FOOT | crate::shiren::KAGI | crate::shiren::KAGI_MAGA => 0.05,
+        it::OMAMORI => 0.02,
+        it::SENZANKO_UROKO => 0.03,
+        // Une conque de triton, longue comme l'avant-bras.
+        it::HORAGAI => 1.2,
+        it::HAGOROMO => 1.5,
+        ap::BILLET | ap::BILLET_MONTAGNE => 0.005,
+        ap::PLAN_TELEGRAPHE => 0.08,
+        ap::SONNETTE => 0.01,
+        ap::SARMENT => 0.1,
+        ap::LASSO_PECOS => 2.0,
+        ap::BESACE_JOHNNY => 0.7,
+        ap::FER_BALEINE => 3.5,
+        ap::CHAUDRON_EMIGRANT => 6.0,
+        ap::MONTRE_TRAITE => 0.1,
+        ap::ARBALETE_TELL => 3.6,
+        ap::CORNE_ROLLIBOCK => 0.6,
+        ap::CLEF_HORLOGER => 0.04,
         // Une lance a sa hampe de chene et son fer ; la masse d'un foreur, neuf livres ; la cognee d'un geant.
         it::YARI => 2.2,
         ap::MARTEAU_HENRY => 4.8,
         ap::HACHE_BUNYAN => 5.5,
         ap::COTON_FIL => 0.5,
-        it::FEATHER | it::SPORE | it::WASHI => 0.05,
+        it::SPORE | it::WASHI => 0.05,
+        // Une penne d'oie.
+        it::FEATHER => 0.002,
         it::HACHIMITSU => 0.35,
         it::WHEAT_ITEM | ap::GERBE_BLE => 1.0,
         it::BONE => 0.5,
@@ -373,6 +433,11 @@ fn matiere_pure(mot: &str) -> Fiche {
     }
 }
 
+/// Le lait que l'on empresure reste dans son seau : le vase vient avec lui, on ne le paie pas a part.
+fn deja_en_vase(m: &crate::modeles::Modele) -> bool {
+    craft::remainder(m.id).is_some_and(|vase| m.cout.iter().any(|(s, _)| s.entiere() && craft::remainder(s.n) == Some(vase)))
+}
+
 /// La table entiere : les matieres premieres, puis tout ce qui se construit, au poids de son schema, puis ce que le feu en fait.
 fn table() -> &'static HashMap<Id, Fiche> {
     static T: OnceLock<HashMap<Id, Fiche>> = OnceLock::new();
@@ -381,9 +446,13 @@ fn table() -> &'static HashMap<Id, Fiche> {
         // Ce que l'on batit pese ce que pesent ses cubes, quoi qu'on en ait dit plus haut, s'il fallait plus que ce qu'on y met.
         let mut dits: HashMap<Id, Fiche> = HashMap::new();
         let mut payes: HashMap<Id, f64> = HashMap::new();
+        let mut deja: std::collections::HashSet<Id> = Default::default();
         for m in crate::modeles::catalogue() {
             let paye: f64 = m.cout.iter().map(|x| x.1).sum::<f64>() / m.n.max(1) as f64;
             payes.insert(m.id, paye);
+            if deja_en_vase(m) {
+                deja.insert(m.id);
+            }
             if craft::remainder(m.id).is_none() && t.get(&m.id).is_some_and(|f| f.kg > paye * 1.0001) {
                 dits.insert(m.id, t.remove(&m.id).unwrap());
             }
@@ -426,12 +495,13 @@ fn table() -> &'static HashMap<Id, Fiche> {
             }
             Some(f)
         };
+        let vases: Vec<Id> = crate::commands::du_jeu().filter(|id| craft::remainder(*id).is_some()).collect();
         loop {
             let mut neuves: HashMap<Id, Fiche> = HashMap::new();
-            for id in [it::WATER_BUCKET, it::MILK_BUCKET, it::LAVA_BUCKET, it::HACHIMITSU].into_iter().filter(|id| !t.contains_key(id)) {
+            for id in vases.iter().copied().filter(|id| !t.contains_key(id)) {
                 if let Some(vase) = craft::remainder(id).and_then(|v| t.get(&v)) {
                     let mut f = vase.clone();
-                    f.plus(&Fiche::autre(payes.get(&id).map_or(en_main(id), |kg| en_main(id).min(kg - vase.kg)).max(0.01)), 1.0);
+                    f.plus(&Fiche::autre(payes.get(&id).map_or(en_main(id), |kg| en_main(id).min(if deja.contains(&id) { *kg } else { kg - vase.kg })).max(0.01)), 1.0);
                     neuves.insert(id, f);
                 }
             }
@@ -559,7 +629,8 @@ mod tests {
     fn rien_ne_se_cree() {
         let mut fautes = Vec::new();
         for m in crate::modeles::catalogue() {
-            let paye: f64 = m.cout.iter().map(|x| x.1).sum();
+            let vase = craft::remainder(m.id).filter(|_| deja_en_vase(m)).map_or(0.0, kg);
+            let paye: f64 = m.cout.iter().map(|x| x.1).sum::<f64>() + vase;
             let f = fiche(m.id).unwrap().fois(m.n as f64);
             if f.kg > paye * 1.01 + 1e-6 && !crate::fictif::chose(m.id) {
                 fautes.push(format!("{} x{} : {:.3} kg pour {paye:.3}", it::name(m.id), m.n, f.kg));

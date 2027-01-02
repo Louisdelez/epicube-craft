@@ -825,9 +825,8 @@ impl Server {
         for i in l {
             // Les clients rejouent le mouvement : on leur redit ou elle est et ou elle va.
             let d = &self.drops[i];
-            let (id, pos, vel, item, art) = (d.id, d.pos.to_array(), d.vel.to_array(), d.stack.id, d.stack.art);
-            self.broadcast(ServerMsg::DropRemove { id }, None);
-            self.broadcast(ServerMsg::DropSpawn { id, pos, vel, item, art }, None);
+            let (pos, m) = (d.pos.to_array(), d.dit());
+            self.broadcast(m, None);
             self.sound([pos[0] as i32, pos[1] as i32, pos[2] as i32], shared::proto::sound::PARRY, 1);
         }
     }

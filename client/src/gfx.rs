@@ -1203,8 +1203,6 @@ impl Sight {
     }
 }
 
-/// La boite [lo, hi] touche-t-elle la pyramide de vue ?
-/// n° 27 : les centres a garder d'un maillage : tous, ou celui qui dit le plan d'un maillage plat (jamais range).
 /// Ce qui flotte sur l'eau se dessine apres elle : le centre de ses carres est note tant plus haut, et ils se rangent un metre et demi plus
 /// pres qu'ils ne sont.
 const DESSUS: f32 = 4096.0;
@@ -1212,6 +1210,7 @@ fn loin_de(c: &[f32; 3], oeil: Vec3) -> f32 {
     if c[1] >= DESSUS { Vec3::new(c[0], c[1] - DESSUS, c[2]).distance(oeil) - 1.5 } else { Vec3::from(*c).distance(oeil) }
 }
 
+/// n° 27 : les centres a garder d'un maillage : tous, ou celui qui dit le plan d'un maillage plat (jamais range).
 fn kept_centers(tc: &[[f32; 3]], flat: bool) -> Vec<[f32; 3]> {
     if flat {
         tc.first().copied().into_iter().collect()
@@ -1220,6 +1219,7 @@ fn kept_centers(tc: &[[f32; 3]], flat: bool) -> Vec<[f32; 3]> {
     }
 }
 
+/// La boite [lo, hi] touche-t-elle la pyramide de vue ?
 fn in_frustum(planes: &[glam::Vec4; 6], lo: Vec3, hi: Vec3) -> bool {
     planes.iter().all(|p| {
         // Le coin de la boite le plus avance dans le sens du plan.

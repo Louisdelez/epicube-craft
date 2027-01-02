@@ -215,6 +215,7 @@ impl Server {
         self.tick_leashes();
         self.tick_mobs();
         self.tick_besaces();
+        self.serrer();
         self.cram();
         self.barre_des_boss();
         self.orochi_bar();

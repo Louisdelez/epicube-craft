@@ -607,9 +607,13 @@ pub struct World {
     pub eaux: crate::eaux::Eaux,
     /// Ce qu'il reste a bruler (J) dans chaque foyer qu'un joueur a pose. (Les autres, les gens du pays les nourrissent.)
     pub foyers: HashMap<[i32; 3], f64>,
+    /// Les bacs a compost pleins : le jour ou ils seront murs, ou (negatif) les doses qui restent (voir `compost`).
+    pub composts: HashMap<[i32; 3], f64>,
     pub eaux_coulent: bool,
     /// La neige de la saison (voir `hiver`).
     pub hiver: crate::hiver::Hiver,
+    /// Le feu qui court dans l'herbe (voir `brulis`).
+    pub brulis: crate::brulis::Brulis,
     /// Ce que chaque lieu a vecu (voir `temps`).
     pub vecu: crate::temps::Vecu,
     /// La vraie terre des champs, par case (voir `terroir`) ; gardee dans son propre fichier.
@@ -832,8 +836,10 @@ impl World {
             caves: Default::default(),
             eaux: Default::default(),
             foyers: HashMap::new(),
+            composts: HashMap::new(),
             eaux_coulent: false,
             hiver: Default::default(),
+            brulis: Default::default(),
             vecu: Default::default(),
             champs: Default::default(),
             gibier: Default::default(),
@@ -892,7 +898,8 @@ impl World {
                 w.extra = s.extra;
                 w.caves = crate::fromage::lire(&d, dim);
                 w.lire_les_laves(&d);
-                w.foyers = crate::tamashii::lire_les_foyers(&d, dim);
+                w.foyers = crate::tamashii::lire_des_cases(&d, "foyers", dim);
+                w.composts = crate::tamashii::lire_des_cases(&d, "composts", dim);
                 w.vecu = crate::temps::lire(&d, dim).map_or_else(Default::default, |m| crate::temps::Vecu::de(&m));
                 w.champs = crate::terroir::lire(&d, dim);
                 w.gibier = crate::gibier::lire(&d, dim);
@@ -1756,7 +1763,8 @@ impl World {
         let Some(dir) = self.dir.clone() else { return };
         self.eaux_au_net();
         self.ecrire_les_laves(&dir);
-        crate::tamashii::ecrire_les_foyers(&dir, self.dim, &self.foyers);
+        crate::tamashii::ecrire_des_cases(&dir, "foyers", self.dim, &self.foyers);
+        crate::tamashii::ecrire_des_cases(&dir, "composts", self.dim, &self.composts);
         // Lot C6 : un monde cubique sauve ses cubes changes dans sa base, pas ses colonnes.
         if self.cubique {
             self.sauver_cubes();

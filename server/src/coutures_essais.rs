@@ -334,8 +334,9 @@ fn un_bateau_passe_l_arete() {
     let depart = Vec3::new((C - 8) as f64, Y as f64 + 1.9, Z as f64 + 0.5);
     let v = srv.spawn_boat(depart, std::f64::consts::FRAC_PI_2).unwrap();
     srv.set_ride(1, Some(v));
-    srv.clients.get_mut(&1).unwrap().steer = shared::proto::steer::FORWARD;
-    let (la, n) = conduire(&mut srv, v, 160);
+    // (Deux metres par seconde, en forcant sur les rames : trente secondes.)
+    srv.clients.get_mut(&1).unwrap().steer = shared::proto::steer::FORWARD | shared::proto::steer::SPRINT;
+    let (la, n) = conduire(&mut srv, v, 600);
     let d = la - globe::monde(depart);
     let droit = globe::repere(depart).x_axis.normalize();
     assert!(n == 1 && d.length() > 45.0, "{n} passage, {} m", d.length());

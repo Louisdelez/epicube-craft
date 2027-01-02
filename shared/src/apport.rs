@@ -620,6 +620,8 @@ pub static NEUFS: &[Neuf] = &[
     globe(Neuf { genre: Genre::Sable, ..cube("sable_de_corail", "Sable de corail", 0.5, T_PELLE) }),
     // Le petrole hors de ses roches : la flaque d'un suintement, ce qu'on a verse. Il coule, flotte sur l'eau et brule.
     globe(Neuf { genre: Genre::Liquide, resistance: 100.0, ..cube("nappe_de_petrole", "Nappe de pétrole", -1.0, T_AUCUN) }),
+    // Ce que le feu laisse d'une prairie, ou (meta 1) de la litiere d'un bois ; elle repart de ses racines.
+    globe(Neuf { genre: Genre::Terre, textures: 3, ..cube("herbe_brulee", "Herbe brûlée", 0.6, T_PELLE) }),
 ];
 
 /// Une machine d'atelier : un bati d'acier, sa facade.
@@ -709,7 +711,7 @@ suite! { LABORATOIRE + 1; ATELIER PIECE TRINGLERIE }
 // Les machines de l'atelier.
 suite! { TRINGLERIE + 1; TOUR_HORLOGER CENTRE_USINAGE GRAVEUSE_CARTES ALIGNEUR SCANNER_DUV SCANNER_EUV PRESSE_PNEUS FONDERIE CHANTIER_NAVAL CHASSIS }
 // Les sols de la vraie Terre.
-suite! { CHASSIS + 1; SABLE_CORAIL NAPPE_PETROLE }
+suite! { CHASSIS + 1; SABLE_CORAIL NAPPE_PETROLE HERBE_BRULEE }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -1186,6 +1188,8 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     // De quoi porter plus que soi (docs/plan-portage.md).
     Objet { pile: 1, ..terre_o(objet("brouette", "Brouette")) },
     Objet { pile: 1, ..terre_o(objet("charrette", "Charrette à bras")) },
+    // Une brassee de compost mur : sept kilos (docs/plan-realisme.md).
+    terre_o(objet("compost", "Compost")),
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -1242,7 +1246,7 @@ suite! { BOUQUET_FINAL + 1;
     LINGOT_ALUMINIUM LINGOT_TUNGSTENE LINGOT_MOLYBDENE LINGOT_MANGANESE LINGOT_VANADIUM LINGOT_NIOBIUM LINGOT_TANTALE LINGOT_ANTIMOINE
     LINGOT_LITHIUM LINGOT_URANIUM LINGOT_TERRES_RARES PHOSPHATE POTASSE GRAPHITE BARYTINE MAGNESITE MICA TALC KAOLIN AMIANTE ZIRCON
     BERYL CINABRE EMERAUDE RUBIS SAPHIR OPALE JADE AMETHYSTE TOPAZE GRENAT MERCURE GAZ_NATUREL }
-suite! { GAZ_NATUREL + 1; MULTIMETRE ANALYSEUR LOT OSCILLOSCOPE CLE_MECANICIEN COURROIE OUVRAGE CHUTE BROUETTE CHARRETTE }
+suite! { GAZ_NATUREL + 1; MULTIMETRE ANALYSEUR LOT OSCILLOSCOPE CLE_MECANICIEN COURROIE OUVRAGE CHUTE BROUETTE CHARRETTE COMPOST_MUR }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -1584,9 +1588,9 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, NAPPE_PETROLE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, HERBE_BRULEE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
         assert_eq!((neuf(POMMES_DE_TERRE).unwrap().pays, neuf(MEULE_ALPAGE).unwrap().mot, objet_de(LAIT_PLAINE).unwrap().mot, objet_de(BETTERAVE).unwrap().pays), ("suisse", "meule_d_alpage", "seau_de_lait_de_plaine", "suisse"));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, CHARRETTE + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, COMPOST_MUR + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert_eq!((neuf(ETABLI_HORLOGER).unwrap().pays, neuf(BORNE).unwrap().mot, objet_de(MOUVEMENT).unwrap().mot, objet_de(COR_DES_ALPES).unwrap().pays), ("suisse", "borne", "mouvement_d_horlogerie", "suisse"));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());

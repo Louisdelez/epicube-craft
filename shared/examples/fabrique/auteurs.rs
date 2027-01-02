@@ -16,6 +16,7 @@ pub struct Bati {
 impl Bati {
     /// Un terrain de tant de cubes, larges de `mm` millimetres.
     pub fn neuf(id: Id, mm: f64, dims: [usize; 3]) -> Bati {
+        assert!(shared::science::ouvrage::pas_permis((mm * 1e6) as u32), "{id} : des cubes de {mm} mm n'existent pas");
         Bati { o: Ouvrage::neuf(&it::name(id), (mm * 1e6) as u32, dims), q: 0, mm }
     }
     pub fn etape(&mut self, nom: &str, note: &str) -> &mut Bati {
@@ -38,19 +39,19 @@ impl Bati {
         self
     }
 }
-fn massif(m: &str) -> Corps {
+pub fn massif(m: &str) -> Corps {
     Corps::massif(rang(m).unwrap())
 }
 pub fn feuille(m: &str, um: u16, axe: u8) -> Corps {
     Corps { matiere: rang(m).unwrap(), forme: Forme::Feuille, mesure: um, axe, taille: (0, 0) }
 }
-fn sorte(m: &str, n: Id) -> Corps {
+pub fn sorte(m: &str, n: Id) -> Corps {
     Sorte::de(m, n).corps()
 }
-fn bois() -> Corps {
+pub fn bois() -> Corps {
     sorte("pin", craft::ANY_PLANKS)
 }
-fn piece(id: Id) -> Corps {
+pub fn piece(id: Id) -> Corps {
     sorte("piece", id)
 }
 
@@ -103,7 +104,7 @@ fn outil(id: Id, genre: u8, t: u8) -> Ouvrage {
             let e = -70.0;
             b.etape("Le manche", MANCHE).met(bois(), |x, y, _| (x - e).abs() < 20.0);
             b.etape("La tête", tete(t));
-            b.met(corps, |x, y, _| {
+            b.met(lame(corps, 11_000, 4), |x, y, _| {
                 let u = x - e;
                 (u > 20.0 || u < -20.0) && (y - 700.0).abs() < 40.0 + (u.max(0.0) - 20.0).max(0.0) * 0.33
             });
@@ -173,7 +174,7 @@ fn armure(id: Id, slot: u8, t: u8) -> Option<Ouvrage> {
     // De quoi elle est faite, et ce qu'on y sertit.
     let (c, serti) = match t {
         0 => (feuille("cuir", 3_000, 0), None),
-        1 => (sorte("bambou", bl::BAMBOO as Id), None),
+        1 => (sorte("bambou", bl::BAMBOO as Id).en(taille_ou("Planche", |_, y, _| y < 0.25)), None),
         2 => (feuille("fer", 1_500, 0), None),
         3 => (feuille("or", 1_000, 0), None),
         4 => (feuille("fer", 1_500, 0), Some(it::DIAMOND)),
@@ -244,11 +245,41 @@ fn armure(id: Id, slot: u8, t: u8) -> Option<Ouvrage> {
         l.truncate(n);
         l.into_iter().for_each(|i| (b.o.cases[i], b.o.quand[i]) = (num, q));
     }
+    suivre(&mut b.o);
     Some(b.o)
+}
+/// Chaque plaque suit la piece : debout sur ses flancs, couchee la ou elle s'etale.
+fn suivre(o: &mut Ouvrage) {
+    let d = o.dims;
+    let plein = |p: [usize; 3], k: usize, s: i32| {
+        let v = p[k] as i32 + s;
+        let mut q = p;
+        q[k] = v.max(0) as usize;
+        (0..d[k] as i32).contains(&v) && o.cases[o.i(q)] != 0
+    };
+    let loin = |p: [usize; 3], k: usize| (p[k] as f64 + 0.5) / d[k] as f64 - 0.5;
+    let sens: Vec<(usize, usize, bool)> = (0..o.cases.len()).filter(|i| o.cases[*i] != 0).map(|i| {
+        let p = o.p(i);
+        let k = (0..3).min_by(|a, b| (plein(p, *a, -1) as u8 + plein(p, *a, 1) as u8).cmp(&(plein(p, *b, -1) as u8 + plein(p, *b, 1) as u8)).then(loin(p, *b).abs().total_cmp(&loin(p, *a).abs()))).unwrap();
+        (i, k, loin(p, k) > 0.0)
+    }).collect();
+    for (i, k, haut) in sens {
+        let c = o.corps[o.cases[i] as usize - 1];
+        let c = match c.forme {
+            Forme::Feuille => Corps { axe: 2 * k as u8, ..c },
+            Forme::Massif if !c.entier() => crate::vehicules::plaque(c.en((0, 0)), crate::vehicules::PLANCHE, k, haut),
+            _ => continue,
+        };
+        o.cases[i] = o.numero(c).expect("palette");
+    }
+    // (Ce qui ne sert plus sort de la palette.)
+    let sert: Vec<usize> = (0..o.corps.len()).filter(|k| o.cases.contains(&(*k as u8 + 1))).collect();
+    o.cases.iter_mut().filter(|c| **c != 0).for_each(|c| *c = sert.iter().position(|k| *k + 1 == *c as usize).unwrap() as u8 + 1);
+    o.corps = sert.into_iter().map(|k| o.corps[k]).collect();
 }
 
 /// La taille de ce nom, dans le sens ou elle remplit le mieux ce que dit `f` (dans une case, de 0 a 1).
-fn taille_ou(nom: &str, f: impl Fn(f64, f64, f64) -> bool) -> (u8, u8) {
+pub fn taille_ou(nom: &str, f: impl Fn(f64, f64, f64) -> bool) -> (u8, u8) {
     use shared::science::taille as ta;
     let t = ta::TAILLES.iter().position(|t| t.nom == nom).unwrap() as u8;
     let bon = |s: u8| (0..512).filter(|i| { let p = [i % 8, i / 64, i / 8 % 8].map(|v| (v as f64 + 0.5) / 8.0); ta::dedans((t, s), p) == f(p[0], p[1], p[2]) }).count();
@@ -300,10 +331,13 @@ fn planche(f: fn(f64, f64, f64) -> bool) -> Corps {
     bois().en(taille_ou("Dalle", f))
 }
 /// Une roue de bois cerclee de fer : sa jante, quatre rais, son moyeu. `x` : sa tranche ; (`y`, `z`) : son centre ; `r` : son rayon (cubes).
-fn roue(b: &mut Bati, x: usize, [y0, z0]: [f64; 2], r: f64) {
+pub fn roue(b: &mut Bati, x: usize, [y0, z0]: [f64; 2], r: f64) {
     let d = move |y: usize, z: usize| (y as f64 + 0.5 - y0).hypot(z as f64 + 0.5 - z0);
     b.case(bois(), move |i, y, z| i == x && (d(y, z) < r - 1.0 && d(y, z) >= r - 2.05 || d(y, z) < r - 1.0 && ((y as f64 + 0.5 - y0).abs() < 0.6 || (z as f64 + 0.5 - z0).abs() < 0.6)));
-    b.case(feuille("fer", 4_000, 4), move |i, y, z| i == x && d(y, z) >= r - 1.0 && d(y, z) < r);
+    // Le cercle suit la roue : couche en haut et en bas, debout devant et derriere.
+    let debout = move |y: usize, z: usize| (z as f64 + 0.5 - z0).abs() > (y as f64 + 0.5 - y0).abs();
+    b.case(feuille("fer", 4_000, 4), move |i, y, z| i == x && d(y, z) >= r - 1.0 && d(y, z) < r && debout(y, z));
+    b.case(feuille("fer", 4_000, 2), move |i, y, z| i == x && d(y, z) >= r - 1.0 && d(y, z) < r && !debout(y, z));
 }
 /// Un metre cinquante de l'essieu aux poignees, une caisse de cent quatre-vingt-dix litres.
 fn brouette(id: Id) -> Ouvrage {
@@ -345,6 +379,9 @@ pub fn ouvrage(e: &Entrees, id: Id) -> Option<Ouvrage> {
     }
     if id == shared::apport::CHARRETTE {
         return Some(charrette(id));
+    }
+    if let Some(o) = crate::vehicules::ouvrage(id).or_else(|| crate::maison::ouvrage(id)) {
+        return Some(o);
     }
     if id >= shared::apport::OBJETS {
         return None;
@@ -462,15 +499,53 @@ pub fn marquer(o: &mut Ouvrage, k: usize) {
 }
 
 /// Des planches d'images : chaque schema vu de trois quarts, avec les couleurs de ses ingredients.
+/// Ce que montre une planche d'images : un ouvrage, sans limite de taille.
+struct Grain {
+    dims: [usize; 3],
+    cases: Vec<u8>,
+}
+impl Grain {
+    fn i(&self, p: [usize; 3]) -> usize {
+        p[0] + self.dims[0] * (p[2] + self.dims[2] * p[1])
+    }
+}
+/// Le meme, chaque case en `k` sur `k` sur `k` : une planche y est mince, un poteau y est un poteau.
+fn affiner(o: &Ouvrage, k: usize) -> Grain {
+    let d = o.dims.map(|x| x * k);
+    let mut f = Grain { dims: d, cases: vec![0; d.iter().product()] };
+    for i in 0..f.cases.len() {
+        let p = [i % d[0], i / (d[0] * d[2]), i / d[0] % d[2]];
+        let n = o.cases[o.i(p.map(|x| x / k))];
+        if n == 0 {
+            continue;
+        }
+        let c = o.corps[n as usize - 1];
+        let q = p.map(|x| (x % k) as f64 / k as f64 + 0.5 / k as f64);
+        let axe = c.axe as usize / 2 % 3;
+        let dedans = k == 1 || match c.forme {
+            Forme::Feuille => (q[axe] - 0.5).abs() < 0.75 / k as f64 && q[axe] < 0.5,
+            Forme::Fil => (0..3).filter(|a| *a != axe).all(|a| (q[a] - 0.5).abs() < 0.13),
+            _ => shared::science::taille::dedans(c.taille, q),
+        };
+        if dedans {
+            f.cases[i] = n;
+        }
+    }
+    f
+}
+
 pub fn planches(e: &Entrees, l: &[(Id, Ouvrage)], dir: &str) {
-    const T: usize = 128;
-    const C: usize = 12;
-    const R: usize = 8;
+    // Quelques-uns seulement : de pres, chaque case a sa forme.
+    let (t, c, r) = if l.len() <= 24 { (480, 4, 2) } else { (128, 12, 8) };
+    #[allow(non_snake_case)]
+    let (T, C, R): (usize, usize, usize) = (t, c, r);
     for (page, lot) in l.chunks(C * R).enumerate() {
         let (w, h) = (C * T, R * T);
         let mut img = vec![236u8; w * h * 3];
         for (k, (_, o)) in lot.iter().enumerate() {
             let col: Vec<Col> = o.corps.iter().map(|c| if c.sorte() != 0 { e.couleur(c.sorte()) } else { c.m().couleur.map(|x| x as f32) }).collect();
+            let fin = l.len() <= 24;
+            let o = affiner(o, if fin { 8 } else { 1 });
             let d = o.dims;
             // L'axe z vient vers nous, a gauche ; x va a droite.
             let ech = ((T as f32 - 8.0) / ((d[0] + d[2]) as f32 * 0.866).max((d[0] + d[2]) as f32 * 0.5 + d[1] as f32)).min(14.0);

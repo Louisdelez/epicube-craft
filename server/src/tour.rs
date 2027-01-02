@@ -202,6 +202,7 @@ use shared::items::Stack;
 en_file! {
     break_block(pos: [i32; 3], harvest: bool);
     compost_to(pos: [i32; 3], level: u8);
+    compost_vide(p: [i32; 3], n: u8);
     drop_at_block(p: [i32; 3], stack: Stack);
     give_effect(id: u32, e: fx::Effect);
     mob_take_effect(id: u32, e: fx::Effect);

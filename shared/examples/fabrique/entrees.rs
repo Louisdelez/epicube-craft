@@ -30,6 +30,8 @@ pub struct Entrees {
     pub devis: BTreeMap<Id, Devis>,
     pub kits: HashMap<Id, Vec<Boite>>,
     pub tuiles: HashMap<Tile, Dessin>,
+    /// Ce dont une chose est vraiment faite, quand son image le dirait mal.
+    pub vrais: HashMap<Id, crate::vrais::Vrai>,
 }
 fn hexa(s: &str) -> Col {
     let v = u32::from_str_radix(s, 16).unwrap();
@@ -63,7 +65,9 @@ pub fn lire(dir: &std::path::Path) -> Entrees {
         let (k, d) = l.split_once(' ').unwrap();
         tuiles.insert(k.parse().unwrap(), (0..256).map(|i| &d[i * 6..i * 6 + 6]).map(|x| (x != "......").then(|| hexa(x))).collect());
     }
-    Entrees { devis, kits, tuiles }
+    let mut e = Entrees { devis, kits, tuiles, vrais: HashMap::new() };
+    e.vrais = crate::vrais::lire(&t("vrais.txt"), &e);
+    e
 }
 pub fn moyenne(d: &Dessin) -> Col {
     let (mut s, mut n) = ([0.0; 3], 0.001);

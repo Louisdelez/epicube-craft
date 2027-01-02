@@ -130,7 +130,7 @@ pub fn coule(st: &Stack) -> bool {
 }
 /// Un seau de bois cercle, et ce qu'il y a dedans ; son anse couchee sur le bord. `h` : la moitie de ses cotes.
 fn seau(d: &mut Meca, st: &Stack, h: Vec3) {
-    use shared::items as it;
+    use shared::{apport as ap, items as it};
     let (r, y) = (h.x.min(h.z), h.y * 2.0);
     let (bas, e) = (r * 0.78, r * 0.09);
     let (bois, fer) = (super::meca::mat("chene"), uni(0.34, 0.35, 0.37));
@@ -142,7 +142,9 @@ fn seau(d: &mut Meca, st: &Stack, h: Vec3) {
     let plein = match st.id {
         it::BUCKET => None,
         it::LAVA_BUCKET => Some(uni(0.95, 0.42, 0.10)),
-        it::MILK_BUCKET => Some(uni(0.95, 0.94, 0.90)),
+        shared::kori::KONAYUKI_BUCKET => Some(uni(0.93, 0.96, 1.0)),
+        ap::SEAU_SEVE => Some(uni(0.80, 0.74, 0.56)),
+        _ if st.id == it::MILK_BUCKET || shared::sortes::matiere_de(st.id) == shared::sortes::matiere_de(it::MILK_BUCKET) => Some(uni(0.95, 0.94, 0.90)),
         _ => Some(uni(0.20, 0.42, 0.70)),
     };
     if let Some(m) = plein {
@@ -160,52 +162,91 @@ fn seau(d: &mut Meca, st: &Stack, h: Vec3) {
 /// Le dessin d'une unite, son plus long cote sur le plus long de sa boite, son plus mince sur le plus mince. L'image plate d'une chose prend
 /// l'epaisseur de la chose.
 fn dans_sa_boite(v: &mut Vitrine, st: &Stack, boite: [f32; 3], tour: u8) -> Vec<Vtx> {
+    if let Some(l) = a_part(st, boite, tour) {
+        return l;
+    }
+    let mut m = Meca::default();
+    poser(v, &mut m, &Stack { n: 1, ..*st }, Facon::Couchee, 10.0, 20.0);
+    if m.v.is_empty() {
+        return m.v;
+    }
+    let (l, c) = ajuster(&m.v, boite.map(|x| x * METRE));
+    let mut r: Vec<Vtx> = m.v.iter().map(|q| Vtx { pos: (l[0] * (q.pos[0] - c.x) + l[1] * (q.pos[1] - c.y) + l[2] * (q.pos[2] - c.z)).to_array(), ..*q }).collect();
+    // Elle repose sur son dessous.
+    let bas = r.iter().map(|q| q.pos[1]).fold(f32::MAX, f32::min);
+    r.iter_mut().for_each(|q| q.pos[1] -= bas);
+    r
+}
+/// Ce qui n'a pas le modele que l'on tient en main : du vrac, un seau, une etoffe roulee. Son dessous est en zero.
+pub fn a_part(st: &Stack, boite: [f32; 3], tour: u8) -> Option<Vec<Vtx>> {
     let mut m = Meca::default();
     if st.id == shared::apport::CHUTE {
         // Du vrac : ses morceaux, de sa vraie matiere.
         let h = Vec3::from(boite) * METRE / 2.0;
         crate::tas::morceau(&mut m.v, Vec3::Y * h.y, h, &shared::portage::matiere(st).0, tour as u32 + 1, [255; 4]);
-        return m.v;
+        return Some(m.v);
     }
-    if matches!(st.id, shared::items::BUCKET | shared::items::WATER_BUCKET | shared::items::LAVA_BUCKET | shared::items::MILK_BUCKET) || shared::items::fish_bucket(st.id).is_some() {
+    if st.id == shared::items::BUCKET || shared::craft::remainder(st.id) == Some(shared::items::BUCKET) {
         seau(&mut m, st, Vec3::from(boite) * METRE / 2.0);
-        return m.v;
+        return Some(m.v);
     }
     if shared::taille::roulee(st.id) {
         rouleau(&mut m, st, Vec3::from(boite) * METRE);
-        return m.v;
+        return Some(m.v);
     }
-    poser(v, &mut m, &Stack { n: 1, ..*st }, Facon::Couchee, 10.0, 20.0);
-    let borne = |f: fn(f32, f32) -> f32, z: f32| m.v.iter().fold([z; 3], |a, q| [f(a[0], q.pos[0]), f(a[1], q.pos[1]), f(a[2], q.pos[2])]);
-    let (a, b) = (borne(f32::min, f32::MAX), borne(f32::max, f32::MIN));
-    if m.v.is_empty() {
-        return m.v;
-    }
-    let d: [f32; 3] = std::array::from_fn(|k| (b[k] - a[k]).max(1e-3));
+    None
+}
+/// Comme ce dessin se tourne dans son plan pour tenir dans la plus petite boite : une lance dessinee en biais se redresse.
+fn droit(v: &[Vtx]) -> Quat {
+    let bornes = |q: Quat| v.iter().map(|p| q * Vec3::from(p.pos)).fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+    let (a, b) = bornes(Quat::IDENTITY);
+    let d = b - a;
+    let mince = if d.x < d.y && d.x < d.z { Vec3::X } else if d.y < d.z { Vec3::Y } else { Vec3::Z };
+    let aire = |q: Quat| {
+        let (a, b) = bornes(q);
+        let d = (b - a) * (Vec3::ONE - mince) + mince;
+        d.x * d.y * d.z
+    };
+    // (Ce qui est droit, ou rond, reste comme il est.)
+    let tel_quel = aire(Quat::IDENTITY);
+    (1..60)
+        .map(|k| Quat::from_axis_angle(mince, (k as f32 * 1.5).to_radians()))
+        .map(|q| (aire(q), q))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .filter(|x| x.0 < tel_quel * 0.94)
+        .map_or(Quat::IDENTITY, |x| x.1)
+}
+/// Les cotes de ce dessin, une fois droit.
+pub fn cotes(v: &[Vtx]) -> Option<Vec3> {
+    let q = droit(v);
+    let (a, b) = v.iter().map(|p| q * Vec3::from(p.pos)).fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+    (!v.is_empty()).then_some(b - a)
+}
+/// De quoi mener ce dessin dans une boite de ces cotes, son plus long cote sur le plus long, son plus mince sur le plus mince : ou vont ses
+/// trois axes, et son milieu.
+pub fn ajuster(v: &[Vtx], cote: [f32; 3]) -> ([Vec3; 3], Vec3) {
+    let q = droit(v);
+    let (a, b) = v.iter().map(|p| q * Vec3::from(p.pos)).fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+    let d = (b - a).max(Vec3::splat(1e-3)).to_array();
     let rangs = |x: [f32; 3]| {
         let mut r = [0usize, 1, 2];
         r.sort_by(|i, j| x[*j].total_cmp(&x[*i]));
         r
     };
-    let (de, vers) = (rangs(d), rangs(boite));
-    let cote = boite.map(|x| x * METRE);
-    // Une seule echelle, pour ne rien deformer ; ce qui est plat s'epaissit jusqu'a remplir sa boite.
-    let echelle = (0..3).map(|k| cote[vers[k]] / d[de[k]]).fold(f32::MAX, f32::min);
+    let (de, vers) = (rangs(d), rangs(cote));
+    // Il a la longueur de la chose ; sa largeur et son epaisseur s'y plient, sans trop le deformer.
+    let echelle = cote[vers[0]] / d[de[0]];
     let mut l = [Vec3::ZERO; 3];
     for k in 0..3 {
-        let propre = cote[vers[k]] / d[de[k]];
-        l[de[k]] = Vec3::from(std::array::from_fn(|x| if x == vers[k] { propre.min(echelle * 1.9) } else { 0.0 }));
+        let propre = (cote[vers[k]] / d[de[k]]).clamp(echelle / 4.0, echelle * 4.0);
+        l[de[k]] = Vec3::from(std::array::from_fn(|x| if x == vers[k] { propre } else { 0.0 }));
     }
     // Une seule main : un reflet se redresse.
     if l[0].cross(l[1]).dot(l[2]) < 0.0 {
         l[de[2]] = -l[de[2]];
     }
-    let c: [f32; 3] = std::array::from_fn(|k| (a[k] + b[k]) / 2.0);
-    let mut r: Vec<Vtx> = m.v.iter().map(|q| Vtx { pos: (l[0] * (q.pos[0] - c[0]) + l[1] * (q.pos[1] - c[1]) + l[2] * (q.pos[2] - c[2])).to_array(), ..*q }).collect();
-    // Elle repose sur son dessous.
-    let bas = r.iter().map(|q| q.pos[1]).fold(f32::MAX, f32::min);
-    r.iter_mut().for_each(|q| q.pos[1] -= bas);
-    r
+    let mene = |p: Vec3| l[0] * p.x + l[1] * p.y + l[2] * p.z;
+    ([Vec3::X, Vec3::Y, Vec3::Z].map(|e| mene(q * e)), q.inverse() * ((a + b) * 0.5))
 }
 
 /// Une etoffe, une natte : roulee, ses tours se voient au bout.

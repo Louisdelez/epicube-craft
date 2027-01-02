@@ -80,8 +80,11 @@ Un four n'est plus un bloc qui cuit : c'est un **creux bâti en brique ou en pie
 
 - `shared/data/schemas.bin` : 2 492 schémas, un par objet qui se fabriquait, plus ceux qui n'avaient pas de recette. Chacun dit ses morceaux, ses
   étapes, ses matières au gramme près, la plus simple des machines qui sait le faire et son poids.
-- Ils sont écrits par `shared/examples/fabrique` (à relancer quand on change un objet : voir l'en-tête de `main.rs`) : à la main pour les
-  outils, les armes, les armures et les machines (`auteurs.rs`), d'après la forme du bloc ou l'image de l'objet pour les autres.
+- Ils sont écrits par `shared/examples/fabrique` (à relancer quand on change un objet ou un poids, jusqu'à ce que rien ne bouge : voir l'en-tête de `main.rs`) : à la main
+  pour les outils, les armes, les armures, les machines (`auteurs.rs`), les véhicules (`vehicules.rs`), le mobilier et les objets que l'image ne disait pas (`maison.rs`) ;
+  d'après la forme du bloc ou l'image de l'objet pour les autres.
+- `outils/fabrique/vrais.txt` dit de quoi une chose est **vraiment** faite, au kilo, quand l'ancienne recette ne le disait pas : tant de cuir et de bourre dans une selle, tant de
+  lait dans un fromage.
 - Les essais vérifient que les prix écrits sont ceux que l'on recalcule, que rien ne pèse plus que ce qu'il a coûté, qu'aucun
   marchand ne se laisse vider par une boucle, et que tout s'obtient en partant de ses mains.
 

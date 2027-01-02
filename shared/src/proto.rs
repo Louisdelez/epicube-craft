@@ -24,7 +24,8 @@ pub const PLANTED: u32 = 1 << 31;
 /// 75 : les ouvrages et leurs machines (`ateliers`).
 /// 76 : la bibliotheque de schemas quitte le serveur du monde : elle est mondiale (`annuaire/src/schemas.rs`).
 /// 81 : la hauteur des liquides dans leurs metadonnees (`liquide`), les vrais gestes (`ServerMsg::VraisGestes`).
-pub const PROTOCOL_VERSION: u32 = 81;
+/// 82 : les objets par terre disent combien ils sont (`ServerMsg::DropSpawn`).
+pub const PROTOCOL_VERSION: u32 = 82;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -794,8 +795,8 @@ pub enum ServerMsg {
     /// de froid (voir `kori`).
     Stats { hp: f64, hunger: f64, air: f64, absorb: f64, fire: bool, frozen: u16 },
     Teleport { pos: [f64; 3] },
-    /// Un objet tombe au sol ; `art` : ses motifs (une banniere), 0 sans.
-    DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: crate::items::Id, art: u64 },
+    /// Des objets par terre, ou ce qu'ils sont devenus : ou ils sont, ou ils vont, combien ils sont ; `art` : leurs motifs (une banniere), 0 sans.
+    DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: crate::items::Id, art: u64, n: u8 },
     DropRemove { id: u32 },
     /// Une orbe d'experience (voir `shared::orb`) : ou elle est, sa vitesse, sa valeur.
     OrbSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], value: u32 },
@@ -1027,9 +1028,9 @@ pub enum ServerMsg {
     /// G26 : les couleurs des effets d'un joueur (`mob` faux) ou d'une creature, pour les tourbillons qui l'entourent
     /// (LivingEntity, DATA_EFFECT_PARTICLES) ; vide : plus rien.
     Swirls { id: u32, mob: bool, colors: Vec<u32> },
-    /// G34 : les equipes qui ont des joueurs en ligne (nom, nom affiche, membres en ligne), pour la barre du
-    /// spectateur (TeleportToTeamMenu).
-    Teams { list: Vec<(String, String, Vec<String>)> },
+    /// G34 : les equipes qui ont des joueurs en ligne (nom, nom affiche, membres en ligne, regle des poussees), pour la barre du
+    /// spectateur (TeleportToTeamMenu) et pour savoir qui se pousse (voir `foule`).
+    Teams { list: Vec<(String, String, Vec<String>, u8)> },
     /// G71 : le texte du monde tatami personnalise (voir `sekai::flat_text`).
     WorldFlat { text: String },
     /// G111 : la session de chat d'un joueur : son jeton, signe du service de comptes, qui porte sa cle publique.

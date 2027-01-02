@@ -437,6 +437,9 @@ pub fn shield_icon() -> Option<[[f32; 2]; 4]> {
 /// banniere : l'etoffe sur sa planche.
 pub fn push_item_cloth(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, id: shared::blocks::Tile, art: u64, light: [u8; 4]) {
     let (id, art) = crate::pieces::reel(id, art);
+    if let Some(b) = crate::pieces::bati(id) {
+        return b.pousser(out, id, origin, basis, size, light);
+    }
     if art == 0 {
         return;
     }

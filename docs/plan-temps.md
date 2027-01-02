@@ -51,6 +51,8 @@ Un monde d'avant qui n'avait rien réglé passe donc au temps réel ; `/echelle 
 | Champignon | 1 an | [Ohio](https://ohioline.osu.edu/factsheet/f-0042), [Cornell](https://smallfarms.cornell.edu/guide/seven-stages-of-cultivation-4-7/) |
 | Kuzu, glycine, thé, airelle, coqueret, palétuvier, arbre de Josué, reishi | de 3 jours à 20 ans | choisi |
 | Dose d'engrais | 10 jours de pousse, au lieu d'un arbre d'un coup (hors créatif) | choisi |
+| Compost | 90 jours à 20 °C, bien plus s'il fait froid | [EPA](https://www.epa.gov/recycle/composting-home), [Central Bedfordshire](https://www.centralbedfordshire.gov.uk/waste-and-recycling/home-composting/how-long-does-home-composting-take) |
+| Herbe brûlée | 20 jours pour reverdir, quand il fait doux et qu'il pleut | choisi |
 
 ### Les bêtes
 
@@ -92,8 +94,8 @@ Un monde d'avant qui n'avait rien réglé passe donc au temps réel ; `/echelle 
 
 ## 4. Ce qui reste à la montre du joueur
 
-La vie qui remonte, les effets des remèdes, les objets par terre (5 minutes), l'expérience, les portails, les combats, l'apparition des
-monstres. Et, pour les bêtes des contes, la nourriture qui fait grandir un petit : celles du vrai monde grandissent à leur rythme.
+Les effets des remèdes, l'expérience, les portails, les combats, l'apparition des monstres. (Sur la Terre, la vie remonte au temps du
+monde, et un objet par terre y reste : voir `plan-realisme.md`.) Et, pour les bêtes des contes, la nourriture qui fait grandir un petit : celles du vrai monde grandissent à leur rythme.
 
 ## 5. Dans le code
 

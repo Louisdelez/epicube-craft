@@ -282,8 +282,8 @@ impl Server {
             Some(shared::apport::PIECE) => Some(self.cuit_dans(src)),
             Some(shared::chikuonki::CHIKUONKI) => Some(self.chikuonki_disc(src)),
             Some(shared::haniwa::HANIWA) => Some(self.haniwa_inside(src)),
-            // Un composteur plein donne son engrais a la tremie dessous.
-            Some(COMPOSTER) if top.is_some_and(|(_, cm)| cm >= 8) => Some(Some(Stack::new(items::FERTILIZER, 1))),
+            // Un composteur mur se vide dans la tremie dessous.
+            Some(COMPOSTER) if top.is_some_and(|(_, cm)| cm >= 8) => Some(Some(Stack::new(self.rendu_du_compost(), 1))),
             _ => self.cargo_at(src).map(|v| self.world.cargo.get(&v).and_then(|s| s.iter().flatten().next().copied())),
         }
     }
@@ -291,10 +291,7 @@ impl Server {
     /// Retire de ce conteneur l'objet `st` que `hopper_source` y a trouve.
     pub(crate) fn hopper_take(&mut self, src: [i32; 3], st: Stack) {
         match self.world.get(src).map(|x| x.0) {
-            Some(COMPOSTER) => {
-                self.world.set(src, COMPOSTER, 0);
-                self.sound(src, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
-            }
+            Some(COMPOSTER) => self.compost_vide(src, 1),
             Some(shared::apport::PIECE) => self.prendre_un_cuit(src, st),
             Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_take(src),
             Some(shared::haniwa::HANIWA) => self.haniwa_take(src),
@@ -361,12 +358,13 @@ impl Server {
             // Le composteur prend ce qui se composte, tant qu'il n'est pas mur.
             Some(COMPOSTER) => {
                 let level = target.map_or(0, |x| x.1);
-                let chance = items::compost_chance(st.id);
-                if chance <= 0.0 || level >= 7 {
+                if items::compost_chance(st.id) <= 0.0 || level >= 7 {
                     false
                 } else {
-                    if level == 0 || self.rng.d() < chance {
-                        self.compost_to(to, level + 1);
+                    let vrai = self.vrai_vivant();
+                    let cran = crate::compost::cran(&mut self.rng, vrai, level, st.id);
+                    if cran > level {
+                        self.compost_to(to, cran);
                     } else {
                         self.sound(to, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_RATE);
                     }

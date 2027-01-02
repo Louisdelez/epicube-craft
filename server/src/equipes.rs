@@ -39,9 +39,9 @@ pub struct Team {
 /// Les quatre reglages de visibilite, en francais et en anglais.
 fn visibility(word: &str) -> Option<u8> {
     match cmd::plain(word).as_str() {
-        "toujours" | "always" | "pushotherteams" => Some(0),
+        "toujours" | "always" => Some(0),
         "jamais" | "never" => Some(1),
-        "cacher_aux_autres" | "hideforotherteams" | "pas_les_autres" => Some(2),
+        "cacher_aux_autres" | "hideforotherteams" | "pas_les_autres" | "pushotherteams" => Some(2),
         "cacher_aux_siens" | "hideforownteam" | "pas_les_siens" | "pushownteam" => Some(3),
         _ => None,
     }
@@ -323,14 +323,14 @@ impl Server {
         }
         self.ordres.decor_sent.retain(|v, _| players.iter().any(|p| p.0 == *v));
         // G34 : les equipes et leurs membres en ligne, pour la barre du spectateur.
-        let teams: Vec<(String, String, Vec<String>)> = self
+        let teams: Vec<(String, String, Vec<String>, u8)> = self
             .ordres
             .teams
             .iter()
             .filter_map(|(n, t)| {
                 let on: Vec<String> = players.iter().filter(|p| t.members.contains(&p.1)).map(|p| p.1.clone()).collect();
                 let shown = if t.display.is_empty() { n.clone() } else { shared::texte::strip(&t.display) };
-                (!on.is_empty()).then(|| (n.clone(), shown, on))
+                (!on.is_empty()).then(|| (n.clone(), shown, on, t.collision))
             })
             .collect();
         for (viewer, _) in &players {

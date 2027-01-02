@@ -46,6 +46,7 @@ mod pixel_suisse_objets;
 mod pixel_suisse_alpage;
 mod pixel_suisse_eaux;
 mod tempete;
+mod au_sol;
 mod audio;
 mod browser;
 mod demarrage;
@@ -70,6 +71,7 @@ mod scene;
 mod ecrans;
 mod editeur;
 mod pieces;
+mod coques;
 mod engins;
 mod tas;
 mod toile;
@@ -90,6 +92,7 @@ mod font;
 mod friends;
 mod sounds;
 mod faces;
+mod foule;
 mod gfx;
 mod hud;
 mod itemdefs;
@@ -727,6 +730,9 @@ struct DropView {
     item: shared::items::Id,
     /// Ses motifs (une banniere), 0 sans.
     art: u64,
+    /// Combien ils sont, et ce qu'un seul est pour l'air et l'eau.
+    n: u8,
+    corps: shared::physics::Corps,
     age: f32,
 }
 
@@ -913,9 +919,10 @@ fn push_hanging(ents: &mut impl Out, kind: shared::mobs::Espece, d: &shared::kaz
         }
     }
     let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
-    let (at, size) = if solid { (at + fwd * 0.13, 0.3) } else { (at + fwd * 0.02, 0.5) };
-    match items3d::forme(shapes, id) {
-        Some(parts) => push_item(ents, &parts, at, [right, up, fwd], size, l),
+    // Ce qu'elle expose a sa vraie taille ; un bloc, son echantillon.
+    let (at, size) = if solid { (at + fwd * 0.13, 0.3) } else { (at + fwd * 0.02, au_sol::echelle(shapes, id, d.art).unwrap_or(0.3).min(1.6)) };
+    match items3d::forme_de(shapes, id, d.art) {
+        Some(_) => au_sol::montrer_a(ents, shapes, (id, d.art), at, [right, up, fwd], size, l),
         None => push_box(ents, at, [right, up, fwd], Vec3::ZERO, Vec3::new(0.2, 0.2, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
     }
 }
@@ -1137,12 +1144,9 @@ fn push_cargo(out: &mut impl Out, m: &MobView, b: B, col: [u8; 4], light: [u8; 4
     let basis = yaw_basis(m.yaw);
     let lit = m.kind == mk::FURNACE_CART && m.state > 0.0;
     let meta = if lit { 1 } else { 0 };
-    let faces: [[f32; 4]; 6] = std::array::from_fn(|f| {
-        let (u, v) = atlas::tile_uv(blocks::tile(b, meta, f));
-        [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
-    });
     let at = |center: Vec3| m.shown + basis[0] * center.x + basis[1] * center.y + basis[2] * center.z;
     if m.kind == mk::TNT_CART && m.state >= 0.0 {
+        let faces = faces_de(b, meta);
         let fuse = m.state;
         let mut half = 0.36;
         if fuse < 10.0 {
@@ -1157,8 +1161,20 @@ fn push_cargo(out: &mut impl Out, m: &MobView, b: B, col: [u8; 4], light: [u8; 4
         }
         return;
     }
-    for (c, h) in models::cargo_boxes(m.kind) {
-        push_box(out, at(Vec3::from(*c)), basis, Vec3::ZERO, Vec3::from(*h), col, Tex::Faces(&faces), light);
+    push_charge(out, (m.kind, b, meta), (m.shown, m.yaw), col, light);
+}
+/// Les six faces de ce bloc dans l'atlas.
+fn faces_de(b: B, meta: u8) -> [[f32; 4]; 6] {
+    std::array::from_fn(|f| {
+        let (u, v) = atlas::tile_uv(blocks::tile(b, meta, f));
+        [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
+    })
+}
+/// Le meme bloc, sur un vehicule range par terre.
+fn push_charge(out: &mut impl Out, (k, b, meta): (mk::Espece, B, u8), (ou, yaw): (Vec3, f32), col: [u8; 4], light: [u8; 4]) {
+    let (basis, faces) = (yaw_basis(yaw), faces_de(b, meta));
+    for (c, h) in models::cargo_boxes(k) {
+        push_box(out, ou + basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2], basis, Vec3::ZERO, Vec3::from(*h), col, Tex::Faces(&faces), light);
     }
 }
 
@@ -1242,13 +1258,16 @@ fn push_yoroi(out: &mut impl Out, model: &Model, shapes: &items3d::Shapes, m: &M
     if arms {
         let pi = std::f32::consts::PI;
         for (side, limb, id) in [(-1.0f32, 3usize, m.gear.0), (1.0, 2, off)] {
-            let Some(parts) = items3d::forme(shapes, id).filter(|_| id != 0) else { continue };
+            if id == 0 {
+                continue;
+            }
             let pivot = Vec3::new(0.3125 * side, 1.375, 0.0);
             let q = quats[limb];
             let grip = q * Quat::from_rotation_x(0.9) * Quat::from_rotation_y(pi / 2.0);
             let hand = pivot + q * (Vec3::new(0.375 * side, 0.82, 0.12) - pivot);
-            let center = (hand + grip * Vec3::Y * 0.6 * 0.25) * k;
-            push_item(out, &parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.6 * k, light);
+            let taille = au_sol::echelle(shapes, id, 0).unwrap_or(0.3);
+            let center = (hand + grip * Vec3::Y * taille * 0.3) * k;
+            au_sol::montrer_a(out, shapes, (id, 0), origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], taille * k, light);
         }
     }
     // Son armure, plaque a plaque, sur le membre qui la porte.
@@ -1747,9 +1766,9 @@ fn push_head_parts(out: &mut impl Out, at: Vec3, turn: Quat, px: f32, b: shared:
 }
 
 /// Dessine un joueur entier : son corps dans sa posture, son armure, l'objet qu'il tient.
-fn push_person(out: &mut impl Out, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
+fn push_person(out: &mut impl Out, model: &Model, fonds: au_sol::Fonds, p: &Person, light: [u8; 4]) {
     let start = out.mark();
-    push_person_standing(out, model, shapes, p, light);
+    push_person_standing(out, model, fonds, p, light);
     // Couche dans un futon : tout le corps bascule sur le dos, la tete vers le chevet (`body_yaw` est alors l'angle du
     // futon, voir `bed_yaw`).
     if p.lying {
@@ -1762,7 +1781,78 @@ fn push_person(out: &mut impl Out, model: &Model, shapes: &items3d::Shapes, p: &
     }
 }
 
-fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
+/// Comment une main tient cela : sa rotation, son echelle, ou est son milieu. Un outil se prend par le manche, une lance par son tiers ; le
+/// reste est devant la paume, et ce qui est haut ne traine pas par terre.
+fn prise(shapes: &items3d::Shapes, (id, art): (shared::items::Id, u64), hand: Vec3, q: Quat) -> (Quat, f32, Vec3) {
+    let st = shared::items::Stack { art, ..shared::items::Stack::new(id, 1) };
+    let boite = shared::taille::boite(&st).map(|x| x as f32);
+    let e = au_sol::mesure(shapes, id, art).filter(|m| m.port != au_sol::Port::Echantillon).map(|m| m.k);
+    if !blocks::is_block_item(id) && (matches!(itemdefs::pose(id), items3d::Pose::Tool) || postes::chose::longue(&st)) {
+        // Le modele d'un outil est dresse, manche en bas : on le couche vers l'avant. (Un simple dessin est en biais dans son carre.)
+        let grip = q * Quat::from_rotation_x(1.25) * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let biais = if postes::chose::dresse(id, art) { Quat::IDENTITY } else { Quat::from_rotation_z(std::f32::consts::FRAC_PI_4) };
+        let au = boite[0] * if boite[0] > 1.5 { 0.2 } else { 0.4 };
+        return (grip * biais, e.unwrap_or(0.6), hand + grip * Vec3::Y * if e.is_some() { au } else { 0.25 });
+    }
+    let Some(s) = e else { return (q, 0.26, hand + q * Vec3::new(0.0, -0.06, 0.1)) };
+    let mut c = hand + q * Vec3::new(0.0, -0.05, 0.05 + boite[2].min(0.3) * 0.5);
+    c.y = c.y.max(boite[0] * 0.5 + 0.05);
+    (q, s, c)
+}
+/// Un outil des pays devant les yeux : son image est en biais dans son carre, ou bien il est tel qu'on l'a bati.
+fn outil_de_dessin(id: shared::items::Id) -> (glam::Mat3, f32, f32) {
+    let hand = items3d::Pose::Tool.hand();
+    if postes::chose::dresse(id, 0) { (hand, 0.38, 0.11) } else { (hand * glam::Mat3::from_rotation_z(std::f32::consts::FRAC_PI_4), 0.3, 0.11) }
+}
+/// Ce que porte tout le corps : une brouette, a deux bras devant soi ; un cor des Alpes, sur l'epaule, le pavillon derriere ; un canoe,
+/// retourne sur la tete. Vrai : c'est ainsi que va cet objet ; sinon il se tient dans une main.
+fn push_a_bras_le_corps(out: &mut impl Out, fonds: au_sol::Fonds, (id, art): (shared::items::Id, u64), pieds: Vec3, yaw: f32, l: [u8; 4]) -> bool {
+    use au_sol::Port;
+    let Some((m, tel_quel)) = au_sol::porte_tel_quel(fonds, id, art, l) else { return false };
+    let (b, d) = (yaw_basis(yaw), m.cotes());
+    let (axes, au) = match m.port {
+        // Sa longueur d'une main a l'autre ; ce qui est haut descend, pour laisser voir.
+        Port::Bras => {
+            let axes = if d.z > d.x { [-b[2], b[1], b[0]] } else { b };
+            (axes, b[1] * (1.08 - (d.y - 0.45).clamp(0.0, 0.5) + d.y * 0.5) + b[2] * (0.2 + d.x.min(d.z) * 0.5))
+        }
+        // Sous le bras droit, debout sur son long cote, dans le sens de la marche.
+        Port::Flanc => {
+            let mut r = [0, 1, 2];
+            r.sort_by(|i, j| d[*j].total_cmp(&d[*i]));
+            let mut axes = [Vec3::ZERO; 3];
+            (axes[r[0]], axes[r[1]], axes[r[2]]) = (b[2], b[1], b[0]);
+            if axes[0].cross(axes[1]).dot(axes[2]) < 0.0 {
+                axes[r[2]] = -b[0];
+            }
+            (axes, b[0] * (-0.51 - d[r[2]] * 0.5) + b[1] * (0.7 + d[r[1]] * 0.5) + b[2] * 0.15)
+        }
+        // Un peu penche : la main tient l'avant, plus bas que l'arriere.
+        Port::Epaule => {
+            let (avant, dessus) = (b[2] * 0.98 - b[1] * 0.2, b[1] * 0.98 + b[2] * 0.2);
+            let (axes, mince) = if d.x >= d.y.max(d.z) {
+                ([-avant, dessus, b[0]], d.y)
+            } else if d.y >= d.z {
+                ([b[0], avant, -dessus], d.z)
+            } else {
+                ([-b[0], dessus, -avant], d.y)
+            };
+            (axes, b[0] * -0.3 + b[1] * 1.5 + dessus * (mince * 0.5) + b[2] * 0.1)
+        }
+        Port::Tete => (if d.x > d.z { [b[2], -b[1], b[0]] } else { [-b[0], -b[1], b[2]] }, b[1] * (1.84 + d.y * 0.5) + b[2] * 0.1),
+        Port::Main | Port::Echantillon => return false,
+    };
+    let ou = m.depuis_le_milieu(pieds + au, axes);
+    if tel_quel.is_empty() {
+        au_sol::montrer_a(out, fonds.shapes, (id, art), ou, axes, m.k, l);
+    } else {
+        out.verts().extend(tel_quel.into_iter().map(|q| Vtx { pos: (ou + axes[0] * q.pos[0] + axes[1] * q.pos[1] + axes[2] * q.pos[2]).into(), ..q }));
+    }
+    true
+}
+
+fn push_person_standing(out: &mut impl Out, model: &Model, fonds: au_sol::Fonds, p: &Person, light: [u8; 4]) {
+    let shapes = fonds.shapes;
     let pi = std::f32::consts::PI;
     // Les membres balancent selon l'allure, s'ecartent en l'air ; le bras droit porte les gestes.
     let stride = p.walk.sin() * 0.6 * (p.speed / 4.3).clamp(0.0, 1.35);
@@ -1780,6 +1870,15 @@ fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Sha
         None
     };
     let arm_l = p.aim.then(|| facing * Quat::from_rotation_y(-0.45) * Quat::from_rotation_x(level));
+    // Les bras de qui porte : dessous, a l'epaule, ou leves jusqu'aux bords du canoe.
+    let lever = |a: f32| Some(Quat::from_rotation_x(-a));
+    let (arm_r, arm_l) = match au_sol::porte(shapes, p.held, p.art[0]).map(|m| m.port) {
+        Some(au_sol::Port::Bras) => (lever(0.85), lever(0.85)),
+        Some(au_sol::Port::Flanc) => (lever(0.05), arm_l),
+        Some(au_sol::Port::Epaule) => (lever(1.5), arm_l),
+        Some(au_sol::Port::Tete) => (lever(2.3), lever(2.3)),
+        _ => (arm_r, arm_l),
+    };
     let st = Stance { swing: stride + (0.5 - stride) * p.air, bend: p.sneak, pitch: p.pitch, head_yaw, breath: p.breath, arm_r, arm_l, sit: p.sit, air: p.air, holding: p.held != 0, face: p.face };
     // Le corps descend un peu quand les jambes s'ecartent, a chaque pas.
     let bob = 0.028 * p.walk.sin().abs() * (p.speed / 4.3).clamp(0.0, 1.0) * (1.0 - p.air) * (!p.sit) as u8 as f32;
@@ -1788,58 +1887,42 @@ fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Sha
         push_player(out, model, feet, p.body_yaw, &st, if p.hurt { [255, 110, 110, 255] } else { [255; 4] }, light);
     }
     push_gear(out, feet, p.body_yaw, &st, p.gear, p.trims, p.tints, p.head_skin, light);
-    // L'objet tenu, dans la main droite : un outil se tient par le manche, pointe en avant.
-    if let Some(parts) = items3d::forme_de(shapes, p.held, p.art[0]).filter(|_| p.held != 0) {
+    // Ce que tient la main droite : un outil se tient par le manche, pointe en avant ; tout y a sa vraie longueur.
+    let basis = yaw_basis(p.body_yaw);
+    let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+    let vraie = |id, art, sinon: f32| au_sol::echelle(shapes, id, art).unwrap_or(sinon);
+    if p.held != 0 && !push_a_bras_le_corps(out, fonds, (p.held, p.art[0]), feet, p.body_yaw, light) {
         let (hand, q) = st.hand();
-        let tool = !blocks::is_block_item(p.held) && matches!(itemdefs::pose(p.held), items3d::Pose::Tool);
-        // Le modele d'un outil est dresse, manche en bas : on le couche vers l'avant, tenu par le manche.
         let (grip, size, center) = if p.held == items::SHIELD {
             // Le bouclier : dresse devant soi quand on pare, pendu au bras sinon.
             let grip = if p.guard { facing } else { q * Quat::from_rotation_y(pi / 2.0) };
-            (grip, 0.7, hand + if p.guard { facing * Vec3::new(0.12, 0.05, 0.14) } else { Vec3::new(-0.08, 0.1, 0.0) })
+            (grip, vraie(p.held, p.art[0], 0.7), hand + if p.guard { facing * Vec3::new(0.12, 0.05, 0.14) } else { Vec3::new(-0.08, 0.1, 0.0) })
         } else if p.held == items::YUMI {
-            // L'arc : dresse dans l'axe du tir quand on vise.
-            let grip = if p.aim { facing * Quat::from_rotation_x(-p.pitch.clamp(-1.2, 1.2)) * Quat::from_rotation_y(pi / 2.0) } else { q * Quat::from_rotation_y(pi / 2.0) };
-            (grip, 0.75, hand + if p.aim { facing * Vec3::new(0.0, 0.0, 0.1) } else { Vec3::ZERO })
-        } else if items::hoko(p.held).is_some() {
-            // Le hoko est long ; en charge, il pointe dans l'axe du regard, tenu au tiers arriere.
-            let grip = if p.charge {
-                facing * Quat::from_rotation_x(pi / 2.0 - p.pitch.clamp(-1.2, 1.2)) * Quat::from_rotation_y(pi / 2.0)
-            } else {
-                q * Quat::from_rotation_x(1.25) * Quat::from_rotation_y(pi / 2.0)
-            };
-            (grip, 0.95, hand + grip * Vec3::Y * 0.95 * if p.charge { 0.2 } else { 0.3 })
-        } else if tool {
-            let grip = q * Quat::from_rotation_x(1.25) * Quat::from_rotation_y(pi / 2.0);
-            (grip, 0.6, hand + grip * Vec3::Y * 0.6 * 0.42)
+            // L'arc : dresse dans l'axe du tir quand on vise. Un yumi se tient sous son milieu : il ne traine pas par terre.
+            let grip = if p.aim { facing * Quat::from_rotation_x(-p.pitch.clamp(-1.2, 1.2)) * Quat::from_rotation_y(pi / 2.0) } else { Quat::from_rotation_y(pi / 2.0) };
+            let s = vraie(p.held, p.art[0], 0.75);
+            (grip, s, hand + grip * Vec3::Y * 0.17 * s + if p.aim { facing * Vec3::new(0.0, 0.0, 0.1) } else { Vec3::ZERO })
+        } else if p.charge && items::hoko(p.held).is_some() {
+            // En charge, le hoko pointe dans l'axe du regard, tenu au tiers arriere.
+            let grip = facing * Quat::from_rotation_x(pi / 2.0 - p.pitch.clamp(-1.2, 1.2)) * Quat::from_rotation_y(pi / 2.0);
+            let s = vraie(p.held, p.art[0], 0.95);
+            (grip, s, hand + grip * Vec3::Y * 0.2 * s)
         } else {
-            (q, 0.26, hand + q * Vec3::new(0.0, -0.06, 0.1))
+            prise(shapes, (p.held, p.art[0]), hand, q)
         };
-        let basis = yaw_basis(p.body_yaw);
-        let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-        let axes = [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)];
-        push_item(out, &parts, feet + world(center), axes, size, light);
-        nobori::push_item_cloth(out.verts(), feet + world(center), axes, size, p.held, p.art[0], light);
+        au_sol::montrer_a(out, shapes, (p.held, p.art[0]), feet + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size, light);
     }
     // Ce que tient la main gauche : le bouclier se leve quand on pare et que la droite n'en a pas.
-    if let Some(parts) = items3d::forme_de(shapes, p.off, p.art[1]).filter(|_| p.off != 0) {
+    if p.off != 0 {
         let (hand, q) = st.hand_left();
-        let tool = !blocks::is_block_item(p.off) && matches!(itemdefs::pose(p.off), items3d::Pose::Tool);
         let (grip, size, center) = if p.off == items::SHIELD {
             let up = p.guard && p.held != items::SHIELD;
             let grip = if up { facing } else { q * Quat::from_rotation_y(-pi / 2.0) };
-            (grip, 0.7, hand + if up { facing * Vec3::new(-0.12, 0.05, 0.14) } else { Vec3::new(0.08, 0.1, 0.0) })
-        } else if tool {
-            let grip = q * Quat::from_rotation_x(1.25) * Quat::from_rotation_y(pi / 2.0);
-            (grip, 0.6, hand + grip * Vec3::Y * 0.6 * 0.42)
+            (grip, vraie(p.off, p.art[1], 0.7), hand + if up { facing * Vec3::new(-0.12, 0.05, 0.14) } else { Vec3::new(0.08, 0.1, 0.0) })
         } else {
-            (q, 0.26, hand + q * Vec3::new(0.0, -0.06, 0.1))
+            prise(shapes, (p.off, p.art[1]), hand, q)
         };
-        let basis = yaw_basis(p.body_yaw);
-        let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-        let axes = [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)];
-        push_item(out, &parts, feet + world(center), axes, size, light);
-        nobori::push_item_cloth(out.verts(), feet + world(center), axes, size, p.off, p.art[1], light);
+        au_sol::montrer_a(out, shapes, (p.off, p.art[1]), feet + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size, light);
     }
 }
 
@@ -2801,7 +2884,7 @@ pub struct App {
     /// en ligne (voir `ServerMsg::Teams`) ; la vitesse de vol du spectateur (flyingSpeed, 0,05 sans ecart).
     spec_menu: Option<u8>,
     spec_sel: usize,
-    teams: Vec<(String, String, Vec<String>)>,
+    teams: Vec<(String, String, Vec<String>, u8)>,
     spec_speed: f32,
     portal_k: f32,
     /// La texture du dernier voile traverse.
@@ -4313,8 +4396,10 @@ impl App {
                 ServerMsg::Omen { pos, item, ticks } => {
                     self.omens.push((self.loc(pos), item, ticks as f32 / 20.0));
                 }
-                ServerMsg::DropSpawn { id, pos, vel, item, art } => {
-                    self.drops.insert(id, DropView { pos: self.loc(pos), vel: v3(vel), item, art, age: 0.0 });
+                ServerMsg::DropSpawn { id, pos, vel, item, art, n } => {
+                    let corps = shared::physics::Corps::de(&items::Stack { art, ..items::Stack::new(item, 1) });
+                    let age = self.drops.get(&id).map_or(0.0, |d| d.age);
+                    self.drops.insert(id, DropView { pos: self.loc(pos), vel: v3(vel), item, art, n, corps, age });
                 }
                 ServerMsg::FallingSpawn { id, pos, b, m } => {
                     self.falling.insert(id, (self.loc(pos), Vec3::ZERO, b, m));
@@ -6625,7 +6710,7 @@ impl App {
         let mut v: Vec<(String, String, Vec<(u32, String)>)> = self
             .teams
             .iter()
-            .map(|(n, shown, members)| (n.clone(), shown.clone(), players.iter().filter(|p| members.contains(&p.1)).cloned().collect::<Vec<_>>()))
+            .map(|(n, shown, members, _)| (n.clone(), shown.clone(), players.iter().filter(|p| members.contains(&p.1)).cloned().collect::<Vec<_>>()))
             .filter(|t| !t.2.is_empty())
             .collect();
         v.truncate(8);
@@ -8101,6 +8186,7 @@ impl App {
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
             self.marcher_sur_les_engins(half_w, height);
+            self.se_serrer(half_w, height, dt);
             // Le dos d'un ittan-momen adulte porte comme un bloc (sa boite de 4 x 4 x 4) : on s'y pose en tombant.
             if walking && self.vel.y <= 0.0 {
                 let reach = 2.0 + half_w;
@@ -9289,9 +9375,7 @@ impl App {
         let pese = self.pesanteur(self.pos.as_dvec3());
         for d in self.drops.values_mut() {
             d.age += dt;
-            step_drop(&self.world, &mut d.pos, &mut d.vel, dt);
-            // Comme sur le serveur : ce que la gravite d'ici n'a pas tire.
-            d.vel.y += (22.0 * (1.0 - pese)) as f32 * dt;
+            step_drop(&self.world, &mut d.pos, &mut d.vel, &d.corps, shared::physics::G * pese, dt);
         }
         // Le titre s'efface au bout de ses trois durees (et son sous-titre avec lui) ; la barre, au bout de trois
         // secondes.
@@ -10379,14 +10463,18 @@ impl App {
             let seated = r.seat.and_then(|(v, k, n)| self.mobs.get(&v).map(|m| {
                 let off = mk::siege_en_pente(m.kind, m.state as i16, mk::seat_offset(m.kind, m.yaw as f64, k as usize, n as usize, true, false), m.yaw as f64);
                 let drop = shared::mobs::seat_drop(m.kind, m.state.max(0.0) as i16) as f32;
-                m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
+                let la = Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32);
+                match mk::is_boat(m.kind).then(|| self.bercer(m.shown, m.yaw, coques::TAILLE, souffle.1)).flatten() {
+                    Some((haut, q)) => m.shown + q * la + Vec3::Y * haut,
+                    None => m.shown + la,
+                }
             })).or_else(|| self.engins.keys().find_map(|e| self.siege(*e, *rid)).map(|s| s.0));
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
             let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled, scale: self.scale_of(*rid), head_skin: self.head_slot(r.head), face: face_of(*rid, self.clock, r.hurt > 0.0, r.sleeping, hit > 0.05 || r.charge || r.aim, r.talk > 0.0 || r.eating) };
-            push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
+            push_person(&mut ents, &self.skin_models[r.slot], au_sol::Fonds { shapes, corps: models, betes: &self.betes }, &who, l);
             // G21 : en spectateur, la touche des contours fait luire tous les joueurs.
             if r.glow || (self.outlines && self.mode == shared::rules::SPECTATOR) {
-                push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
+                push_person(&mut glow, &self.skin_models[r.slot], au_sol::Fonds { shapes, corps: models, betes: &self.betes }, &Person { veiled: false, ..who }, l);
             }
         }
         // G19 : les wara-ningyo, a l'aspect du joueur que nomme leur profil (sinon la poupee de paille), dans leur pose.
@@ -10400,7 +10488,7 @@ impl App {
             let l = self.light_at(m.shown + Vec3::Y);
             let lying = matches!(pose, shared::kyojin::SLEEPING | shared::kyojin::SWIMMING | shared::kyojin::FALL_FLYING);
             let who = Person { feet: m.shown, yaw: m.yaw, body_yaw: m.yaw, pitch: 0.0, walk: 0.0, speed: 0.0, air: 0.0, sneak: if pose == shared::kyojin::CROUCHING { 1.0 } else { 0.0 }, hit: 0.0, guard: false, aim: false, charge: false, lying, sit: false, held: m.gear.0, off: 0, art: [0; 2], gear: [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]], trims: m.trims, tints: m.tints, hurt: m.hurt > 0.0, breath: self.clock, veiled: false, scale: self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32, head_skin: None, face: face_of(*id, self.clock, m.hurt > 0.0, lying, false, false) };
-            push_person(&mut ents, &self.skin_models[slot], shapes, &who, l);
+            push_person(&mut ents, &self.skin_models[slot], au_sol::Fonds { shapes, corps: models, betes: &self.betes }, &who, l);
         }
         // Les bannieres nobori des alentours : la hampe, la traverse et l'etoffe, qui se balance en cinq secondes,
         // chacune a son rythme (celui de sa case, comme dans Minecraft).
@@ -10511,9 +10599,9 @@ impl App {
                                 // Couche sur le dos.
                                 let q = Quat::from_rotation_y(tourne) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
                                 let basis = [q * Vec3::X, q * Vec3::Y, q * Vec3::Z];
-                                let size = large * if n > 1.0 { 0.62 } else { 0.95 };
+                                let size = au_sol::echelle(shapes, *id, 0).unwrap_or(1.0).min(large * if n > 1.0 { 0.62 } else { 0.95 });
                                 match items3d::forme(shapes, *id) {
-                                    Some(parts) => push_item(&mut ents, &parts, at, basis, size, l),
+                                    Some(_) => au_sol::montrer_a(&mut ents, shapes, (*id, 0), at, basis, size, l),
                                     None => push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::new(size * 0.5, size * 0.5, 0.01), [255; 4], Tex::Tile(items::icon(*id)), l),
                                 }
                             }
@@ -10587,6 +10675,10 @@ impl App {
                             continue;
                         }
                         let at = corner + Vec3::from(shared::tana::slot_center(m, k).map(|v| v as f32));
+                        // A sa taille, sur la planche du bas.
+                        if au_sol::debout(out, shapes, (id, 0), Vec3::new(at.x, corner.y + shared::tana::PLANCHE, at.z), yaw, l) {
+                            continue;
+                        }
                         let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
                         let (at, size) = if solid { (at + front * 0.04, 0.26) } else { (at, 0.38) };
                         match items3d::forme(shapes, id) {
@@ -10613,7 +10705,10 @@ impl App {
             // Les mains prises par des brancards ne tiennent rien d'autre.
             let held = hand.filter(|_| self.brancards.is_none()).map_or(0, |st| st.id);
             let who = Person {
-                feet: self.pos,
+                feet: match self.riding.and_then(|v| self.mobs.get(&v)).filter(|m| mk::is_boat(m.kind)).and_then(|m| Some((m, self.bercer(m.shown, m.yaw, coques::TAILLE, souffle.1)?))) {
+                    Some((m, (haut, q))) => m.shown + q * (self.pos - m.shown) + Vec3::Y * haut,
+                    None => self.pos,
+                },
                 yaw: self.yaw,
                 body_yaw: self.sleep_at.and_then(|_| bed_yaw(&self.world, self.pos)).unwrap_or(self.body_yaw),
                 pitch: self.pitch,
@@ -10640,7 +10735,7 @@ impl App {
                 head_skin: self.head_slot(self.armor.first().copied().flatten().filter(|s| s.id == shared::dokuro::HITO as shared::items::Id).map_or(0, |s| s.art)),
                 face: face_of(self.me, self.clock, self.hurt_t > 0.0, self.sleep_at.is_some(), hit > 0.05 || self.charging || self.draw_t > 0.0, self.eat_t > 0.0),
             };
-            push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
+            push_person(&mut ents, &self.skin_models[skin::OWN], au_sol::Fonds { shapes, corps: models, betes: &self.betes }, &who, self.light_at(self.pos + Vec3::Y));
         }
         // G42 : le couvercle des jūbako : il monte d'un demi-bloc en tournant de trois quarts de tour, tourne vers sa
         // face (ShulkerBoxRenderer).
@@ -10741,25 +10836,32 @@ impl App {
                 push_box(&mut ents, q, yaw_basis(o.age * 5.0 + k), Vec3::ZERO, Vec3::splat(size * f), [core[0], core[1], core[2], 255], Tex::Flat, glow);
             }
         }
-        self.dessiner_les_tas(&mut ents, eye, |p, r| sight.sees(p, r));
+        let fonds = au_sol::Fonds { shapes, corps: models, betes: &self.betes };
+        self.dessiner_les_tas(&mut ents, fonds, eye, |p, r| sight.sees(p, r));
         for (id, m) in self.mobs.iter().filter(|(_, m)| mk::a_bras(m.kind) && sight.sees(m.shown + Vec3::Y * 0.8, 1.2)) {
             self.dessiner_le_chargement(&mut ents, *id, m);
         }
-        // Objets au sol : petits cubes qui tournent et flottent.
-        for d in self.drops.values() {
-            if d.pos.distance_squared(eye) > 48.0 * 48.0 || !sight.sees(d.pos, 0.6) {
+        // Objets au sol : couches, immobiles, a leur vraie taille (`au_sol`).
+        for (id, d) in &self.drops {
+            let loin = d.pos.distance_squared(eye);
+            if loin > 64.0 * 64.0 || !sight.sees(d.pos, 1.0) {
                 continue;
             }
-            let bob = 0.2 + (d.age * 2.5).sin() * 0.06;
             let l = self.light_at(d.pos + Vec3::Y * 0.3);
-            match items3d::forme_de(shapes, d.item, d.art) {
-                // Objet : son modele en volume, qui tourne sur lui-meme.
-                Some(parts) => {
-                    let (at, basis) = (d.pos + Vec3::Y * (bob + 0.05), yaw_basis(d.age * 1.5));
-                    push_item(&mut ents, &parts, at, basis, 0.34, l);
-                    nobori::push_item_cloth(&mut ents, at, basis, 0.34, d.item, d.art, l);
+            // (Un cheveu sous chacun : deux choses plates l'une sur l'autre ne se confondent pas.)
+            let ou = d.pos + Vec3::Y * (0.002 + (id % 7) as f32 * 0.0015);
+            let (tour, debut, creux) = (self.tour_au_sol(d, *id), ents.mark(), masques.mark());
+            au_sol::dessiner(&mut ents, fonds, (d.item, d.art, d.n as usize), ou, tour, l, loin > 20.0 * 20.0);
+            if let Some(k) = mk::vehicle_of_item(d.item).filter(|k| mk::is_boat(*k)) {
+                coques::couvrir(&mut masques, k, items::fune_of(d.item).map_or(0, |x| x.0), ou, tour);
+            }
+            // Ce qui flotte suit la houle.
+            if d.corps.rho < 1000.0 {
+                let b = shared::taille::boite(&shared::items::Stack { art: d.art, ..shared::items::Stack::new(d.item, 1) }).map(|x| (x as f32 * 0.5).max(0.05));
+                if let Some((haut, q)) = self.bercer(ou, tour + std::f32::consts::FRAC_PI_2, [b[0], b[1]], souffle.1) {
+                    ents.affine_since(debut, ou, Mat3::from_quat(q), Vec3::Y * haut);
+                    masques.affine_since(creux, ou, Mat3::from_quat(q), Vec3::Y * haut);
                 }
-                None => push_box(&mut ents, d.pos, yaw_basis(d.age * 1.5), Vec3::Y * bob, Vec3::splat(0.14), [255; 4], Tex::Tile(items::icon(d.item)), l),
             }
         }
         // G23 : les objets des dōjō maudits, qui tournent en l'air la ou ils tomberont, cernes d'une lueur ofuda.
@@ -10830,7 +10932,9 @@ impl App {
         let veiled = |m: &MobView| m.kind == mk::KITSUNE_TSUKI && m.state > 0.0 && (m.state as i16) & shared::kyojin::SHOWN_INVISIBLE != 0;
         let mut doubles: Vec<MobView> = Vec::new();
         // Les modeles des creatures de mods que l'on a autour de soi.
-        self.betes.charger(self.mobs.values().map(|m| if mk::d_amerique(m.kind) { m.kind } else { m.skin }).filter(|s| *s != 0));
+        let tenus = self.others.values().map(|r| r.held).chain(self.shown_held);
+        let ranges = self.drops.values().map(|d| d.item).chain(self.tas.values().map(|t| t.0.id)).chain(tenus).filter_map(mk::vehicle_of_item);
+        self.betes.charger(self.mobs.values().map(|m| if mk::d_amerique(m.kind) { m.kind } else { m.skin }).filter(|s| *s != 0).chain(ranges));
         if let Some(mods) = self.mods.as_mut() {
             mods.charger_modeles(self.mobs.values().map(|m| m.skin).filter(|s| *s != 0));
         }
@@ -11352,13 +11456,14 @@ impl App {
             // Ce qu'elle tient : le hoko de l'oni cavalier, leve en avant, couche droit devant quand il charge.
             // Le karakuri porte ce qu'il range a deux mains, devant lui.
             // Le panda, sa tige de bambou a la gueule, ou dans ses pattes quand il s'assied pour la manger.
+            let gage = au_sol::echelle(shapes, m.gear.0, 0);
             if let Some(parts) = items3d::forme(shapes, m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::PANDA) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let sit = m.state.max(0.0) as i16 & shared::panda::SIT != 0;
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(if sit { 0.3 } else { 1.4 });
                 let hand = if sit { Vec3::new(0.0, 1.18, 0.42) } else { Vec3::new(0.0, 0.7, 1.1) };
-                push_item(&mut ents, &parts, origin + world(hand * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.55 * k, l);
+                push_item(&mut ents, &parts, origin + world(hand * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], gage.unwrap_or(0.55) * k, l);
             }
             // Le kitsune, ce qu'il tient a la gueule.
             if let Some(parts) = items3d::forme(shapes, m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::KITSUNE) {
@@ -11373,7 +11478,7 @@ impl App {
                     Vec3::new(0.0, 0.42, 0.58)
                 };
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(1.4);
-                push_item(&mut ents, &parts, origin + world(mouth * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.4 * k, l);
+                push_item(&mut ents, &parts, origin + world(mouth * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], gage.unwrap_or(0.3) * k, l);
             }
             // Le yurei, le bloc qu'il emporte, tenu devant lui.
             if m.kind == mk::SHADE && m.gear.0 != 0 && own.is_none() {
@@ -11390,7 +11495,7 @@ impl App {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
-                push_item(&mut ents, &parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
+                push_item(&mut ents, &parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], gage.unwrap_or(0.24) * k, l);
             }
             let bone_armed = mk::bone_kind(m.kind) && m.gear.0 != items::YUMI;
             if let Some(parts) = items3d::forme(shapes, m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || mk::piglin_kind(m.kind) || bone_armed || matches!(m.kind, mk::KARAKURI | mk::GAKI | mk::GASHADOKURO))) {
@@ -11400,7 +11505,8 @@ impl App {
                 let golem = m.kind == mk::KARAKURI;
                 let charge = m.state >= 1.0 && !golem && !matches!(m.kind, mk::GAKI | mk::GASHADOKURO) && !mk::piglin_kind(m.kind) && !mk::bone_kind(m.kind);
                 let grip = if golem { Quat::from_rotation_y(pi / 2.0) } else { Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0) };
-                let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() || m.gear.0 == items::YARI { 0.95 } else if m.kind == mk::GASHADOKURO { 0.85 } else { 0.6 };
+                // (Un geant tient une arme a sa mesure.)
+                let size = gage.unwrap_or(if golem { 0.36 } else { 0.6 }) * if m.kind == mk::GASHADOKURO { 1.4 } else { 1.0 };
                 // Le gaki, maigre, tient son tachi plus pres du corps.
                 let hand = if golem {
                     Vec3::new(0.0, 0.3, 0.22)
@@ -11536,13 +11642,21 @@ impl App {
                     ents.affine_since(first, m.shown, Mat3::from_quat(q), Vec3::Y * 0.22);
                 }
             }
-            // G41 : la barque se balance au-dessus d'une colonne de bulles, de dix degres au plus, autour de sa
-            // diagonale (BoatRenderer, bubbleAngle).
-            if mk::is_boat(m.kind) && m.rock > 0.0 {
-                let basis = yaw_basis(m.yaw);
-                let angle = (10.0 * (self.clock * 20.0 * 0.5).sin() * m.rock).to_radians();
-                let q = Quat::from_axis_angle((basis[0] + basis[2]).normalize(), angle);
-                ents.affine_since(first, m.shown, Mat3::from_quat(q), Vec3::ZERO);
+            // La houle porte une barque et la penche, et l'eau ne se voit pas dans son creux. G41 : elle se balance au-dessus d'une
+            // colonne de bulles, de dix degres au plus, autour de sa diagonale (BoatRenderer, bubbleAngle).
+            if mk::is_boat(m.kind) {
+                let creux = masques.mark();
+                coques::couvrir(&mut masques, m.kind, m.state.max(0.0) as shared::woods::Essence, m.shown, m.yaw);
+                let (haut, mut q) = self.bercer(m.shown, m.yaw, coques::TAILLE, souffle.1).unwrap_or((0.0, Quat::IDENTITY));
+                if m.rock > 0.0 {
+                    let basis = yaw_basis(m.yaw);
+                    let angle = (10.0 * (self.clock * 20.0 * 0.5).sin() * m.rock).to_radians();
+                    q = Quat::from_axis_angle((basis[0] + basis[2]).normalize(), angle) * q;
+                }
+                if haut != 0.0 || m.rock > 0.0 {
+                    ents.affine_since(first, m.shown, Mat3::from_quat(q), Vec3::Y * haut);
+                    masques.affine_since(creux, m.shown, Mat3::from_quat(q), Vec3::Y * haut);
+                }
             }
             // Elle luit : sa silhouette se voit a travers les murs, comme celle d'un joueur en Surbrillance.
             if m.glow > 0.0 {
@@ -12240,7 +12354,10 @@ impl App {
                 shared::apport::ATLAS => self.page_atlas,
                 _ => None,
             }).and_then(|id| ezu::rect(id).map(|r| (id, r)));
+            let parure = |id: shared::items::Id| self.inv.get(self.sel).copied().flatten().filter(|st| st.id == id).map_or(0, |st| st.art);
             match self.shown_held {
+                // Ce qui est sur l'epaule, ou sur la tete, se voit la ou il est.
+                Some(id) if au_sol::mesure(shapes, id, parure(id)).is_some_and(|m| matches!(m.port, au_sol::Port::Epaule | au_sol::Port::Tete)) && push_a_bras_le_corps(&mut ents, au_sol::Fonds { shapes, corps: models, betes: &self.betes }, (id, parure(id)), self.pos, self.yaw, l) => {}
                 Some(_) if held_map.is_some() => {
                     // Comme ItemInHandRenderer.renderTwoHandedMap : la main gauche libre, on la tient des deux mains,
                     // au milieu ; elle se couche quand on regarde devant soi, se dresse face a soi quand on baisse
@@ -12277,7 +12394,9 @@ impl App {
                             _ if items::hoko(id).is_some() => (pose.hand(), 0.46, 0.14),
                             // Un outil est long : on le remonte pour que la poignee reste a l'ecran.
                             items3d::Pose::Tool => (pose.hand(), 0.38, 0.11),
-                            _ => (pose.hand(), 0.3, 0.03),
+                            _ if postes::chose::longue(&shared::items::Stack::new(id, 1)) => outil_de_dessin(id),
+                            // Une pomme n'est pas un melon : chaque chose a sa taille, tant qu'elle laisse voir devant soi.
+                            _ => (pose.hand(), au_sol::echelle(shapes, id, parure(id)).map_or(0.3, |s| s.clamp(0.09, 0.34)), 0.03),
                         };
                         let origin = origin + up * lift;
                         let b = [r2, up, f2];
@@ -12344,7 +12463,8 @@ impl App {
                         let (hand, size, lift) = match pose {
                             _ if blocks::is_block_item(st.id) => (glam::Mat3::IDENTITY, 0.3, 0.0),
                             items3d::Pose::Tool => (pose.hand(), 0.38, 0.11),
-                            _ => (pose.hand(), 0.3, 0.03),
+                            _ if postes::chose::longue(&st) => outil_de_dessin(st.id),
+                            _ => (pose.hand(), au_sol::echelle(shapes, st.id, st.art).map_or(0.3, |s| s.clamp(0.09, 0.34)), 0.03),
                         };
                         let b = [r2, up, f2];
                         let turn = |v: Vec3| b[0] * v.x + b[1] * v.y + b[2] * v.z;

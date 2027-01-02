@@ -791,6 +791,53 @@ pub fn pousser_outil(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f
     }
 }
 
+/// Un objet que l'on ne connait que par son dessin plat et par son schema : un canoe, des skis, une hache. On le montre tel qu'on le batit.
+pub struct Bati {
+    vue: Vue,
+    /// Sa plus grande longueur (m), et sa boite quand elle vaut un.
+    pub grand: f32,
+    pub boite: [Vec3; 2],
+}
+pub fn bati(id: shared::items::Id) -> Option<Arc<Bati>> {
+    type Faits = HashMap<shared::items::Id, Option<Arc<Bati>>>;
+    static FAITS: Mutex<Option<(u64, Faits)>> = Mutex::new(None);
+    if shared::blocks::is_block_item(id) || crate::pages::fixe(shared::items::icon(id)) {
+        return None;
+    }
+    let mut f = FAITS.lock().unwrap_or_else(|e| e.into_inner());
+    let edition = shared::mods::edition() as u64;
+    let (e, f) = f.get_or_insert_with(|| (edition, HashMap::new()));
+    if *e != edition {
+        f.clear();
+        *e = edition;
+    }
+    let neuf = || {
+        // (Un schema tire du dessin n'en dit pas plus que lui : seize cubes de cote, et plat.)
+        let m = shared::modeles::de(id).filter(|m| m.dims.iter().any(|n| *n > 16) || m.dims.iter().all(|n| *n > 2))?;
+        let vue = Vue { plan: Plan::default(), rang: 0, outil: false, fin: Some(Arc::new(m.ouvrage())), analyse: Default::default(), suite: 0, forme: OnceLock::new() };
+        let boite = vue.carres().iter().flat_map(|c| c.p).fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+        Some(Arc::new(Bati { vue, grand: m.grand() as f32, boite: [boite.0, boite.1] }))
+    };
+    f.entry(id).or_insert_with(neuf).clone()
+}
+impl Bati {
+    /// Un outil se dresse, le manche en bas ; le reste est comme on l'a bati.
+    fn tourne(&self, outil: bool) -> Mat3 {
+        let d = self.boite[1] - self.boite[0];
+        match outil {
+            true if d.x > d.y && d.x > d.z => Mat3::from_cols(Vec3::Y, -Vec3::X, Vec3::Z),
+            true if d.z > d.y => Mat3::from_cols(Vec3::X, -Vec3::Z, Vec3::Y),
+            _ => Mat3::IDENTITY,
+        }
+    }
+    /// Son milieu en `origin`, sa plus grande longueur valant `size`.
+    pub fn pousser(&self, out: &mut Vec<Vtx>, id: shared::items::Id, origin: Vec3, basis: [Vec3; 3], size: f32, light: [u8; 4]) {
+        let outil = crate::postes::chose::longue(&shared::items::Stack::new(id, 1));
+        let m = Mat3::from_cols(basis[0], basis[1], basis[2]) * self.tourne(outil) * size;
+        pousser(out, &self.vue, m, origin - m * ((self.boite[0] + self.boite[1]) * 0.5), (&[], &[]), light, true);
+    }
+}
+
 /// L'icone d'un plan, 32 pixels de cote. Ce qui est mince se voit de face, comme on l'a dessine ; le reste se voit de biais.
 pub fn icone(rang_: u32) -> Option<Vec<u32>> {
     let v = avec(|r| r.rangs.get(rang_ as usize).and_then(|k| r.vues.get(k)).cloned())?;

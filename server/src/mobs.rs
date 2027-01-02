@@ -1986,7 +1986,16 @@ impl Server {
                     _ => 0.04,
                 };
                 m.ride.luge = matches!(m.kind, mk::LUGE | mk::BOB);
-                m.ride.mer = if m.ride.seats.is_empty() { [0.0; 2] } else { ile.srv.courant_marin(m.pos) };
+                // Vide, elle est comme a l'amarre : ni la mer ni le vent ne l'emportent.
+                let menee = !m.ride.seats.is_empty();
+                m.ride.mer = if menee { ile.srv.courant_marin(m.pos) } else { [0.0; 2] };
+                m.ride.coque = if shared::terre::globe(ile.srv.dim) {
+                    let fret = if m.kind == mk::CHEST_BOAT { ile.srv.world.cargo.get(&m.id).map_or(0.0, |l| shared::rangement::kilos(l)) } else { 0.0 };
+                    let radeau = m.steed.temper == shared::woods::TAKE as i32 && matches!(m.kind, mk::BOAT | mk::CHEST_BOAT);
+                    crate::bateau::Coque::de(m.kind, radeau, m.ride.seats.len(), fret, if menee { ile.srv.vent_en(m.pos) } else { [0.0; 2] })
+                } else {
+                    None
+                };
                 let (fall, eject) = crate::bateau::boat_step(&ile.srv.world, &mut m.pos, &mut m.vel, &mut m.yaw, &mut m.ride, keys, elan);
                 if eject {
                     lane.acts.push(Act::Eject(m.id));
@@ -2458,7 +2467,8 @@ impl Server {
                         let speed = speed * mk::pace(goals.attack);
                         if m.kind == mk::FUNAYUREI {
                             want = ile.funa_move(m, *ppos, speed, &mut lane.paths);
-                        } else if flat > 0.8 {
+                        } else if flat > (hw + 0.3).max(0.8) {
+                            // (Au contact, il ne pousse pas plus loin.)
                             want = steer(&ile.srv.world, m, *ppos, speed, difficulty, &mut ile.rng, &mut lane.paths);
                         }
                         // La tsuchigumo et l'okami bondissent sur leur proie a 2 a 4 blocs (LeapAtTargetGoal, 0,4 bloc par tick).
@@ -4774,7 +4784,7 @@ impl Server {
                 let air = self.world.get(*p).is_some_and(|x| x.0 == AIR);
                 let floor = self.world.get(below).is_some_and(|(b, m)| blocks::solid(b, m));
                 if air && floor && self.rng.range(0, 3) == 0 {
-                    self.place_fire(*p, 0);
+                    self.ignite(*p);
                 }
             }
         }

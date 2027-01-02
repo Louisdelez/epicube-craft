@@ -66,7 +66,7 @@ pub struct State {
     pub decor_sent: HashMap<u32, Vec<(String, String, String, String)>>,
     /// G34 : les equipes envoyees a chacun (voir `ServerMsg::Teams`).
     #[serde(skip)]
-    pub teams_sent: HashMap<u32, Vec<(String, String, Vec<String>)>>,
+    pub teams_sent: HashMap<u32, Vec<(String, String, Vec<String>, u8)>>,
     /// Les chunks gardes charges (`/garder_charge`) : (monde, cx, cz).
     #[serde(default)]
     pub forced: BTreeSet<(shared::terre::Terre, i32, i32)>,
@@ -591,9 +591,8 @@ impl Server {
                 }
                 let Some(drop) = self.drops.iter_mut().find(|x| x.id == d) else { return false };
                 (drop.pos, drop.vel) = (Vec3::from(to), Vec3::ZERO);
-                let (pos, item, art) = (drop.pos.to_array(), drop.stack.id, drop.stack.art);
-                self.broadcast(ServerMsg::DropRemove { id: d }, None);
-                self.broadcast(ServerMsg::DropSpawn { id: d, pos, vel: [0.0; 3], item, art }, None);
+                let m = drop.dit();
+                self.broadcast(m, None);
                 true
             }
         }

@@ -327,6 +327,18 @@ pub fn en_main(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], taille: f32, 
         out.push(q);
     }
 }
+/// Ce que l'on reconnait couche par terre : un objet, une barque, une enclume, un meuble. Un bloc de matiere, lui, y est en morceaux.
+fn se_reconnait(id: shared::items::Id) -> bool {
+    !shared::blocks::is_block_item(id) || items3d::mince(id) || shared::apport::meuble_de(id)
+}
+/// Combien il y a la de choses entieres. None : du vrac, des morceaux.
+fn entieres(de: &Stack, kg: f64) -> Option<usize> {
+    if de.id == shared::apport::LOT || pt::lourd(de) && !se_reconnait(de.id) {
+        return None;
+    }
+    let n = kg / shared::pesee::kilos(de).max(1e-3);
+    ((n - n.round()).abs() < 0.02 * n.max(1.0) && n >= 0.98).then_some(n.round() as usize)
+}
 /// Dessine ce tas ; `at` : le milieu du bas de sa case ; `large` : le plus large qu'il puisse etre (celui d'une charrette tient dans sa caisse).
 pub(crate) fn dessiner(out: &mut Vec<Vtx>, at: Vec3, de: &Stack, kg: f64, graine: u32, light: [u8; 4], large: f32) {
     dessiner_porte(out, at, de, kg, graine, light, large, false);
@@ -384,6 +396,7 @@ impl App {
                 return None;
             }
             let [r, h] = pt::talus(de, *kg as f64).map(|v| v as f32);
+            let r = entieres(de, *kg as f64).map_or(r, |_| r.max((shared::taille::boite(de)[0] as f32 * 0.5).min(0.5)));
             let k = Vec3::new(r * 0.82, 0.0, r * 0.82);
             let t = ray_box(oeil, dir, at - k, at + k + Vec3::Y * h.max(0.12) * 0.85)?;
             (t < mur.min(portee)).then_some((t, Vise { ou: *ou, de: *de, kg: *kg as f64 }))
@@ -505,14 +518,26 @@ impl App {
             self.select(k);
         }
     }
-    pub(super) fn dessiner_les_tas(&self, out: &mut Vec<Vtx>, oeil: Vec3, voit: impl Fn(Vec3, f32) -> bool) {
+    pub(super) fn dessiner_les_tas(&self, out: &mut Ents, fonds: au_sol::Fonds, oeil: Vec3, voit: impl Fn(Vec3, f32) -> bool) {
         for (ou, (de, kg)) in &self.tas {
             let at = IVec3::from(self.loc_cell(*ou)).as_vec3() + Vec3::new(0.5, 0.0, 0.5);
             if at.distance_squared(oeil) > 72.0 * 72.0 || !voit(at + Vec3::Y * 0.4, 1.1) {
                 continue;
             }
             let graine = (ou[0] as u32).wrapping_mul(73_856_093) ^ (ou[1] as u32).wrapping_mul(19_349_663) ^ (ou[2] as u32).wrapping_mul(83_492_791);
-            dessiner(out, at, de, *kg as f64, graine, self.light_at(at + Vec3::Y * 0.5), 1.0);
+            let (l, loin) = (self.light_at(at + Vec3::Y * 0.5), at.distance_squared(oeil) > 20.0 * 20.0);
+            // Ce que l'on porte entier se voit tel quel : des pommes, une pioche ; un gros tas montre celles du dessus.
+            if let Some(n) = entieres(de, *kg as f64) {
+                let (qui, tour) = ((de.id, de.art), (graine % 628) as f32 * 0.01);
+                if n <= 24 && au_sol::dessiner(out, fonds, (de.id, de.art, n), at, tour, l, loin) >= n.min(if loin { 7 } else { 24 }) {
+                    continue;
+                }
+                let [r, h] = pt::talus(de, *kg as f64).map(|v| v as f32);
+                talus(out, at, [r * 0.94, h * 0.86], 0.0, peau(de), graine | 1, l);
+                au_sol::etaler(out, fonds, qui, at, [r * 0.94, h * 0.86], graine, l, loin);
+                continue;
+            }
+            dessiner(out, at, de, *kg as f64, graine, l, 1.0);
         }
     }
     /// Sous le viseur : ce qu'est ce tas, ce qu'il pese, et ce que l'on peut en faire.

@@ -4,7 +4,10 @@
 mod auteurs;
 mod cotes;
 mod entrees;
+mod maison;
+mod vehicules;
 mod voxels;
+mod vrais;
 
 use entrees::*;
 use shared::blocks::{self as bl, Shape, B};
@@ -179,7 +182,10 @@ fn assemble(d: &Devis, l: &[Ingr]) -> Option<Ouvrage> {
     let h = k.div_ceil(w);
     let enduit = l.iter().any(|x| x.s.couche());
     let m = enduit as usize;
-    let mut o = Ouvrage::neuf(&d.nom, 100 * MM, [w + 2 * m, h + 2 * m, 1 + 2 * m]);
+    // Une case tient la plus grande des pieces.
+    let grand = pieces.iter().map(|x| shared::taille::boite(&it::Stack::new(x.id, 1))[0]).fold(0.001, f64::max);
+    let pas = RENARD.iter().copied().find(|p| *p as f64 * 1e-9 >= 0.96 * grand).unwrap_or(250 * MM);
+    let mut o = Ouvrage::neuf(&d.nom, pas, [w + 2 * m, h + 2 * m, 1 + 2 * m]);
     let nu = o.etape("L'assemblage", "");
     for (i, x) in pieces.iter().enumerate() {
         let j = o.i([m + i % w, m + i / w, m]);
@@ -210,13 +216,14 @@ fn objet(e: &Entrees, d: &Devis) -> Option<Ouvrage> {
         return Some(o);
     }
     let kit = e.kits.get(&d.id);
-    let reel = cotes::de(d.id, &d.nom);
+    let reel = cotes::de(d.id);
     let cible = reel.kg.unwrap_or(d.kg).max(0.004);
     let mut mieux: Option<(f64, Ouvrage)> = None;
     for n in reel.n.0..=reel.n.1 {
-        let mut v = match kit {
-            Some(k) => du_kit(k, n),
-            None if n == reel.n.0 => du_dessin(e, it::icon(d.id), false),
+        // (Une image n'a que seize colonnes, et ne les remplit pas toutes.)
+        let (mut v, n) = match kit {
+            Some(k) => (du_kit(k, n), n),
+            None if n == reel.n.0 => { let v = du_dessin(e, it::icon(d.id), false); let n = v.etendue(); (v, n) }
             None => break,
         };
         if reel.creux {
@@ -334,7 +341,7 @@ fn graver(v: &mut Vox, essai: usize) {
 
 /// Range un ouvrage en etapes que l'on suit : par tranches, du bas vers le haut, d'une centaine de cubes.
 /// Ce que la terre ou la plante donne tel quel a deja son poids : son schema y arrive, une couche de plus au dos si l'image est trop mince.
-const NATURELS: [Id; 6] = [it::COAL, it::RAW_IRON, bl::URUSHI_KAI as Id, it::DYE_BASE + 10, shared::apport::SAPHIR, shared::apport::TOPAZE];
+const NATURELS: [Id; 5] = [it::COAL, it::RAW_IRON, bl::URUSHI_KAI as Id, shared::apport::SAPHIR, shared::apport::TOPAZE];
 fn etoffer(o: Ouvrage, kg: f64) -> Ouvrage {
     let mut o = o;
     for _ in 0..4 {
@@ -417,7 +424,8 @@ fn main() {
     let faire = |id: Id, essai: usize| -> Option<Ouvrage> {
         let mut o = match auteurs::ouvrage(&e, id).filter(|_| std::env::var("KIT").is_err()) {
             Some(o) => o,
-            None if bl::is_block_item(id) => bloc(&e, &e.devis[&id], essai)?,
+            None if bl::is_block_item(id) => vrais::faire(&e, id).or_else(|| bloc(&e, &e.devis[&id], essai))?,
+            None if e.vrais.contains_key(&id) => vrais::faire(&e, id)?,
             None => objet(&e, &e.devis[&id])?,
         };
         if NATURELS.contains(&id) {

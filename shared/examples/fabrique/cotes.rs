@@ -12,25 +12,12 @@ pub struct Reel {
     pub n: (usize, usize),
     pub cubes: f64,
 }
-pub fn de(id: Id, nom: &str) -> Reel {
+pub fn de(id: Id) -> Reel {
     let r = |long: f64, kg: f64, n: (usize, usize), creux: bool| Reel { long: Some(long), kg: Some(kg), creux, n, cubes: 350.0 };
     let p = |kg: f64| Reel { long: None, kg: Some(kg), creux: false, n: (9, 18), cubes: 220.0 };
-    if nom.starts_with("Fune") || nom.starts_with("Barque") || nom.starts_with("Ikada") {
-        return r(2.5, 80.0, (20, 20), false);
-    }
     match id {
-        it::CART | it::CHEST_CART | it::FURNACE_CART => r(1.25, 60.0, (20, 20), false),
-        434 | 435 => r(1.25, 65.0, (20, 20), false),
-        ap::CANOE_ECORCE | ap::CANOE_LAQUE => r(4.0, 35.0, (32, 32), false),
-        ap::CHARIOT_BACHE => r(4.0, 500.0, (32, 32), false),
-        ap::WAGON_SALON | ap::LOCO_PACIFIQUE => r(4.0, 900.0, (32, 32), true),
-        ap::BOB => r(3.8, 200.0, (30, 30), false),
-        ap::GRANDE_CABINE => r(4.0, 1200.0, (32, 32), true),
-        ap::MONTGOLFIERE => r(8.0, 120.0, (16, 16), true),
-        ap::COR_DES_ALPES => r(3.4, 3.5, (54, 54), false),
-        ap::SKIS | ap::SKIS_LAQUES => r(1.8, 6.0, (36, 36), false),
-        ap::LUGE => r(1.0, 5.0, (20, 20), false),
-        ap::RAQUETTES => r(0.6, 2.0, (24, 24), false),
+        // Une caillette de veau, salee et sechee.
+        ap::PRESURE => p(0.2),
         // L'horlogerie : une montre de poche fait cinq centimetres et demi, son mouvement quatre et demi.
         ap::MOUVEMENT | ap::CADRAN | ap::VERRE_CRISTAL => r(0.045, 0.05, (15, 15), false),
         ap::RESSORT | ap::ROUAGE => r(0.03, 0.01, (15, 15), false),

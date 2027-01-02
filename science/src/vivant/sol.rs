@@ -83,6 +83,9 @@ pub struct Apport {
 /// Un kilo de fumier de ferme, paille comprise : 6 g d'azote, 1 de phosphore, 6 de potasse ; un peu d'azote tout de suite.
 pub const FUMIER: Apport = Apport { vite: [1.2, 0.4, 5.0], lent: [0.8, 1.5], carbone: 85.0, azote: 5.0, calcaire: 0.0 };
 
+/// Un kilo de compost mur, tel quel : 7,5 g d'azote, dont un dixieme tout de suite ; 1,7 de phosphore, 5 de potasse ; un peu de calcaire.
+pub const COMPOST: Apport = Apport { vite: [0.7, 0.6, 4.0], lent: [1.1, 1.0], carbone: 115.0, azote: 6.8, calcaire: 15.0 };
+
 /// Le facteur de chaleur de RothC : 1 a 9,25 degres, 4,3 a 25.
 pub fn chaleur(t: f64) -> f64 {
     if t <= -5.0 { 0.0 } else { 47.91 / (1.0 + (106.06 / (t + 18.27)).exp()) }

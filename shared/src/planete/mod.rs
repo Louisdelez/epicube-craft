@@ -18,6 +18,7 @@ pub mod gisements;
 pub mod globe;
 pub mod grille;
 pub mod horizon;
+pub mod incendie;
 pub mod lieux;
 pub mod milieu;
 pub mod mineraux;

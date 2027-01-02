@@ -440,10 +440,18 @@ impl crate::tour::Tour<'_> {
         let Some((COMPOSTER, mut level)) = self.srv.world.get(job) else { return };
         // Le composteur plein rend son engrais.
         if level >= 8 {
-            if m.folk.stow(Stack::new(FERTILIZER, 1)).is_none() {
+            let n = self.srv.doses_du_compost(job);
+            if self.srv.vrai_vivant() {
+                // Il l'epand aussitot sur ses champs.
                 level = 0;
-                self.poser(job, COMPOSTER, 0);
-                self.sound(job, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
+                self.compost_vide(job, n);
+                let kilos = n as f64 * shared::pesee::kilos(&Stack::new(shared::apport::COMPOST_MUR, 1));
+                self.plus(move |s| {
+                    s.fumer_autour(job, &shared::science::vivant::sol::COMPOST, kilos, 7.0);
+                });
+            } else if m.folk.stow(Stack::new(FERTILIZER, n)).is_none() {
+                level = 0;
+                self.compost_vide(job, n);
             } else {
                 return;
             }
@@ -454,9 +462,8 @@ impl crate::tour::Tour<'_> {
             while budget > 0 && level < 7 && m.folk.count(id) > KEEP_SEEDS {
                 m.folk.take(id, 1);
                 budget -= 1;
-                if level == 0 || self.rng.d() < items::compost_chance(id) {
-                    level = (level + 1).min(7);
-                }
+                let vrai = self.srv.vrai_vivant();
+                level = crate::compost::cran(&mut self.rng, vrai, level, id);
             }
         }
         if self.srv.world.get(job).map(|x| x.1) != Some(level) {
@@ -600,11 +607,16 @@ mod tests {
         srv.world.set(site, bin, 0);
         let mut m = srv.mobs.swap_remove(srv.mobs.iter().position(|m| m.id == v).unwrap());
         srv.en_tour(0, |t| t.farmer_compost(&mut m, site));
-        // (Il s'arrete plus tot si le composteur se remplit, selon le hasard des graines.)
         assert_eq!((m.folk.count(BREAD), m.folk.count(WHEAT_ITEM)), (3, 1));
         let seeds = m.folk.count(SEEDS);
-        assert!(seeds == 10 || (seeds < 25 && srv.world.get(site).unwrap().1 >= 7), "{seeds}");
-        assert!(srv.world.get(site).unwrap().1 >= 1, "le composteur monte");
+        // (Quinze graines ne pesent presque rien : le bac n'en est pas plus plein.)
+        assert!(seeds == 10 && srv.world.get(site).unwrap().1 < 2, "{seeds}");
+        // Mur, il l'epand sur les champs d'a cote.
+        let azote = |s: &mut Server| (5..=7).flat_map(|x| (7..=9).map(move |z| [x, y - 1, z])).filter(|p| s.world.get(*p).is_some_and(|b| b.0 == FARMLAND)).collect::<Vec<_>>().into_iter().map(|p| s.champ_mut(p).sol.frais_n).sum::<f64>();
+        let avant = azote(&mut srv);
+        srv.world.set(site, COMPOSTER, 8);
+        srv.en_tour(0, |t| t.farmer_compost(&mut m, site));
+        assert!(azote(&mut srv) > avant + 100.0 && srv.world.get(site).unwrap().1 < 2, "{avant} {}", azote(&mut srv));
         srv.mobs.push(m);
 
         // Le pain jete a ses pieds : il le ramasse ; sans `mobGriefing`, non.

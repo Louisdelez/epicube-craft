@@ -675,6 +675,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
     let mut skip = 0;
     // Les pieds des chutes, des qu'on voit de l'eau ; ceux de ce chunk levent des embruns.
     let pieds = std::cell::OnceCell::new();
+    let charge = crate::liquides::Charge::default();
     for y in 0..H {
         // Ou commence chaque tranche de 16 couches dans les listes d'indices : la carte graphique ne dessine que
         // les tranches visibles (voir `gfx::ChunkMesh`).
@@ -952,7 +953,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         // L'eau et la lave ont leur propre dessin.
                         if fluid {
                             let pieds: &Vec<crate::liquides::Pied> = pieds.get_or_init(|| crate::liquides::pieds(bl, me));
-                            let g = crate::liquides::Grille { bl, me, wet, pieds };
+                            let g = crate::liquides::Grille { bl, me, wet, pieds, charge: &charge };
                             let coin = |cx: f32, cz: f32| {
                                 let (s, bk, ao) = corner(bl, sky, blk, px as i32, y as i32, pz as i32, [0, 1, 0], [cx, 1.0, cz]);
                                 [s, bk.max(glow), ao]
@@ -1084,9 +1085,13 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                     Shape::Cross if matches!(b, FIRE | ONIBI) => {
                         let hasard = |k: usize| variant(cx * 16 + x as i32, y as i32 + 7 * k as i32, cz * 16 + z as i32, k) as f32 / 7.0;
                         let mut encre = crate::liquides::Encre { v: &mut out.ov, i: &mut out.oi2 };
+                        // (Une flamme brille toujours, meme celle qui laisse ses voisines eclairer pour elle.)
+                        let own = [own[0], 255, own[2], own[3]];
                         if b == FIRE && y > 0 && bl[i - LAYER] == shared::liquide::BRUT {
-                            let g = crate::liquides::Grille { bl, me, wet, pieds: &[] };
+                            let g = crate::liquides::Grille { bl, me, wet, pieds: &[], charge: &charge };
                             crate::liquides::flammes(&mut encre, &g, i, [wx, wy, wz], tile(b, m, 0), own, hasard);
+                        } else if let Some(h) = flammes_d_herbe(m).filter(|_| b == FIRE) {
+                            crate::liquides::feu_d_herbe(&mut encre, [wx, wy, wz], tile(b, m, 0), own, h, hasard);
                         } else {
                             crate::liquides::feu(&mut encre, [wx, wy, wz], tile(b, m, 0), own, hasard);
                         }

@@ -62,16 +62,6 @@ pub(crate) fn fishing_loot(rng: &mut Rng, luck: i32) -> Stack {
 }
 
 impl Server {
-    /// Le composteur en `pos` passe au cran `level` ; au septieme, il murit en vingt ticks (ComposterBlock.addItem,
-    /// puis son tick planifie).
-    pub(crate) fn compost_to(&mut self, pos: [i32; 3], level: u8) {
-        self.world.set(pos, COMPOSTER, level.min(7));
-        self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_COUCHE);
-        if level >= 7 {
-            self.world.schedule(pos, COMPOSTER, 20, 0);
-        }
-    }
-
     fn held_id(&self, id: u32) -> Option<shared::items::Id> {
         self.clients.get(&id).and_then(|c| c.held())
     }
@@ -128,23 +118,26 @@ impl Server {
             }
             COMPOSTER => {
                 if m >= 8 {
-                    self.world.set(pos, COMPOSTER, 0);
-                    self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
-                    self.drop_at_block(add(pos, [0, 1, 0]), Stack::new(items::FERTILIZER, 1));
+                    let n = self.doses_du_compost(pos);
+                    self.compost_vide(pos, n);
+                    let rendu = self.rendu_du_compost();
+                    self.drop_at_block(add(pos, [0, 1, 0]), Stack::new(rendu, n));
                     return true;
                 }
-                let chance = held.map(items::compost_chance).unwrap_or(0.0);
-                if chance <= 0.0 {
-                    return false;
+                // Plein, il murit : il ne prend plus rien.
+                if m == 7 && self.vrai_vivant() {
+                    self.compost_attend(id, pos);
+                    return true;
                 }
-                // Plein, il murit : il ne prend plus rien (ComposterBlock.useItemOn).
+                let Some(dechet) = held.filter(|h| items::compost_chance(*h) > 0.0) else { return false };
                 if m == 7 {
                     return true;
                 }
                 self.consume_held(id);
-                // Le premier dechet prend toujours ; au septieme cran, le compost murit en vingt ticks.
-                if m == 0 || self.rng.d() < chance {
-                    self.compost_to(pos, m + 1);
+                let vrai = self.vrai_vivant();
+                let cran = crate::compost::cran(&mut self.rng, vrai, m, dechet);
+                if cran > m {
+                    self.compost_to(pos, cran);
                 } else {
                     self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_RATE);
                 }
@@ -176,6 +169,7 @@ impl Server {
                 true
             }
             Some(shared::apport::COMPOST) => self.composter(id, pos),
+            Some(shared::apport::COMPOST_MUR) => self.epandre(id, pos, b),
             Some(items::FERTILIZER) => {
                 // Sur un amamo, il grandit ; sous l'eau, l'engrais fait pousser l'amamo alentour.
                 let done = if blocks::is_amamo(b, m) {

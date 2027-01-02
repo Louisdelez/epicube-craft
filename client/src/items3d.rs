@@ -402,7 +402,7 @@ pub fn flat_ids() -> Vec<shared::items::Id> {
 }
 
 /// Un bloc qui n'est pas un cube et qui se montre par son dessin.
-fn mince(id: shared::items::Id) -> bool {
+pub fn mince(id: shared::items::Id) -> bool {
     !matches!(shape(id), Shape::Cube | Shape::None | Shape::Fluid) && !solid_shape(id) && items::place_block(id).is_some()
 }
 
@@ -619,7 +619,7 @@ pub fn forme_de(shapes: &Shapes, id: shared::items::Id, art: u64) -> Option<Form
     type Dessins = HashMap<(shared::blocks::Tile, shared::items::Id, u16, u32), std::sync::Arc<Model>>;
     static DESSINS: std::sync::Mutex<Option<Dessins>> = std::sync::Mutex::new(None);
     let (id, art) = crate::pieces::reel(id, art);
-    if crate::pieces::dessine(id, art) {
+    if crate::pieces::dessine(id, art) || crate::pieces::bati(id).is_some() {
         return Some(Forme::Dessin(Default::default()));
     }
     if let Some(m) = shapes.get(&id) {

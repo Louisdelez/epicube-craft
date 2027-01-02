@@ -23,6 +23,12 @@
 //! G41 : au sommet d'une colonne de bulles, sous l'air, la barque attend 60 ticks, puis la colonne montante la jette
 //! en l'air (0,6 bloc par tick), le remous rejette ses passagers et l'entraine au fond (-0,7) ; noyee dans la
 //! colonne, elle est portee comme tout corps (0,06 par tick jusqu'a 0,7, ou tiree de 0,03 jusqu'a -0,3).
+//!
+//! **Sur la vraie Terre** (`Coque`), ces chiffres ne valent plus que pour flotter. Une barque a son poids et celui de ses gens, et des
+//! bras la menent : soixante newtons sur l'eau, qui freine comme le carre de la vitesse. Elle fait cinq kilometres a l'heure, sept pour qui
+//! force, et glisse une dizaine de metres quand on leve les rames. Un canoe fait mieux ; le vent et le courant comptent autant que les bras.
+//! Elle s'enfonce de ce qu'elle pese (Archimede) : quatre centimetres a vide, le double avec son rameur.
+//! Sur la terre elle racle, sur la glace on la pousse au pas.
 use super::*;
 use shared::blocks::*;
 use shared::mobs as mk;
@@ -37,6 +43,98 @@ pub(crate) enum Status {
     UnderWater,
     UnderFlowing,
     OnLand,
+}
+
+/// Une vraie coque, sur l'eau de la Terre.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Coque {
+    /// Ce qu'elle pese avec ses gens (kg).
+    masse: f64,
+    /// Ce que l'eau lui oppose de face (N, a un metre par seconde) ; cela croit comme le carre.
+    avant: f64,
+    /// Ce que tirent les bras d'un rameur tranquille (N).
+    bras: f64,
+    /// Le vent sur elle (m/s, dans la grille du monde).
+    vent: [f64; 2],
+    /// Ce qu'elle couvre d'eau (m2), et a quelle hauteur est son dessous (les bambous d'un radeau sont haut).
+    large: f64,
+    fond: f64,
+}
+
+/// Un homme et ses habits (kg).
+const HOMME: f64 = 80.0;
+/// En travers, l'eau retient bien plus que de face ; et a toute allure, elle colle un peu (N par m/s).
+const TRAVERS: f64 = 10.0;
+const COLLE: f64 = 3.0;
+/// La prise du vent sur la coque et ses gens (N pour le carre d'un metre par seconde).
+const PRISE: f64 = 0.4;
+/// Forcer sur les rames ; et ce qu'elles valent a reculons, ou quand l'une des deux tourne la barque.
+const FORCER: f64 = 2.0;
+const RECULER: f64 = -0.5;
+const EN_TOURNANT: f64 = 0.7;
+/// Comme elle vire (degres par seconde), et le temps qu'elle met a s'y mettre (s).
+const VIRER: f64 = 30.0;
+const LOURDE: f64 = 0.7;
+
+impl Coque {
+    /// None : ce qui glisse sur la neige n'a pas de rames. `fret` : ce que pese son coffre (kg).
+    pub fn de(k: mk::Espece, radeau: bool, gens: usize, fret: f64, vent: [f64; 2]) -> Option<Coque> {
+        // (Vides : ce que pesent leurs planches a l'atelier, entre le pin et le chene.)
+        let (vide, avant, bras) = match k {
+            mk::LUGE | mk::BOB => return None,
+            mk::CANOE | mk::CANOE_LAQUE => (23.0, 15.0, 55.0),
+            mk::CHEST_BOAT => (105.0, 30.0, 60.0),
+            _ => (93.0, 27.0, 60.0),
+        };
+        let large = if matches!(k, mk::CANOE | mk::CANOE_LAQUE) { 1.7 } else { 2.1 };
+        Some(Coque { masse: vide + HOMME * gens as f64 + fret, avant, bras, vent, large, fond: if radeau { 0.22 } else { 0.0 } })
+    }
+
+    /// Ce qu'elle pese avec ses gens et son coffre (kg).
+    pub fn masse(&self) -> f64 {
+        self.masse
+    }
+
+    /// De combien elle s'enfonce (m) : l'eau qu'elle deplace pese autant qu'elle.
+    fn tirant(&self) -> f64 {
+        (self.masse / (1000.0 * self.large)).min(0.3)
+    }
+    /// Un tick de haut en bas (blocs par tick), enfoncee de tant : l'eau la porte, et amortit sa danse. (L'eau qu'elle remue pese autant
+    /// qu'elle ; et on la compte a l'arrivee, pour que le calcul tienne.)
+    fn danse(&self, dy: f64, enfonce: f64) -> f64 {
+        let t = self.tirant();
+        let w2 = shared::physics::G * DT * DT / (2.0 * t);
+        (dy + w2 * (enfonce - self.fond - t)) / (1.0 + 1.4 * w2.sqrt() + w2)
+    }
+
+    /// Un tick sur une eau qui va a `eau` : la vitesse `v` (m/s), le lacet, et ce que poussent les rames (N).
+    fn vogue(&self, v: [f64; 2], eau: [f64; 2], lacet: f64, rames: f64) -> [f64; 2] {
+        let (ax, az) = (lacet.sin(), lacet.cos());
+        let axes = |u: [f64; 2]| [u[0] * ax + u[1] * az, u[0] * az - u[1] * ax];
+        let w = [self.vent[0] - v[0], self.vent[1] - v[1]];
+        let souffle = axes(w).map(|c| c * PRISE * w[0].hypot(w[1]));
+        let [long, cote] = axes([v[0] - eau[0], v[1] - eau[1]]);
+        // (L'eau freine a la vitesse d'arrivee : le calcul tient quelle que soit la force.)
+        let pas = |v: f64, f: f64, k: f64| (v + f / self.masse * DT) / (1.0 + (COLLE + k * v.abs()) / self.masse * DT);
+        let (long, cote) = (pas(long, rames + souffle[0], self.avant), pas(cote, souffle[1], self.avant * TRAVERS));
+        [eau[0] + long * ax + cote * az, eau[1] + long * az - cote * ax]
+    }
+
+    /// Un tick au sec : elle racle la terre, glisse un peu sur la glace, et on la pousse de la rame.
+    fn racle(v: [f64; 2], lacet: f64, pousse: f64, glace: bool) -> [f64; 2] {
+        let (mu, allure, elan) = if glace { (0.03, 1.0, 0.6) } else { (0.5, 0.3, 1e3) };
+        let va = v[0].hypot(v[1]);
+        let reste = (va - mu * shared::physics::G * DT).max(0.0) / va.max(1e-9);
+        let (ax, az) = (lacet.sin(), lacet.cos());
+        let mut v = [v[0] * reste, v[1] * reste];
+        let long = v[0] * ax + v[1] * az;
+        let but = allure * pousse;
+        if but != 0.0 && long * but.signum() < but.abs() {
+            let plus = (but - long).clamp(-elan * DT, elan * DT);
+            v = [v[0] + plus * ax, v[1] + plus * az];
+        }
+        v
+    }
 }
 
 /// Un passager.
@@ -60,6 +158,8 @@ pub(crate) struct Ride {
     under: u32,
     /// Le courant de la mer sous elle, en blocs par seconde : rien quand elle est vide, comme a l'amarre.
     pub mer: [f64; 2],
+    /// Sur la Terre, sa vraie coque.
+    pub coque: Option<Coque>,
     /// Hauteur de chute, et dernier deplacement vertical (en blocs par tick).
     fall: f64,
     last_dy: f64,
@@ -228,14 +328,16 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     r.status = st;
     r.under = if matches!(st, Status::UnderWater | Status::UnderFlowing) { r.under + 1 } else { 0 };
     let eject = r.under >= 60;
+    // Sur la Terre, l'eau et les bras suivent leurs vraies lois ; le reste ne sert plus qu'a flotter.
+    let vraie = r.coque.filter(|_| matches!(st, Status::InWater | Status::OnLand | Status::InAir));
     // En blocs par tick, comme les chiffres de Minecraft.
     let mut d = *vel * DT;
-    if st != Status::InAir && st != Status::OnLand {
+    if vraie.is_none() && st != Status::InAir && st != Status::OnLand {
         d += current(world, *pos);
         // Freinee de neuf dixiemes a chaque tick, elle finit a la vitesse de la mer.
         d += Vec3::new(r.mer[0], 0.0, r.mer[1]) * (DT / 9.0);
     }
-    if old == Status::InAir && st != Status::InAir && st != Status::OnLand {
+    if old == Status::InAir && st != Status::InAir && st != Status::OnLand && vraie.is_none() {
         // Tombee dans l'eau : elle se pose a la surface.
         pos.y = water_above(world, *pos, r.last_dy) - H + 0.101;
         d.y = 0.0;
@@ -260,9 +362,13 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             Status::OnLand if r.luge => glisse_de_luge(world, *pos).unwrap_or(fr),
             Status::OnLand => fr,
         };
+        let keep = if vraie.is_some() { 1.0 } else { keep };
         d = Vec3::new(d.x * keep, d.y + gravity, d.z * keep);
         r.spin *= keep;
-        if buoy > 0.0 {
+        if let (Some(c), Status::InWater | Status::UnderWater) = (r.coque, st) {
+            // (Sous l'eau, tout son creux la pousse vers le haut.)
+            d.y = c.danse(d.y - gravity, if st == Status::InWater { level - pos.y } else { H });
+        } else if buoy > 0.0 {
             d.y = (d.y + buoy * (shared::physics::G * DT * DT / 0.65)) * 0.75;
         }
     }
@@ -308,7 +414,25 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             None => {}
         }
     }
-    if let Some(k) = keys {
+    if let Some(c) = vraie {
+        use shared::proto::steer::*;
+        let tenu = |t: u8| keys.is_some_and(|k| k & t != 0) as i32 as f64;
+        let (tourne, sec) = (tenu(RIGHT) - tenu(LEFT), st != Status::InWater);
+        r.spin += (tourne * VIRER * DT * if sec { 0.3 } else { 1.0 } - r.spin) * DT / LOURDE;
+        *yaw -= r.spin.to_radians();
+        let rames = if tenu(FORWARD) > 0.0 { 1.0 + (FORCER - 1.0) * tenu(SPRINT) } else { RECULER * tenu(BACK) } * if tourne != 0.0 { EN_TOURNANT } else { 1.0 };
+        let v = [d.x / DT, d.z / DT];
+        let v = match st {
+            Status::InWater => {
+                // (`current` compte en poussees de Minecraft : 0,014 pour une eau qui court a 1,4 m/s.)
+                let e = current(world, *pos) * 100.0;
+                c.vogue(v, [e.x + r.mer[0], e.z + r.mer[1]], *yaw, rames * c.bras)
+            }
+            Status::OnLand => Coque::racle(v, *yaw, rames.clamp(-1.0, 1.0), fr > 0.95),
+            _ => v,
+        };
+        (d.x, d.z) = (v[0] * DT, v[1] * DT);
+    } else if let Some(k) = keys {
         use shared::proto::steer::*;
         let (up, down, left, right) = (k & FORWARD != 0, k & BACK != 0, k & LEFT != 0, k & RIGHT != 0);
         let mut f = 0.0;
@@ -355,7 +479,24 @@ pub(crate) fn room(m: &crate::mobs::Mob) -> bool {
     m.ride.seats.len() < mk::seats(m.kind) && !matches!(m.ride.status, Status::UnderWater | Status::UnderFlowing)
 }
 
+/// Ce que coute de ramer, en points de fatigue par seconde : quatre cents watts pour qui va son train, le double pour qui force.
+const RAMER: f64 = 0.4 / 3.0;
+
 impl Server {
+    /// Une fois par seconde : ramer fatigue.
+    pub(crate) fn rameurs(&mut self) {
+        use shared::proto::steer::*;
+        if self.tick % TPS as u64 != 3 || !shared::terre::globe(self.dim) {
+            return;
+        }
+        let menent: Vec<u32> = self.mobs.iter().filter(|m| m.ride.coque.is_some()).filter_map(|m| if let Some(Seat::Player(p)) = m.ride.seats.first() { Some(*p) } else { None }).collect();
+        for p in menent {
+            if let Some(c) = self.clients.get_mut(&p).filter(|c| c.steer & (FORWARD | BACK | LEFT | RIGHT) != 0) {
+                c.exhaustion += RAMER * if c.steer & SPRINT != 0 { FORCER } else { 1.0 };
+            }
+        }
+    }
+
     /// Clic droit sur un vehicule : y monter s'il reste une place (on en descend par le meme geste ou avec Maj).
     pub(crate) fn ride_toggle(&mut self, id: u32, vehicle: u32) {
         let Some(c) = self.clients.get(&id) else { return };
@@ -590,6 +731,7 @@ impl Server {
     /// Chaque tick, apres les creatures : qui est encore assis, qui monte, et les creatures assises suivent leur
     /// vehicule.
     pub(crate) fn tick_seats(&mut self) {
+        self.rameurs();
         // Les passagers partis (morts, deconnectes, descendus, teleportes) perdent leur place.
         // La poule d'un jockey porte son petit oni.
         let vehicles: Vec<usize> = (0..self.mobs.len()).filter(|&i| mk::rideable(self.mobs[i].kind) || self.mobs[i].jockey).collect();
@@ -823,6 +965,90 @@ mod tests {
         run(&mut land, 50);
         let v = boat(&land, b).vel.x;
         assert!(v > 1.8 && v < 2.05, "sur la pierre : {v}");
+    }
+
+    /// Sur la vraie Terre : cinq kilometres a l'heure a la rame, sept en forcant, un peu plus en canoe ; les rames levees, elle glisse
+    /// encore ; elle vire en douceur ; un vent de quarante kilometres a l'heure arrete le rameur ; et au sec, elle n'avance guere.
+    #[test]
+    fn une_vraie_barque_a_son_poids() {
+        use shared::proto::steer::*;
+        struct Vu {
+            vel: Vec3,
+            fait: Vec3,
+            tourne: f64,
+        }
+        let eau = pond(STONE);
+        let glace = pond(ICE);
+        let va = |srv: &Server, de: Vec3, k: mk::Espece, vent: [f64; 2], gestes: &[(Option<u8>, f64)]| -> Vu {
+            let (mut pos, mut vel, mut yaw) = (de, Vec3::ZERO, 0.0);
+            let mut r = Ride { coque: Coque::de(k, false, 1, 0.0, vent), ..Default::default() };
+            let mut depart = pos;
+            for (touches, secondes) in gestes {
+                depart = pos;
+                for _ in 0..(secondes / DT) as usize {
+                    boat_step(&srv.world, &mut pos, &mut vel, &mut yaw, &mut r, *touches, 0.04);
+                }
+            }
+            Vu { vel, fait: pos - depart, tourne: yaw.to_degrees() }
+        };
+        let la = Vec3::new(0.5, 300.81, -36.0);
+        let calme = [0.0; 2];
+        let barque = va(&eau, la, mk::BOAT, calme, &[(Some(FORWARD), 20.0)]);
+        let force = va(&eau, la, mk::BOAT, calme, &[(Some(FORWARD | SPRINT), 20.0)]);
+        let canoe = va(&eau, la, mk::CANOE, calme, &[(Some(FORWARD), 20.0)]);
+        println!("barque {:.2} m/s, en forcant {:.2}, canoe {:.2}", barque.vel.z, force.vel.z, canoe.vel.z);
+        assert!((1.35..1.5).contains(&barque.vel.z) && (1.9..2.15).contains(&force.vel.z) && (1.7..2.0).contains(&canoe.vel.z));
+        assert!(barque.fait.y.abs() < 0.05 && barque.fait.x.abs() < 0.01, "elle flotte et va droit : {:?}", barque.fait);
+        let glisse = va(&eau, la, mk::BOAT, calme, &[(Some(FORWARD), 20.0), (None, 15.0)]);
+        println!("rames levees, elle fait encore {:.1} m, et file a {:.2} m/s", glisse.fait.z, glisse.vel.z);
+        assert!((7.0..13.0).contains(&glisse.fait.z) && glisse.vel.z < 0.4);
+        let vire = va(&eau, la, mk::BOAT, calme, &[(Some(LEFT), 3.0)]);
+        assert!((55.0..90.0).contains(&vire.tourne) && vire.fait.length() < 0.2, "{} degres", vire.tourne);
+        // Vent debout, puis vent arriere et rames levees.
+        let debout = va(&eau, la, mk::BOAT, [0.0, -12.0], &[(Some(FORWARD), 20.0)]);
+        let arriere = va(&eau, la, mk::BOAT, [0.0, 8.0], &[(None, 30.0)]);
+        println!("vent debout {:.2} m/s, vent arriere {:.2}", debout.vel.z, arriere.vel.z);
+        assert!(debout.vel.z < 0.4 && (0.3..1.0).contains(&arriere.vel.z));
+        // Au sec, et sur la glace.
+        let sec = Vec3::new(0.5, 301.0, 24.0);
+        let (terre, gel) = (va(&eau, sec, mk::BOAT, calme, &[(Some(FORWARD), 10.0)]), va(&glace, sec, mk::BOAT, calme, &[(Some(FORWARD), 10.0)]));
+        println!("sur la pierre {:.2} m/s, sur la glace {:.2}", terre.vel.z, gel.vel.z);
+        assert!((0.2..=0.31).contains(&terre.vel.z) && (0.8..=1.05).contains(&gel.vel.z));
+        // Ce qui glisse sur la neige n'a pas de rames.
+        assert!(Coque::de(mk::LUGE, false, 1, 0.0, calme).is_none());
+    }
+
+    /// Elle s'enfonce de ce qu'elle pese, et pas plus ; tombee de haut, elle plonge, puis se pose sans rebondir.
+    #[test]
+    fn une_vraie_barque_suit_archimede() {
+        let eau = pond(STONE);
+        let surface = 300.0 + shared::liquide::hauteur(WATER, 0);
+        let pose = |k: mk::Espece, radeau: bool, gens: usize, fret: f64, de: f64| -> (f64, f64, f64) {
+            let (mut pos, mut vel, mut yaw) = (Vec3::new(0.5, surface + de, 0.5), Vec3::ZERO, 0.0);
+            let mut r = Ride { coque: Coque::de(k, radeau, gens, fret, [0.0; 2]), ..Default::default() };
+            let (mut bas, mut rebond, mut touche) = (0.0f64, 0.0f64, false);
+            for _ in 0..200 {
+                boat_step(&eau.world, &mut pos, &mut vel, &mut yaw, &mut r, None, 0.04);
+                let y = pos.y - surface;
+                touche |= y < 0.0;
+                bas = bas.min(y);
+                if touche {
+                    rebond = rebond.max(y);
+                }
+            }
+            (surface - pos.y, -bas, rebond)
+        };
+        let cm = |x: (f64, f64, f64)| (x.0 * 100.0).round() as i32;
+        let vide = pose(mk::BOAT, false, 0, 0.0, 0.5);
+        let menee = pose(mk::BOAT, false, 2, 0.0, 0.5);
+        let chargee = pose(mk::CHEST_BOAT, false, 1, 200.0, 0.5);
+        let canoe = pose(mk::CANOE, false, 0, 0.0, 0.5);
+        let radeau = pose(mk::BOAT, true, 1, 0.0, 0.5);
+        println!("vide {vide:?}, menee {menee:?}, chargee {chargee:?}, canoe {canoe:?}, radeau {radeau:?}");
+        assert_eq!([cm(vide), cm(menee), cm(chargee), cm(canoe), cm(radeau)], [4, 12, 18, 1, 30]);
+        let haut = pose(mk::BOAT, false, 1, 0.0, 5.0);
+        println!("de cinq metres : {haut:?}");
+        assert!(haut.1 > 0.2 && haut.1 < 1.5 && haut.2 < 0.1, "{haut:?}");
     }
 
     #[test]

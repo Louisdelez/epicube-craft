@@ -15,17 +15,18 @@ const FEU: f64 = 6000.0;
 /// Ce qu'un foyer tient de bois (J) : six kilos.
 const PLEIN: f64 = 96e6;
 
-fn fichier(dir: &std::path::Path, dim: shared::terre::Terre) -> std::path::PathBuf {
-    dir.join(format!("foyers-{dim}.txt"))
+fn fichier(dir: &std::path::Path, quoi: &str, dim: shared::terre::Terre) -> std::path::PathBuf {
+    dir.join(format!("{quoi}-{dim}.txt"))
 }
-pub(crate) fn ecrire_les_foyers(dir: &std::path::Path, dim: shared::terre::Terre, l: &HashMap<[i32; 3], f64>) {
+/// Un nombre par case du monde : le bois des `foyers`, la date des `composts`.
+pub(crate) fn ecrire_des_cases(dir: &std::path::Path, quoi: &str, dim: shared::terre::Terre, l: &HashMap<[i32; 3], f64>) {
     let mut v: Vec<_> = l.iter().collect();
     v.sort_unstable_by_key(|x| *x.0);
-    let t: String = v.iter().map(|(p, j)| format!("{} {} {} {j:.0}\n", p[0], p[1], p[2])).collect();
-    crate::disque::ecrire_en_gardant_plus_tard(fichier(dir, dim), t.into_bytes());
+    let t: String = v.iter().map(|(p, j)| format!("{} {} {} {j:.2}\n", p[0], p[1], p[2])).collect();
+    crate::disque::ecrire_en_gardant_plus_tard(fichier(dir, quoi, dim), t.into_bytes());
 }
-pub(crate) fn lire_les_foyers(dir: &std::path::Path, dim: shared::terre::Terre) -> HashMap<[i32; 3], f64> {
-    let lu = crate::disque::lire(&fichier(dir, dim), |octets| {
+pub(crate) fn lire_des_cases(dir: &std::path::Path, quoi: &str, dim: shared::terre::Terre) -> HashMap<[i32; 3], f64> {
+    let lu = crate::disque::lire(&fichier(dir, quoi, dim), |octets| {
         let mut v = HashMap::new();
         for l in std::str::from_utf8(octets).ok()?.lines().filter(|l| !l.trim().is_empty()) {
             let n: Vec<f64> = l.split_whitespace().map(|x| x.parse().ok()).collect::<Option<_>>()?;

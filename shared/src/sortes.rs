@@ -24,6 +24,8 @@ pub struct Sorte {
 
 /// Une couche de couleur, de laque ou de cire se compte au metre carre (kg) : un cube de teinture est une peau, pas une masse.
 pub const COUCHE: f64 = 0.3;
+/// Une ecorce de bouleau : quatre millimetres, l'epaisseur que l'arbre lui a donnee (kg/m2).
+const ECORCE: f64 = 2.8;
 /// A partir de ce cote (m), un cube est taille dans le bloc tel qu'on le pose : des planches montees sur leur cadre, un verre creux.
 const DU_BLOC: f64 = 0.0624;
 
@@ -92,11 +94,17 @@ pub fn kilos_du_cube(pas: u32, c: &Corps) -> f64 {
         if s.entiere() {
             return utile(s.n).unwrap_or(0.25);
         }
-        if s.couche() {
+        if s.n == ap::ECORCE_BOULEAU && c.volume() <= 0.25 {
+            return ECORCE * cube().powi(2);
+        }
+        // (Une poudre versee en tas, elle, se compte au volume.)
+        if s.couche() && !matches!(::science::taille::TAILLES[c.taille.0 as usize].nom, "Dôme" | "Cône") {
             return (COUCHE * cube().powi(2)).min(c.m().densite * cube().powi(3));
         }
         if s.n != 0 && cube() > DU_BLOC {
             if let Some(kg) = du_bloc(s.n) {
+                // (Un bloc monte sur un cadre est leger pour sa taille ; la planche que l'on en scie, elle, est pleine.)
+                let kg = if c.entier() { kg } else { kg.min(c.volume() * c.m().densite) };
                 return kg * cube().powi(3);
             }
         }
@@ -477,7 +485,8 @@ pub fn payer(inv: &mut [Option<Stack>], voulu: Vec<(Sorte, f64)>) -> Result<Vec<
             let pris = ((kg / un - 1e-9).ceil().max(1.0) as u32).min(st.n as u32);
             kg -= pris as f64 * un;
             neuf[i] = (st.n as u32 > pris).then(|| Stack { n: st.n - pris as u8, ..st });
-            if let Some(vase) = craft::remainder(st.id) {
+            // (Une piece entiere s'emploie avec son vase.)
+            if let Some(vase) = craft::remainder(st.id).filter(|_| !s.entiere()) {
                 rendus.push(Stack::new(vase, pris as u8));
             }
             if kg < 0.0 {

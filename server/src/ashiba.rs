@@ -91,7 +91,7 @@ mod tests {
         let mut pos = Vec3::new(8.5, 204.0, 12.5);
         let mut vel = Vec3::ZERO;
         for _ in 0..40 {
-            step_drop(&srv.world, &mut pos, &mut vel, 0.05);
+            step_drop(&srv.world, &mut pos, &mut vel, &shared::physics::Corps::de(&Stack::new(items::APPLE, 1)), shared::physics::G, 0.05);
         }
         assert!((pos.y - 203.0).abs() < 0.01, "pose sur l'ashiba : {}", pos.y);
         // La colonne cassee a sa base : tout ce qu'elle portait casse.
